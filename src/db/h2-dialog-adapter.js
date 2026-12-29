@@ -16,6 +16,7 @@ const fail = message => connectionValidationError('ROCKETBRAIN_H2_DIALOG', messa
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 const selectedKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);
+const { schemaNames } = require('./jdbc-schema-names');
 
 function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, approveSource = async () => false,
@@ -157,7 +158,7 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
     active = { id, revision, turn, connectionId: randomUUID(), connection, credential,
       objects: catalog.objects.filter(object => selectedKinds.has(object.kind) &&
         object.schema !== 'INFORMATION_SCHEMA' && typeof object.name === 'string'),
-      truncated: catalog.truncated === true };
+      truncated: catalog.truncated === true, ...schemaNames(catalog) };
     changed();
     return session();
   }
@@ -165,7 +166,7 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
     const opened = current();
     return opened && { profileId: opened.id, revision: opened.revision,
       connectionId: opened.connectionId, connection: { ...opened.connection },
-      objects: opened.objects.map(object => ({ ...object })), truncated: opened.truncated };
+      objects: opened.objects.map(object => ({ ...object })), truncated: opened.truncated, ...schemaNames(opened) };
   }
   function observedObject(target) {
     const opened = current();

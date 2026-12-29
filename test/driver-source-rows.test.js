@@ -30,7 +30,7 @@ const columns = (...names) => names.map(name => ({ name, typeName: 'INTEGER', nu
  * A database behind a driver. `at`: the catalog and the schema the driver names for its connections and its tables. `tables`: { name: { kind, columns } }.
  * A table in `locked` keeps whoever reads it waiting until he gives up. `isDeaf`: he does not hear of it for a while.
  */
-function engine(at, tables, { isDeaf = false, truncated = false } = {}) {
+function engine(at, tables, { isDeaf = false, truncated = false, names } = {}) {
   const locked = new Set(), known = new Map(Object.entries(tables)), ran = [], asked = [], place = { catalog: at.catalog ?? null, schema: at.schema ?? null };
   const nameIn = text => text.split('.').at(-1).replaceAll('"', '');
   const found = name => known.get(name) ?? (() => { throw Error(`There is no table ${name}.`); })();
@@ -42,8 +42,8 @@ function engine(at, tables, { isDeaf = false, truncated = false } = {}) {
       if (signal.aborted) stop(); else signal.addEventListener('abort', stop, { once: true });
     });
     if (credential?.password === 'wrong') throw Object.assign(Error('refused'), { code: 'ROCKETBRAIN_JDBC_CONNECTION' });
-    if (operation === 'describe') { const { columns, keys = [], foreignKeys = [], indexes = [] } = found(object.name); return structuredClone({ columns, keys, foreignKeys, indexes }); }
-    return { connection: { product: 'Fixture', version: '18.1', ...place }, objects: [...known].map(([name, { kind = 'TABLE' }]) => ({ ...place, name, kind })), truncated };
+    if (operation === 'describe') { const { columns, keys = [], foreignKeys = [], indexes = [], viewDefinition, triggers } = found(object.name); return structuredClone({ columns, keys, foreignKeys, indexes, viewDefinition, triggers }); }
+    return { connection: { product: 'Fixture', version: '18.1', ...place }, objects: [...known].map(([name, { kind = 'TABLE' }]) => ({ ...place, name, kind })), truncated, ...names };
   }
   async function run(sql) {
     const [, table, column] = /^alter table (\S+)\s+drop (?:column )?(\w+)$/u.exec(sql.trim()) ?? [], dropped = /^drop table (?:if exists )?(\S+)/u.exec(sql)?.[1];
@@ -221,17 +221,53 @@ test('a list of tables that was cut says so on its folder, and before statements
 });
 
 test('the definition of a schema says how many views it leaves out', async t => {
-  const store = engine({ catalog: 'shop', schema: 'main' }, shop()), app = explorer(t, { jdbc: store }), told = count => `The JDBC driver gives no definition of a view, so ${count} not in the text.`;
+  const store = engine({ catalog: 'shop', schema: 'main' }, shop()), app = explorer(t, { jdbc: store });
   await app.connect(await app.save('shop', DUCK));
   await app.actions.copyDdl(await app.row('shop', 'main'));
-  assert.deepEqual(app.warnings.splice(0), [told('one view is')]);
+  assert.deepEqual(app.warnings.splice(0), ['Database Explorer could not read one view definition. The script omits that view.']);
   store.known.set('wide', { kind: 'VIEW', columns: columns('id') });
   await app.live.refresh(app.live.rows().find(row => row.active()));
   await app.actions.copyDdl(await app.row('shop', 'main'));
-  assert.deepEqual(app.warnings.splice(0), [told('2 views are')]);
+  assert.deepEqual(app.warnings.splice(0), ['Database Explorer could not read 2 view definitions. The script omits those views.']);
   // Whoever asks for the tables gets them all.
   await app.actions.copyDdl(await app.row('shop', 'main', 'tables'));
   assert.deepEqual(app.warnings, []);
+});
+
+test('a schema reports names without definitions in both a script and a dump, without reading tables twice', async t => {
+  const names = { routines: [{ name: 'quoted', type: 'FUNCTION' }], types: [], typesTruncated: true, sequences: [{ name: 'counter' }] };
+  const store = engine({ catalog: 'shop', schema: 'main' }, { crate: { columns: columns('id'), triggers: [{ name: 'changed' }] } }, { names });
+  const app = explorer(t, { jdbc: store });
+  await app.connect(await app.save('shop', DUCK));
+  const schema = await app.row('shop', 'main');
+  await app.actions.copyDdl(schema);
+  assert.deepEqual(app.warnings, ['The script does not include definitions for: routines, sequences, types, triggers.']);
+  const dump = await app.actions.dumpOf(schema);
+  assert.equal(dump.objects.length, 1);
+  await dump.objects[0].write();
+  assert.deepEqual([...dump.skipped], ['routines', 'sequences', 'types', 'triggers']);
+  assert.equal(store.asked.filter(name => name === 'crate').length, 2);
+});
+
+test('a schema and a folder put views after their dependencies; a dump writes those with a definition', async t => {
+  const view = (name, from) => ({ kind: 'VIEW', columns: columns('id'), viewDefinition: `CREATE VIEW ${name} AS SELECT id FROM ${from};` });
+  const store = engine({ catalog: 'shop', schema: 'main' }, shop({ tall: view('tall', 'crate'), above: view('above', 'main.tall') })), app = explorer(t, { jdbc: store });
+  await app.connect(await app.save('shop', DUCK));
+  const schema = await app.row('shop', 'main'), folder = await app.row('shop', 'main', 'views');
+  await app.actions.copyDdl(schema);
+  assert.deepEqual(app.windows.pop().match(/^create \w+ \w+/gmu), ['create table crate', 'create table lamp', 'create view tall', 'create view above']);
+  assert.deepEqual([app.works.started, app.warnings], [0, []]);
+  await app.actions.copyDdl(folder);
+  assert.deepEqual(app.windows.pop().match(/^create view \S+/gmu), ['create view main.tall', 'create view main.above']);
+  store.known.get('above').viewDefinition = undefined;
+  await app.actions.copyDdl(schema);
+  assert.deepEqual(app.windows.pop().match(/^create view \w+/gmu), ['create view tall']);
+  assert.equal(app.warnings.length, 1);
+  await assert.rejects(app.actions.copyDdl(folder), /no definition/u);
+  assert.deepEqual(app.windows, []);
+  const { objects } = await app.actions.dumpOf(schema), text = name => objects.find(object => object.name === name).write();
+  assert.equal(await text('above'), undefined);
+  assert.equal(await text('tall'), 'create view main.tall AS SELECT id FROM crate;\n\n');
 });
 
 test('the type of a column has the digits its engine keeps, as the URL of the source tells it', async t => {

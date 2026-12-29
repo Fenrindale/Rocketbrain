@@ -19,6 +19,13 @@ const OF_SQLITE = new Set(('ADD ALL ALTER ANALYZE AND AS ASC AUTOINCREMENT BEFOR
 // These make capital letters of a name without quotes.
 const CAPITALS = new Set(['oracle', 'db2', 'h2', 'hsqldb', 'derby', 'firebird']);
 
+/** How to match an unquoted reference against a stored identifier. Undefined means case insensitive. */
+function identifierFold(dialect, naming) {
+  if (dialect === 'h2' && naming?.fold) return naming.fold === 'any' ? undefined : naming.fold;
+  if (CAPITALS.has(dialect)) return 'upper';
+  if (['postgresql', 'cockroach'].includes(dialect)) return 'lower';
+}
+
 function plainName(name, dialect) {
   if (!/^[\p{L}_][\p{L}\p{N}_$]*$/u.test(name) || (dialect === 'sqlite' ? OF_SQLITE : RESERVED).has(name.toUpperCase())) return false;
   if (['postgresql', 'postgres', 'redshift', 'cockroach'].includes(dialect)) return name === name.toLowerCase();
@@ -32,4 +39,4 @@ function quoteName(name, dialect) {
 const writeName = (name, dialect) => plainName(name, dialect) ? name : quoteName(name, dialect);
 const sameName = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
-module.exports = { CAPITALS, plainName, quoteName, writeName, sameName };
+module.exports = { CAPITALS, identifierFold, plainName, quoteName, writeName, sameName };

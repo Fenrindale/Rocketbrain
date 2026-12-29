@@ -7,7 +7,8 @@
 const { lexemeAt, TRAITS } = require('./sql-lexis');
 const { statementsFrom, statementEndBefore } = require('./query-execution-settings');
 const { mysqlLike } = require('./sql-tree');
-const { sameName, writeName } = require('./sql-names');
+const { identifierFold, sameName, writeName } = require('./sql-names');
+const { quoteName } = require('./grid-statements');
 const { functionsOf } = require('./sql-type-hint');
 const sqlite = require('./sqlite-functions');
 
@@ -84,24 +85,40 @@ function givenColumns(list, from, to, known) {
 }
 
 /** The tables between two words of a statement, with their aliases and columns, without those of queries inside. */
-function tablesOf(list, from, to, known) {
+function tablesOf(list, from, to, known, isMysql = false) {
   const found = [], name = at => at < to && list[at]?.name !== undefined && (list[at].isQuoted || !ENDS.has(list[at].word)) ? list[at].name : undefined; let depth = 0;
   for (let at = from; at < to; at++) {
-    const { sign, word } = list[at]; if (sign === '(') depth++; else if (sign === ')') depth--; if (depth || !['FROM', 'JOIN', 'INTO', 'UPDATE'].includes(word) || word === 'UPDATE' && list[at - 1]?.word === 'FOR') continue;
-    for (let next = at + 1; next < to;) {
-      let table, schema, columns, start = list[next]?.start; if (word === 'UPDATE' && list[next]?.word === 'OR') next += 2;
+    const { sign, word } = list[at]; if (sign === '(') depth++; else if (sign === ')') depth--;
+    if (depth || !['FROM', 'JOIN', 'INTO', 'UPDATE', 'STRAIGHT_JOIN'].includes(word)) continue;
+    let next = at + 1;
+    if (word === 'UPDATE') {
+      if (list[at - 1]?.word === 'FOR' || list[at - 1]?.word === 'KEY' && list[at - 2]?.word === 'DUPLICATE') continue;
+      if (list[next]?.word === 'OR') next += 2;
+      if (isMysql && list[next]?.word === 'LOW_PRIORITY') next++;
+      if (isMysql && list[next]?.word === 'IGNORE') next++;
+    }
+    const multiple = word === 'FROM' || isMysql && word === 'UPDATE';
+    while (next < to) {
+      let table, schema, columns, tableToken, schemaToken, start = list[next]?.start;
       if (list[next]?.sign === '(') { let inner = next, open = 0; for (; inner < to; inner++) { if (list[inner].sign === '(') open++; else if (list[inner].sign === ')' && !--open) break; } columns = givenColumns(list, next + 1, inner, known); next = inner + 1; }
-      else { table = name(next); if (table === undefined) break; next++; while (list[next]?.sign === '.' && list[next + 1]?.name !== undefined && next + 1 < to) { schema = table; table = list[next + 1].name; next += 2; } columns = known(table, schema); }
+      else {
+        table = name(next); if (table === undefined) break; next++;
+        while (list[next]?.sign === '.' && list[next + 1]?.name !== undefined && next + 1 < to) {
+          schemaToken = list[next - 1]; schema = table; table = list[next + 1].name; next += 2;
+        }
+        tableToken = list[next - 1];
+        columns = known(tableToken, schemaToken);
+      }
       const end = list[next - 1]?.end; if (list[next]?.word === 'AS' && name(next + 1) !== undefined) next++; const alias = name(next); if (alias !== undefined) next++;
-      if (table !== undefined || alias !== undefined) found.push({ table, schema, alias: alias ?? table, hasAlias: alias !== undefined, columns: columns ?? [], start, end });
-      if (list[next]?.sign !== ',' || word !== 'FROM') break; next++;
+      if (table !== undefined || alias !== undefined) found.push({ table, schema, tableToken, schemaToken, alias: alias ?? table, reference: list[next - 1], hasAlias: alias !== undefined, columns: columns ?? [], start, end });
+      if (!multiple || list[next]?.sign !== ',') break; next++;
     }
   }
   return found;
 }
 
 /** The kind of place between the words before the caret: what can be written there. `before` are those of the same bracket. */
-function placeAfter(before, outer, isSqlite) {
+function placeAfter(before, outer, isSqlite, isMysql = false) {
   const last = before.at(-1), word = last?.isQuoted ? undefined : last?.word, prev = before.at(-2), at = name => before.findLastIndex(item => item.word === name && !item.isQuoted), first = before[0]?.word;
   const isDone = last && (last.isValue || last.sign === ')' || last.isQuoted || last.word && !ENDS.has(last.word) && !OPERATORS.has(last.word) && !['FROM', 'INTO', 'UPDATE', 'IS', 'BY', 'TABLE', 'AS', 'CREATE', 'DROP', 'ALTER', 'INSERT', 'DELETE', 'PRAGMA', 'VIEW', 'INDEX', 'TRIGGER'].includes(last.word) || CONSTANTS.has(last.word) || last.sign === '*' && (prev?.word === 'SELECT' || prev?.sign === '.' || prev?.sign === ','));
   if (!last) {
@@ -120,6 +137,7 @@ function placeAfter(before, outer, isSqlite) {
   // The clause that the place belongs to.
   const clauses = ['SELECT', 'FROM', 'JOIN', 'ON', 'USING', 'WHERE', 'GROUP', 'HAVING', 'ORDER', 'LIMIT', 'SET', 'VALUES', 'INTO', 'UPDATE', 'STRAIGHT_JOIN', 'RETURNING'], clause = before.findLast(item => clauses.includes(item.word))?.word, from = Math.max(at(clause), 0), depth = before.slice(from).reduce((sum, item) => sum + (item.word === 'CASE' ? 1 : item.word === 'END' ? -1 : 0), 0);
   if (depth > 0 && isDone) { const part = before.findLast(item => ['CASE', 'WHEN', 'THEN', 'ELSE'].includes(item.word))?.word; return part === 'WHEN' ? 'then' : part === 'THEN' ? 'else' : part === 'ELSE' ? 'end' : 'when'; }
+  if (isMysql && clause === 'UPDATE' && before[from - 1]?.word !== 'KEY' && (last.sign === ',' || word === 'LOW_PRIORITY' || word === 'IGNORE')) return 'table';
   if (last.sign === ',') return clause === 'FROM' ? 'table' : clause === 'SET' ? 'setting' : clause === 'ORDER' || clause === 'GROUP' ? 'ordering' : outer.length && outer[0]?.word === 'CREATE' ? 'names' : clause === 'SELECT' ? 'select' : clause === undefined && outer.some(item => item.word === 'INTO') && !outer.some(item => item.word === 'VALUES') ? 'columns' : 'value';
   if (!isDone) return clause === 'SELECT' && ['DISTINCT', 'ALL'].includes(word) ? 'value' : clause === 'ORDER' || clause === 'GROUP' ? 'ordering' : 'value';
   if (outer[0]?.word === 'CREATE' && clause === undefined) { const comma = before.findLastIndex(item => item.sign === ','); return before.length - comma === 2 ? 'type' : 'constraint'; }
@@ -153,15 +171,27 @@ function suggestSql(text, offset, { dialect = 'sqlite', catalog, source = '', la
   // Nothing is offered inside a text or a comment.
   for (let at = statement.from ?? statement.start; at < offset;) { const skip = lexemeAt(text, at, dialect), isOpen = skip && (skip.closed === false || skip.kind === 'comment' && text[at + 1] !== '*'); if (skip && (skip.end > offset || isOpen && skip.end === offset)) return none; at = skip ? skip.end : at + 1; }
   const typed = /[\p{L}\p{N}_$]*$/u.exec(sql.slice(0, caret))[0]; if (/^\d/u.test(typed)) return none; const start = caret - typed.length, tail = /^[\p{L}\p{N}_$]*/u.exec(sql.slice(caret))[0], end = caret + tail.length, next = text.slice(statement.start + end), list = sqlWords(sql, dialect);
-  const objects = [...catalog?.tables ?? [], ...family === 'sqlite' && catalog && !catalog.tables?.some(item => sameName(item.name, sqlite.MASTER.name)) ? [sqlite.MASTER] : [], ...catalog?.views ?? []], schema = catalog?.database ?? (family === 'sqlite' ? 'main' : ''), write = name => writeName(name, dialect), shownSchema = schema ? ` (${schema})` : '', commons = [];
+  const objects = [...catalog?.tables ?? [], ...family === 'sqlite' && catalog && !catalog.tables?.some(item => sameName(item.name, sqlite.MASTER.name)) ? [sqlite.MASTER] : [], ...catalog?.views ?? []], schema = catalog?.database ?? (family === 'sqlite' ? 'main' : ''), shownSchema = schema ? ` (${schema})` : '', commons = [];
+  // Database names are stored as the driver saw them. A reference already in the statement has its own spelling:
+  // in H2 the unquoted alias b means B, whereas "b" means b.
+  const fold = identifierFold(dialect, catalog?.naming);
+  const asStored = token => fold && (token.isQuoted || fold === 'none') ? token.name : fold === 'upper' ? token.name.toUpperCase() : token.name.toLowerCase();
+  const sameStored = fold ? (a, b) => a === b : sameName;
+  const write = name => fold || dialect === 'duckdb' || dialect === 'h2' ? quoteName(name, dialect, catalog?.naming) : writeName(name, dialect);
   // Asked for every column of every table where the statement names none, so the names are put in order once.
-  const named = namesOf(catalog, objects); let isCut = false;
+  const named = namesOf(catalog, objects, Boolean(fold)); let isCut = false;
   const shown = (list, nameOf = item => item.name) => { if (list.length <= MOST) return list; isCut = true; return closest(list, nameOf, typed.toLowerCase(), lately); };
-  const objectOf = name => named.get(String(name).toLowerCase());
-  // The other schemas of the data source. A schema that has the name of the own one is the own one.
-  const foreign = others.filter(item => isName(item?.database) && !sameName(item.database, schema)), foreignOf = owner => foreign.find(item => sameName(item.database, owner)), objectsIn = item => [...item.tables ?? [], ...item.views ?? []];
-  const known = (table, owner) => (owner === undefined ? commons.find(item => sameName(item.name, table)) : undefined)?.columns ?? (owner === undefined || sameName(owner, schema) ? objectOf(table) : objectsIn(foreignOf(owner) ?? {}).find(item => sameName(item.name, table)))?.columns ?? [];
-  const placed = item => item.schema !== undefined && !sameName(item.schema, schema) ? `${foreignOf(item.schema)?.database ?? item.schema}.${item.table}` : schema && objectOf(item.table) ? `${schema}.${item.table}` : item.table;
+  const foreign = others.filter(item => isName(item?.database) && !sameStored(item.database, schema)), objectsIn = item => [...item.tables ?? [], ...item.views ?? []];
+  const schemaOf = owner => !owner || sameStored(asStored(owner), schema) ? catalog : foreign.find(item => sameStored(item.database, asStored(owner)));
+  const objectOf = (token, owner) => {
+    if (!token) return undefined;
+    const own = schemaOf(owner), name = asStored(token);
+    if (own === catalog) return named.get(name);
+    return own && objectsIn(own).find(item => sameStored(item.name, name));
+  };
+  const known = (token, owner) => (!owner ? commons.find(item => sameName(item.name, token.name)) : undefined)?.columns ?? objectOf(token, owner)?.columns ?? [];
+  const ownerOf = item => item.schema !== undefined ? schemaOf(item.schemaToken)?.database ?? item.schema : !item.tableToken || objectOf(item.tableToken) ? schema : '';
+  const placed = item => { const owner = ownerOf(item); return owner ? `${owner}.${item.table}` : item.table; };
   // The queries of WITH, which stand for tables.
   if (list[0]?.word === 'WITH') for (let at = list[1]?.word === 'RECURSIVE' ? 2 : 1; at < list.length;) {
     const name = list[at]?.name; if (name === undefined) break; let columns; at++; const closing = from => { let open = 0; for (let to = from; to < list.length; to++) { if (list[to].sign === '(') open++; else if (list[to].sign === ')' && !--open) return to; } return list.length; };
@@ -170,49 +200,105 @@ function suggestSql(text, offset, { dialect = 'sqlite', catalog, source = '', la
   }
   const levels = levelsAt(list, start), inner = levels[0], before = list.slice(inner[0], inner[1]).filter(item => item.end <= start), outer = inner[0] ? list.slice(0, inner[0]) : [];
   // Brackets that hold no query are part of the one around them.
-  const isQuery = ([from, to]) => from === 0 || ['SELECT', 'WITH', 'VALUES'].includes(list[from]?.word), queries = levels.filter(isQuery), own = queries[0] ?? [0, list.length], lone = before.filter((item, at) => { let depth = 0; for (let from = before.length - 1; from > at; from--) { if (before[from].sign === ')') depth++; else if (before[from].sign === '(') depth--; } return depth <= 0 || item.sign === ')' && depth === 1 && false; });
-  const place = placeAfter(flat(before), outer, family === 'sqlite'), used = queries.flatMap(([from, to]) => tablesOf(list, from, to, known).filter(item => !(item.start <= start && start <= item.end && item.end !== undefined && place !== 'member'))), near = tablesOf(list, own[0], own[1], known).filter(item => item.end === undefined || item.end < start || item.start > start), isUpper = !typed || typed !== typed.toLowerCase(), found = [], seen = new Set(); void lone;
+  const parts = flat(before), isMysql = family === 'mysql';
+  // NEXT VALUE FOR has a sequence name in place of an expression, also after a schema qualifier.
+  const qualifier = parts.at(-1)?.sign === '.' && parts.at(-2)?.name !== undefined;
+  const last = parts.length - (qualifier ? 3 : 1);
+  const sequence = ['h2', 'hsqldb', 'derby', 'firebird'].includes(dialect) && parts[last]?.word === 'FOR' && parts[last - 1]?.word === 'VALUE' && parts[last - 2]?.word === 'NEXT';
+  const cast = ['postgresql', 'duckdb', 'h2'].includes(dialect) && parts[last]?.sign === ':' && parts[last - 1]?.sign === ':' && parts[last - 1].end === parts[last].start;
+  const place = sequence ? 'sequence' : cast ? 'cast' : placeAfter(parts, outer, family === 'sqlite', isMysql);
+  const queries = levels.filter(([from]) => from === 0 || ['SELECT', 'WITH', 'VALUES'].includes(list[from]?.word));
+  const scopes = queries.map(([from, to]) => tablesOf(list, from, to, known, isMysql));
+  if (fold || dialect === 'h2' || dialect === 'duckdb') for (const scope of scopes) for (const item of scope) item.spelling = sql.slice(item.reference.start, item.reference.end);
+  const outside = item => item.end === undefined || item.end < start || item.start > start;
+  const near = scopes[0].filter(outside), used = scopes.flat().filter(item => place === 'member' || outside(item));
+  const isUpper = !typed || typed !== typed.toLowerCase(), found = [], seen = new Set();
   const add = item => { const key = `${item.kind}#${item.label}#${item.tail ?? ''}`; if (!seen.has(key)) { seen.add(key); found.push(item); } };
   const keywords = (...names) => { for (const name of names) for (const word of [...PLACES[name]?.all ?? [], ...PLACES[name]?.[family] ?? []]) { const shown = name === 'pragma' ? word : isUpper ? word : word.toLowerCase(), isPlain = NO_BLANK.has(word) || name === 'type' || name === 'pragma'; add({ label: shown, kind: 'keyword', insert: word === 'CHECK' ? `${shown} ($0)` : word === 'EXISTS' ? `${shown}($0)` : isPlain ? shown : `${shown} `, swallow: !isPlain && word !== 'CHECK' && word !== 'EXISTS' && next[0] === ' ' ? 1 : 0 }); } };
   // What stands before a name: nothing, or what tells it from the others of its name. `rivals` are the tables beside that of a column.
   const held = new Map(), holds = (item, name) => { if (!held.has(item)) held.set(item, new Set(item.columns.map(column => column.name.toLowerCase()))); return held.get(item).has(name.toLowerCase()); };
-  const qualified = (item, column, rivals) => { const level = rivals && item.alias ? levelOf(style, item.hasAlias || !item.table ? 'alias' : 'table', 'basic') : 'never'; return `${level === 'always' || level === 'collisions' && rivals.some(other => other !== item && holds(other, column.name)) ? `${write(item.alias)}.` : ''}${write(column.name)}`; };
+  const qualified = (item, column, rivals) => { const level = rivals && item.alias ? levelOf(style, item.hasAlias || !item.table ? 'alias' : 'table', 'basic') : 'never'; return `${level === 'always' || level === 'collisions' && rivals.some(other => other !== item && holds(other, column.name)) ? `${item.spelling ?? write(item.alias)}.` : ''}${write(column.name)}`; };
   const isFrom = item => ['FROM', 'JOIN', 'STRAIGHT_JOIN'].includes(item?.word), after = /^\s*(?:([\p{L}_][\p{L}\p{N}_$]*)|(\S))?/u.exec(next), isLast = after[1] === undefined ? [undefined, ';', ')', ','].includes(after[2]) : after[1].toUpperCase() !== 'AS' && ENDS.has(after[1].toUpperCase());
   /** The name of a table as it is written into the statement, with an alias where the settings want one and none is there. */
-  const entered = (object, text, isListed) => style.addAliases && isListed && isLast && flat(before).some(item => item.word === 'SELECT') ? `${text} ${freeAlias(object.name, taken())}` : text;
+  const addAlias = style.addAliases && isLast && parts.some(item => item.word === 'SELECT');
+  const entered = (object, text, isListed) => addAlias && isListed ? `${text} ${freeAlias(object.name, taken())}` : text;
   const columnsOf = (item, rivals) => { const tail = ` (${item.hasAlias || !item.table ? item.alias : placed(item)})`; for (const column of item.columns) add({ label: column.name, tail, type: String(column.type ?? '').toLowerCase(), kind: 'column', insert: qualified(item, column, rivals) }); };
   const every = (item, rivals) => { if (item.columns.length > 1) add({ label: item.columns.map(column => column.name).join(', '), tail: item.table ? ` (${placed(item)})` : '', kind: 'columns', insert: item.columns.map(column => qualified(item, column, rivals)).join(', ') }); };
   const rowOf = (object, own) => ({ label: object.name, tail: own ? ` (${own})` : '', type: source, kind: object.kind === 'view' ? 'view' : 'table' });
-  const schemaRows = () => { for (const name of new Set([...schema ? [schema] : [], ...[...schemas, ...foreign.map(item => item.database)].filter(name => !sameName(name, schema))])) add({ label: name, type: source, kind: 'schema', insert: `${write(name)}.` }); };
-  const isListed = place === 'joined' || isFrom(flat(before).findLast(item => isFrom(item) || ['INTO', 'UPDATE', 'TABLE'].includes(item.word))), isPlaced = levelOf(style, 'schema', 'basic') === 'always' && schema;
+  const schemaRows = () => { for (const name of new Set([...schema ? [schema] : [], ...[...schemas, ...foreign.map(item => item.database)].filter(name => !sameStored(name, schema))])) add({ label: name, type: source, kind: 'schema', insert: `${write(name)}.` }); };
+  const isListed = place === 'joined' || isFrom(parts.findLast(item => isFrom(item) || ['INTO', 'UPDATE', 'TABLE'].includes(item.word))), isPlaced = levelOf(style, 'schema', 'basic') === 'always' && schema;
   const tables = (list = objects) => { for (const item of commons) add({ label: item.name, kind: 'table', insert: write(item.name) }); for (const item of shown(list)) add({ label: item.name, tail: shownSchema, type: source, kind: item.kind === 'view' ? 'view' : 'table', within: schema, insert: entered(item, `${isPlaced ? `${write(schema)}.` : ''}${write(item.name)}`, isListed) }); schemaRows(); if (isWide) for (const item of foreign) for (const object of shown(objectsIn(item))) add({ ...rowOf(object, item.database), insert: entered(object, `${write(item.database)}.${write(object.name)}`, isListed) }); };
   /** The functions or the procedures that the user made. */
-  const ownRoutines = (kind, own = catalog) => { for (const item of own?.routines ?? []) if (item.type === kind) add({ label: item.name, tail: '(…)', type: kind === 'FUNCTION' ? String(item.returnType ?? '').toLowerCase() : source, kind: 'function', insert: next[0] === '(' || !style.parentheses ? write(item.name) : `${write(item.name)}($0)`, filter: item.name }); };
+  const ownRoutines = (kind, own = catalog, table = false, prefix = '') => {
+    const routines = own?.routines?.filter(item => item.type === kind && (item.table === true) === table) ?? [];
+    for (const item of shown(routines)) {
+      const name = prefix + write(item.name);
+      add({ label: item.name, tail: prefix ? `(…) (${own.database})` : '(…)', type: table ? 'table' : kind === 'FUNCTION' ? String(item.returnType ?? '').toLowerCase() : source,
+        kind: 'function', insert: next[0] === '(' || !style.parentheses ? name : `${name}($0)`, filter: item.name });
+    }
+  };
+  const routines = (kind, table = false) => {
+    ownRoutines(kind, catalog, table);
+    if (isWide) for (const other of foreign) ownRoutines(kind, other, table, `${write(other.database)}.`);
+  };
   const functions = () => {
     if (family === 'sqlite') { for (const [name, tail] of sqlite.signatures()) add({ label: name, tail, type: 'any', kind: 'function', insert: next[0] === '(' || !style.parentheses ? name : tail === '()' ? `${name}()` : `${name}($0)`, filter: name }); return; }
     for (const [name, type] of functionsOf(dialect)) add({ label: name, tail: NO_ARGUMENTS.has(name) ? '()' : '(…)', type: typeof type === 'string' ? type : '', kind: 'function', insert: next[0] === '(' || !style.parentheses ? name : NO_ARGUMENTS.has(name) ? `${name}()` : `${name}($0)`, filter: name });
   };
   // A module of virtual tables is a table by itself as well, as dbstat, or is what USING of such a table names.
-  const modules = isMaking => { if (family === 'sqlite' && (isMaking || catalog && (!['CREATE', 'DROP', 'ALTER'].includes(flat(before)[0]?.word) || before.some(item => item.word === 'SELECT')))) for (const name of sqlite.MODULES) add({ label: name, type: source, kind: 'module', insert: isMaking && next[0] !== '(' ? `${name}($0)` : name }); };
-  const values = () => { for (const item of near) if (item.hasAlias) add({ label: item.alias, type: item.table ?? '', kind: 'alias', insert: write(item.alias) }); for (const item of near) columnsOf(item, near); for (const item of used) columnsOf(item, used); for (const item of near) if (!item.hasAlias && item.table) add({ label: item.table, ...objectOf(item.table) ? { tail: shownSchema, type: source } : {}, kind: 'table', insert: write(item.table) }); if (!used.length) for (const { item, column } of shown(objects.flatMap(object => (object.columns ?? []).map(own => ({ item: object, column: own }))), own => own.column.name)) columnsOf({ table: item.name, alias: item.name, columns: [column] }, []); };
+  const modules = isMaking => { if (family === 'sqlite' && (isMaking || catalog && (!['CREATE', 'DROP', 'ALTER'].includes(parts[0]?.word) || before.some(item => item.word === 'SELECT')))) for (const name of sqlite.MODULES) add({ label: name, type: source, kind: 'module', insert: isMaking && next[0] !== '(' ? `${name}($0)` : name }); };
+  const values = () => {
+    for (const item of near) if (item.hasAlias) add({ label: item.alias, type: item.table ?? '', kind: 'alias', insert: item.spelling ?? write(item.alias) });
+    for (const item of near) columnsOf(item, near);
+    for (const item of used) columnsOf(item, used);
+    for (const item of near) if (!item.hasAlias && item.table) {
+      const owner = ownerOf(item);
+      add({ label: item.table, ...(owner && { tail: ` (${owner})`, type: source }), kind: 'table', insert: item.spelling ?? write(item.table) });
+    }
+    if (!used.length) for (const { item, column } of shown(objects.flatMap(object => (object.columns ?? []).map(own => ({ item: object, column: own }))), own => own.column.name)) columnsOf({ table: item.name, alias: item.name, columns: [column] }, []);
+  };
   const taken = () => new Set(used.map(item => String(item.alias).toLowerCase()));
 
-  if (place === 'member') {
-    const parts = flat(before), owner = parts.at(-2)?.name; if (owner === undefined) return none; const item = used.find(other => sameName(other.alias, owner)) ?? used.find(other => sameName(other.table ?? '', owner));
-    const isSchema = sameName(owner, schema) || foreignOf(owner) !== undefined, isTable = item && (item.columns.length || !isSchema);
-    if (isTable) { columnsOf(item); every(item); if (family === 'sqlite' && item.table) for (const name of ['_ROWID_', 'OID', 'ROWID']) add({ label: name, type: 'integer', kind: 'column', insert: name }); } else if (sameName(owner, schema)) for (const object of shown(objects)) add({ label: object.name, tail: shownSchema, type: source, kind: object.kind === 'view' ? 'view' : 'table', insert: entered(object, write(object.name), isFrom(parts.at(-3))) }); else if (foreignOf(owner)) { const { database } = foreignOf(owner); for (const object of shown(objectsIn(foreignOf(owner)))) add({ ...rowOf(object, database), insert: entered(object, write(object.name), isFrom(parts.at(-3))) }); }
-    // Behind a schema a function of it can stand as well, and behind CALL only a procedure.
-    if (!isTable && isSchema) { const own = sameName(owner, schema) ? catalog : foreignOf(owner), isCall = parts.at(-3)?.word === 'CALL'; if (isCall) found.length = 0; if (isCall || !['FROM', 'JOIN', 'INTO', 'UPDATE', 'TABLE', 'STRAIGHT_JOIN'].includes(parts.at(-3)?.word)) ownRoutines(isCall ? 'PROCEDURE' : 'FUNCTION', own); }
-  } else if (place === 'call') { ownRoutines('PROCEDURE'); schemaRows(); } else if (place === 'table' || place === 'updating') { tables(); modules(); if (place === 'updating') keywords('updating'); } else if (place === 'module') modules(true);
+  const schemaItems = kind => {
+    const list = qualifier ? schemaOf(parts.at(-2)) : catalog;
+    const offer = (own, prefix) => {
+      for (const item of shown(own?.[`${kind}s`] ?? [])) add({ label: item.name, kind, tail: own.database ? ` (${own.database})` : '', type: source, insert: prefix + write(item.name) });
+    };
+    offer(list, !qualifier && isPlaced && dialect !== 'firebird' ? `${write(schema)}.` : '');
+    if (!qualifier && dialect !== 'firebird') {
+      if (kind === 'sequence' || catalog?.types || foreign.some(item => item.types)) schemaRows();
+      if (isWide) for (const other of foreign) offer(other, `${write(other.database)}.`);
+    }
+  };
+  if (place === 'sequence') schemaItems('sequence');
+  else if (place === 'type' || place === 'cast') {
+    schemaItems('type');
+    if (!qualifier) { keywords('type'); if (place === 'type') keywords('constraint'); }
+  } else if (place === 'member') {
+    const token = parts.at(-2), owner = token?.name; if (owner === undefined) return none;
+    const item = used.find(other => asStored(other.reference) === asStored(token)) ?? used.find(other => other.tableToken && asStored(other.tableToken) === asStored(token));
+    const own = schemaOf(token), context = placeAfter(parts.slice(0, -2), outer, family === 'sqlite', isMysql);
+    const tableSource = context === 'joined' || context === 'table' && isListed;
+    if (context === 'type' || context === 'cast') schemaItems('type');
+    else if (item && (item.columns.length || !own) && !tableSource && context !== 'call') {
+      columnsOf(item); every(item);
+      if (family === 'sqlite' && item.table) for (const name of ['_ROWID_', 'OID', 'ROWID']) add({ label: name, type: 'integer', kind: 'column', insert: name });
+    } else if (own && context === 'call') ownRoutines('PROCEDURE', own);
+    else if (own) {
+      for (const object of shown(own === catalog ? objects : objectsIn(own))) add({ ...rowOf(object, own === catalog ? schema : own.database), insert: entered(object, write(object.name), tableSource) });
+      if (tableSource) ownRoutines('FUNCTION', own, true);
+      else if (!['table', 'updating'].includes(context)) ownRoutines('FUNCTION', own);
+    }
+  } else if (place === 'call') { routines('PROCEDURE'); schemaRows(); } else if (place === 'table' || place === 'updating') { tables(); modules(); if (isListed) routines('FUNCTION', true); if (place === 'updating') keywords('updating'); } else if (place === 'module') modules(true);
   else if (place === 'joined') {
-    tables(); const names = taken(), isWhole = levelOf(style, 'schema', 'join') === 'always' && schema; for (const object of shown(objects)) { const alias = style.joinAliases ? freeAlias(object.name, names) : undefined; for (const item of near) for (const condition of joinConditions(item, object, alias, write, objectOf(item.table ?? ''), style)) { const rest = `${alias ? ` ${alias}` : ''} on ${condition}`; add({ label: `${schema ? `${schema}.` : ''}${object.name}${rest}`, kind: 'join', insert: `${isWhole ? `${write(schema)}.` : ''}${write(object.name)}${rest}` }); } }
+    tables(); routines('FUNCTION', true); const names = taken(), isWhole = levelOf(style, 'schema', 'join') === 'always' && schema; for (const object of shown(objects)) { const alias = style.joinAliases ? freeAlias(object.name, names) : undefined; for (const item of near) for (const condition of joinConditions(item, object, alias, write, objectOf(item.tableToken, item.schemaToken), style)) { const rest = `${alias ? ` ${alias}` : ''} on ${condition}`; add({ label: `${schema ? `${schema}.` : ''}${object.name}${rest}`, kind: 'join', insert: `${isWhole ? `${write(schema)}.` : ''}${write(object.name)}${rest}` }); } }
     modules();
   } else if (place === 'columns') { const target = used[0] ?? near[0]; if (target) { if (target.columns.length > 1) add({ label: target.columns.map(column => column.name).join(', '), tail: ` (${placed(target)})`, kind: 'columns', insert: `${target.columns.map(column => write(column.name)).join(', ')}${next[0] === ')' ? ') ' : ''}`, swallow: next[0] === ')' ? next[1] === ' ' ? 2 : 1 : 0 }); columnsOf(target); } keywords('query'); }
   else if (place === 'setting') { for (const item of near) columnsOf(item, near.length > 1 ? near : undefined); }
-  else if (['select', 'value', 'values', 'ordering', 'valueOrQuery', 'case'].includes(place)) { values(); if (place === 'select' && near.length === 1) every(near[0], near); if (place === 'case') keywords('when'); if (place === 'valueOrQuery') keywords('query'); schemaRows(); if (place === 'select') keywords('choice'); keywords('value'); ownRoutines('FUNCTION'); functions(); if (place !== 'ordering') add({ label: isUpper ? 'EXISTS' : 'exists', kind: 'keyword', insert: `${isUpper ? 'EXISTS' : 'exists'}($0)` }); }
+  else if (['select', 'value', 'values', 'ordering', 'valueOrQuery', 'case'].includes(place)) { values(); if (place === 'select' && near.length === 1) every(near[0], near); if (place === 'case') keywords('when'); if (place === 'valueOrQuery') keywords('query'); schemaRows(); if (place === 'select') keywords('choice'); keywords('value'); routines('FUNCTION'); functions(); if (place !== 'ordering') add({ label: isUpper ? 'EXISTS' : 'exists', kind: 'keyword', insert: `${isUpper ? 'EXISTS' : 'exists'}($0)` }); }
   else if (place === 'afterTable' || place === 'joinTable') { const item = near.findLast(other => other.end !== undefined && other.end <= start); if (item?.table && style.suggestAliases) add({ label: freeAlias(item.table, taken()), kind: 'alias', insert: `${freeAlias(item.table, taken())} `, swallow: next[0] === ' ' ? 1 : 0 }); if (place === 'joinTable') keywords('join'); keywords('afterTable'); }
   else if (place === 'afterAlias' || place === 'joinAlias') { if (place === 'joinAlias') keywords('join'); keywords('afterTable'); for (let at = found.length - 1; at >= 0; at--) if (/^as$/iu.test(found[at].label)) found.splice(at, 1); }
-  else if (place === 'column') { keywords('column', 'afterValue'); } else if (place === 'type') { keywords('type', 'constraint'); } else if (place === 'cast') { keywords('type'); } else if (place === 'afterGroup') { keywords('afterGroup', 'afterValue'); } else if (place === 'set') { keywords('set', 'afterValue'); } else if (place !== 'nothing' && place !== 'names') keywords(place);
+  else if (place === 'column') { keywords('column', 'afterValue'); } else if (place === 'afterGroup') { keywords('afterGroup', 'afterValue'); } else if (place === 'set') { keywords('set', 'afterValue'); } else if (place !== 'nothing' && place !== 'names') keywords(place);
   return { start: statement.start + start, end: statement.start + end, isWhole: Boolean(typed) && !isCut, place, items: typed ? meant(found, typed.toLowerCase(), place) : found };
 }
 
@@ -236,7 +322,7 @@ function suggestFrom(known, text, offset, options = {}) {
 /** Where an alias can stand without AS. */
 const NAMED = new Set(['column', 'afterTable', 'joinTable', 'afterAlias', 'updated']);
 /** What a data source calls its own. The other rows are words of SQL. */
-const isName = value => typeof value === 'string' && value !== '', NAMES = new Set(['table', 'view', 'column', 'alias', 'schema', 'join']), ROW_IDS = new Set(['_ROWID_', 'OID', 'ROWID']);
+const isName = value => typeof value === 'string' && value !== '', NAMES = new Set(['table', 'view', 'column', 'alias', 'schema', 'join', 'sequence', 'type']), ROW_IDS = new Set(['_ROWID_', 'OID', 'ROWID']);
 /**
  * The suggestions for typed letters. DataGrip has a word also for a letter in its middle, behind those that begin with it. But Enter takes
  * the first row, and it must not write over a name that nobody knows here: neither INTERSECT over the alias in `from crate t` nor DAYNAME over
@@ -257,11 +343,15 @@ function meant(found, typed, place) {
 // A data source can have more tables than anybody reads through, and giving them all to the editor at each key would hold up the typing. Of
 // more than so many names only those that are closest to what is typed are given.
 const MOST = 2000, namesIn = new WeakMap();
-/** The objects by their names in lower case. For very many of them this is kept with their catalog. */
-function namesOf(catalog, objects) {
-  const kept = objects.length > MOST ? namesIn.get(catalog) : undefined; if (kept) return kept;
-  const named = new Map(); for (const object of objects) { const key = String(object.name).toLowerCase(); if (!named.has(key)) named.set(key, object); }
-  if (objects.length > MOST) namesIn.set(catalog, named);
+/** Large catalogs keep an index by stored name, respecting the connection's casing rules. */
+function namesOf(catalog, objects, exact) {
+  const kept = objects.length > MOST ? namesIn.get(catalog) : undefined; if (kept?.exact === exact) return kept.named;
+  const named = new Map();
+  for (const object of objects) {
+    const key = exact ? object.name : String(object.name).toLowerCase();
+    if (!named.has(key)) named.set(key, object);
+  }
+  if (objects.length > MOST) namesIn.set(catalog, { exact, named });
   return named;
 }
 /** Those whose names have the typed letters in their order: first what was chosen lately, then what begins with them, then what has them together. */
@@ -283,7 +373,7 @@ const keyColumns = ({ columns = [], referencedColumns = [] }) => columns.map((co
 /** What joins a table to one that is there already: a foreign key from either side, or columns of the same name that are no key. */
 function joinConditions(item, object, alias, write, there, style = STYLE) {
   const has = (columns, name) => columns?.some(column => sameName(column.name, name)), side = (owner, name, kind, others) => { const level = levelOf(style, kind, 'join'); return level === 'always' || level === 'collisions' && has(others, name) ? `${owner}.${write(name)}` : write(name); };
-  const pairs = [], part = (mine, theirs) => { const sides = [side(write(item.alias), mine, item.hasAlias ? 'alias' : 'table', object.columns), side(alias ?? write(object.name), theirs, alias ? 'alias' : 'table', item.columns)]; return (style.invertJoin ? sides.reverse() : sides).join(' = '); }, add = list => { if (list.length) pairs.push(list.join(' and ')); };
+  const pairs = [], part = (mine, theirs) => { const sides = [side(item.spelling ?? write(item.alias), mine, item.hasAlias ? 'alias' : 'table', object.columns), side(alias ?? write(object.name), theirs, alias ? 'alias' : 'table', item.columns)]; return (style.invertJoin ? sides.reverse() : sides).join(' = '); }, add = list => { if (list.length) pairs.push(list.join(' and ')); };
   for (const key of object.foreignKeys ?? []) if (sameName(key.referencedTable ?? '', item.table ?? '')) add(keyColumns(key).map(([from, to]) => part(to, from))); for (const key of there?.foreignKeys ?? []) if (sameName(key.referencedTable ?? '', object.name)) add(keyColumns(key).map(([from, to]) => part(from, to)));
   if (pairs.length || !style.looseKeys || sameName(object.name, item.table ?? '')) return pairs;
   return item.columns.filter(column => !column.primaryKey && !/^id$/iu.test(column.name) && object.columns?.some(other => sameName(other.name, column.name) && !other.primaryKey)).map(column => part(column.name, object.columns.find(other => sameName(other.name, column.name)).name));

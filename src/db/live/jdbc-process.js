@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { inspectClasspath, classpathFingerprint, credentials, javaExecutable, jvmLanguage, maxLibraries, namesFrom, readReport, removeWorkerFolder } = require('../jdbc');
+const { inspectClasspath, classpathFingerprint, credentials, javaExecutable, jvmLanguage, maxLibraries, namesFrom, readReport, removeWorkerFolder, reportOperation } = require('../jdbc');
 const { words } = require('../sql-lexis');
 const { mayWrite } = require('./read-only');
 const source = require('./jdbc-worker-abort');
@@ -189,6 +189,9 @@ async function startJdbcProcess({ javaHome, profile, dialect, memory, signal, on
       schemas: async () => (await ask(['schemas'], { timeoutMs: READ_MS })).names ?? [],
       catalogs: async () => (await ask(['catalogs'], { timeoutMs: READ_MS })).names ?? [],
       tables: async ({ catalog = '', schema = '', limit = 2000 } = {}) => { const { tables = [], truncated = false } = await ask(['tables', catalog, schema, limit], { timeoutMs: LIST_MS }); return { tables, truncated }; },
+      routines: async ({ catalog = '', schema = '' } = {}) => readReport((await ask(['report', 'routines', catalog, schema], { timeoutMs: READ_MS })).report ?? [], 'routines'),
+      sequences: async ({ catalog = '', schema = '' } = {}) => readReport((await ask(['report', 'sequences', catalog, schema], { timeoutMs: READ_MS })).report ?? [], 'sequences'),
+      types: async ({ catalog = '', schema = '' } = {}) => readReport((await ask(['report', 'types', catalog, schema], { timeoutMs: READ_MS })).report ?? [], 'types'),
       columns: async ({ catalog = '', schema = '', table = '', limit = 20000 } = {}) => { const { columns = [], truncated = false } = await ask(['columns', catalog, schema, table, limit], { timeoutMs: table ? READ_MS : LIST_MS }); return { columns, truncated }; },
       /** The names of the columns of the primary key. */
       keys: async ({ catalog = '', schema = '', table }) => ((await ask(['keys', catalog, schema, table], { timeoutMs: READ_MS })).names ?? []).map(item => item.name),
@@ -197,7 +200,7 @@ async function startJdbcProcess({ javaHome, profile, dialect, memory, signal, on
       /** The foreign keys of a table, and with `incoming` those of other tables that point at it. */
       links: async ({ catalog = '', schema = '', table, incoming = false }) => (await ask(['links', catalog, schema, table, incoming ? 1 : 0], { timeoutMs: READ_MS })).links ?? [],
       /** What Database Explorer reads, in the shape of runJdbc. */
-      report: async ({ operation, sql = '', object = {}, maxRows = 200, signal: abort }) => readReport((await ask(['report', operation,
+      report: async ({ operation, sql = '', object = {}, maxRows = 200, signal: abort }) => readReport((await ask(['report', reportOperation(operation, object),
         ...operation === 'query' ? [sql, maxRows] : [object.catalog ?? '', object.schema ?? '', object.name ?? '']], { signal: abort, timeoutMs: READ_MS })).report ?? [], operation),
       async close() {
         if (closed) return;

@@ -317,7 +317,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
           profile.postgresql, profile.selectedVersion]);
         node.contextValue = active ? 'rocketbrain.jdbcProfileActive' : 'rocketbrain.jdbcProfile';
         node.iconPath = new vscode.ThemeIcon('database');
-        if (active) { node.description = '1'; node.children = () => connectedRows(node); }
+        if (active) { node.description = '1'; node.children = () => connectedRows(node, profile.postgresql ? 'postgresql' : dialectOf(profile.urlTemplate)); }
         else node.command = { command: 'rocketbrain.jdbc.openProfile', title: 'Connect', arguments: [profile.id] };
         return node;
        });
@@ -333,7 +333,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
          node.contextValue = active ? 'rocketbrain.jdbcProfileActive' : 'rocketbrain.jdbcProfile';
          node.iconPath = new vscode.ThemeIcon('database');
          if (row.driverStatus !== 'ready') node.tooltip = 'JDBC driver ' + row.driverStatus;
-         if (active) { node.description = '1'; node.children = () => connectedRows(node); }
+         if (active) { node.description = '1'; node.children = () => connectedRows(node, dialectOf(row.profile.jdbcUrl)); }
          else node.command = { command: 'rocketbrain.jdbc.openSource',
            title: 'Connect', arguments: [{ sourceId: row.id }] };
          return node;
@@ -346,7 +346,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   const treeRows = createTreeRows(vscode, () => database?.explorerViewOptions?.read() ?? viewDefaults);
   let catalogSeen;
   /** The rows below a connected source: the catalog its connection read. */
-  function connectedRows(parent) {
+  function connectedRows(parent, dialect) {
     const here = () => parent.profileId === api.active()?.id && (!parent.sourceId || sourceAdapter.active()?.id === parent.sourceId);
     if (!here()) return [];
     const catalog = api.catalog(), connectionId = api.connectionId();
@@ -354,14 +354,14 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     const plans = api.supportsPostgreSqlPlans();
     // A row reads its table by its number in the list of this connection. Another connection of the same source numbers its objects anew.
     const current = () => here() && api.connectionId() === connectionId;
-    return schemaRows(treeRows, parent, { loadedAt: catalogSeen.at, truncated: catalog.truncated, schemas: schemasOf(catalog.objects, catalog.connection, (object, index) => {
+    return schemaRows(treeRows, parent, { loadedAt: catalogSeen.at, truncated: catalog.truncated, dialect, schemas: schemasOf(catalog.objects, catalog.connection, (object, index) => {
       const contextValue = !plans ? undefined : ['TABLE', 'BASE TABLE'].includes(object.kind) ? 'rocketbrain.jdbcObjectTable' : ['VIEW', 'MATERIALIZED VIEW'].includes(object.kind) ? 'rocketbrain.jdbcObjectView' : undefined;
       const objectTarget = { profileId: parent.profileId, sourceId: parent.sourceId, connectionId, objectIndex: index, object: { ...object } };
       const details = async () => { const detail = await readRow(index, current).catch(error => { throw tellingError(error); }); return detail && current() ? driverDetail(detail, dialectOf(api.consoleRoute().credential.url)) : unread(); };
       // A double-click opens a row of a PostgreSQL profile by its context value (src/db/explorer-selection-vscode.js). A command would open it once more.
       return { row: { kind: 'jdbc-object', objectIndex: index, object: { ...object }, objectTarget, isCurrent: current, contextValue,
         ...(!contextValue && { command: { command: 'rocketbrain.jdbc.openObjectData', title: 'Open Data', arguments: [objectTarget] } }) }, details };
-    }) });
+    }, catalog) });
   }
   database?.attachJdbcSource(explorer);
 

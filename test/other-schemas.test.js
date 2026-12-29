@@ -42,6 +42,67 @@ test('functions that the user made can be called, procedures behind CALL', () =>
 
 const documentOf = (text, id = 'console') => ({ languageId: 'sql', uri: { toString: () => id, scheme: 'file' }, getText: () => text, lineAt: line => ({ text: text.split('\n')[line] }), offsetAt: ({ line, character }) => text.split('\n').slice(0, line).reduce((sum, row) => sum + row.length + 1, 0) + character });
 
+test('NEXT VALUE FOR offers sequences in scope, without reading a value or offering a table', () => {
+  const catalog = { database: 'STORE', sequences: [{ name: 'INVOICE_SEQ' }, { name: 'Id' }], tables: [{ name: 'INVOICE' }] };
+  const others = [{ database: 'ARCHIVE', sequences: [{ name: 'Bill Seq' }], tables: [{ name: 'LEDGER' }] }];
+  for (const dialect of ['h2', 'hsqldb', 'derby', 'firebird']) {
+    const at = (sql, more) => rows(sql, { dialect, catalog, others, schemas: [], ...more }).filter(row => row.kind !== 'schema').map(row => row.insert);
+    assert.deepEqual(at('values (next value for |)'), ['INVOICE_SEQ', '"Id"']);
+    assert.deepEqual(at('select next /* note */ value for inv|'), ['INVOICE_SEQ', '"Id"']);
+    assert.deepEqual(at('select next value for missing.|'), []);
+    if (dialect !== 'firebird') {
+      assert.deepEqual(at('select next value for ARCHIVE.|'), ['"Bill Seq"']);
+      assert.deepEqual(at('select next value for |', { isWide: true }), ['INVOICE_SEQ', '"Id"', 'ARCHIVE."Bill Seq"']);
+      assert.deepEqual(at('select next value for store.|', { style: { basic: 'always' } }), ['INVOICE_SEQ', '"Id"']);
+    }
+    assert.ok(!at('select * from |').includes('INVOICE_SEQ'));
+  }
+});
+
+test('user types are offered in casts and column declarations, including an explicit schema', () => {
+  const catalog = { database: 'public', types: [{ name: 'status' }, { name: 'New Name' }] };
+  const others = [{ database: 'history', types: [{ name: 'old_status' }], tables: [{ name: 'ledger' }] }];
+  const at = sql => rows(sql, { dialect: 'postgresql', catalog, others }).filter(row => !['schema', 'keyword'].includes(row.kind)).map(row => row.insert);
+  for (const sql of ['select value::|', 'create table t (id int, flag |)', 'select cast(x as |)']) assert.deepEqual(at(sql), ['status', '"New Name"'], sql);
+  for (const sql of ['select value::history.|', 'select cast(x as history.|)', 'create table t (flag history.|)']) assert.deepEqual(at(sql), ['old_status'], sql);
+  assert.deepEqual(at('select value::missing.|'), []);
+  assert.ok(!at('select * from |').includes('status'));
+});
+
+test('quoted schema names can differ from the current schema just by case, even beyond the wide list limit', async () => {
+  const catalog = { database: 'main', tables: [{ name: 'things', columns: columns('id') }] };
+  const other = { database: 'Main', tables: [{ name: 'things', columns: columns('value') }], routines: [{ name: 'tag', type: 'FUNCTION' }] };
+  const reader = { key: () => 1, schemas: async () => ['main', ...Array.from({ length: 16 }, (_, i) => 's' + i), 'Main'],
+    schemaOf: async (_, name) => name === 'Main' ? other : { database: name } };
+  const beside = await createOtherSchemas({ reader }).of(documentOf(''), { current: 'main', sql: 'select "Main".', caseSensitive: true, isWide: true });
+  assert.equal(beside.others.length, 12);
+  assert.ok(beside.others.includes(other));
+  const inserts = (marked, kind, isWide = false) => rows(marked, { dialect: 'postgresql', catalog, ...beside, isWide }).filter(item => item.kind === kind).map(item => item.insert);
+  assert.deepEqual(inserts('select t.| from "Main".things t', 'column'), ['"value"']);
+  assert.deepEqual(inserts('select t.| from Main.things t', 'column'), ['id']);
+  assert.deepEqual(inserts('select t.| from "Main"."Things" t', 'column'), []);
+  assert.deepEqual(inserts('select "Main".|', 'function'), ['tag($0)']);
+  assert.deepEqual(inserts('select Main.|', 'function'), []);
+  assert.ok(inserts('select |', 'function', true).includes('"Main".tag($0)'));
+  assert.ok(inserts('select |', 'schema').includes('"Main".'));
+});
+
+test('table macros belong in FROM and JOIN, scalar macros in expressions, including qualified names', () => {
+  const catalog = { database: 'main', routines: [{ name: 'qa price', type: 'FUNCTION' }, { name: 'qa rows', type: 'FUNCTION', table: true }] };
+  const macros = marked => rows(marked, { dialect: 'duckdb', catalog, others: [], schemas: [] }).filter(item => item.label.startsWith('qa ')).map(item => item.insert);
+  for (const sql of ['select * from |', 'select * from main.|', 'select * from t join |', 'select * from t, main.|']) assert.deepEqual(macros(sql), ['"qa rows"($0)'], sql);
+  for (const sql of ['select |', 'select main.|']) assert.deepEqual(macros(sql), ['"qa price"($0)'], sql);
+  for (const sql of ['insert into main.|', 'update |', 'call |']) assert.deepEqual(macros(sql), [], sql);
+});
+
+test('a long list of routines is narrowed again when more letters are typed', () => {
+  const catalog = { database: 'main', routines: Array.from({ length: 5000 }, (_, i) => ({ name: `qa_${i}`, type: 'FUNCTION' })) };
+  const ask = text => suggestSql(text, text.length, { dialect: 'postgresql', catalog });
+  assert.equal(ask('select main.qa').items.length, 2000);
+  assert.equal(ask('select main.qa').isWhole, false);
+  assert.equal(ask('select main.qa_4999').items[0].insert, 'qa_4999($0)');
+});
+
 test('MySQL and MariaDB answer from what was read, and only the schemas that are named or asked for are taken up', async () => {
   const loaded = [], sources = { shown: id => { if (id !== 'a') throw Error('unknown'); return ['shop', 'cellar', 'attic', 'information_schema']; }, load: async (id, name) => { loaded.push(name); if (name === 'attic') throw Error('The file is broken.'); return name === 'cellar' ? cellar : undefined; } };
   const schemas = createOtherSchemas({ sources }), ask = (sql, isWide) => schemas.of(documentOf(sql), { id: 'a', current: 'shop', sql, isWide });

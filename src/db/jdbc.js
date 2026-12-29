@@ -17,6 +17,7 @@ const { driverDetails } = require('./connection-test-diagnostics');
 const { engineSentence, withEngineSentence, withoutPassword } = require('./jdbc-safe-error');
 const { credentialFreeJdbcUrl } = require('./jdbc-url-credentials');
 const { firebirdUrlWithCharacterSet } = require('./firebird-jdbc-route');
+const { brackets } = require('./table-ddl');
 const source = require('./jdbc-worker-source.json');
 const sessionSource = require('./jdbc-session-worker-source');
 
@@ -180,12 +181,17 @@ function tellerOf({ url, password }) {
 }
 
 function wire(value) { return Buffer.from(String(value), 'utf8').toString('base64'); }
+const reportOperation = (operation, object) => operation === 'describe' && /^(?:materialized )?view$/iu.test(object?.kind) ? 'describeView' : operation;
 
 function response(output, operation, onDriverLog, tell = () => undefined) {
   const isPlan = planOperations.has(operation);
   const lines = output.trimEnd().split(/\r?\n/);
-  const columns = [], rows = [], objects = [], keys = [], links = [], indexes = [], untold = [];
-  let connection, truncated, plan, relation, updated, gone = false;
+  const columns = [], rows = [], objects = [], routines = [], sequences = [], types = [], keys = [], links = [], indexes = [], untold = [];
+  const checks = [], triggers = new Map(), partial = new Set();
+  let triggerEvents = 0, viewDefinition, tableComment;
+  const identities = new Map();
+  const integer = value => typeof value === 'string' && /^-?\d{1,40}$/u.test(value);
+  let connection, truncated, routinesTruncated, sequencesTruncated, typesTruncated, plan, relation, updated, gone = false;
   for (const line of lines) {
     const [marker, type, ...encoded] = line.split('\t');
     if (marker !== protocol) throw fail('PROTOCOL', 'The JDBC driver returned an unsupported response.');
@@ -247,9 +253,25 @@ function response(output, operation, onDriverLog, tell = () => undefined) {
     } else if (type === 'I' && operation === 'catalog' && fields.length === 8) {
       const [product, version, driver, driverVersion, catalog, schema, fold, mark] = fields;
       connection = { product, version, driver, driverVersion, catalog, schema, names: namesFrom(fold, mark) };
-    } else if (type === 'T' && operation === 'catalog' && fields.length === 4 && objects.length < 5000) {
-      const [catalog, schema, name, kind] = fields;
-      objects.push({ catalog, schema, name, kind });
+    } else if (type === 'T' && operation === 'catalog' && (fields.length === 4 || fields.length === 5 && fields[4]?.length <= 1000) && objects.length < 5000) {
+      const [catalog, schema, name, kind, comment] = fields;
+      objects.push({ catalog, schema, name, kind, ...(comment && { comment }) });
+    } else if (type === 'B' && (operation === 'catalog' || operation === 'routines') && routinesTruncated === undefined && routines.length < 5000 &&
+        fields.length === 3 && ['FUNCTION', 'PROCEDURE', 'TABLE_FUNCTION'].includes(fields[0]) && fields[1] && listedName(fields[1]) && (fields[2] === null || listedName(fields[2]))) {
+      const [kind, name, specific] = fields;
+      routines.push({ ...(kind === 'TABLE_FUNCTION' ? { type: 'FUNCTION', table: true } : { type: kind }), name, ...(specific && { specific }) });
+    } else if (type === 'V' && operation === 'catalog' && fields.length === 1 && ['true', 'false'].includes(fields[0]) && routinesTruncated === undefined) {
+      routinesTruncated = fields[0] === 'true';
+    } else if (type === 'B' && (operation === 'catalog' || operation === 'sequences') && sequencesTruncated === undefined && sequences.length < 5000 &&
+        fields.length === 3 && fields[0] === 'SEQUENCE' && fields[1] && listedName(fields[1]) && fields[2] === null) {
+      sequences.push({ name: fields[1] });
+    } else if (type === 'Y' && operation === 'catalog' && fields.length === 1 && ['true', 'false'].includes(fields[0]) && sequencesTruncated === undefined) {
+      sequencesTruncated = fields[0] === 'true';
+    } else if (type === 'B' && (operation === 'catalog' || operation === 'types') && typesTruncated === undefined && types.length < 5000 &&
+        fields.length === 3 && fields[0] === 'TYPE' && fields[1] && listedName(fields[1]) && fields[2] === null) {
+      types.push({ name: fields[1] });
+    } else if (type === 'TYPES' && operation === 'catalog' && fields.length === 1 && ['true', 'false'].includes(fields[0]) && typesTruncated === undefined) {
+      typesTruncated = fields[0] === 'true';
     } else if (type === 'C' && ['query', 'describe'].includes(operation) && fields.length === 6 && columns.length < (operation === 'query' ? 250 : 5000)) {
       const [name, jdbcType, typeName, nullable, precision, scale] = fields;
       columns.push({ name, jdbcType: Number(jdbcType), typeName, nullable: nullable === '1' || nullable === 'YES' ? true :
@@ -260,10 +282,34 @@ function response(output, operation, onDriverLog, tell = () => undefined) {
       // The driver of Firebird says both of a column that numbers itself.
       Object.assign(columns.at(-1), { ...(comment && { comment }), ...(defaultValue && { defaultValue: defaultValue.trim() }),
         ...(autoIncrement === 'YES' ? { autoIncrement: true } : generated === 'YES' && { generated: true }) });
-    } else if (type === 'K' && operation === 'describe' && fields.length === 3) keys.push(fields);
+    } else if (type === 'IDENTITY' && operation === 'describe' && fields.length === 7 && listedName(fields[0]) &&
+        !identities.has(fields[0]) && identities.size < columns.length && ['ALWAYS', 'BY DEFAULT'].includes(fields[1]) &&
+        integer(fields[2]) && integer(fields[3]) && !/^-?0+$/u.test(fields[3]) && ['YES', 'NO'].includes(fields[6]) &&
+        (fields[4] === null && fields[5] === null || integer(fields[4]) && integer(fields[5]))) {
+      const [name, mode, start, increment, min, max, cycle] = fields;
+      identities.set(name, { mode, start, increment, min, max, cycle: cycle === 'YES' });
+    } else if (type === 'COMMENT' && operation === 'describe' && fields.length === 1 && tableComment === undefined &&
+        fields[0] && Buffer.byteLength(fields[0]) <= 65536 && !fields[0].includes('\0')) tableComment = fields[0];
+    else if (type === 'K' && operation === 'describe' && fields.length === 3) keys.push(fields);
     else if (type === 'X' && operation === 'describe' && fields.length === 8) links.push(fields);
     else if (type === 'N' && operation === 'describe' && fields.length === 4) indexes.push(fields);
-    else if (['U', 'Q', 'J'].includes(type) && operation === 'describe' && fields.length === 2) untold.push([type, ...fields]);
+    else if (type === 'VIEW' && operation === 'describe' && viewDefinition === undefined && fields.length === 1 &&
+        fields[0]?.trim() && Buffer.byteLength(fields[0]) <= 65536) viewDefinition = fields[0];
+    else if (type === 'CHECK' && operation === 'describe' && checks.length < 500 && fields.length === 2 &&
+        (fields[0] === null || listedName(fields[0])) && fields[1]?.trim() && Buffer.byteLength(fields[1]) <= 65536) {
+      const [name, value] = fields, expression = value.trim();
+      // PostgreSQL, DuckDB and Firebird include the keyword. Keep any suffix such as NO INHERIT.
+      const text = /^check\s*\(/iu.test(expression) ? expression.replace(/^check\s*/iu, '') : brackets(expression);
+      checks.push({ name, number: checks.length + 1, text });
+    } else if (type === 'TRIGGER' && operation === 'describe' && triggerEvents < 500 && fields.length === 3 &&
+        fields[0] && fields.every(listedName) && fields[1].trim() && fields[2].trim()) {
+      const [name, timing, event] = fields;
+      ++triggerEvents;
+      if (!triggers.has(name)) triggers.set(name, { name, timing: timing.trim().toLowerCase(), events: new Set() });
+      triggers.get(name).events.add(event.trim().toLowerCase());
+    } else if (type === 'PARTIAL' && operation === 'describe' && fields.length === 1 && ['checks', 'triggers', 'comments'].includes(fields[0])) partial.add(fields[0]);
+    else if (operation === 'describe' && fields.length === 2 && (['U', 'Q', 'J'].includes(type) ||
+      type === 'GENERATION' && ['virtual', 'unknown'].includes(fields[1]))) untold.push([type, ...fields]);
     else if (type === 'G' && operation === 'describe' && fields.length === 1 && !columns.length) gone = true;
     else if (type === 'R' && operation === 'query' && rows.length < 500 && fields.length === columns.length) rows.push(fields);
     else if (type === 'D' && !isPlan && operation !== 'grid-update' && fields.length === 1 && ['true', 'false'].includes(fields[0]) &&
@@ -271,7 +317,8 @@ function response(output, operation, onDriverLog, tell = () => undefined) {
     else throw fail('PROTOCOL', 'The JDBC driver returned an unsupported response.');
   }
   const incomplete = isPlan ? !plan : operation === 'grid-update' ? !updated :
-    truncated === undefined || operation === 'catalog' && !connection || operation === 'query' && !columns.length ||
+    truncated === undefined || operation === 'catalog' && (!connection || routines.length && routinesTruncated === undefined ||
+      sequences.length && sequencesTruncated === undefined || types.length && typesTruncated === undefined) || operation === 'query' && !columns.length ||
       operation === 'grid-read' && (!relation || columns.length < 2);
   if (incomplete) {
     throw fail('PROTOCOL', 'The JDBC driver response is incomplete.');
@@ -279,16 +326,27 @@ function response(output, operation, onDriverLog, tell = () => undefined) {
   if (isPlan) return plan;
   if (operation === 'grid-update') return updated;
   if (operation === 'grid-read') return { relation, columns, rows, truncated };
-  if (operation === 'catalog') return { connection, objects, truncated };
+  if (operation === 'catalog') return { connection, objects, truncated, ...(routinesTruncated !== undefined && { routines, routinesTruncated }),
+    ...(sequencesTruncated !== undefined && { sequences, sequencesTruncated }), ...(typesTruncated !== undefined && { types, typesTruncated }) };
+  if (operation === 'routines') return { routines, truncated };
+  if (operation === 'sequences') return { sequences, truncated };
+  if (operation === 'types') return { types, truncated };
   if (operation === 'query') return { columns, rows, truncated };
   const parts = constraints(keys, links, indexes);
+  if (tableComment !== undefined && !gone) parts.comment = tableComment;
+  for (const column of columns) if (column.autoIncrement && identities.has(column.name)) column.identity = identities.get(column.name);
+  if (viewDefinition !== undefined && !gone) parts.viewDefinition = viewDefinition;
   for (const [type, name, told] of untold) {
     const column = columns.find(item => item.name === name), index = parts.indexes.find(item => item.name === name);
     if (type === 'Q' && column) Object.assign(column, { generated: true, defaultValue: told ?? undefined });
+    if (type === 'GENERATION' && column?.generated) column.generation = told;
     if (type === 'J' && index) index.definition = told;
     // The columns of a key have no direction.
     if (type === 'U' && index) parts.keys.push({ name: told, primary: false, columns: index.columns.map(column => column.replace(/ desc$/u, '')), index: name });
   }
+  if (checks.length) parts.checks = checks;
+  if (triggers.size) parts.triggers = [...triggers.values()].map(({ name, timing, events }) => ({ name, event: `${timing} ${[...events].join(' or ')}` }));
+  for (const key of partial) parts[`${key}Truncated`] = true;
   return { columns, ...parts, truncated, ...(gone && { gone }) };
 }
 
@@ -430,7 +488,7 @@ async function runJdbc({ javaHome, profile, credential, operation, sql = '', obj
       throw fail('JAR', 'The JDBC JAR bytes changed. Review the driver version before launching it.');
     }
     await fs.writeFile(paths.worker, source, { flag: 'wx', mode: 0o600 });
-    const result = await execute(java, operation, paths.folder, [profile.sha256, driver, auth.url, auth.user, auth.password, operation,
+    const result = await execute(java, operation, paths.folder, [profile.sha256, driver, auth.url, auth.user, auth.password, reportOperation(operation, object),
       payload, ...names,
       maxRows, approved.length - 1, ...approved.slice(1).map(item => item.sha256),
        profile.postgresql?.database || '', profile.postgresql?.schema || '', logLevel,
@@ -544,7 +602,8 @@ async function openJdbcSession({ javaHome, profile, credential, signal }) {
         }
         const fields = operation === 'query' ? [sql, maxRows] : operation === 'describe' ?
           [object.catalog ?? '', object.schema ?? '', object.name ?? ''] : [];
-        const job = tail.then(() => frame(operation, [operation, ...fields.map(wire)], requestSignal));
+        const request = [reportOperation(operation, object), ...fields.map(wire)];
+        const job = tail.then(() => frame(operation, request, requestSignal));
         tail = job.catch(() => {});
         return job;
       },
@@ -573,4 +632,4 @@ async function openJdbcSession({ javaHome, profile, credential, signal }) {
 }
 
 module.exports = { listedName, examineChosenDriver, examineJdbcDriver, runJdbc, openJdbcSession, namesFrom, readReport, reportQuery, inspectClasspath, credentials, classpathFingerprint, maxLibraries, javaExecutable,
-  jvmLanguage, removeWorkerFolder, copyJdbcDriverArtifact: driverCopy };
+  jvmLanguage, removeWorkerFolder, reportOperation, copyJdbcDriverArtifact: driverCopy };

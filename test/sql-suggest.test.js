@@ -85,10 +85,21 @@ test('the editor gets the order, the ranges and what was chosen lately', async (
   const sorted = async () => { const found = await list.provideCompletionItems(document, new Position(1, 9)); return [...found.items].sort((a, b) => a.sortText < b.sortText ? -1 : 1); }, first = await sorted();
   assert.deepEqual(first.slice(0, 2).map(item => [item.label.label, item.label.detail, item.label.description, item.kind]), [['id', ' (main.crate)', 'integer', 'Field'], ['label', ' (main.crate)', 'text', 'Field']]); assert.deepEqual([first[1].range.inserting.start.character, first[1].range.inserting.end.character], [7, 9]);
   const upper = first.find(item => item.label.label === 'upper'); assert.equal(upper.insertText.value, 'upper($0)'); commands.get(upper.command.command)(...upper.command.arguments); assert.equal((await sorted())[0].label.label, 'upper');
+  const special = { tables: [{ name: 'cost$0', columns: [] }], routines: [{ name: 'due$1$x$0', type: 'FUNCTION' }] };
+  const jdbc = registerSqlSuggestions(vscode, { dialectOf: () => 'postgresql', catalogOf: () => special });
+  const offered = async sql => (await jdbc.provideCompletionItems({ getText: () => sql, offsetAt: () => sql.length }, new Position(0, sql.length))).items;
+  assert.equal((await offered('select * from ')).find(row => row.label.label === 'cost$0').insertText, '"cost$0"');
+  assert.equal((await offered('select ')).find(row => row.label.label === 'due$1$x$0').insertText.value, '"due\\$1\\$x\\$0"($0)');
 });
 
 test('the structure of a data source is kept for the time before it is connected', async () => {
   const files = new Map(), writes = [], vscode = { Uri: { joinPath: (folder, name) => `${folder}/${name}` }, workspace: { fs: { readFile: async file => { if (!files.has(file)) throw Error('none'); return files.get(file); }, writeFile: async (file, bytes) => { writes.push(file); files.set(file, bytes); }, createDirectory: async () => {} } } };
   const first = keptStructures(vscode, 'structures'); assert.equal(await first.read('a'), undefined); await first.keep('a', { ...catalog, dialect: 'sqlite', password: 'secret' }); await first.keep('a', { ...catalog, dialect: 'sqlite' }); assert.equal(writes.length, 1, 'the same structure is written once'); assert.doesNotMatch(files.get(writes[0]).toString(), /secret/u);
   const second = keptStructures(vscode, 'structures'), read = await second.read('a'); assert.deepEqual([read.database, read.dialect, read.tables.map(item => item.name), read.tables[3].foreignKeys], ['main', 'sqlite', ['crate', 'shelf', 'rel_box', 'part'], [{ columns: ['crate_id'], referencedTable: 'crate', referencedColumns: ['id'] }]]); assert.deepEqual(suggestSql('select * from ', 14, { dialect: 'sqlite', catalog: read }).items.slice(0, 2).map(item => item.label), ['crate', 'shelf']); assert.equal(await second.read('b'), undefined);
+  await first.keep('jdbc', { dialect: 'h2', naming: { fold: 'lower', mark: '"', user: 'private' }, tables: [{ name: 'items' }],
+    routines: [{ name: 'price', type: 'FUNCTION', definition: 'private' }, { name: 'refresh_all', type: 'PROCEDURE', specific: 'private' }] });
+  const saved = await second.read('jdbc');
+  assert.doesNotMatch(JSON.stringify(saved), /private/u);
+  assert.equal(suggestSql('select * from ', 14, { dialect: 'h2', catalog: saved }).items[0].insert, 'items');
+  assert.deepEqual(suggestSql('call ', 5, { dialect: 'h2', catalog: saved }).items.map(item => item.insert), ['refresh_all($0)']);
 });

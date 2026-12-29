@@ -132,6 +132,34 @@ async function sampleRelation(engine, expression, opts) {
     rows, clippedCells: cut.length, ...(cut.length && { cut }), truncated: data.length > maxRows };
 }
 
+// Only Database Explorer needs these. Keep the limits independent of the numbered
+// table and view list used to validate Open Data requests.
+async function duckDbNames(engine, opts) {
+  let rows;
+  try {
+    rows = await engine(`(SELECT schema_name AS schema, function_name AS name, function_type AS kind
+      FROM duckdb_functions() WHERE NOT internal AND database_name = current_database()
+      AND function_type IN ('macro', 'table_macro') ORDER BY schema, name, kind LIMIT 501)
+      UNION ALL
+      (SELECT schema_name AS schema, sequence_name AS name, 'sequence' AS kind
+      FROM duckdb_sequences() WHERE database_name = current_database() ORDER BY schema, name LIMIT 501)
+      UNION ALL
+      (SELECT schema_name AS schema, type_name AS name, 'type' AS kind
+      FROM duckdb_types() WHERE NOT internal AND database_name = current_database() ORDER BY schema, name LIMIT 501)`, opts);
+  } catch (error) {
+    if (!['ROCKETBRAIN_DUCKDB_QUERY', 'ROCKETBRAIN_DUCKDB_OUTPUT'].includes(error.code)) throw error;
+    return { routines: [], sequences: [], types: [], routinesTruncated: true, sequencesTruncated: true, typesTruncated: true };
+  }
+  const routines = [], sequences = [], types = [];
+  for (const { schema, name, kind } of rows) {
+    if (kind === 'sequence') sequences.push({ schema, name });
+    else if (kind === 'type') types.push({ schema, name });
+    else if (kind === 'macro' || kind === 'table_macro') routines.push({ schema, name, type: 'FUNCTION', ...(kind === 'table_macro' && { table: true }) });
+  }
+  return { routines: routines.slice(0, 500), sequences: sequences.slice(0, 500), types: types.slice(0, 500),
+    routinesTruncated: routines.length > 500, sequencesTruncated: sequences.length > 500, typesTruncated: types.length > 500 };
+}
+
 async function openDuckDb(clientPath, databasePath, options = {}) {
   const client = await localFile(clientPath, 'DuckDB executable');
   if (path.basename(clientPath).toLowerCase() !== (process.platform === 'win32' ? 'duckdb.exe' : 'duckdb')) {
@@ -175,7 +203,7 @@ async function openDuckDb(clientPath, databasePath, options = {}) {
       SELECT schema_name AS schema, view_name AS name, 'view' AS kind, NULL AS estimated_rows
       FROM duckdb_views() WHERE NOT internal AND database_name = current_database()
     ) t ORDER BY schema, name, kind LIMIT 501`, opts);
-    return { objects: objects.slice(0, 500), truncated: objects.length > 500 };
+    return { objects: objects.slice(0, 500), truncated: objects.length > 500, ...(opts.schemaNames && await duckDbNames(engine, opts)) };
   }
 
   async function describe(object, opts = {}) {
@@ -241,4 +269,4 @@ async function openDuckDb(clientPath, databasePath, options = {}) {
     extensions: extensions.inventory, manageExtension: extensions.manage };
 }
 
-module.exports = { openDuckDb };
+module.exports = { openDuckDb, duckDbNames };

@@ -79,7 +79,7 @@ function nameAt(tokens, at) {
   if (!named(tokens[at])) return undefined;
   const parts = [tokens[at].name];
   while (tokens[at + 1]?.mark === '.' && named(tokens[at + 2])) { at += 2; parts.push(tokens[at].name); }
-  return { name: parts.at(-1), schema: parts.at(-2), start: tokens[at].start, next: at + 1 };
+  return { name: parts.at(-1), schema: parts.at(-2), qualifier: parts.at(-3), start: tokens[at].start, next: at + 1 };
 }
 /** The tokens in the parentheses that open at `at`, and the place after them. */
 function group(tokens, at) {
@@ -187,7 +187,7 @@ function createReader(text, file, outline, state) {
       else if (is(token, 'AUTO_INCREMENT', 'AUTOINCREMENT', 'IDENTITY')) made.autoIncrement = true;
       else if (is(token, 'CHECK')) { const inside = group(tokens, at + 1); if (inside) { table.checks.push({ name, text: slice(inside.inside) }); at = inside.next - 1; } }
       else if (is(token, 'REFERENCES')) { const target = references(tokens, at + 1); if (target) { made.foreignKey = true; table.foreignKeys.push({ name, columns: own, table: target.table, referenced: target.referenced }); at = target.next - 1; } }
-      else if (is(token, 'DEFAULT')) {
+      else if (is(token, 'DEFAULT') && !is(tokens[at - 1], 'BY')) {
         const stop = valueEnd(tokens, at + 1);
         made.defaultValue = slice(tokens.slice(at + 1, stop)); at = stop - 1;
       } else continue;
@@ -215,6 +215,22 @@ function createReader(text, file, outline, state) {
 
   /** Reads one statement. The answer is false when the table it is about was not made yet. */
   return function statement(tokens) {
+    if (is(tokens[0], 'COMMENT') && is(tokens[1], 'ON') && (is(tokens[2], 'TABLE', 'COLUMN', 'VIEW') || is(tokens[2], 'MATERIALIZED') && is(tokens[3], 'VIEW'))) {
+      const target = nameAt(tokens, is(tokens[2], 'MATERIALIZED') ? 4 : 3), column = is(tokens[2], 'COLUMN');
+      if (!target || !is(tokens[target.next], 'IS') || column && !target.schema) return;
+      const owner = column ? { name: target.schema, schema: target.qualifier } : target;
+      const table = find(owner, ['table', 'view', 'materialized view']);
+      if (!table) return false;
+      const entry = column ? table.columns.find(item => fold(item.name) === fold(target.name)) : table;
+      if (!entry) return;
+      const escaped = is(tokens[target.next + 1], 'E'), value = tokens[target.next + (escaped ? 2 : 1)];
+      if (is(value, 'NULL')) delete entry.comment;
+      else if (value?.kind === 'string' && text[value.start] === "'" && text[value.end - 1] === "'") {
+        const literal = text.slice(value.start + 1, value.end - 1).replaceAll("''", "'");
+        entry.comment = escaped ? literal.replaceAll('\\\\', '\\') : literal;
+      }
+      return;
+    }
     if (is(tokens[0], 'USE') && named(tokens[1])) { state.schema = tokens[1].name; return; }
     if (is(tokens[0], 'SET') && is(tokens[1], 'SEARCH_PATH')) { const first = tokens.slice(2).find(token => named(token) && !is(token, 'TO')); if (first) state.schema = first.name; return; }
     if (is(tokens[0], 'DROP') && is(tokens[1], 'TABLE', 'VIEW', 'MATERIALIZED')) {

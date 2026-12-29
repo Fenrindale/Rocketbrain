@@ -82,6 +82,8 @@ jobs:
         shell: pwsh
         run: |
           $env:ROCKETBRAIN_CODEOSS_SOURCE = Join-Path $env:RUNNER_TEMP 'rocketbrain-codeoss/CodeOSS'
+          node --test --test-concurrency=3 test/database-tree.test.js test/database-tree-menu.test.js test/driver-source-rows.test.js test/jdbc-definitions.test.js test/tree-objects-definitions.test.js test/ddl-dump.test.js test/ddl-data-source.test.js test/other-schemas.test.js test/sql-completion-settings.test.js test/sql-suggest.test.js test/sql-suggest-kept.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'Database Explorer, JDBC definitions or SQL completion failed.' }
           node --test test/db-ddl-tab-label-pinned-uri.test.js
           if ($LASTEXITCODE -ne 0) { throw 'Pinned URI contract test failed.' }
           node --test test/many-edits.test.js

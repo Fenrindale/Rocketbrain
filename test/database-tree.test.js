@@ -94,6 +94,50 @@ test('what a driver tells about a table becomes its folders', () => {
   assert.deepEqual(schemasOf([], { catalog: 'app' }, () => ({})), [{ name: 'app', objects: [] }]);
 });
 
+test('JDBC routines and sequences belong to the requested schema even when it has no tables', async () => {
+  const catalog = { routines: [{ name: 'GET_2', type: 'FUNCTION', specific: 'GET_2_1' }, { name: 'GET_2', type: 'FUNCTION', specific: 'GET_2_2' },
+    { name: 'GET_10', type: 'PROCEDURE' }], sequences: [{ name: 'COUNT_ID' }], sequencesTruncated: true };
+  const schemas = schemasOf([{ schema: 'B', kind: 'TABLE', name: 'GET_2' }], { schema: 'A' }, () => ({ details: () => ({}) }), catalog);
+  assert.deepEqual(schemas.map(item => [item.name, item.routines?.length, item.sequences?.length]), [['A', 3, 1], ['B', undefined, undefined]]);
+  const options = { ...defaults }, rows = createTreeRows(vscode, () => options), [a, b] = rows.outlineRows(new TreeItem('source'), { schemas });
+  assert.deepEqual(await lines(b), ['tables | 1', '  GET_2']);
+  assert.deepEqual(await lines(a), ['routines | 3', '  GET_2 | function', '  GET_2 | function', '  GET_10 | procedure', 'sequences | 1+', '  COUNT_ID']);
+  const [one, two] = a.children()[0].children();
+  assert.notEqual(one.id, two.id);
+  assert.notEqual(one.tooltip, two.tooltip);
+  assert.match(a.children()[1].tooltip, /incomplete/u);
+  Object.assign(options, { separateRoutines: true, elementsUnderSchema: true });
+  assert.deepEqual(a.children().slice(0, 3).map(line), ['procedures | 1', 'functions | 2', 'sequences | 1+']);
+  for (const folder of a.children().slice(3)) assert.deepEqual(await folder.children(), []);
+  Object.assign(options, { groupSchemaObjects: false, elementsUnderSchema: false, hiddenKinds: ['sequence'], objectsByPrefix: true });
+  assert.deepEqual(await lines(a), ['GET_ | 3', '  GET_2 | function', '  GET_2 | function', '  GET_10 | procedure']);
+  Object.assign(options, { groupSchemaObjects: true, hiddenKinds: ['routine'] });
+  assert.deepEqual(await lines(a), ['sequences | 1+', '  COUNT_ID']);
+});
+
+test('a type-only schema is kept when the driver also lists other schemas', async () => {
+  const options = { ...defaults }, rows = createTreeRows(vscode, () => options);
+  const schemas = schemasOf([{ schema: 'B', name: 'ITEM', kind: 'TABLE' }], { schema: 'A' }, () => ({}), { types: [{ name: 'CURRENCY' }], typesTruncated: true });
+  const [a] = rows.outlineRows(new TreeItem('source'), { schemas });
+  assert.deepEqual(await lines(a), ['types | 1+', '  CURRENCY']);
+  options.hiddenKinds = ['type'];
+  assert.deepEqual(await lines(a), []);
+});
+
+test('incomplete check or trigger lists remain visible under the table and under the schema', async () => {
+  const detail = { checks: [{ name: 'MIN', text: '(n >= 0)' }], checksTruncated: true, triggersTruncated: true };
+  const options = { ...defaults }, rows = createTreeRows(vscode, () => options), parent = new TreeItem('tbl');
+  const table = rows.elements(parent, detail);
+  assert.deepEqual(table.map(line), ['checks | 1', 'The list of checks may be incomplete.', 'The list of triggers may be incomplete.']);
+  assert.equal(line(table[0].children()[0]), 'MIN | (n >= 0)');
+  const groups = rows.schemaElements(parent, [{ name: 'tbl', details: async () => detail }]);
+  const checks = await groups.find(item => item.label === 'checks').children();
+  assert.equal(checks.at(-1).kind, 'source-problem');
+  assert.equal(checks[0].owner, 'tbl');
+  options.hiddenKinds = ['check', 'trigger'];
+  assert.deepEqual(rows.elements(parent, detail), []);
+});
+
 test('a MySQL table shows its unique keys, its other indexes, checks and triggers', () => {
   const detail = mysqlDetail({ name: 'orders', columns: [{ name: 'id', type: 'INT', primaryKey: true, extra: 'auto_increment' }, { name: 'code', type: 'VARCHAR(9)' }],
     indexes: [{ name: 'code', unique: true, columns: [{ name: 'code', prefixLength: 4 }] }, { name: 'PRIMARY', primaryKey: true, unique: true, columns: [{ name: 'id' }] }],

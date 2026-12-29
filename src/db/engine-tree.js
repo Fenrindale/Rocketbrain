@@ -3,6 +3,7 @@
 const { createTreeRows, kindOf } = require('./source-tree');
 const { typeText } = require('./column-type');
 const { tellingError } = require('./jdbc-safe-error');
+const { schemaNames } = require('./jdbc-schema-names');
 
 /** What the worker of a driver reads of a data source at most (runtime/jdbc/DriverWorker.java, TABLES). */
 const CUT = 'Only the first 5,000 tables and views of this data source are shown.';
@@ -17,7 +18,9 @@ function driverDetail(detail, dialect) {
   const unique = indexes.filter(index => index.unique && !keys.some(key => key.columns.map(fold).join() === index.columns.map(fold).join()));
   return { ...detail,
     columns: detail.columns.map(column => ({ name: column.name, type: typeText(column, dialect), nullable: column.nullable !== false, comment: column.comment, defaultValue: column.defaultValue,
-      autoIncrement: column.autoIncrement === true, ...(column.generated && { generated: true }), primaryKey: keyed.has(fold(column.name)), foreignKey: linked.has(fold(column.name)), indexed: indexed.has(fold(column.name)) })),
+      autoIncrement: column.autoIncrement === true, ...(column.identity && { identity: column.identity }), ...(column.generated && { generated: true }),
+      ...(column.generation && { generation: column.generation }),
+      primaryKey: keyed.has(fold(column.name)), foreignKey: linked.has(fold(column.name)), indexed: indexed.has(fold(column.name)) })),
     keys: [...keys, ...unique.map(index => ({ name: index.name, primary: false, columns: index.columns }))].map((key, at) => ({ ...key, number: at + 1 })),
     foreignKeys: foreignKeys.map((key, at) => ({ ...key, number: at + 1 })), indexes };
 }
@@ -54,8 +57,8 @@ function createEngineTree(vscode, { name, context = name, adapter, options, tool
           const [detail, extra] = await Promise.all([describe(target), more?.(target)]).catch(error => { throw tellingError(error); });
           return current() ? { ...driverDetail(detail, name), ...extra } : unread();
         } };
-    });
-    return { schemas, loadedAt: now.loadedAt, truncated: now.truncated };
+    }, now);
+    return { schemas, loadedAt: now.loadedAt, truncated: now.truncated, dialect: name };
   }
   return {
     getChildren(parent) {
@@ -80,7 +83,7 @@ function createEngineTree(vscode, { name, context = name, adapter, options, tool
  * The schemas of the objects a driver listed. `read(object, index)` gives the rest of an object's row. One that is `nameless` holds objects of
  * which the driver names neither a schema nor a catalog, as Firebird's does: its name is for the eye only.
  */
-function schemasOf(objects, connection, read) {
+function schemasOf(objects, connection, read, catalog) {
   const schemas = new Map(), named = new Set([connection?.schema]), current = connection?.schema || connection?.catalog || 'default';
   objects.forEach((object, index) => {
     if (typeof object?.name !== 'string' || !object.name) return;
@@ -90,7 +93,9 @@ function schemasOf(objects, connection, read) {
     schemas.get(name).push({ name: object.name, kind: kindOf(object.kind), comment: object.comment, ...read(object, index) });
   });
   if (!schemas.size) { schemas.set(current, []); named.add(connection?.catalog); }
-  return [...schemas].sort(([one], [other]) => one < other ? -1 : 1).map(([name, found]) => ({ name, objects: found, ...(!named.has(name) && { nameless: true }) }));
+  if (!schemas.has(current) && ['routines', 'sequences', 'types'].some(key => catalog?.[key]?.length || catalog?.[`${key}Truncated`])) schemas.set(current, []);
+  return [...schemas].sort(([one], [other]) => one < other ? -1 : 1).map(([name, found]) => ({ name, objects: found,
+    ...(!named.has(name) && { nameless: true }), ...(name === current && schemaNames(catalog)) }));
 }
 
 /**
@@ -100,10 +105,12 @@ function schemasOf(objects, connection, read) {
  */
 function schemaRows(rows, parent, outline) {
   const nameless = new Set(outline.schemas.filter(schema => schema.nameless).map(schema => schema.name));
+  const viewDdl = ['h2', 'hsqldb', 'derby', 'postgresql', 'firebird', 'duckdb'].includes(outline.dialect);
   const marked = found => {
     for (const row of found) {
       const isSchema = row.kind === 'source-schema';
       if (isSchema && nameless.has(row.label)) row.schemaName = '';
+      if (isSchema && viewDdl) row.viewDdl = true;
       if (outline.truncated && (isSchema || row.kind === 'source-folder' && row.objectKind)) {
         Object.assign(row, { cutNote: CUT, tooltip: CUT, ...(!isSchema && { description: `${row.description ?? 0}+` }) });
       }
@@ -112,7 +119,7 @@ function schemaRows(rows, parent, outline) {
     return found;
   };
   const found = rows.outlineRows(parent, outline);
-  return nameless.size || outline.truncated ? marked(found) : found;
+  return nameless.size || outline.truncated || viewDdl ? marked(found) : found;
 }
 
 module.exports = { createEngineTree, driverDetail, schemasOf, schemaRows, unread };

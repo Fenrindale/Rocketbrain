@@ -65,7 +65,8 @@ function fixture() {
       if (request.operation === 'catalog') return { connection: {
         product: 'H2', version: '2.2.224', catalog: 'FIXTURE', schema: 'PUBLIC' },
         objects: [{ catalog: 'FIXTURE', schema: 'PUBLIC', name: 'EVENTS', kind: 'TABLE' }, { catalog: 'FIXTURE', schema: 'PUBLIC', name: 'LATE', kind: 'VIEW' },
-          { catalog: 'FIXTURE', schema: 'INFORMATION_SCHEMA', name: 'USERS', kind: 'SYSTEM TABLE' }], truncated: false };
+          { catalog: 'FIXTURE', schema: 'INFORMATION_SCHEMA', name: 'USERS', kind: 'SYSTEM TABLE' }], truncated: false,
+        routines: [{ name: 'EVENTS', type: 'FUNCTION' }, { name: 'POST', type: 'PROCEDURE' }], sequences: [{ name: 'NEXT_ID' }] };
       if (request.operation === 'describe') return { columns: [
         { name: 'ID', typeName: 'INTEGER', nullable: false }] };
       return { columns: [{ name: 'ID', typeName: 'INTEGER' }], rows: [['1']], truncated: false };
@@ -142,6 +143,11 @@ test('H2 Explorer uses saved source and observed table identity', async () => {
   assert.equal(tree.getChildren(node).length, 0);
   await f.adapter.openSaved({ id: saved.id, revision: saved.revision, password: '' });
   const active = tree.getChildren()[0], children = await rowsBelow(tree, active);
+  assert.deepEqual(children.filter(child => child.kind === 'source-name').map(child => [child.label, child.elementKind, child.command, child.objectTarget]),
+    [['EVENTS', 'routine', undefined, undefined], ['POST', 'routine', undefined, undefined], ['NEXT_ID', 'sequence', undefined, undefined]]);
+  f.adapter.session().routines[0].name = 'changed';
+  assert.equal(f.adapter.session().routines[0].name, 'EVENTS');
+  assert.deepEqual(children.filter(child => child.kind === 'h2-object').map(child => [child.label, child.objectTarget.objectIndex]), [['EVENTS', 0], ['LATE', 1]]);
   assert.equal(children.find(child => child.kind === 'h2-object').label, 'EVENTS');
   const object = children.find(child => child.kind === 'h2-object');
   const request = f.adapter.objectRequest(object.objectTarget);

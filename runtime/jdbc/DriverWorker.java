@@ -289,7 +289,7 @@ class DriverWorker {
         String catalog = connection.getCatalog(), schema = connection.getSchema();
         emit("I", metadata.getDatabaseProductName(), metadata.getDatabaseProductVersion(), metadata.getDriverName(),
             metadata.getDriverVersion(), catalog, schema, namesWithout(metadata), nameMark(metadata));
-        int rows = 0;
+        int rows = 0, remarksLeft = 256 * 1024;
         boolean postgres = isPostgres(metadata);
         String[] types = postgres ? new String[]{"TABLE", "BASE TABLE", "VIEW", "MATERIALIZED VIEW", "PARTITIONED TABLE"}
             : isClickHouse(metadata) ? new String[]{"TABLE", "BASE TABLE", "VIEW", "MATERIALIZED VIEW", "MEMORY TABLE", "LOG TABLE",
@@ -300,10 +300,129 @@ class DriverWorker {
             while (tables.next()) {
                 if (postgres && !nullText(schema).equals(nullText(tables.getString("TABLE_SCHEM")))) continue;
                 if (++rows > TABLES) break;
-                emit("T", tables.getString("TABLE_CAT"), tables.getString("TABLE_SCHEM"), tables.getString("TABLE_NAME"), tables.getString("TABLE_TYPE"));
+                String tableCatalog = tables.getString("TABLE_CAT"), tableSchema = tables.getString("TABLE_SCHEM"),
+                    name = tables.getString("TABLE_NAME"), kind = tables.getString("TABLE_TYPE");
+                // The tree only needs a preview. Describe reads the full comment for DDL.
+                String comment = remarksLeft > 0 ? brief(field(tables, "REMARKS")) : null;
+                if (comment != null && !comment.isEmpty() && (remarksLeft -= 2 * comment.getBytes(StandardCharsets.UTF_8).length) >= 0)
+                    emit("T", tableCatalog, tableSchema, name, kind, comment);
+                else emit("T", tableCatalog, tableSchema, name, kind);
             }
         }
+        // A routine never goes into the numbered list of tables that Open Data uses.
+        if (routineDriver(metadata)) {
+            emit("V", Boolean.toString(routines(metadata, catalog, schema)));
+            emit("Y", Boolean.toString(sequences(metadata, catalog, schema)));
+            emit("TYPES", Boolean.toString(userTypes(metadata, catalog, schema)));
+        }
         emit("D", Boolean.toString(rows > TABLES));
+    }
+
+    static boolean routineDriver(DatabaseMetaData metadata) throws SQLException {
+        String product = nullText(metadata.getDatabaseProductName()).toLowerCase(Locale.ROOT);
+        return product.equals("h2") || product.equals("hsql database engine") || product.equals("postgresql") ||
+            product.equals("apache derby") || product.startsWith("firebird") || product.equals("duckdb");
+    }
+
+    // Cap both the number and the wire size of optional rows, independently of the table limit.
+    static final class SchemaNames {
+        int rows, left = 512 * 1024;
+        boolean partial;
+
+        boolean add(String type, String name, String specific) throws Exception {
+            if (name == null || name.isEmpty()) return true;
+            int size = name.getBytes(StandardCharsets.UTF_8).length;
+            if (size > 1024 || name.indexOf('\0') >= 0) { partial = true; return true; }
+            if (specific != null && (specific.getBytes(StandardCharsets.UTF_8).length > 1024 || specific.indexOf('\0') >= 0)) specific = null;
+            left -= 48 + 2 * (size + nullText(specific).getBytes(StandardCharsets.UTF_8).length);
+            if (++rows > 5000 || left < 0) { partial = true; return false; }
+            emit("B", type, name, specific);
+            return true;
+        }
+    }
+
+    // Both the catalog of Database Explorer and the console's metadata connection read one schema.
+    // A driver may support just one of these calls, or ignore a schema pattern altogether.
+    static boolean routines(DatabaseMetaData metadata, String catalog, String schema) throws Exception {
+        String product = nullText(metadata.getDatabaseProductName()).toLowerCase(Locale.ROOT);
+        boolean h2 = product.equals("h2"), firebird = product.startsWith("firebird");
+        if (!firebird && nullText(schema).isEmpty()) return true;
+        SchemaNames names = new SchemaNames();
+        if (product.equals("duckdb")) {
+            // The driver does not return user macros through getFunctions.
+            try (var statement = metadata.getConnection().prepareStatement(
+                "select function_name, function_type from duckdb_functions() where database_name = ? and schema_name = ?" +
+                " and not internal and function_type in ('macro', 'table_macro') order by function_name, function_type limit 5001")) {
+                statement.setString(1, catalog);
+                statement.setString(2, schema);
+                try (ResultSet found = statement.executeQuery()) {
+                    while (found.next() && names.add("table_macro".equals(found.getString(2)) ? "TABLE_FUNCTION" : "FUNCTION", found.getString(1), null)) { }
+                }
+            } catch (Exception | LinkageError unsupported) { names.partial = true; }
+            return names.partial;
+        }
+        for (String kind : h2 ? List.of("PROCEDURE") : List.of("FUNCTION", "PROCEDURE")) {
+            try {
+                String pattern = firebird ? null : exactPattern(metadata, schema);
+                try (ResultSet found = kind.equals("FUNCTION") ? metadata.getFunctions(catalog, pattern, "%") : metadata.getProcedures(catalog, pattern, "%")) {
+                    while (found.next()) {
+                        if (!firebird && !schema.equals(found.getString(kind + "_SCHEM"))) continue;
+                        // H2 lists aliases that return a value as procedures. A procedure of other engines can return rows.
+                        String type = h2 && Integer.toString(DatabaseMetaData.procedureReturnsResult).equals(field(found, "PROCEDURE_TYPE")) ? "FUNCTION" : kind;
+                        if (!names.add(type, found.getString(kind + "_NAME"), field(found, "SPECIFIC_NAME"))) return true;
+                    }
+                }
+            } catch (Exception | LinkageError unsupported) { names.partial = true; }
+        }
+        return names.partial;
+    }
+
+    // JDBC has no getSequences. Read names without asking for a value (which can advance a sequence).
+    static boolean sequences(DatabaseMetaData metadata, String catalog, String schema) throws Exception {
+        String product = nullText(metadata.getDatabaseProductName()).toLowerCase(Locale.ROOT);
+        boolean firebird = product.startsWith("firebird"), duck = product.equals("duckdb");
+        String sql = firebird ? "select trim(trailing from rdb$generator_name) from rdb$generators where coalesce(rdb$system_flag, 0) = 0 order by 1" :
+            duck ? "select sequence_name from duckdb_sequences() where database_name = ? and schema_name = ? order by 1" :
+            product.equals("apache derby") ? "select q.sequencename from sys.syssequences q join sys.sysschemas s on s.schemaid = q.schemaid where s.schemaname = ? order by 1" :
+            "select sequence_name from information_schema.sequences where sequence_schema = ? order by 1";
+        return readNames(metadata, catalog, schema, "SEQUENCE", sql, firebird, duck);
+    }
+
+    // getUDTs often omits domains and enums. PostgreSQL also has an implicit
+    // row type for every table, and generates array types for user types.
+    static boolean userTypes(DatabaseMetaData metadata, String catalog, String schema) throws Exception {
+        String product = nullText(metadata.getDatabaseProductName()).toLowerCase(Locale.ROOT);
+        boolean firebird = product.startsWith("firebird"), duck = product.equals("duckdb");
+        String sql = switch (product) {
+            case "postgresql" -> "select t.typname from pg_catalog.pg_type t join pg_catalog.pg_namespace n on n.oid = t.typnamespace" +
+                " left join pg_catalog.pg_class c on c.oid = t.typrelid where n.nspname = ? and t.typisdefined" +
+                " and (t.typtype in ('d','e','r','m') or (t.typtype = 'c' and c.relkind = 'c')) order by 1";
+            case "duckdb" -> "select type_name from duckdb_types() where database_name = ? and schema_name = ? and not internal order by 1";
+            case "apache derby" -> "select a.alias from sys.sysaliases a join sys.sysschemas s on s.schemaid = a.schemaid" +
+                " where s.schemaname = ? and a.aliastype = 'A' order by 1";
+            case "hsql database engine" -> "select name from (select domain_schema, domain_name from information_schema.domains" +
+                " union select user_defined_type_schema, user_defined_type_name from information_schema.user_defined_types)" +
+                " as kinds(owner_schema, name) where owner_schema = ? order by 1";
+            default -> firebird ? "select trim(trailing from rdb$field_name) from rdb$fields where coalesce(rdb$system_flag, 0) = 0" +
+                " and rdb$field_name not starting with 'RDB$' order by 1" :
+                "select domain_name from information_schema.domains where domain_schema = ? order by 1";
+        };
+        return readNames(metadata, catalog, schema, "TYPE", sql, firebird, duck);
+    }
+
+    static boolean readNames(DatabaseMetaData metadata, String catalog, String schema, String type, String sql, boolean firebird, boolean duck) {
+        if (!firebird && nullText(schema).isEmpty()) return true;
+        SchemaNames names = new SchemaNames();
+        try (var statement = metadata.getConnection().prepareStatement(sql)) {
+            optional(() -> statement.setQueryTimeout(5));
+            optional(() -> statement.setMaxRows(5001));
+            if (duck) statement.setString(1, catalog);
+            if (!firebird) statement.setString(duck ? 2 : 1, schema);
+            try (ResultSet found = statement.executeQuery()) {
+                while (found.next() && names.add(type, found.getString(1), null)) { }
+            }
+        } catch (Exception | LinkageError unsupported) { names.partial = true; }
+        return names.partial;
     }
 
     // The driver of PostgreSQL sends the schema of its URL before it learns the encoding of the database, which takes the bytes of letters outside
@@ -339,6 +458,11 @@ class DriverWorker {
 
     static String field(ResultSet result, String name) { try { return result.getString(name); } catch (SQLException error) { return null; } }
 
+    // HSQLDB can report IS_NULLABLE=YES and NULLABLE=columnNoNulls for a primary key.
+    static String nullable(ResultSet column) throws SQLException {
+        return Integer.toString(DatabaseMetaData.columnNoNulls).equals(field(column, "NULLABLE")) ? "NO" : column.getString("IS_NULLABLE");
+    }
+
     static String brief(String text) { return text != null && text.length() > 1000 ? text.substring(0, 1000) : text; }
 
     // What a driver does not tell of a table, or tells wrongly: U index, name of the unique constraint behind it; Q column, how it is computed;
@@ -361,7 +485,7 @@ class DriverWorker {
         for (String[] catalog : CATALOGS) {
             if (!product.startsWith(catalog[0])) continue;
             try (var statement = metadata.getConnection().prepareStatement(catalog[2])) {
-                statement.setQueryTimeout(5);
+                optional(() -> statement.setQueryTimeout(5));
                 int count = (int) catalog[2].chars().filter(sign -> sign == '?').count();
                 for (int at = 1; at <= count; at++) statement.setString(at, place[place.length - count + at - 1]);
                 try (ResultSet found = statement.executeQuery()) {
@@ -371,9 +495,102 @@ class DriverWorker {
         }
     }
 
+    // CHECK expressions and trigger events are not part of JDBC's table metadata. Bind the
+    // exact schema and table names; even adjacent schemas can have identically named tables.
+    static String tablePartQuery(String product, boolean checks) {
+        if (product.equals("h2") || product.equals("hsql database engine")) {
+            return checks ?
+                "select t.constraint_name, c.check_clause from information_schema.table_constraints t" +
+                " join information_schema.check_constraints c on c.constraint_catalog = t.constraint_catalog" +
+                " and c.constraint_schema = t.constraint_schema and c.constraint_name = t.constraint_name" +
+                " where t.constraint_type = 'CHECK' and t.table_schema = ? and t.table_name = ? order by 1" :
+                "select trigger_name, action_timing, event_manipulation from information_schema.triggers" +
+                " where event_object_schema = ? and event_object_table = ? order by 1, 3";
+        }
+        if (product.equals("postgresql")) {
+            String table = " join pg_catalog.pg_namespace n on n.oid = t.relnamespace where n.nspname = ? and t.relname = ?";
+            return checks ?
+                "select c.conname, pg_catalog.pg_get_constraintdef(c.oid) from pg_catalog.pg_constraint c" +
+                " join pg_catalog.pg_class t on t.oid = c.conrelid" + table + " and c.contype = 'c' order by 1" :
+                "select g.tgname, case when (g.tgtype & 2) <> 0 then 'before' when (g.tgtype & 64) <> 0 then 'instead of' else 'after' end," +
+                " concat_ws(' or ', case when (g.tgtype & 4) <> 0 then 'insert' end, case when (g.tgtype & 16) <> 0 then 'update' end," +
+                " case when (g.tgtype & 8) <> 0 then 'delete' end, case when (g.tgtype & 32) <> 0 then 'truncate' end)" +
+                " from pg_catalog.pg_trigger g join pg_catalog.pg_class t on t.oid = g.tgrelid" + table + " and not g.tgisinternal order by 1";
+        }
+        if (product.equals("apache derby")) {
+            String table = " join SYS.SYSTABLES t on t.TABLEID = c.TABLEID join SYS.SYSSCHEMAS s on s.SCHEMAID = t.SCHEMAID" +
+                " where s.SCHEMANAME = ? and t.TABLENAME = ? order by 1";
+            return checks ?
+                "select c.CONSTRAINTNAME, k.CHECKDEFINITION from SYS.SYSCONSTRAINTS c join SYS.SYSCHECKS k on k.CONSTRAINTID = c.CONSTRAINTID" + table :
+                "select c.TRIGGERNAME, case when c.FIRINGTIME = 'B' then 'before' else 'after' end," +
+                " case when c.EVENT = 'I' then 'insert' when c.EVENT = 'U' then 'update' else 'delete' end from SYS.SYSTRIGGERS c" + table;
+        }
+        if (product.startsWith("firebird")) {
+            // A check has one system trigger for each event. Read the insert copy once.
+            return checks ?
+                "select trim(trailing from c.RDB$CONSTRAINT_NAME), g.RDB$TRIGGER_SOURCE from RDB$RELATION_CONSTRAINTS c" +
+                " join RDB$CHECK_CONSTRAINTS k on k.RDB$CONSTRAINT_NAME = c.RDB$CONSTRAINT_NAME" +
+                " join RDB$TRIGGERS g on g.RDB$TRIGGER_NAME = k.RDB$TRIGGER_NAME" +
+                " where c.RDB$RELATION_NAME = ? and c.RDB$CONSTRAINT_TYPE = 'CHECK' and g.RDB$TRIGGER_TYPE = 1 order by 1" :
+                "select trim(trailing from RDB$TRIGGER_NAME), RDB$TRIGGER_TYPE from RDB$TRIGGERS" +
+                " where RDB$RELATION_NAME = ? and coalesce(RDB$SYSTEM_FLAG, 0) = 0 order by 1";
+        }
+        if (checks && product.equals("duckdb")) {
+            // DuckDB derives a name even for an anonymous constraint. Do not add it to the DDL.
+            return "select null, constraint_text from duckdb_constraints() where database_name = ? and schema_name = ?" +
+                " and table_name = ? and constraint_type = 'CHECK' order by constraint_index";
+        }
+        return null;
+    }
+
+    static String firebirdEvent(int type) {
+        // Three two-bit event slots precede the before/after flag, with the type numbered from one.
+        String[] events = { "", "insert", "update", "delete" };
+        var names = new java.util.StringJoiner(" or ");
+        for (int n = (type + 1) >> 1; n > 0; n >>= 2) if ((n & 3) != 0) names.add(events[n & 3]);
+        return names.toString();
+    }
+
+    static void tableParts(DatabaseMetaData metadata, String catalog, String schema, String object, boolean checks) throws Exception {
+        String product = nullText(metadata.getDatabaseProductName()).toLowerCase(Locale.ROOT);
+        String sql = tablePartQuery(product, checks);
+        if (sql == null) return;
+        boolean firebird = product.startsWith("firebird"), partial = false;
+        try (var statement = metadata.getConnection().prepareStatement(sql)) {
+            optional(() -> statement.setQueryTimeout(5));
+            optional(() -> statement.setMaxRows(501));
+            int at = 1;
+            if (product.equals("duckdb")) statement.setString(at++, catalog);
+            if (!firebird) statement.setString(at++, schema);
+            statement.setString(at, object);
+            try (ResultSet found = statement.executeQuery()) {
+                int left = 512 * 1024;
+                for (int rows = 0; found.next(); rows++) {
+                    if (rows >= 500) { partial = true; break; }
+                    String name = found.getString(1), value, event = null;
+                    if (checks) value = readText(found, 2);
+                    else if (firebird) {
+                        int type = found.getInt(2);
+                        value = type % 2 == 1 ? "before" : "after";
+                        event = firebirdEvent(type);
+                    } else { value = found.getString(2); event = found.getString(3); }
+                    int bytes = nullText(name).getBytes(StandardCharsets.UTF_8).length;
+                    int size = nullText(value).getBytes(StandardCharsets.UTF_8).length;
+                    if (bytes > 1024 || nullText(name).indexOf('\0') >= 0 || size > CELL_BYTES || nullText(value).isBlank() ||
+                            !checks && (bytes == 0 || nullText(event).isBlank() || event.length() > 128)) { partial = true; continue; }
+                    left -= 48 + 2 * (bytes + size + nullText(event).getBytes(StandardCharsets.UTF_8).length);
+                    if (left < 0) { partial = true; break; }
+                    if (checks) emit("CHECK", name, value);
+                    else emit("TRIGGER", name, value, event);
+                }
+            }
+        } catch (Exception | LinkageError denied) { partial = true; }
+        if (partial) emit("PARTIAL", checks ? "checks" : "triggers");
+    }
+
     // The keys, foreign keys and indexes of one table: K place, name, column; X place, name, schema, table, column, its column, what happens to it when the
     // other row is changed and when it is deleted; N name, unique, column, condition.
-    static void constraints(DatabaseMetaData metadata, String catalog, String schema, String object) {
+    static void constraints(DatabaseMetaData metadata, String catalog, String schema, String object) throws Exception {
         String inCatalog = catalog.isEmpty() ? null : catalog, inSchema = schema.isEmpty() ? null : schema;
         optional(() -> {
             try (ResultSet keys = metadata.getPrimaryKeys(inCatalog, inSchema, object)) {
@@ -397,10 +614,134 @@ class DriverWorker {
             }
         });
         optional(() -> untold(metadata, catalog, schema, object));
+        tableParts(metadata, catalog, schema, object, true);
+        tableParts(metadata, catalog, schema, object, false);
     }
 
-    static void describe(DatabaseMetaData metadata, String catalog, String schema, String object) throws Exception {
+    // Query only the selected view. Never execute its body or send a fragment as a definition.
+    static void viewText(DatabaseMetaData metadata, String catalog, String schema, String object) throws Exception {
+        String product = nullText(metadata.getDatabaseProductName()).toLowerCase(Locale.ROOT);
+        String sql = switch (product) {
+            case "h2", "hsql database engine" -> "select view_definition from information_schema.views where table_schema = ? and table_name = ?";
+            case "postgresql" -> "select pg_catalog.pg_get_viewdef(t.oid) from pg_catalog.pg_class t" +
+                " join pg_catalog.pg_namespace n on n.oid = t.relnamespace where n.nspname = ? and t.relname = ? and t.relkind in ('v','m')";
+            case "apache derby" -> "select v.VIEWDEFINITION from SYS.SYSVIEWS v join SYS.SYSTABLES t on t.TABLEID = v.TABLEID" +
+                " join SYS.SYSSCHEMAS s on s.SCHEMAID = t.SCHEMAID where s.SCHEMANAME = ? and t.TABLENAME = ?";
+            case "duckdb" -> "select sql from duckdb_views() where database_name = ? and schema_name = ? and view_name = ? and not internal";
+            default -> product.startsWith("firebird") ? "select RDB$VIEW_SOURCE from RDB$RELATIONS where RDB$RELATION_NAME = ?" : null;
+        };
+        if (sql == null) return;
+        try (var statement = metadata.getConnection().prepareStatement(sql)) {
+            optional(() -> statement.setQueryTimeout(5));
+            int at = 1;
+            if (product.equals("duckdb")) statement.setString(at++, catalog);
+            if (!product.startsWith("firebird")) statement.setString(at++, schema);
+            statement.setString(at, object);
+            try (ResultSet found = statement.executeQuery()) {
+                if (!found.next()) return;
+                String value = readText(found, 1);
+                if (value != null && !value.isBlank() && value.getBytes(StandardCharsets.UTF_8).length <= CELL_BYTES && !found.next()) emit("VIEW", value);
+            }
+        }
+    }
+
+    // The JDBC auto-increment flag alone cannot distinguish ALWAYS, BY DEFAULT and
+    // serial columns. Read the declaration, never the next value of the generator.
+    static void identities(DatabaseMetaData metadata, String schema, String object) throws Exception {
+        String product = nullText(metadata.getDatabaseProductName()).toLowerCase(Locale.ROOT);
+        boolean derby = product.equals("apache derby"), firebird = product.startsWith("firebird");
+        String sql = switch (product) {
+            case "h2", "hsql database engine", "postgresql" ->
+                "select column_name, identity_generation, identity_start, identity_increment, identity_minimum, identity_maximum, identity_cycle" +
+                " from information_schema.columns where table_schema = ? and table_name = ? and is_identity = 'YES'";
+            case "apache derby" ->
+                "select c.COLUMNNAME, c.COLUMNDEFAULT, c.AUTOINCREMENTSTART, c.AUTOINCREMENTINC, c.AUTOINCREMENTCYCLE" +
+                " from SYS.SYSCOLUMNS c join SYS.SYSTABLES t on t.TABLEID = c.REFERENCEID join SYS.SYSSCHEMAS s on s.SCHEMAID = t.SCHEMAID" +
+                " where s.SCHEMANAME = ? and t.TABLENAME = ? and c.AUTOINCREMENTINC is not null";
+            default -> firebird ?
+                "select trim(trailing from r.RDB$FIELD_NAME), r.RDB$IDENTITY_TYPE, g.RDB$INITIAL_VALUE, g.RDB$GENERATOR_INCREMENT" +
+                " from RDB$RELATION_FIELDS r join RDB$GENERATORS g on g.RDB$GENERATOR_NAME = r.RDB$GENERATOR_NAME" +
+                " where r.RDB$RELATION_NAME = ? and r.RDB$IDENTITY_TYPE is not null" : null;
+        };
+        if (sql == null) return;
+        try (var statement = metadata.getConnection().prepareStatement(sql)) {
+            optional(() -> statement.setQueryTimeout(5));
+            if (!firebird) statement.setString(1, schema);
+            statement.setString(firebird ? 1 : 2, object);
+            try (ResultSet found = statement.executeQuery()) {
+                for (int rows = 0; rows < COLUMNS && found.next(); rows++) {
+                    String name = found.getString(1), mode = found.getString(2), start = found.getString(3), step = found.getString(4);
+                    String low = null, high = null, cycle = "NO";
+                    if (derby) {
+                        mode = mode == null ? "ALWAYS" : "GENERATED_BY_DEFAULT".equals(mode) ? "BY DEFAULT" : null;
+                        cycle = found.getBoolean(5) ? "YES" : "NO";
+                    } else if (firebird) {
+                        mode = "0".equals(mode) ? "ALWAYS" : "1".equals(mode) ? "BY DEFAULT" : null;
+                    } else {
+                        low = found.getString(5);
+                        high = found.getString(6);
+                        cycle = found.getString(7);
+                    }
+                    if (mode != null && start != null && step != null && (derby || firebird || low != null && high != null && cycle != null))
+                        emit("IDENTITY", name, mode, start, step, low, high, cycle);
+                }
+            }
+        }
+    }
+
+    // PostgreSQL 18 added virtual generated columns. COLUMN_DEF contains the
+    // expression in both cases, but JDBC does not say which form was declared.
+    static void generationModes(DatabaseMetaData metadata, String schema, String object, List<String> generated) throws Exception {
+        if (generated.isEmpty() || !isPostgres(metadata) || metadata.getDatabaseMajorVersion() < 18) return;
+        Map<String, String> modes = new HashMap<>();
+        optional(() -> {
+            try (var statement = metadata.getConnection().prepareStatement(
+                "select a.attname, a.attgenerated from pg_catalog.pg_attribute a join pg_catalog.pg_class t on t.oid = a.attrelid" +
+                " join pg_catalog.pg_namespace n on n.oid = t.relnamespace where n.nspname = ? and t.relname = ?" +
+                " and a.attnum > 0 and not a.attisdropped and a.attgenerated in ('s', 'v')")) {
+                optional(() -> statement.setQueryTimeout(5));
+                statement.setString(1, schema);
+                statement.setString(2, object);
+                try (ResultSet found = statement.executeQuery()) {
+                    for (int rows = 0; rows < COLUMNS && found.next(); rows++) modes.put(found.getString(1), found.getString(2));
+                }
+            }
+        });
+        for (String name : generated) {
+            String mode = modes.get(name);
+            if (!"s".equals(mode)) emit("GENERATION", name, "v".equals(mode) ? "virtual" : "unknown");
+        }
+    }
+
+    static final class Comments {
+        int left = 512 * 1024;
+        boolean partial;
+        String whole(String comment) {
+            if (comment == null || comment.isEmpty()) return null;
+            int bytes = comment.getBytes(StandardCharsets.UTF_8).length;
+            if (bytes > CELL_BYTES || bytes * 2 > left || comment.indexOf('\0') >= 0) { partial = true; return null; }
+            left -= bytes * 2;
+            return comment;
+        }
+    }
+
+    static void tableComment(DatabaseMetaData metadata, String catalog, String schema, String object, Comments comments) throws Exception {
+        try (ResultSet found = metadata.getTables(catalog.isEmpty() ? null : catalog, exactPattern(metadata, schema), exactPattern(metadata, object), null)) {
+            while (found.next()) {
+                if (!object.equals(found.getString("TABLE_NAME")) || !catalog.equals(nullText(found.getString("TABLE_CAT"))) ||
+                        !schema.equals(nullText(found.getString("TABLE_SCHEM")))) continue;
+                String text = comments.whole(field(found, "REMARKS"));
+                if (text != null) emit("COMMENT", text);
+                return;
+            }
+        }
+    }
+
+    static void describe(DatabaseMetaData metadata, String catalog, String schema, String object, boolean view) throws Exception {
         int rows = 0;
+        boolean automatic = false;
+        List<String> generated = new ArrayList<>();
+        Comments comments = new Comments();
         try (ResultSet columns = metadata.getColumns(catalog.isEmpty() ? null : catalog,
                 exactPattern(metadata, schema), exactPattern(metadata, object), "%")) {
             while (columns.next()) {
@@ -410,14 +751,25 @@ class DriverWorker {
                 // Some drivers give the default as a stream, which the columns after it would close.
                 String name = columns.getString("COLUMN_NAME"), type = columns.getString("DATA_TYPE"), typeName = columns.getString("TYPE_NAME"),
                     size = columns.getString("COLUMN_SIZE"), digits = columns.getString("DECIMAL_DIGITS"), comment = field(columns, "REMARKS"), standard = field(columns, "COLUMN_DEF");
-                emit("C", name, type, typeName, columns.getString("IS_NULLABLE"), size, digits);
+                emit("C", name, type, typeName, nullable(columns), size, digits);
                 // A default and a condition go whole into the definition of the table, or not at all.
-                emit("A", brief(comment), standard, field(columns, "IS_AUTOINCREMENT"), field(columns, "IS_GENERATEDCOLUMN"));
+                String auto = field(columns, "IS_AUTOINCREMENT"), computed = field(columns, "IS_GENERATEDCOLUMN");
+                if ("YES".equals(auto)) automatic = true;
+                else if ("YES".equals(computed)) generated.add(name);
+                emit("A", comments.whole(comment), standard, auto, computed);
             }
         }
         // A few engines have tables without columns, which must not be taken for one that was dropped meanwhile.
         if (rows == 0 && !isThere(metadata, catalog, schema, object)) emit("G", object);
+        // Views can have indexes and triggers in their own right.
         constraints(metadata, catalog, schema, object);
+        if (view) optional(() -> viewText(metadata, catalog, schema, object));
+        else {
+            if (automatic) optional(() -> identities(metadata, schema, object));
+            optional(() -> generationModes(metadata, schema, object, generated));
+        }
+        if (rows > 0 && routineDriver(metadata)) optional(() -> tableComment(metadata, catalog, schema, object, comments));
+        if (comments.partial) emit("PARTIAL", "comments");
         emit("D", Boolean.toString(rows > COLUMNS));
     }
 
@@ -952,7 +1304,7 @@ class DriverWorker {
                             !expectedSchema.equals(connection.getSchema()))) throw new SQLException("PostgreSQL connection scope changed", "RB005");
                     switch (operation) {
                         case "catalog" -> catalog(connection, metadata);
-                        case "describe" -> describe(metadata, catalog, schema, object);
+                        case "describe", "describeView" -> describe(metadata, catalog, schema, object, operation.equals("describeView"));
                         case "query" -> query(connection, metadata, sql, maxRows);
                         case "plan", "plan-review", "plan-measure" -> postgresPlan(connection, metadata, expectedSchema,
                             catalog, schema, object, sql, operation);

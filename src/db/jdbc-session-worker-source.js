@@ -53,8 +53,8 @@ module.exports = oneShot.slice(0, boundary) + String.raw`
                         if ("close".equals(operation)) break;
                         try {
                             if ("catalog".equals(operation)) catalog(connection, metadata);
-                            else if ("describe".equals(operation))
-                                describe(metadata, input(in), input(in), input(in));
+                            else if ("describe".equals(operation) || "describeView".equals(operation))
+                                describe(metadata, input(in), input(in), input(in), "describeView".equals(operation));
                             else if ("query".equals(operation)) {
                                 String sql = input(in);
                                 int maxRows = Integer.parseInt(input(in));

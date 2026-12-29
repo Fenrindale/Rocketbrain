@@ -49,10 +49,11 @@ function treePlace(node) {
   // The parts of a table name no schema. The nearest row above them that does is theirs.
   const at = family === 'mysql' ? [...upwards(node)].find(row => row.schemaName !== undefined) : undefined;
   return { family, place, ...mixed && { mixed },
+    ...(family === 'jdbc' && /^views?$/u.test(place) && ![...upwards(node)].some(row => row.viewDdl) && { noViewDdl: true }),
     other: at !== undefined && at.schemaName !== at.catalogDatabase,
     fixed: [...upwards(node)].some(row => /ReadOnly$/u.test(row.contextValue ?? '')) };
 }
 
-const placeValue = found => found && `rocketbrain.tree.${found.family}.${found.place}${found.other ? '.other' : ''}${found.fixed ? '.fixed' : ''}`;
+const placeValue = found => found && `rocketbrain.tree.${found.family}.${found.place}${found.other ? '.other' : ''}${found.fixed ? '.fixed' : ''}${found.noViewDdl ? '.noViewDdl' : ''}`;
 
 module.exports = { treePlace, placeValue, upwards };

@@ -486,7 +486,7 @@ class LiveConsoleService {
   /**
    * Tables and columns for completion and inspections, read beside the consoles so that none of them waits. Of a very large schema only a part
    * of the tables comes with its columns, and those of `named`; the others are `unread`. `all` reads every column, for what works on whole tables.
-   * The drivers of Oracle, H2 and Derby list the synonyms with the tables, often without columns, and HSQLDB is asked for them. Those of SQL Server, and the routines of every engine, nobody asks for here.
+   * The drivers of Oracle, H2 and Derby list the synonyms with the tables, often without columns, and HSQLDB is asked for them.
    */
   async metadata(database, { named = [], all: isWhole = false } = {}) {
     this._open();
@@ -505,9 +505,21 @@ class LiveConsoleService {
       if (last) last.columns = [];
       for (const object of objects.values()) if (!object.columns.length) object.unread = true;
     }
+    // Only names, not the full routine definitions expected by navigation and refactoring.
+    const readNames = async kind => {
+      if (!connection[kind] || !['h2', 'hsqldb', 'derby', 'postgresql', 'firebird', 'duckdb'].includes(this.dialect)) return undefined;
+      try { return await connection[kind](where); }
+      catch (error) { if (connection.closed()) throw error; return { [kind]: [], truncated: true }; }
+    };
+    const programs = await readNames('routines'), counters = await readNames('sequences'), types = await readNames('types');
     const all = [...objects.values()], hasUnread = all.some(item => item.unread);
-    const catalog = { database: name, dialect: this.dialect, serverVersion: connection.server.version, revision: this._revision, loadedAt: new Date().toISOString(), scope: 'database', visibility: 'current-account',
-      tables: all.filter(item => item.kind !== 'view'), views: all.filter(item => item.kind === 'view'), routines: [], triggers: [], coverage: { tables: truncated ? 'partial' : 'loaded', columns: hasUnread ? 'partial' : 'loaded' }, warnings: [], complete: !truncated && !hasUnread, limitations: [] };
+    const catalog = { database: name, dialect: this.dialect, ...(this.dialect === 'h2' && connection.server.names && { naming: connection.server.names }),
+      serverVersion: connection.server.version, revision: this._revision, loadedAt: new Date().toISOString(), scope: 'database', visibility: 'current-account',
+      tables: all.filter(item => item.kind !== 'view'), views: all.filter(item => item.kind === 'view'), routines: programs?.routines ?? [], triggers: [],
+      ...(counters && { sequences: counters.sequences }), ...(types && { types: types.types }),
+      coverage: { tables: truncated ? 'partial' : 'loaded', columns: hasUnread ? 'partial' : 'loaded', ...(programs && { routineNames: programs.truncated ? 'partial' : 'loaded' }),
+        ...(counters && { sequences: counters.truncated ? 'partial' : 'loaded' }), ...(types && { types: types.truncated ? 'partial' : 'loaded' }) },
+      warnings: [], complete: !truncated && !hasUnread && !programs?.truncated && !counters?.truncated && !types?.truncated, limitations: [] };
     const missing = hasUnread ? named.filter(table => objects.get(table)?.unread) : [];
     return missing.length ? withColumns(catalog, await this.columnsOf(missing, name)) : catalog;
   }

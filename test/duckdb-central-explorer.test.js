@@ -8,7 +8,7 @@ const test = require('node:test');
 const { createDuckDbProfileTree } = require('../src/db/duckdb-profile-tree');
 const { duckDbObjectTableRequest } = require('../src/db/duckdb-object-data');
 const { SchemaTree } = require('../src/db/database-explorer-tree');
-const { openDuckDb } = require('../src/db/duckdb-cli');
+const { openDuckDb, duckDbNames } = require('../src/db/duckdb-cli');
 const { fixture } = require('./duckdb-fixture');
 const { rowsBelow } = require('./helpers/tree-rows');
 
@@ -81,6 +81,43 @@ test('an active MySQL catalog can coexist with an asynchronous DuckDB profile tr
   } finally { explorer.dispose(); }
 });
 
+test('DuckDB macros and sequences have their own schemas and never change Open Data indices', async () => {
+  const row = saved(path.resolve('owned.duckdb')), adapter = { list: () => [row] }, active = session(row);
+  const names = await duckDbNames(async () => [
+    { schema: 'fixtures', kind: 'macro', name: 'plus' },
+    { schema: 'other', kind: 'table_macro', name: 'rows of' },
+    { schema: 'counters', kind: 'sequence', name: 'invoice' },
+    { schema: 'fixtures', kind: 'type', name: 'currency' }
+  ]);
+  const calls = [], duckdb = { savedSession: () => active, async catalog(opts) {
+    calls.push(opts); return { objects, ...(opts?.schemaNames && names) };
+  } };
+  const tree = createDuckDbProfileTree(vscode(), { adapter, duckdb });
+  const root = tree.getChildren()[0], rows = await rowsBelow(tree, root);
+  assert.deepEqual(rows.filter(item => item.kind === 'source-schema').map(item => item.label), ['counters', 'fixtures', 'other']);
+  const entries = rows.filter(item => item.kind === 'source-name');
+  assert.deepEqual(entries.map(item => [item.parent.parent.label, item.elementKind, item.label, !!item.element.table]), [
+    ['counters', 'sequence', 'invoice', false], ['fixtures', 'routine', 'plus', false], ['fixtures', 'type', 'currency', false], ['other', 'routine', 'rows of', true]
+  ]);
+  assert.ok(entries.every(item => !item.command && !item.objectTarget));
+  const tab = rows.find(item => item.label === 'other table');
+  assert.equal(tab.objectTarget.objectIndex, 2);
+  assert.equal((await duckDbObjectTableRequest({ adapter, duckdb, target: tab.objectTarget })).table, 'other table');
+  assert.deepEqual(calls, [{ schemaNames: true }, undefined]);
+});
+
+test('DuckDB caps the optional lists independently and propagates cancellation and file changes', async () => {
+  const result = await duckDbNames(async () => [...Array.from({ length: 501 }, (_, i) => ({ schema: 's', name: `f${i}`, kind: 'macro' })),
+    ...Array.from({ length: 501 }, (_, i) => ({ schema: 's', name: `t${i}`, kind: 'type' })),
+    { schema: 's', name: 'seq', kind: 'sequence' }]);
+  assert.deepEqual([result.routines.length, result.routinesTruncated, result.sequences.length, result.sequencesTruncated], [500, true, 1, false]);
+  assert.deepEqual([result.types.length, result.typesTruncated], [500, true]);
+  const failed = code => duckDbNames(async () => { throw Object.assign(Error(), { code }); });
+  assert.equal((await failed('ROCKETBRAIN_DUCKDB_QUERY')).sequencesTruncated, true);
+  assert.equal((await failed('ROCKETBRAIN_DUCKDB_QUERY')).typesTruncated, true);
+  for (const code of ['ROCKETBRAIN_DUCKDB_CANCELLED', 'ROCKETBRAIN_DUCKDB_CHANGED']) await assert.rejects(failed(code), { code });
+});
+
 test('DuckDB object tab uses a quoted bounded SELECT and refuses stale targets', async () => {
   const row = saved(path.resolve('owned.duckdb'));
   let active = session(row), observed = objects, queries = [];
@@ -114,7 +151,7 @@ test('real saved DuckDB catalog and shared table request preserve exact data and
       const engine = await openDuckDb(owned.binary, owned.database);
       const row = saved(owned.database, owned.binary), active = session(row);
       const adapter = { list: () => [row] };
-      const duckdb = { savedSession: () => active, catalog: () => engine.catalog(),
+      const duckdb = { savedSession: () => active, catalog: opts => engine.catalog(opts),
         describe: object => engine.describe(object), query: (sql, opts) => engine.query(sql, opts) };
       const host = vscode(), source = createDuckDbProfileTree(host, { adapter, duckdb });
       const root = source.getChildren()[0];

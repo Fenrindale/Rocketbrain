@@ -356,13 +356,17 @@ function registerDdlSources(vscode, { state, options, refresh, ownSource = () =>
     for (const file of root ? [] : source.files) if ((await fs.stat(file).catch(() => undefined))?.isDirectory()) { root = file; break; }
     if (!root) throw Error(`Add a directory to ${source.name} and choose Dump to DDL Data Source again.`);
     const progress = { location: vscode.ProgressLocation?.Notification, title: `Dump to ${source.name}`, cancellable: true };
+    let left = made.left ?? 0;
     const files = await vscode.window.withProgress(progress, async (report, token) => {
       const texts = [];
       for (const { write, ...object } of made.objects) {
         if (token?.isCancellationRequested) return undefined;
         report?.report?.({ message: object.name, increment: 100 / made.objects.length });
-        texts.push({ ...object, text: await write(source.layout) });
+        const text = await write(source.layout);
+        if (text === undefined && object.kind === 'view') { left++; continue; }
+        texts.push({ ...object, text });
       }
+      if (!texts.length) throw Error('There is no definition to write.');
       return dumpedFiles(texts, source.layout, { dialect: readsAs(source.dialect) });
     });
     if (!files) return { state: 'cancelled' };
@@ -373,7 +377,9 @@ function registerDdlSources(vscode, { state, options, refresh, ownSource = () =>
     const now = store.list(), at = now.find(item => item.id === source.id), covered = at?.files.some(file => { const inside = path.relative(file, root); return inside === '' || !inside.startsWith('..') && !path.isAbsolute(inside); });
     if (at && !covered) await store.save(now.map(item => item === at ? { ...item, files: [...item.files, root] } : item));
     changed();
-    void vscode.window.showInformationMessage(`${many(files.length)} of ${made.name} ${files.length === 1 ? 'is' : 'are'} in ${root}.${made.left ? ` ${made.left} views have no text to write.` : ''}`);
+    const missing = left ? ` ${left === 1 ? 'One view has' : `${left} views have`} no text to write.` : '';
+    const skipped = made.skipped?.size ? ` The files do not include definitions for: ${[...made.skipped].join(', ')}.` : '';
+    void vscode.window.showInformationMessage(`${many(files.length)} of ${made.name} ${files.length === 1 ? 'is' : 'are'} in ${root}.${missing}${skipped}`);
     return { state: 'written', files: files.length };
   }
   const failed = error => { void vscode.window.showErrorMessage(error.message); };

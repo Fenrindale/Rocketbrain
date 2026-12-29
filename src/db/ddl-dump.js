@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises'), path = require('node:path');
 const { readDdl } = require('./ddl-files');
 const { inOrder } = require('./table-ddl');
+const { viewReferences } = require('./jdbc-ddl');
 
 // Dump to DDL Data Source (docs/desktop-04840-dump-to-ddl.md): the objects of a data source in SQL files, one for each. The ways to lay the
 // files out are those New File Layout of DataGrip 2026.3 offers.
@@ -26,7 +27,9 @@ function ordered(objects, dialect) {
   const by = (one, other) => one.name < other.name ? -1 : one.name > other.name ? 1 : 0, tables = objects.filter(object => object.kind === 'table');
   const links = new Map(tables.map(object => [object, readDdl([{ file: '', text: object.text }], { dialect }).schemas.flatMap(schema => schema.objects).flatMap(table => (table.foreignKeys ?? []).map(key => key.table))]));
   const of = (...kinds) => objects.filter(object => kinds.includes(object.kind)).sort(by);
-  return [...of('sequence'), ...inOrder(tables, object => links.get(object)), ...of('view'), ...of('procedure', 'function'), ...of('trigger'), ...of('event')];
+  const views = of('view');
+  if (views.length > 1) for (const view of views) links.set(view, viewReferences(view.text, dialect));
+  return [...of('sequence'), ...inOrder(tables, object => links.get(object)), ...inOrder(views, object => links.get(object) ?? []), ...of('procedure', 'function'), ...of('trigger'), ...of('event')];
 }
 
 /** The files of the objects { schema, kind, name, text }: [{ path, text }] with paths below the root, written with "/". */

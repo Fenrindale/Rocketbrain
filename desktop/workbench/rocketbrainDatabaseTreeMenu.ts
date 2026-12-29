@@ -49,12 +49,13 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 
 	// What a driver of another engine cannot tell or do stays off there.
 	const renamed = object || place === 'column' || (mysql ? part : place === 'index' || place === 'trigger') ? 'rename' : undefined;
-	const renames = data && place !== 'view' || place === 'column' || mysql ? free : `${free} && ${told}`, views = /^views?$/u.test(place) ? told : undefined;
+	const renames = data && place !== 'view' || place === 'column' || mysql ? free : `${free} && ${told}`;
+	const definition = /^views?$/u.test(place) ? '!(viewItem =~ /\\.noViewDdl/)' : /^triggers?$/u.test(place) ? told : undefined;
 	const about: MainMenuSpecRow[] = folder
 		? [row('Open the List', 'F4'), row('Quick Documentation', 'Ctrl+Q'), row('Compare Schema Structure', 'Ctrl+D')]
 		: [row('Quick Documentation', 'Ctrl+Q', 'rocketbrain.desktop.sourceDocumentation', told),
 			row('Compare Schema Structure With…', 'Ctrl+D', place === 'schema' ? only('rocketbrain.schema.compareOriginProfile') : undefined, own),
-			sub('Navigation', [row('Go to DDL', 'Ctrl+B', place === 'schema' ? undefined : 'goToDdl', views), row('Related Symbol…', 'Ctrl+Alt+B'), row('Jump to Query Console…', 'Ctrl+Shift+F10', 'rocketbrain.connections.selectSourceConsole')]),
+			sub('Navigation', [row('Go to DDL', 'Ctrl+B', place === 'schema' ? undefined : 'goToDdl', definition), row('Related Symbol…', 'Ctrl+Alt+B'), row('Jump to Query Console…', 'Ctrl+Shift+F10', 'rocketbrain.connections.selectSourceConsole')]),
 			row('Find Usages', 'Alt+F7', data || place === 'column' ? 'findUsages' : undefined)];
 	const levels: MainMenuSpecRow[] = mysql ? [sub('Introspection Level', [row('Default (Auto select)'), '-', row('Level 1: Names only'), row('Level 2: Skip sources'), row('Level 3: Everything')]), '-'] : [];
 
@@ -64,8 +65,8 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 	// DataGrip 2026.3 had SQL Generator on for a SQLite schema, its folders of tables, views and virtual tables, a table and a view (2026-12-22).
 	// SQL Generator works on a schema, a folder of tables or views, a table or a view of every engine (docs/desktop-04650-sql-generator-engines.md).
 	const generates = data || ['schema', 'tables', 'views'].includes(place);
-	const scripts = sub('SQL Scripts', [row('SQL Generator…', 'Ctrl+Alt+G', generates ? 'sqlGenerator' : undefined), '-', row('Request and Copy Original DDL', undefined, original ? 'copyOriginalDdl' : undefined, mysql ? undefined : told), row('Generate DDL to Clipboard', 'Ctrl+Alt+Shift+G', /^column/u.test(place) ? undefined : 'copyDdl', views),
-		.../^column/u.test(place) || !mysql && /^trigger/u.test(place) ? [] : [row('Generate DDL to Query Console', 'Ctrl+Alt+Shift+B', 'ddlToConsole', views)],
+	const scripts = sub('SQL Scripts', [row('SQL Generator…', 'Ctrl+Alt+G', generates ? 'sqlGenerator' : undefined), '-', row('Request and Copy Original DDL', undefined, original ? 'copyOriginalDdl' : undefined, mysql ? undefined : told), row('Generate DDL to Clipboard', 'Ctrl+Alt+Shift+G', /^column/u.test(place) ? undefined : 'copyDdl', definition),
+		.../^column/u.test(place) || !mysql && /^trigger/u.test(place) ? [] : [row('Generate DDL to Query Console', 'Ctrl+Alt+Shift+B', 'ddlToConsole', definition)],
 		...partFolders.has(place) ? [] : ['-' as const, ...place === 'schema' || folder ? [row('Run SQL Script…', undefined, 'runScript')] : place === 'routine' ? templates.map(item => row((item as { t: string }).t)) : templates]]);
 
 	const truncate = row('Truncate…', undefined, 'truncate', free), grants = row('Modify Grants…'), comment = row('Modify Comment…'), key = row('Drop Primary Key', undefined, 'dropPrimaryKey', free);

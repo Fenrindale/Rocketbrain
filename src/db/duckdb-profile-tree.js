@@ -17,17 +17,25 @@ function createDuckDbProfileTree(vscode, { adapter, duckdb, options }) {
     const target = node.catalogTarget;
     if (!isCurrent(target)) return [];
     try {
-      const catalog = await duckdb.catalog(), schemas = new Map();
+      const catalog = await duckdb.catalog({ schemaNames: true }), schemas = new Map();
       current(target);
       if (seen?.token !== target.sessionToken) seen = { token: target.sessionToken, at: new Date().toISOString() };
+      function schema(name) {
+        if (!schemas.has(name)) schemas.set(name, { name, objects: [], routines: [], sequences: [], types: [] });
+        return schemas.get(name);
+      }
       catalog.objects.forEach((object, index) => {
         const objectTarget = { ...target, schema: object.schema, kind: object.kind, objectIndex: index, object: { schema: object.schema, name: object.name, kind: object.kind } };
-        if (!schemas.has(object.schema)) schemas.set(object.schema, []);
-        schemas.get(object.schema).push({ name: object.name, kind: object.kind, details: () => details(objectTarget), row: { kind: 'duckdb-object', contextValue: 'rocketbrain.duckdbObject', objectTarget,
+        schema(object.schema).objects.push({ name: object.name, kind: object.kind, details: () => details(objectTarget), row: { kind: 'duckdb-object', contextValue: 'rocketbrain.duckdbObject', objectTarget,
           command: { command: 'rocketbrain.duckdb.openSavedObject', title: 'Open Data', arguments: [objectTarget] } } });
       });
-      if (!schemas.size) schemas.set('main', []);
-      return rows.outlineRows(node, { loadedAt: seen.at, schemas: [...schemas].map(([name, objects]) => ({ name, objects })) });
+      for (const kind of ['routines', 'sequences', 'types']) for (const item of catalog[kind] ?? []) schema(item.schema)[kind].push(item);
+      if (!schemas.size) schema('main');
+      const found = rows.outlineRows(node, { loadedAt: seen.at, schemas: rows.sorted(schemas.values()) });
+      for (const [kind, partial] of [['tables and views', catalog.truncated], ['routines', catalog.routinesTruncated], ['sequences', catalog.sequencesTruncated], ['types', catalog.typesTruncated]]) {
+        if (partial) found.push(rows.row(node, `The list of ${kind} may be incomplete.`, { id: `partial:${kind}`, kind: 'source-problem', icon: 'warning' }));
+      }
+      return found;
     } catch (error) { return isCurrent(target) ? [rows.row(node, error.message, { id: 'problem', kind: 'source-problem', icon: 'error' })] : []; }
   }
   return {

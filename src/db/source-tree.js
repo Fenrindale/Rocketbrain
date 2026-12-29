@@ -1,6 +1,7 @@
 'use strict';
 
 const { defaults } = require('./explorer-view-options');
+const { nameGroups } = require('./jdbc-schema-names');
 
 // The rows Database Explorer shows below a data source, the same for every engine: schemas, folders of their objects, and the
 // folders inside a table. A row knows its own children, so a provider only hands over what it read.
@@ -84,6 +85,7 @@ function createTreeRows(vscode, options = () => defaults, { partsByName = false,
     renamed(made.map(({ id }, at) => [`${parent.id}/${places[at]}`, id]));
     return made;
   }
+  const incomplete = (parent, label) => row(parent, `The list of ${label} may be incomplete.`, { id: `partial:${label}`, kind: 'source-problem', icon: 'warning' });
   /** The folders in a table, or its elements themselves when they are not grouped. */
   function elements(parent, detail, only) {
     const { objectElements, showEmptyGroups } = options(), found = [];
@@ -92,12 +94,18 @@ function createTreeRows(vscode, options = () => defaults, { partsByName = false,
       const items = detail[FIELDS[kind]] ?? [];
       if (!objectElements) found.push(...parts(parent, kind, items));
       else if (items.length || showEmptyGroups && !RARE.has(kind)) found.push(folder(parent, label, items.length, { elementKind: kind, children: self => parts(self, kind, items) }));
+      if (detail[`${FIELDS[kind]}Truncated`]) found.push(incomplete(parent, label));
     }
     return found;
   }
   const settled = (value, next) => typeof value?.then === 'function' ? value.then(next) : next(value);
   /** One table or view. `object.row` is what the actions of its engine look for, `details()` reads what is inside it. */
   function objectRow(parent, object, at) {
+    if (object.entry) {
+      const { kind, entry } = object;
+      return row(parent, entry.name, { id: `${kind}:${at}:${entry.name}`, kind: 'source-name', elementKind: kind, element: entry,
+        icon: kind === 'sequence' ? 'symbol-numeric' : kind === 'type' ? 'symbol-class' : 'symbol-function', tooltip: entry.specific, description: entry.type?.toLowerCase() });
+    }
     const icon = KINDS.find(([kind]) => kind === object.kind)?.[2] ?? 'table';
     return row(parent, object.name, { id: `${object.kind}:${at}:${object.name}`, kind: 'source-object', icon, tooltip: object.tooltip, description: options().commentsInsteadOfDetails ? object.comment : object.note, ...object.row, details: object.details,
       children: self => settled(object.details(), detail => elements(self, detail, options().elementsUnderSchema ? ['column', 'projection'] : undefined)) });
@@ -121,11 +129,17 @@ function createTreeRows(vscode, options = () => defaults, { partsByName = false,
   const sorted = objects => [...objects].sort((one, other) => order(options())(one.name, other.name)), byLabel = (one, other) => order(options())(String(one.label), String(other.label));
 
   function objectRows(parent, schema) {
-    const { groupSchemaObjects, showEmptyGroups, elementsUnderSchema } = options(), found = [], shown = schema.objects.filter(object => visible(object.kind));
-    if (!groupSchemaObjects) found.push(...prefixed(parent, sorted(shown), objectRow));
+    const view = options(), { groupSchemaObjects, showEmptyGroups, elementsUnderSchema } = view, found = [], shown = schema.objects.filter(object => visible(object.kind));
+    const groups = nameGroups(schema, view);
+    if (!groupSchemaObjects) found.push(...prefixed(parent, sorted([...shown, ...groups.flatMap(group => group.entries)]), objectRow));
     else for (const [kind, label] of KINDS) {
       const objects = sorted(shown.filter(object => object.kind === kind));
       if (objects.length || showEmptyGroups && visible(kind) && !RARE.has(kind)) found.push(folder(parent, label, objects.length, { objectKind: kind, children: self => prefixed(self, objects, objectRow) }));
+    }
+    for (const { label, entries, partial } of groups) {
+      if (groupSchemaObjects) found.push(folder(parent, label, entries.length, { children: self => prefixed(self, sorted(entries), objectRow),
+        ...(partial && { description: `${entries.length}+`, tooltip: `The list of ${label} may be incomplete.` }) }));
+      else if (partial) found.push(incomplete(parent, label));
     }
     return elementsUnderSchema ? [...found, ...schemaElements(parent, shown)] : found;
   }
@@ -133,15 +147,24 @@ function createTreeRows(vscode, options = () => defaults, { partsByName = false,
   function schemaElements(parent, objects) {
     return ELEMENTS.filter(([kind]) => !['column', 'projection'].includes(kind) && visible(kind)).map(([kind, label]) => folder(parent, label, 0, { elementKind: kind, children: async self => {
       const all = [];
-      for (const object of sorted(objects)) for (const item of (await object.details())[FIELDS[kind]] ?? []) all.push({ owner: object.name, item });
+      let partial = false;
+      for (const object of sorted(objects)) {
+        const detail = await object.details();
+        if (detail[`${FIELDS[kind]}Truncated`]) partial = true;
+        for (const item of detail[FIELDS[kind]] ?? []) all.push({ owner: object.name, item });
+      }
       all.sort((one, other) => Number(other.item.primary ?? 0) - Number(one.item.primary ?? 0) || order(options())(nameOf(kind, one.item), nameOf(kind, other.item)));
-      return parts(self, kind, all.map(({ item }) => item), all.map(({ owner }) => owner));
+      const found = parts(self, kind, all.map(({ item }) => item), all.map(({ owner }) => owner));
+      if (partial) found.push(incomplete(self, label));
+      return found;
     } }));
   }
   /** The time a schema was read, as the original writes it behind the name. */
   const readAt = loadedAt => options().schemaRefreshTime && loadedAt ? `refreshed ${new Date(loadedAt).toLocaleString()}` : undefined;
   function schemaRow(parent, schema, loadedAt) {
-    return row(parent, schema.name, { id: `schema:${schema.name}`, kind: 'source-schema', icon: 'symbol-namespace', description: readAt(loadedAt), children: self => objectRows(self, schema) });
+    const namesOnly = ['routines', 'sequences', 'types'].filter(key => schema[key]?.length || schema[`${key}Truncated`]);
+    return row(parent, schema.name, { id: `schema:${schema.name}`, kind: 'source-schema', icon: 'symbol-namespace',
+      ...(namesOnly.length && { namesOnly }), description: readAt(loadedAt), children: self => objectRows(self, schema) });
   }
   function serverRows(parent, server) {
     return SERVER.filter(([kind, label]) => visible(kind) && server[label]?.length).map(([kind, label]) =>

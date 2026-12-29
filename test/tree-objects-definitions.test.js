@@ -76,7 +76,7 @@ function driven(id, name, engine, at, schemas) {
     // Database Explorer keeps what it read; a table made since then is not among its rows. `hidden` has the name of such a table, alone or behind its schema.
     // `connection` names the connection the source has now: the rows of an earlier one belong to a session that is gone.
     session: () => ({ profileId: id, revision: 'r1', connectionId: shown.connection, connection: at, objects: objects.filter(object => !shown.hidden.includes(object.name) && !shown.hidden.includes(`${object.schema}.${object.name}`)) }),
-    describeObject: async ({ object }) => { const { columns, keys = [], indexes = [] } = schemas[object.schema][object.name]; return { columns, keys, indexes }; } };
+    describeObject: async ({ object }) => { const { columns, keys = [], indexes = [], viewDefinition } = schemas[object.schema][object.name]; return { columns, keys, indexes, viewDefinition }; } };
   const connection = { state: () => ({ open: true, ...at }), server: { version: '2' }, closed: () => false, close: async () => {},
     tables: async ({ schema }) => ({ tables: objects.filter(inside(schema)).map(object => ({ name: object.name, kind: object.kind })), truncated: false }),
     columns: async ({ schema }) => ({ columns: objects.filter(inside(schema)).flatMap(object => schemas[object.schema][object.name].columns.map(column => ({ table: object.name, ...column }))) }) };
@@ -95,7 +95,7 @@ async function explorer(t, options = () => defaults) {
   const text = { name: 'TITLE', typeName: 'CHARACTER VARYING', precision: 40, defaultValue: "'none'" }, number = { name: 'ID', typeName: 'INTEGER', nullable: false };
   // The one catalog of HSQLDB is called PUBLIC like its first schema, and every table names it, also those of another schema.
   const driver = driven('driven', 'driven source', 'hsqldb', { catalog: 'PUBLIC', schema: 'PUBLIC' }, {
-    PUBLIC: { SHELF: { columns: [number, text], keys: [{ name: 'SHELF_PK', primary: true, columns: ['ID'] }] }, SHELF_OLD: { columns: [number] }, SHELF_LENT: { columns: [number] }, FRESH: { columns: [number] }, TITLES: { kind: 'VIEW', columns: [text] } },
+    PUBLIC: { SHELF: { columns: [number, text], keys: [{ name: 'SHELF_PK', primary: true, columns: ['ID'] }] }, SHELF_OLD: { columns: [number] }, SHELF_LENT: { columns: [number] }, FRESH: { columns: [number] }, TITLES: { kind: 'VIEW', columns: [text], viewDefinition: 'SELECT TITLE FROM PUBLIC.SHELF' } },
     SPARE: { SHELF: { columns: [{ name: 'CODE', typeName: 'INTEGER' }] }, BARE: { columns: [] } } });
   driver.shown.hidden.push('FRESH');
   // SQL Server can keep an index on a view.
@@ -163,9 +163,11 @@ test('a JDBC source: a word of a console gets the row of its table, which tells 
   assert.equal(await onWord('driven', 'select TITLE from SHELF', 'SHELF'), table);
   assert.equal(await onWord('driven', 'select s.ID from SHELF s', 'ID'), 'alter table SHELF\n    add ID INTEGER not null;\n\n', 'the table of the schema the console works in, not the one of that name in SPARE');
   assert.equal(await onWord('driven', 'select ID from SHELF_OLD', 'SHELF_OLD'), 'create table PUBLIC.SHELF_OLD\n(\n    ID INTEGER not null\n);\n\n');
-  // A driver has no text of a view, and a table that Database Explorer has not read has no row to ask.
-  assert.equal(await onWord('driven', 'select TITLE from TITLES', 'TITLES'), '! Quick Definition: The JDBC driver gives no definition of a view.');
-  assert.equal(await onWord('driven', 'select TITLE from TITLES', 'TITLE'), '! Quick Definition: The JDBC driver gives no definition of a view.');
+  const view = 'create view PUBLIC.TITLES (TITLE) as\nSELECT TITLE FROM PUBLIC.SHELF\n;\n\n';
+  assert.equal(await onWord('driven', 'select TITLE from TITLES', 'TITLES'), view);
+  assert.equal(await onWord('driven', 'select TITLE from TITLES', 'TITLE'), view);
+  assert.equal(await at('PUBLIC > views > TITLES'), view);
+  assert.equal(await at('PUBLIC > views > TITLES > columns > TITLE'), view);
   const missing = '! Quick Definition: FRESH is not among the tables Database Explorer shows of this data source. Refresh Database Explorer.';
   assert.equal(await onWord('driven', 'select ID from FRESH', 'FRESH'), missing);
   assert.equal(await onWord('driven', 'select ID from FRESH', 'ID'), missing);
@@ -355,7 +357,7 @@ test('the definition behind a name of a console is found without opening it, for
   assert.deepEqual(await find('lite', { kind: 'column', schema: 'main', table: 'shelf', tableKind: 'table', name: 'title' }), [{ schema: 'main', name: 'shelf', kind: 'table' }, 'title']);
   assert.deepEqual(await find('driven', { kind: 'table', schema: 'PUBLIC', name: 'SHELF' }), [{ schema: 'PUBLIC', name: 'SHELF', kind: 'table' }, 'SHELF']);
   assert.deepEqual(await find('driven', { kind: 'column', schema: 'PUBLIC', table: 'SHELF', tableKind: 'table', name: 'TITLE' }), [{ schema: 'PUBLIC', name: 'SHELF', kind: 'table' }, 'TITLE']);
-  await assert.rejects(find('driven', { kind: 'view', schema: 'PUBLIC', name: 'TITLES' }), /no definition/u);
+  assert.deepEqual(await find('driven', { kind: 'view', schema: 'PUBLIC', name: 'TITLES' }), [{ schema: 'PUBLIC', kind: 'view', name: 'TITLES' }, 'TITLES']);
   // A file of no data source, and one of MySQL, are not looked up here.
   assert.equal(await treeObjects.locateDefinition({ source: 'gone' }, { kind: 'table', name: 'shelf' }), undefined);
   assert.deepEqual(opened, []);

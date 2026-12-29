@@ -68,6 +68,14 @@ test('SQL Generator is on where DataGrip had it on, for the rows of every engine
 
 /** A row of the menu of a place, by its titles. */
 const rowOf = (place, ...titles) => { let items = menus.get(place).items, found; for (const title of titles) { found = items.find(item => item.t === title); items = found?.s ?? []; } return found; };
+test('JDBC view DDL actions use the capability of the schema; original text and editing remain separate', () => {
+  const gate = '!(viewItem =~ /\\.noViewDdl/)';
+  assert.equal(rowOf('sqlite.view', 'Navigation', 'Go to DDL').e, gate);
+  for (const place of ['sqlite.view', 'sqlite.views']) {
+    for (const target of ['Generate DDL to Clipboard', 'Generate DDL to Query Console']) assert.equal(rowOf(place, 'SQL Scripts', target).e, gate);
+    assert.equal(rowOf(place, 'SQL Scripts', 'Request and Copy Original DDL').e, '!(viewItem =~ /\\.tree\\.jdbc/)');
+  }
+});
 test('Add Bookmark of a menu is the F11 of its row, and a folder has none', () => {
   const places = [...menus.keys()].filter(place => /^(?:mysql|sqlite)\./u.test(place)), folders = places.filter(place => /s$/u.test(place));
   assert.ok(folders.length > 10);

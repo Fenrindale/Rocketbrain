@@ -7,6 +7,8 @@ const { DEFAULT_LAYOUT, compare, fileName, filesOf, normalLayout, write } = requ
 const { createDdlStore, readSource, registerDdlSources } = require('../src/db/ddl-sources');
 const { createTreeObjects } = require('../src/db/tree-objects-vscode');
 const { createSqliteProfileTree } = require('../src/db/sqlite-profile-tree');
+const { readDdl } = require('../src/db/ddl-files');
+const { jdbcTable } = require('../src/db/jdbc-ddl');
 
 const object = (schema, kind, name, text = `create ${kind} ${name} (id int);`) => ({ schema, kind, name, text });
 
@@ -19,6 +21,25 @@ test('the files of each layout, tables after those they refer to in the numbered
   assert.deepEqual(paths('order'), ['001-crate.sql', '002-crate.sql', '003-item.sql', '004-labels.sql', '005-fill.sql']);
   assert.deepEqual(filesOf([...objects, ...more], { ...DEFAULT_LAYOUT, files: 'order' }, { dialect: 'mysql' }).map(file => file.path), ['001-z_next.sql', '002-crate.sql', '003-crate.sql', '004-item.sql', '005-labels.sql', '006-fill.sql', '007-a_seen.sql', '008-a_night.sql']);
   assert.deepEqual(paths('object').sort(), ['crate (2).sql', 'crate.sql', 'fill.sql', 'item.sql', 'labels.sql'], 'two of one name keep a file each');
+});
+
+test('a numbered dump puts a referenced view before the one that reads it', () => {
+  const views = [object('public', 'view', 'a', 'create view public.a (n) as select n from public.z;'),
+    object('public', 'view', 'z', 'create view public.z as select 1 as n;')];
+  assert.deepEqual(filesOf(views, { ...DEFAULT_LAYOUT, files: 'order' }, { dialect: 'postgresql' }).map(file => file.path), ['001-z.sql', '002-a.sql']);
+});
+
+test('a JDBC dump keeps comments and does not read BY DEFAULT as the default value of an identity column', () => {
+  const comment = "Owner's\\team;  day\n2", identity = { mode: 'BY DEFAULT', start: '3', increment: '2' };
+  const text = jdbcTable({ dialect: 'postgresql', schema: 'public', name: 'orders', qualified: true,
+    detail: { comment, columns: [{ name: 'order.no', type: 'int4', nullable: false, autoIncrement: true, identity, comment: 'number' }] } });
+  const table = readDdl([{ file: 'orders.sql', text }], { dialect: 'postgresql' }).schemas[0].objects[0];
+  assert.equal(table.comment, comment);
+  const [id] = table.columns;
+  assert.deepEqual([id.name, id.autoIncrement, id.defaultValue, id.nullable, id.comment], ['order.no', true, undefined, false, 'number']);
+  const file = { file: 'unqualified.sql', text: "comment on column t.id is 'label'; create table t (id int default 7);" };
+  const [column] = readDdl([file], { dialect: 'h2' }).schemas[0].objects[0].columns;
+  assert.deepEqual([column.defaultValue, column.comment], ['7', 'label']);
 });
 
 test('names of objects are safe names of files, and a wrong layout falls back', () => {
@@ -61,6 +82,21 @@ async function setup(t) {
   const settled = async () => { for (let turn = 0; turn < 1200 && !told.length; turn++) await new Promise(resolve => setTimeout(resolve, 25)); return told.splice(0); };
   return { file, target, asked, told, answers, source, tree, objects, ddl, session, settled, dump: handlers.get('rocketbrain.db.ddl.dump') };
 }
+
+test('a missing view definition leaves the other files intact and is counted for each dump', async t => {
+  const { target, answers, source, ddl, dump, told } = await setup(t);
+  await ddl.store.save([{ id: 'made', name: 'saved', files: [target], dialect: 'PostgreSQL', origin: 'db' }]);
+  ddl.attachObjects(async () => ({ id: 'db', name: 'books', skipped: new Set(['routines', 'triggers']), objects: [
+    { schema: 'public', kind: 'table', name: 'titles', write: () => 'create table titles (id int);' },
+    { schema: 'public', kind: 'view', name: 'missing', write: () => undefined }
+  ] }));
+  for (let i = 0; i < 2; i++) {
+    answers.push(0);
+    assert.deepEqual(await dump(source), { state: 'written', files: 1 });
+    assert.match(told.pop(), /One view has no text to write\. The files do not include definitions for: routines, triggers\./u);
+    assert.deepEqual(await fs.readdir(path.join(target, 'public')), ['titles.sql']);
+  }
+});
 
 test('a SQLite file is written into SQL files, and what they make is what the database has', async t => {
   const { file, target, asked, source, ddl, session, settled, dump } = await setup(t);

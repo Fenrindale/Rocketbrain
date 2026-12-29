@@ -1,6 +1,7 @@
 'use strict';
 
 const { STYLE, statementAround, suggestFrom, suggestSql } = require('./sql-suggest');
+const { identifierFold } = require('./sql-names');
 const { analysisOf } = require('./sql-vscode');
 const { targetOf } = require('./source-contents');
 const { createHash } = require('node:crypto');
@@ -10,17 +11,24 @@ const { closeSuggestions } = require('../close-suggestions');
 // What was chosen lately stands first, as in DataGrip.
 
 const WIDER = 'rocketbrain.sql.widerCompletion', CHOSEN = 'rocketbrain.db.sqlSuggestion.chosen', RECENT = 'rocketbrain.sql.recentCompletions', KEPT = 300, MOST = 4 * 1024 * 1024;
-const KINDS = { column: 'Field', columns: 'Field', table: 'Struct', view: 'Interface', alias: 'Reference', keyword: 'Keyword', function: 'Function', schema: 'Module', module: 'Struct', join: 'Reference' };
+const KINDS = { column: 'Field', columns: 'Field', table: 'Struct', view: 'Interface', alias: 'Reference', keyword: 'Keyword', function: 'Function', schema: 'Module', module: 'Struct', join: 'Reference', sequence: 'Value', type: 'Class' };
 const keyOf = item => `${item.kind} ${item.label.toLowerCase()}`;
 
 /**
  * What the data sources held when they were read last, for the time before the next connection. DataGrip keeps it too. `contents` is the store
  * of all that was read (source-contents.js); it knows the sources whose saved profile `profileOf` tells, those of MySQL and MariaDB. The others
- * have a file in `folder` with only the names and types of tables and columns, and so has a source that the store has nothing of yet.
+ * have a file in `folder` with the names and types needed for completion, and so has a source that the store has nothing of yet.
  */
 function keptStructures(vscode, folder, { contents, profileOf = () => undefined } = {}) {
   const known = new Map(), fileOf = id => vscode.Uri.joinPath(folder, `${createHash('sha256').update(String(id)).digest('hex').slice(0, 32)}.json`);
-  const shape = ({ dialect, database, tables = [], views = [] }) => { const plain = item => ({ name: item.name, ...item.kind ? { kind: item.kind } : {}, columns: (item.columns ?? []).map(({ name, type, primaryKey }) => ({ name, type, ...primaryKey ? { primaryKey } : {} })), ...item.foreignKeys?.length ? { foreignKeys: item.foreignKeys.map(({ columns, referencedTable, referencedColumns }) => ({ columns, referencedTable, referencedColumns })) } : {} }); return { dialect, database, tables: tables.map(plain), views: views.map(plain) }; };
+  const shape = ({ dialect, database, tables = [], views = [], routines, sequences, types, naming }) => {
+    const plain = item => ({ name: item.name, ...item.kind ? { kind: item.kind } : {}, columns: (item.columns ?? []).map(({ name, type, primaryKey }) => ({ name, type, ...primaryKey ? { primaryKey } : {} })), ...item.foreignKeys?.length ? { foreignKeys: item.foreignKeys.map(({ columns, referencedTable, referencedColumns }) => ({ columns, referencedTable, referencedColumns })) } : {} });
+    return { dialect, database, tables: tables.map(plain), views: views.map(plain),
+      ...(dialect === 'h2' && naming && { naming: { fold: naming.fold, mark: naming.mark } }),
+      ...(Array.isArray(sequences) && sequences.length && { sequences: sequences.map(({ name }) => ({ name })) }),
+      ...(Array.isArray(types) && types.length && { types: types.map(({ name }) => ({ name })) }),
+      ...(Array.isArray(routines) && routines.length && { routines: routines.map(({ name, type, table }) => ({ name, type, ...(table === true && { table }) })) }) };
+  };
   /** What the store answers about the default schema of a source, in which its consoles begin. Nothing where it does not know the source, or fails. */
   async function stored(id, ask) { try { const profile = contents && profileOf(id); return profile?.database ? await ask({ id: profile.id, target: targetOf(profile) }, profile.database) : undefined; } catch { return undefined; } }
   return {
@@ -71,14 +79,17 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
     }
     const style = styleOf(); let beside = {}; if (!others && otherSchemas && catalog) {
       const own = statementAround(text, before, dialect), isWide = style.objectsFrom === 'all' || wide?.uri === document.uri.toString() && wide.start === wordStart(document, position);
-      try { beside = { ...await otherSchemas.of(document, { id: idOf(document), current: catalog.database, sql: text.slice(own.start, own.end), isWide }), isWide }; } catch { /* The own schema stays. */ }
+      const caseSensitive = Boolean(identifierFold(dialect, catalog.naming));
+      try { beside = { ...await otherSchemas.of(document, { id: idOf(document), current: catalog.database, sql: text.slice(own.start, own.end), isWide, caseSensitive }), isWide }; } catch { /* The own schema stays. */ }
       isLate ||= beside.isLate === true; if (style.objectsFrom === 'path' && !isWide) beside.schemas = [];
     }
     const lately = new Set(recent().filter(key => /^(?:table|view|column) /u.test(key)).map(key => key.slice(key.indexOf(' ') + 1))), found = others ? suggestFrom(others.known, text, before, { dialect, lately, style }) : suggestSql(text, before, { dialect, catalog, source, lately, schemas: beside.schemas, others: beside.others, isWide: beside.isWide, style });
     const start = position.translate(0, found.start - before), end = position.translate(0, found.end - before), order = new Map(recent().map((key, index) => [key, index]));
     const items = found.items.map((value, index) => {
       const item = new vscode.CompletionItem({ label: value.label, ...value.tail ? { detail: value.tail } : {}, ...value.type ? { description: value.type } : {} }, vscode.CompletionItemKind[KINDS[value.kind]]), swallow = value.swallow ?? 0, late = order.get(keyOf(value));
-      item.insertText = value.insert.includes('$0') ? new vscode.SnippetString(value.insert.replace(/[\\}]/gu, sign => `\\${sign}`)) : value.insert;
+      // Only the final argument position is a tab stop. Dollar signs in a database name are literal.
+      item.insertText = ['keyword', 'function', 'module'].includes(value.kind) && value.insert.endsWith('($0)')
+        ? new vscode.SnippetString(value.insert.slice(0, -4).replace(/[\\}$]/gu, sign => `\\${sign}`) + '($0)') : value.insert;
       // The row of all columns is found by the letters of each of them. A typed comma ends a name and belongs to no row: the next name has a list of its own.
       if (value.filter ?? value.kind === 'columns') item.filterText = value.filter ?? value.label.replaceAll(', ', '\t');
       item.range = { inserting: new vscode.Range(start, end.isEqual(position) ? end.translate(0, swallow) : position), replacing: new vscode.Range(start, end.translate(0, swallow)) };

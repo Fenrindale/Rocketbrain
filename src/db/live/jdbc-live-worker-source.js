@@ -727,7 +727,7 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
                 // Some drivers give the default as a stream, which the columns after it would close. One that cannot be read is told apart from none.
                 String standard = null, unread = null;
                 try { standard = found.getString("COLUMN_DEF"); } catch (Exception | LinkageError ignored) { unread = "1"; }
-                say(id, "F", home, place, owner, name, type, typeName, size, digits, found.getString("IS_NULLABLE"), standard,
+                say(id, "F", home, place, owner, name, type, typeName, size, digits, nullable(found), standard,
                     maybe(() -> found.getString("IS_AUTOINCREMENT"), null), maybe(() -> found.getString("IS_GENERATEDCOLUMN"), null), unread);
             }
         }
@@ -764,7 +764,10 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
             DatabaseMetaData metadata = connection.getMetaData();
             switch (fields[0]) {
                 case "catalog" -> catalog(connection, metadata);
-                case "describe" -> describe(metadata, fields[1], fields[2], fields[3]);
+                case "routines" -> emit("D", Boolean.toString(!routineDriver(metadata) || routines(metadata, present(fields[1]), present(fields[2]))));
+                case "sequences" -> emit("D", Boolean.toString(!routineDriver(metadata) || sequences(metadata, present(fields[1]), present(fields[2]))));
+                case "types" -> emit("D", Boolean.toString(!routineDriver(metadata) || userTypes(metadata, present(fields[1]), present(fields[2]))));
+                case "describe", "describeView" -> describe(metadata, fields[1], fields[2], fields[3], fields[0].equals("describeView"));
                 case "query" -> query(connection, metadata, fields[1], Integer.parseInt(fields[2]));
                 default -> throw new SQLException("Unknown report");
             }

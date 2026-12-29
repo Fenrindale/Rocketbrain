@@ -24,10 +24,52 @@ test('a column that two tables have is written with its table, unless the settin
   assert.deepEqual(inserts('select | from orders o', 'columns', { basic: 'always' }), ['o.id, o.label, o.customer_id']);
 });
 
+test('MySQL and MariaDB completion follows every table of a multiple-table UPDATE', () => {
+  const columns = ['o.id', 'label', 'customer_id', 'c.id', 'name'];
+  for (const dialect of ['mysql', 'mariadb']) {
+    const at = (sql, kind = 'column', style) => inserts(sql, kind, style, { dialect });
+    assert.deepEqual(at('update orders o, |', 'table'), ['orders', 'customers', 'notes']);
+    assert.deepEqual(at('update low_priority ignore |', 'table'), ['orders', 'customers', 'notes']);
+    assert.deepEqual(at('update low_priority ignore orders o, customers c set |'), columns);
+    assert.deepEqual(at('update orders o straight_join customers c on o.customer_id = c.id set |'), columns);
+    assert.deepEqual(at('update orders o, customers as c set |'), columns);
+    assert.deepEqual(at('update `orders` o, shop.`customers` c set label = concat("a", "b"), |'), columns);
+    assert.deepEqual(at('update orders o, customers c set c.|'), ['id', 'name']);
+    assert.deepEqual(at('update orders o, customers c set |', 'column', { basic: 'always' }), ['o.id', 'o.label', 'o.customer_id', 'c.id', 'c.name']);
+    assert.deepEqual(at('update orders o, customers c set |', 'column', { basic: 'never' }), ['id', 'label', 'customer_id', 'id', 'name']);
+    assert.deepEqual(at('update orders o set label = 1, |'), ['id', 'label', 'customer_id']);
+    assert.deepEqual(at('insert into orders (id) values (1) on duplicate key update label = 1, |', 'table').includes('customers'), false);
+    assert.deepEqual(at('update orders o, customers c set label = 1; update notes set |'), ['id', 'label']);
+    assert.deepEqual(at('update orders o, (select id, name from customers) c set |'), columns);
+  }
+  assert.deepEqual(inserts('update orders o, customers c set |', 'column', {}, { dialect: 'sqlite' }), ['id', 'label', 'customer_id']);
+});
+
 test('tables are written with their schema when it is set, or when several schemas have one of the name', () => {
   assert.deepEqual(inserts('select * from |', 'table'), ['orders', 'customers', 'notes']); assert.deepEqual(inserts('select * from |', 'table', { basic: 'always' }), ['shop.orders', 'shop.customers', 'shop.notes']);
   const other = { database: 'cellar', dialect: 'mariadb', views: [], tables: [{ name: 'Orders', columns: columns('id') }, { name: 'casks', columns: columns('id') }] }, listed = style => suggestFrom([{ catalog: shop, source: 'A' }, { catalog: other, source: 'B' }], 'select * from ', 14, { dialect: 'mariadb', style }).items.filter(({ kind }) => kind === 'table').map(({ insert }) => insert);
   assert.deepEqual(listed(), ['shop.orders', 'customers', 'notes', 'cellar.Orders', 'casks']); assert.deepEqual(listed({ schema: 'never' }), ['orders', 'customers', 'notes', 'Orders', 'casks']);
+});
+
+test('JDBC completion keeps the spelling of a reference, and quotes names read from the database', () => {
+  const at = (dialect, marked, tables, kind = 'column', naming) => inserts(marked, kind, { basic: 'always' }, { dialect, catalog: { tables, naming } });
+  for (const dialect of ['h2', 'hsqldb', 'derby', 'firebird']) {
+    const tables = [{ name: 'BOOKS', columns: columns('ID', 'lower', 'BookTitle') }];
+    assert.deepEqual(at(dialect, 'select | from books b', tables), ['b.ID', 'b."lower"', 'b."BookTitle"']);
+    assert.deepEqual(at(dialect, 'select | from books "b"', tables), ['"b".ID', '"b"."lower"', '"b"."BookTitle"']);
+    assert.deepEqual(at(dialect, 'select | from books', tables), ['books.ID', 'books."lower"', 'books."BookTitle"']);
+    assert.deepEqual(at(dialect, 'select | from books b', tables, 'alias'), ['b']);
+  }
+  assert.deepEqual(at('h2', 'select t.| from books t', [{ name: 'BOOKS', columns: columns('DAY', 'VALUE', 'QUALIFY') }]), ['"DAY"', '"VALUE"', '"QUALIFY"']);
+  assert.deepEqual(at('h2', 'select | from books b', [{ name: 'books', columns: columns('id', 'Title', 'ID') }], 'column', { fold: 'lower', mark: '"' }), ['b.id', 'b."Title"', 'b."ID"']);
+  assert.deepEqual(at('postgresql', 'select | from orders O', [{ name: 'orders', columns: columns('id', 'Tag', 'ilike') }]), ['O.id', 'O."Tag"', 'O."ilike"']);
+  const books = [{ name: 'Books', columns: columns('Title') }, { name: 'books', columns: columns('price') }];
+  assert.deepEqual(at('postgresql', 'select b.| from Books b', books), ['price']);
+  assert.deepEqual(at('postgresql', 'select b.| from "Books" b', books), ['"Title"']);
+  assert.deepEqual(at('postgresql', 'select "B".| from books b, "Books" "B"', books), ['"Title"']);
+  assert.deepEqual(at('h2', 'select * from orders o join |', [
+    { name: 'ORDERS', columns: columns('ID') }, { name: 'ITEMS', columns: columns('ORDER_ID'), foreignKeys: [{ columns: ['ORDER_ID'], referencedTable: 'ORDERS', referencedColumns: ['ID'] }] }
+  ], 'join'), ['ITEMS i on o.ID = i.ORDER_ID']);
 });
 
 test('a completed JOIN follows its settings', () => {

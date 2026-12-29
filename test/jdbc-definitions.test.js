@@ -14,7 +14,31 @@ const { defaults } = require('../src/db/explorer-view-options');
 const { createLiveConsoles } = require('../src/db/live/live-consoles');
 const { createTreeObjects } = require('../src/db/tree-objects-vscode');
 const { typeText } = require('../src/db/column-type');
-const { jdbcTable } = require('../src/db/jdbc-ddl');
+const { jdbcTable, jdbcView } = require('../src/db/jdbc-ddl');
+
+test('HSQLDB writes a generated not-null check once and preserves named and non-equivalent checks', () => {
+  const detail = { columns: [{ name: 'N', type: 'INTEGER', nullable: false }, { name: 'M', type: 'INTEGER', nullable: true }], checks: [
+    { name: 'SYS_CT_10093', text: '(PUBLIC.QA_RULES.N IS NOT NULL)' }, { name: 'NONEMPTY', text: '(PUBLIC.QA_RULES.N IS NOT NULL)' },
+    { name: 'SYS_CT_10094', text: '(PUBLIC.QA_RULES.N>0)' }, { name: 'SYS_CT_10095', text: '(PUBLIC.QA_RULES.M IS NOT NULL)' }] };
+  const options = { name: 'QA_RULES', schema: 'PUBLIC', dialect: 'hsqldb', detail };
+  const sql = jdbcTable(options);
+  assert.match(sql, /N INTEGER not null/u);
+  assert.deepEqual(sql.match(/(?<=constraint )\w+/gu), ['NONEMPTY', 'SYS_CT_10094', 'SYS_CT_10095']);
+  assert.match(jdbcTable({ ...options, only: { kind: 'check', name: 'SYS_CT_10093' } }), /constraint SYS_CT_10093/u);
+});
+
+test('view definitions preserve quoted columns, materialization, and the query as stored', () => {
+  const detail = { columns: [{ name: 'Mixed' }, { name: 'id' }], viewDefinition: 'SELECT title, id FROM shelf;' };
+  const options = { name: 'recent', schema: 'reports', qualified: true, dialect: 'postgresql', type: 'materialized view', heading: false, detail };
+  assert.equal(jdbcView(options), 'create materialized view reports.recent ("Mixed", id) as\nSELECT title, id FROM shelf;\n\n');
+  const marked = { ...detail, comment: "report's view", columns: [{ name: 'Mixed', comment: 'label' }, { name: 'id' }] };
+  assert.ok(jdbcView({ ...options, detail: marked }).endsWith(`comment on materialized view reports.recent is 'report''s view';\n\ncomment on column reports.recent."Mixed" is 'label';\n\n`));
+  assert.throws(() => jdbcView({ ...options, detail: { ...marked, commentsTruncated: true } }), /complete comments/u);
+  assert.throws(() => jdbcView({ ...options, detail: { ...detail, truncated: true } }), /all columns/u);
+  const derby = { ...options, type: undefined, dialect: 'derby', name: '$&', schema: 'APP', detail: { viewDefinition: 'CREATE VIEW "old.schema"."ab""c"("Output") AS select 1 from t -- comment' } };
+  assert.equal(jdbcView(derby), 'create view APP."$&"("Output") AS select 1 from t -- comment\n;\n\n');
+  assert.throws(() => jdbcView({ ...derby, detail: { viewDefinition: 'create view' } }), /header/u);
+});
 
 const NO_LIMIT = 2147483647;
 /** A column as a driver tells it: its name, then the name, the number, the size and the decimals of its type. */

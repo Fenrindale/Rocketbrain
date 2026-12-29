@@ -29,22 +29,32 @@ function createOtherSchemas({ sources, reader, wait = WAIT }) {
     const key = reader?.key(document); if (!key) return undefined; const id = document.uri.toString(), was = read.get(id); if (was?.key === key) return was;
     const own = { key, names: undefined, catalogs: new Map() }; read.set(id, own); return own;
   }
-  const wantedOf = (names, current, sql, isWide) => { const named = namesBeforeDots(sql); return names.filter(name => !same(name, current) && (named.has(String(name).toLowerCase()) || isWide && !OF_THE_ENGINE.test(name))).slice(0, MOST_READ); };
+  const wantedOf = (names, sql, isWide) => {
+    const named = namesBeforeDots(sql), explicit = [], extra = [];
+    for (const name of names) {
+      if (named.has(String(name).toLowerCase())) explicit.push(name);
+      else if (isWide && !OF_THE_ENGINE.test(name)) extra.push(name);
+    }
+    return [...explicit, ...extra].slice(0, MOST_READ);
+  };
   return {
     /** { schemas, others, isLate }: the names of the other schemas, and the catalogs of those that are wanted. isLate: some are still to come. */
-    async of(document, { id, current, sql, isWide = false }) {
+    async of(document, { id, current, sql, isWide = false, caseSensitive = false }) {
       const shown = shownOf(id), start = Date.now();
+      const other = name => caseSensitive ? name !== current : !same(name, current);
       if (shown) {
-        const others = await Promise.all(wantedOf(shown, current, sql, isWide).map(name => sources.load(id, name).catch(() => undefined)));
-        return { schemas: shown.filter(name => !same(name, current)), others: others.filter(Boolean), isLate: false };
+        const schemas = shown.filter(other);
+        const others = await Promise.all(wantedOf(schemas, sql, isWide).map(name => sources.load(id, name).catch(() => undefined)));
+        return { schemas, others: others.filter(Boolean), isLate: false };
       }
       const state = stateOf(document); if (!state) return { schemas: [], others: [], isLate: false };
       // What failed is asked for again at the next list.
       state.names ??= Promise.resolve(reader.schemas(document)).catch(() => { state.names = undefined; return []; });
       const { value: names = [], isLate = false } = await within(state.names, wait);
-      const asked = wantedOf(names, current, sql, isWide).map(name => { if (!state.catalogs.has(name)) state.catalogs.set(name, Promise.resolve(reader.schemaOf(document, name)).catch(() => { state.catalogs.delete(name); })); return state.catalogs.get(name); });
+      const schemas = names.filter(other);
+      const asked = wantedOf(schemas, sql, isWide).map(name => { if (!state.catalogs.has(name)) state.catalogs.set(name, Promise.resolve(reader.schemaOf(document, name)).catch(() => { state.catalogs.delete(name); })); return state.catalogs.get(name); });
       const found = await Promise.all(asked.map(promise => within(promise, Math.max(0, wait - Date.now() + start))));
-      return { schemas: names.filter(name => !same(name, current)), others: found.map(({ value }) => value).filter(Boolean), isLate: isLate || found.some(item => item.isLate) };
+      return { schemas, others: found.map(({ value }) => value).filter(Boolean), isLate: isLate || found.some(item => item.isLate) };
     },
     forget(document) { read.delete(document.uri.toString()); }
   };

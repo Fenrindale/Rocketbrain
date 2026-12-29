@@ -11,7 +11,7 @@ const defaults = Object.freeze({
 });
 /** The kinds of the Filter row in its order. */
 const KINDS = Object.freeze([['check', 'Check'], ['collation', 'Collation'], ['column', 'Column'], ['foreign key', 'Foreign Key'], ['index', 'Index'], ['key', 'Key'], ['materialized view', 'Materialized View'],
-  ['module', 'Module'], ['routine', 'Routine'], ['table', 'Table'], ['trigger', 'Trigger'], ['view', 'View'], ['virtual table', 'Virtual Table']]);
+  ['module', 'Module'], ['routine', 'Routine'], ['sequence', 'Sequence'], ['table', 'Table'], ['trigger', 'Trigger'], ['type', 'Type'], ['view', 'View'], ['virtual table', 'Virtual Table']]);
 const known = new Set(KINDS.map(([kind]) => kind));
 
 function createExplorerViewOptions({ state, changed = () => {} }) {

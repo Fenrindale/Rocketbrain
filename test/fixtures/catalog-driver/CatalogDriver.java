@@ -32,6 +32,8 @@ public final class CatalogDriver implements Driver {
         return of(ResultSet.class, (proxy, method, given) -> switch (method.getName()) {
             case "next" -> ++at[0] < rows.size();
             case "getString" -> rows.get(at[0]).get(String.valueOf(given[0]));
+            case "getCharacterStream" -> new java.io.StringReader(rows.get(at[0]).get(String.valueOf(given[0])));
+            case "getInt" -> Integer.parseInt(rows.get(at[0]).get(String.valueOf(given[0])));
             case "getBoolean" -> "true".equals(rows.get(at[0]).get(String.valueOf(given[0])));
             default -> plain(method.getReturnType());
         });
@@ -74,10 +76,13 @@ public final class CatalogDriver implements Driver {
             if (name.equals("getConnection")) return self[0];
             if (name.equals("getSearchStringEscape")) return "\\";
             if (method.getReturnType() == ResultSet.class) {
-                boolean isPattern = name.equals("getTables") || name.equals("getColumns");
-                return rows(told.getOrDefault(name, List.of()).stream().filter(row -> given == null || given.length < 3 || fits(row.get("TABLE_SCHEM"), given[1], isPattern) && fits(row.get("TABLE_NAME"), given[2], isPattern)).toList());
+                if ("unsupported".equals(says.get(name))) throw new java.sql.SQLFeatureNotSupportedException();
+                String kind = name.equals("getFunctions") ? "FUNCTION" : name.equals("getProcedures") ? "PROCEDURE" : "TABLE";
+                boolean isPattern = name.equals("getTables") || name.equals("getColumns") || !kind.equals("TABLE");
+                return rows(told.getOrDefault(name, List.of()).stream().filter(row -> given == null || given.length < 3 || fits(row.get(kind + "_SCHEM"), given[1], isPattern) && fits(row.get(kind + "_NAME"), given[2], isPattern)).toList());
             }
             String text = says.get(name);
+            if (text != null && method.getReturnType() == int.class) return Integer.parseInt(text);
             return method.getReturnType() == boolean.class ? "yes".equals(text) : text != null ? text : plain(method.getReturnType());
         });
         boolean[] auto = { true };
@@ -88,6 +93,8 @@ public final class CatalogDriver implements Driver {
             case "getSchema" -> says.get("getSchema");
             case "isValid" -> true;
             case "prepareStatement" -> {
+                if (given[0].toString().contains("information_schema.sequences") && "denied".equals(says.get("sequences"))) throw new SQLException("Access denied");
+                if (given[0].toString().contains("information_schema.check_constraints") && "denied".equals(says.get("checks"))) throw new SQLException("Access denied");
                 var found = new ArrayList<Map<String, String>>();
                 // Every part behind the words is the value of the column in that place.
                 for (String[] row : asked) if (((String) given[0]).contains(row[1])) { var values = new HashMap<String, String>(); for (int at = 2; at < row.length; at++) values.put(String.valueOf(at - 1), row[at]); found.add(values); }

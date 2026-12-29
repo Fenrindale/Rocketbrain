@@ -49,6 +49,21 @@ function structuresIn(folder, options) {
 }
 const names = catalog => catalog?.tables.map(item => item.name);
 
+test('the offline list retains user types, sequences and table macros without storing their definitions', async t => {
+  const folder = await folderOf(t), id = randomUUID();
+  await structuresIn(folder).keep(id, { dialect: 'duckdb', database: 'main',
+    types: [{ name: 'status', definition: 'unused' }], sequences: [{ name: 'next_id', start: 8 }],
+    routines: [{ name: 'records', type: 'FUNCTION', table: true, body: 'unused' }] });
+  const catalog = await structuresIn(folder).read(id);
+  assert.deepEqual(catalog.types, [{ name: 'status' }]);
+  assert.deepEqual(catalog.sequences, [{ name: 'next_id' }]);
+  assert.deepEqual(catalog.routines, [{ name: 'records', type: 'FUNCTION', table: true }]);
+  const offered = sql => suggestSql(sql, sql.length, { dialect: 'duckdb', catalog }).items.map(item => item.insert);
+  assert.ok(offered('select a::st').includes('status'));
+  assert.ok(offered('select * from rec').includes('records($0)'));
+  assert.ok(!offered('select rec').includes('records($0)'));
+});
+
 test('the store answers for the default schema of a source, also in the next window, with its types and keys', async t => {
   const folder = await folderOf(t), root = path.join(folder, 'source-contents'), profile = profileOf(), find = id => id === profile.id ? profile : undefined;
   await structuresIn(folder).keep(profile.id, { dialect: 'mariadb', database: 'orchard', tables: [{ name: 'gone_since', columns: [] }] });

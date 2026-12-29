@@ -1,10 +1,12 @@
 'use strict';
 
 // The definition of a table of any other engine, from what its JDBC driver says of it. DataGrip's own text for these engines was not
-// observed; this writes the layout it has for the observed ones, with the parts the driver names. A driver gives no text of a view.
+// observed; this writes the layout it has for the observed ones, with the parts the driver names.
 
-const { HEADER, brackets, constraint, addColumn, addConstraint, createTable, createIndex } = require('./table-ddl');
+const { HEADER, brackets, constraint, addColumn, addConstraint, createTable, createIndex, inOrder } = require('./table-ddl');
 const { quoteName } = require('./grid-statements');
+const { quoteText } = require('./engine-values');
+const { parseSql, walk } = require('./sql-tree');
 
 // The names these engines give to the index of a key. The key makes it again, and nobody else calls one so.
 const MADE = { h2: /^PRIMARY_KEY_[0-9A-F]+$|_INDEX_[0-9A-F]+$/iu, hsqldb: /^SYS_IDX_/u, derby: /^SQL\d{10,}-[0-9a-f-]{36}$/iu, firebird: /^RDB\$/u };
@@ -14,22 +16,54 @@ const fold = name => String(name).toLowerCase(), same = (one, other) => one.map(
 const bare = text => text.replace(/[\s()]/gu, '').toLowerCase();
 
 /** What stands behind the type of a computed column, or undefined where the driver does not tell how it is computed. */
-function computed({ defaultValue }, dialect) {
+function computed({ defaultValue, generation }, dialect) {
   // Derby gives the words with it.
   const text = String(defaultValue ?? '').trim().replace(/^generated\s+always\s+as\s*/iu, '');
-  // PostgreSQL before 18 knows no other way, and later ones take the word as well.
-  return text && `generated always as ${brackets(text)}${dialect === 'postgresql' ? ' stored' : ''}`;
+  if (generation === 'unknown') return undefined;
+  const storage = generation === 'virtual' ? ' virtual' : ' stored';
+  return text && `generated always as ${brackets(text)}${dialect === 'postgresql' ? storage : ''}`;
+}
+
+// These are the initial options, not the current state of a running counter.
+const IDENTITIES = new Set(['h2', 'hsqldb', 'derby', 'postgresql', 'firebird']);
+function identityClause({ identity }, dialect) {
+  if (!identity) return undefined;
+  const { mode, start, increment, min, max, cycle } = identity;
+  const options = [`start with ${start}`, `increment by ${increment}`];
+  if (min != null) options.push(`minvalue ${min}`, `maxvalue ${max}`);
+  if (cycle) options.push('cycle');
+  return `generated ${mode.toLowerCase()} as identity (${options.join(dialect === 'derby' ? ', ' : ' ')})`;
+}
+
+function commentsOf(detail, dialect, title, label, only, kind = 'table') {
+  if (!['h2', 'hsqldb', 'postgresql', 'firebird', 'duckdb'].includes(dialect)) return '';
+  if (detail.commentsTruncated) throw Error(`The JDBC driver could not return the complete comments of ${title}.`);
+  const quote = text => dialect === 'postgresql' && text.includes('\\') ? `E${quoteText(text.replaceAll('\\', '\\\\'), dialect)}` : quoteText(text, dialect);
+  let text = !only && detail.comment ? `comment on ${kind} ${title} is ${quote(detail.comment)};\n\n` : '';
+  if (dialect === 'h2' && kind === 'view') return text;
+  for (const column of detail.columns ?? []) if (column.comment && (!only || only.name === column.name)) {
+    text += `comment on column ${title}.${label(column.name)} is ${quote(column.comment)};\n\n`;
+  }
+  return text;
 }
 
 /** `detail` is what Database Explorer shows of the table, `only` the same as for the other writers, `naming` that of quoteName. */
 function jdbcTable({ name, detail, dialect, naming, schema, qualified = false, heading = true, only }) {
   if (!detail?.columns) throw Error(`Database Explorer has not read the table ${name}. Refresh Database Explorer.`);
   if (detail.truncated) throw Error(`The table ${name} has more columns than Database Explorer reads, so its definition would not be whole.`);
+  if (detail.checksTruncated && (!only || only.kind === 'check')) throw Error(`Database Explorer could not read all check constraints of ${name}. Refresh Database Explorer before generating the definition.`);
   const label = text => quoteName(text, dialect, naming), prefix = qualified && schema ? `${label(schema)}.` : '', title = prefix + label(name);
   const list = names => `(${names.map(label).join(', ')})`, keys = detail.keys ?? [], links = detail.foreignKeys ?? [], indexes = detail.indexes ?? [], made = new Map();
   const rows = detail.columns.map(column => ({ name: column.name, label: label(column.name), type: column.type ?? '', initial: column.defaultValue == null || column.defaultValue === '' || column.autoIncrement || column.generated ? undefined : String(column.defaultValue).trim(),
-    ...(column.generated && { generated: true, more: computed(column, dialect) }), mark: column.nullable === false ? 'not null' : undefined, below: [] }));
-  const assertTold = row => { if (row.generated && !row.more) throw Error(`The JDBC driver does not tell how the column ${row.name} is computed, so this definition cannot be written.`); return row; };
+    ...(column.generated && { generated: true, more: computed(column, dialect) }),
+    ...(column.autoIncrement && IDENTITIES.has(dialect) && !(dialect === 'postgresql' && /^(?:small|big)?serial$/iu.test(column.type)) &&
+      { automatic: true, more: identityClause(column, dialect) }), mark: column.nullable === false ? 'not null' : undefined, below: [] }));
+  const assertTold = row => {
+    if (row.generated && row.automatic) throw Error(`The JDBC driver gave conflicting generation options for ${row.name}.`);
+    if (row.generated && !row.more) throw Error(`The JDBC driver does not tell how the column ${row.name} is computed, so this definition cannot be written.`);
+    if (row.automatic && !row.more) throw Error(`The JDBC driver did not return the identity options of ${row.name}. Refresh Database Explorer before generating the definition.`);
+    return row;
+  };
   const rowOf = columns => columns.length === 1 ? rows.find(row => row.name === columns[0]) : undefined, ends = [];
   /** The columns of an index: a driver writes the direction behind the name, and PostgreSQL and Firebird have expressions among them. */
   const partsOf = index => index.columns.map(text => {
@@ -56,7 +90,19 @@ function jdbcTable({ name, detail, dialect, naming, schema, qualified = false, h
     const rules = [link.onUpdate && `on update ${link.onUpdate}`, link.onDelete && `on delete ${link.onDelete}`].filter(Boolean).join(' '), below = rules ? [`    ${rules}`] : [];
     add('foreignKey', link, [target, ...below], [`foreign key ${list(link.columns)} ${target}`, ...below]);
   }
-  for (const check of detail.checks ?? []) { const lines = constraint(check.name == null ? undefined : label(check.name), [`check ${check.text}`], 4); made.set(`check ${check.name ?? check.number}`, lines); ends.push(lines); }
+  // HSQLDB reports its generated NOT NULL constraints again as checks. Only omit
+  // an exact duplicate of a column mark, and keep the individual constraint addressable.
+  const marks = new Set();
+  if (dialect === 'hsqldb') for (const row of rows) if (row.mark) {
+    for (const owner of ['', `${label(name)}.`, ...(schema ? [`${label(schema)}.${label(name)}.`] : [])]) {
+      marks.add(`(${owner}${row.label} IS NOT NULL)`);
+    }
+  }
+  for (const check of detail.checks ?? []) {
+    const lines = constraint(check.name == null ? undefined : label(check.name), [`check ${check.text}`], 4);
+    made.set(`check ${check.name ?? check.number}`, lines);
+    if (!/^SYS_CT_\d+$/u.test(check.name) || !marks.has(check.text)) ends.push(lines);
+  }
   const indexText = index => {
     // The driver of Firebird gives the condition with its word.
     const parts = partsOf(index), unique = index.unique ? 'unique' : '', more = index.where ? [`where ${index.where.replace(/^\s*where\s+/iu, '')}`] : [], other = beside(index);
@@ -70,7 +116,7 @@ function jdbcTable({ name, detail, dialect, naming, schema, qualified = false, h
   };
   if (only?.kind === 'column') {
     const row = rows.find(item => item.name === only.name); if (!row) throw Error(`${only.name} is no longer in the table. Refresh Database Explorer.`);
-    return addColumn(label(name), assertTold(row));
+    return addColumn(label(name), assertTold(row)) + commentsOf(detail, dialect, label(name), label, only);
   }
   if (only) {
     const index = only.kind === 'index' ? indexes.find(item => item.name === only.name) : only.kind === 'key' ? indexOf(only) : undefined, lines = made.get(`${only.kind} ${only.name ?? only.number}`);
@@ -86,7 +132,55 @@ function jdbcTable({ name, detail, dialect, naming, schema, qualified = false, h
   }
   for (const link of links) for (const index of indexes) if (NAMED.has(dialect) && index.name === link.name || isMade(index, link)) own.add(index);
   rows.forEach(assertTold);
-  return (heading ? HEADER : '') + createTable(title, { rows, list: ends }) + indexes.filter(index => index.name != null && !own.has(index)).sort((one, other) => one.name < other.name ? -1 : 1).map(indexText).join('');
+  return (heading ? HEADER : '') + createTable(title, { rows, list: ends }) + commentsOf(detail, dialect, title, label) +
+    indexes.filter(index => index.name != null && !own.has(index)).sort((one, other) => one.name < other.name ? -1 : 1).map(indexText).join('');
 }
 
-module.exports = { jdbcTable };
+/** Derby and DuckDB return CREATE VIEW. The other engines return its query, which
+ * can omit the aliases declared on the view itself. Preserve their spelling and order. */
+function jdbcView({ name, detail, dialect, naming, schema, qualified = false, heading = true, type }) {
+  const source = detail?.viewDefinition?.trim();
+  if (!source || detail.gone) throw Error('The JDBC driver gives no definition of a view.');
+  const label = text => quoteName(text, dialect, naming), title = (qualified && schema ? `${label(schema)}.` : '') + label(name);
+  const prefix = type === 'materialized view' ? 'create materialized view' : 'create view';
+  let text;
+  if (dialect === 'derby' || dialect === 'duckdb') {
+    // Keep the server's column list, comments and body. Only change the name in the header.
+    const head = /^create\s+view\s+(?:(?:"(?:[^"]|"")*"|[\p{L}\p{N}_$]+)\s*\.\s*)?(?:"(?:[^"]|"")*"|[\p{L}\p{N}_$]+)(?=\s|\(|\/\*|--)/iu;
+    if (!head.test(source)) throw Error(`Could not read the header of view ${name}.`);
+    text = source.replace(head, () => `${prefix} ${title}`);
+  } else {
+    if (detail.truncated || !detail.columns?.length) throw Error(`Database Explorer could not read all columns of view ${name}.`);
+    const columns = detail.columns.map(column => label(column.name));
+    text = `${prefix} ${title} (${columns.join(', ')}) as\n${source}`;
+  }
+  return (heading ? HEADER : '') + text + (text.endsWith(';') ? '' : '\n;') + '\n\n' +
+    commentsOf(detail, dialect, title, label, undefined, type === 'materialized view' ? type : 'view');
+}
+
+// Resolve simple dependencies between views when the query is understood. Keep
+// the server's text even when the parser does not know some of its syntax.
+function viewReferences(source, dialect) {
+  const query = parseSql(source, { dialect }), names = [];
+  const as = query.tokens[0]?.upper === 'CREATE' ? query.tokens.find(token => token.kind === 'word' && token.upper === 'AS') : undefined;
+  const { statements } = as ? parseSql(source.slice(as.end), { dialect }) : query;
+  if (statements[0]?.tree) walk(statements[0].tree, node => { if (node.kind === 'table') names.push(node.parts.at(-1).value); });
+  return names;
+}
+
+/** Write tables first, then the views that read them. The caller reports missing
+ * definitions for a whole schema; an explicitly requested view must be complete. */
+function jdbcScriptText(targets, details, { dialect, naming, qualified, omit }) {
+  const tables = [], views = [];
+  for (const [at, target] of targets.entries()) {
+    const { name, type, schema, kind } = target, detail = details[at];
+    const options = { name, type, schema, detail, dialect, naming, qualified, heading: false };
+    if (kind === 'table') tables.push({ name, text: jdbcTable(options), refs: (detail.foreignKeys ?? []).map(link => link.table) });
+    else if (omit && !detail.viewDefinition && detail.columns) omit();
+    else views.push({ name, text: jdbcView(options), refs: viewReferences(detail.viewDefinition, dialect) });
+  }
+  const ordered = list => inOrder(list, object => object.refs).map(object => object.text).join('');
+  return ordered(tables) + ordered(views);
+}
+
+module.exports = { jdbcTable, jdbcView, jdbcScriptText, viewReferences };

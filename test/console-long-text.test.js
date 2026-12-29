@@ -39,6 +39,15 @@ test('Execute runs the statement at the caret of 20,000 statements, in well unde
   assert.equal(chosen.statements[399], row(699));
 });
 
+test('completion after thousands of expressions in one statement still finds the table after the caret', () => {
+  const catalog = { tables: [{ name: 'books', columns: [{ name: 'title' }] }] };
+  const start = 'select ' + 'coalesce(b.title, 1), '.repeat(6000) + 'b.';
+  let found;
+  const took = elapsed(() => { found = suggestSql(start + ' from books b', start.length, { dialect: 'mariadb', catalog }); });
+  assert.deepEqual(found.items.map(item => item.insert), ['title']);
+  assert.ok(took < 1500, `completion took ${took} ms`);
+});
+
 test('a text is read once: the same question again, and a key later, need no second reading', () => {
   const text = script(20000), options = { dialect: 'postgresql' };
   const at = (value, caret) => statementsFrom(value, caret, options).next().value;

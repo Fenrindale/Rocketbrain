@@ -16,6 +16,7 @@ const fail = message => connectionValidationError('ROCKETBRAIN_DERBY_DIALOG', me
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const selectedKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);
+const { schemaNames } = require('./jdbc-schema-names');
 
 function createDerbyDialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, approveSource = async () => false,
@@ -163,7 +164,7 @@ function createDerbyDialogAdapter({ state, isTrusted = () => true, changed = () 
       if (attempts.overtaken(active, { id, revision }, turn)) { await jdbc.close(); return session(); }
       const other = active;
       active = { id, revision, turn, connectionId: randomUUID(), jdbc, credential: { url: derbyJdbcUrl(saved), user: saved.user, password },
-        connection: jdbc.catalog.connection,
+        connection: jdbc.catalog.connection, ...schemaNames(jdbc.catalog),
         objects: jdbc.catalog.objects.filter(object => selectedKinds.has(object.kind) &&
           object.schema === jdbc.catalog.connection.schema), truncated: jdbc.catalog.truncated };
       void other?.jdbc.close().catch(() => {});
@@ -175,7 +176,7 @@ function createDerbyDialogAdapter({ state, isTrusted = () => true, changed = () 
     const opened = current();
     return opened && { profileId: opened.id, revision: opened.revision,
       connectionId: opened.connectionId, connection: { ...opened.connection },
-      objects: opened.objects.map(object => ({ ...object })), truncated: opened.truncated };
+      objects: opened.objects.map(object => ({ ...object })), truncated: opened.truncated, ...schemaNames(opened) };
   }
   function observedObject(target) {
     const opened = current();
