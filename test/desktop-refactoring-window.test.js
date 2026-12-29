@@ -16,6 +16,7 @@ const { placeAt, popupRows, refactoringsFor } = require('../src/java/refactor-th
 
 const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
 const contents = `export const ICodeEditorService = 'ICodeEditorService', IUndoRedoService = 'undoRedoService';
+export const FoldingController = { get: editor => editor.folding };
 export const MessageController = { get: editor => ({ showMessage: (text, position) => { editor.told = [text, position]; } }) };
 export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() { delete globalThis.rbCommands[id]; } }; }, getCommand: () => undefined };`;
 const codeOss = { name: 'code-oss', setup(build) {
@@ -81,6 +82,30 @@ test('Process Duplicates visits each range in order, keeps the selection and dis
   assert.deepEqual(await see(() => [editor.text(), editor.chosen(), editor.marks('rb-inplace-other')]), ['a + b, c + d', '', []]);
   await start(); await see(() => editor.type('z')); assert.equal(await done(), undefined);
   await start(); assert.equal(await done(), undefined); assert.equal(await dialog.count(), 0);
+});
+
+test('duplicate review opens only folds hiding the current occurrence, including nested folds, and checks the model after waiting', options, async t => {
+  const { page, see, done } = await open(t, 'a\nb\nc\nd\ne\nf\ng\nh\ni\nj');
+  await see(() => {
+    const regions = [[1, 5], [2, 4], [5, 6], [7, 8], [9, 10]].map(([startLineNumber, endLineNumber]) => ({ startLineNumber, endLineNumber, isCollapsed: true }));
+    editor.model.getValueLength = () => editor.text().length;
+    editor.folding = { getFoldingModel: async () => ({
+      getRegionsInside: (_, filter) => regions.filter(filter),
+      toggleCollapseState: list => { for (const r of list) r.isCollapsed = !r.isCollapsed; }
+    }) };
+    editor.revealRangeNearTop = () => { editor.closed = regions.filter(r => r.isCollapsed).map(r => r.startLineNumber); };
+    window.review = () => call('duplicates', { uri: String(editor.model.uri), version: 1, ranges: [[4, 10], [14, 15]] });
+    window.last = review();
+  });
+  const dialog = page.getByRole('alertdialog', { name: 'Process Duplicates' });
+  await dialog.waitFor();
+  assert.deepEqual(await see(() => editor.closed), [5, 7, 9]);
+  await dialog.getByRole('button', { name: 'Skip' }).click();
+  await dialog.waitFor();
+  assert.deepEqual(await see(() => editor.closed), [5, 9]);
+  await page.keyboard.press('Escape'); await done();
+  await see(() => { window.last = review(); editor.type('z'); });
+  assert.equal(await done(), undefined); assert.equal(await dialog.count(), 0);
 });
 
 test('the package chooser updates the Move field and asks for validation without closing Move', options, async t => {

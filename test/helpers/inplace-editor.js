@@ -6,7 +6,7 @@
 const path = require('node:path');
 const esbuild = require('esbuild');
 
-const contents = `export const ICodeEditorService = 'editors', IUndoRedoService = 'undoRedoService'; export const MessageController = { get: () => undefined };
+const contents = `export const ICodeEditorService = 'editors', IUndoRedoService = 'undoRedoService'; export const MessageController = { get: () => undefined }, FoldingController = { get: () => undefined };
 export const CommandsRegistry = { registerCommand(id, run) { registered.set(id, run); return { dispose() {} }; }, getCommand: () => undefined };`;
 const codeOss = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, () => ({ path: 'all', namespace: 'code-oss' })); build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents, loader: 'js' }));

@@ -1,6 +1,7 @@
 import type { ICodeEditor, IContentWidget, IEditorMouseEvent } from '../../editor/browser/editorBrowser.js';
 import { ICodeEditorService } from '../../editor/browser/services/codeEditorService.js';
 import type { IValidEditOperation } from '../../editor/common/model.js';
+import { FoldingController } from '../../editor/contrib/folding/browser/folding.js';
 import { MessageController } from '../../editor/contrib/message/browser/messageController.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
@@ -654,14 +655,28 @@ async function reviewDuplicates(host: RefactorWindowHost, editor: ICodeEditor, r
 		pair[0] >= (i ? ranges[i - 1][1] : 0) && pair[0] < pair[1] && pair[1] <= length)) return;
 	const document = host.root.ownerDocument, chosen: number[] = [], top = editor.getScrollTop(), left = editor.getScrollLeft();
 	const marks = editor.createDecorationsCollection([]);
-	const current = () => editor.getModel() === model && model.getVersionId() === version;
+	let invalid = false;
+	const current = () => !invalid && editor.getModel() === model && model.getVersionId() === version;
 	let dismiss: (() => void) | undefined;
-	const close = () => dismiss?.();
+	const close = () => { invalid = true; dismiss?.(); };
 	const listeners = [editor.onDidChangeModelContent(close), editor.onDidChangeModel(close), editor.onDidDispose(close)];
 	try {
 		for (const [index, [start, end]] of ranges.entries()) {
 			const from = model.getPositionAt(start), to = model.getPositionAt(end);
 			const range = { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column };
+			// A one-line method can show a copy of its body in the fold placeholder.
+			// Decorations only appear on the actual lines. Keep the caret at the extraction.
+			const pending = FoldingController.get(editor)?.getFoldingModel();
+			if (pending) {
+				const folds = await pending;
+				if (!current()) return;
+				if (folds) {
+					const last = to.column === 1 ? to.lineNumber - 1 : to.lineNumber;
+					const hidden = folds.getRegionsInside(null, (region, _depth) =>
+						region.isCollapsed && region.startLineNumber < last && region.endLineNumber >= from.lineNumber);
+					if (hidden.length) folds.toggleCollapseState(hidden);
+				}
+			}
 			marks.set([{ range, options: { description: 'rocketbrain-method-duplicate', className: 'rb-inplace-other', stickiness: 1 } }]);
 			editor.revealRangeNearTop(range, 1);
 			const answer = await gitDialog<'replace' | 'skip' | 'all'>(host, {
