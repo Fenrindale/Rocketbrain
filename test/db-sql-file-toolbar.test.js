@@ -17,8 +17,8 @@ const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench');
 const colors = { foreground: '#dfe1e5', 'menu-background': '#2b2d30', 'panel-border': '#43454a', 'list-activeSelectionBackground': '#2e436e', 'list-activeSelectionForeground': '#dfe1e5',
   descriptionForeground: '#868a91', disabledForeground: '#6f737a', 'editor-background': '#1e1f22', 'widget-border': '#43454a' };
 
+const runtime = browserRuntime();
 async function page(t, entry) {
-  const runtime = browserRuntime();
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } });
@@ -62,7 +62,7 @@ async function toolbarPage(t) {
   return tab;
 }
 
-test('a project SQL file without a data source gets the toolbar with its dialect; a console, another file and IntelliJ IDEA mode do not', async t => {
+test('a project SQL file without a data source gets the toolbar with its dialect; a console, another file and IntelliJ IDEA mode do not', { skip: runtime.skip }, async t => {
   const tab = await toolbarPage(t);
   assert.deepEqual(await tab.evaluate(() => { state.resource = file('/d:/w/cte.sql'); bar.refresh(); return read(); }), { shown: false, host: false, global: false },
     'nothing before the extension names the file');
@@ -93,7 +93,7 @@ test('a project SQL file without a data source gets the toolbar with its dialect
   assert.deepEqual(await tab.evaluate(() => state.errors), []);
 });
 
-test('the dialect and data source buttons ask the extension for their lists under them; the settings button opens Query Execution', async t => {
+test('the dialect and data source buttons ask the extension for their lists under them; the settings button opens Query Execution', { skip: runtime.skip }, async t => {
   const tab = await toolbarPage(t);
   const asked = await tab.evaluate(async () => {
     state.context['rocketbrain.db.sqlFileToolbar'] = { '/d:/w/cte.sql': 'Generic SQL' };
@@ -111,7 +111,7 @@ test('the dialect and data source buttons ask the extension for their lists unde
   assert.equal(asked.popup, 'listbox');
 });
 
-test('the untitled language list opens at the caret and Escape clears the filter before closing', async t => {
+test('the untitled language list opens at the caret and Escape clears the filter before closing', { skip: runtime.skip }, async t => {
   const tab = await page(t, 'rocketbrainNewElement');
   await tab.evaluate(rows => {
     const root = document.querySelector('.monaco-workbench');
@@ -139,7 +139,7 @@ test('the untitled language list opens at the caret and Escape clears the filter
   assert.equal(await tab.evaluate(() => answer), 'JSON');
 });
 
-test('the dialect list opens untitled at the point it is given, with a line after its first row and before SQL Dialects…', async t => {
+test('the dialect list opens untitled at the point it is given, with a line after its first row and before SQL Dialects…', { skip: runtime.skip }, async t => {
   const tab = await page(t, 'rocketbrainNewElement');
   await tab.evaluate(rows => {
     const root = document.querySelector('.monaco-workbench');
