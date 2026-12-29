@@ -121,6 +121,8 @@ function schemaRows(rows, parent, outline) {
     for (const row of found) {
       const isSchema = row.kind === 'source-schema';
       if (isSchema && row.lastKnown) row.contextValue = 'rocketbrain.jdbcOutline';
+      if (isSchema && outline.loadedAt) row.introspectedAt = outline.loadedAt;
+      if (isSchema && outline.ticket) row.outlineTicket = outline.ticket;
       if (isSchema && outline.current) row.isCurrent = outline.current;
       if (isSchema && nameless.has(row.label)) row.schemaName = '';
       if (isSchema && viewDdl) row.viewDdl = true;
@@ -132,7 +134,7 @@ function schemaRows(rows, parent, outline) {
     return found;
   };
   const found = rows.outlineRows(parent, outline);
-  return nameless.size || outline.truncated || viewDdl || outline.schemas.some(schema => schema.lastKnown) ? marked(found) : found;
+  return nameless.size || outline.current || outline.truncated || viewDdl || outline.schemas.some(schema => schema.lastKnown) ? marked(found) : found;
 }
 
 module.exports = { createEngineTree, driverDetail, schemasOf, schemaRows, unread };

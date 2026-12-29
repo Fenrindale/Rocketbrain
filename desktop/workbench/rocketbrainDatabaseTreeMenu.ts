@@ -53,7 +53,7 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 	const definition = /^views?$/u.test(place) ? '!(viewItem =~ /\\.noViewDdl/)' : /^triggers?$/u.test(place) ? told : undefined;
 	const about: MainMenuSpecRow[] = folder
 		? [row('Open the List', 'F4'), row('Quick Documentation', 'Ctrl+Q'), row('Compare Schema Structure', 'Ctrl+D')]
-		: [row('Quick Documentation', 'Ctrl+Q', 'rocketbrain.desktop.sourceDocumentation', told),
+		: [row('Quick Documentation', 'Ctrl+Q', 'rocketbrain.desktop.sourceDocumentation', mysql ? undefined : '!(viewItem =~ /\\.noDocumentation/)'),
 			row('Compare Schema Structure With…', 'Ctrl+D', place === 'schema' ? only('rocketbrain.schema.compareOriginProfile') : undefined, own),
 			sub('Navigation', [row('Go to DDL', 'Ctrl+B', place === 'schema' ? undefined : 'goToDdl', definition), row('Related Symbol…', 'Ctrl+Alt+B'), row('Jump to Query Console…', 'Ctrl+Shift+F10', 'rocketbrain.connections.selectSourceConsole')]),
 			row('Find Usages', 'Alt+F7', data || place === 'column' ? 'findUsages' : undefined)];
@@ -115,8 +115,11 @@ export function databaseTreeMenus(sources: readonly MainMenuSpecRow[]): ContextM
 		items: rowsOf(family, place, sources)
 	}))), { place: 'database-folder', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.dataSourceFolder$/', items: folderRows(sources) },
 		{ place: 'database-ddl-source', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem == rocketbrain.ddlSource', items: ddlSourceRows(sources) },
+		{ place: 'database-jdbcDocumentation', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem == rocketbrain.jdbcDocumentation',
+			items: [row('Quick Documentation', 'Ctrl+Q', 'rocketbrain.desktop.sourceDocumentation')] },
 		{ place: 'database-jdbcOutline', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem == rocketbrain.jdbcOutline',
-			items: [sub('Tools', [row('Full-Text Search…', 'Ctrl+Alt+Shift+F', 'rocketbrain.db.searchRows')]),
+			items: [row('Quick Documentation', 'Ctrl+Q', 'rocketbrain.desktop.sourceDocumentation'),
+				sub('Tools', [row('Full-Text Search…', 'Ctrl+Alt+Shift+F', 'rocketbrain.db.searchRows')]),
 				sub('Diagrams', [row('Show Diagram…', 'Ctrl+Alt+Shift+U', 'rocketbrain.db.explorer.diagram'), row('Show Diagram Popup…', 'Ctrl+Alt+U', 'rocketbrain.db.explorer.diagramPopup')])] },
 		{ place: 'database-ddl-object', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.ddl(?:Object|Column)$/', items: ddlObjectRows }];
 }

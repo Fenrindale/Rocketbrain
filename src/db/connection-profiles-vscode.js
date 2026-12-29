@@ -11,6 +11,7 @@ const { isSourceRow, rowSource } = require('./row-source');
 const { createLiveConsoles } = require('./live/live-consoles');
 const { createJdbcSources } = require('./live/jdbc-source');
 const { createJdbcSearch } = require('./jdbc-search');
+const { createJdbcDocumentation } = require('./jdbc-documentation');
 const { watchSourceContents } = require('./contents-focus');
 const { firstDatabaseMatches } = require('../navigation-index');
 const { createDataSourceDialogSession } = require('./data-source-dialog-session');
@@ -458,6 +459,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const {kept}=driverSearch;
  live.jdbcOutline=kept?.read;
  live.jdbcCatalog=driverSearch.catalog;
+ const jdbcDocumentation=createJdbcDocumentation({live,search:driverSearch,sources,trusted:()=>!closed&&vscode.workspace.isTrusted});
  live.diagramOutline=item=>item.engine==='sqlite'?sqliteTree?.diagramOutline(item.id,item.revision):live.jdbcOutline?.(item);
  live.openDiagramObject=target=>driverSearch.open(target);
  if(kept){
@@ -652,11 +654,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    ?safeJdbcError(error) : error.message;
   // The command is over: a console that waits for its connection does not wait until the notice is closed.
   void vscode.window.showErrorMessage('Rocketbrain: '+message);}}));
- // Quick Documentation of a SQLite data source; the window shows it below the row (docs/desktop-04380-data-source-documentation.md).
+ // Only a row still selected when the answer arrives owns the popup.
  command('rocketbrain.db.sourceDocumentation',async()=>{const item=database.selectedDatabaseExplorerItem?.();
-  // A SQLite data source and its schema, tables, views, columns, keys and indexes (docs/desktop-04380-data-source-documentation.md,
-  // docs/desktop-04390-table-documentation.md, docs/desktop-04400-column-documentation.md, docs/desktop-04410-schema-and-key-documentation.md).
-  return vscode.workspace.isTrusted&&sqliteTree?sqliteTree.rowDocumentation(item):undefined;});
+  if(!item||!vscode.workspace.isTrusted||closed)return;
+  const selected=()=>!closed&&vscode.workspace.isTrusted&&database.selectedDatabaseExplorerItem?.()===item;
+  const page=await sqliteTree?.rowDocumentation(item)??await jdbcDocumentation.row(item,selected).catch(()=>undefined);
+  return selected()?page:undefined;});
  // Search Everywhere reads the saved SQLite files and the current or last known JDBC names.
  const searchDefinitionScheme='rocketbrain-search-definition';
  command('rocketbrain.db.openJdbcSearchResult',target=>driverSearch.open(target));
@@ -683,8 +686,11 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    return sqliteTree.definitionText(target).catch(error=>`-- ${error.message}`);
   }}));
  // Show table preview and the count line of that window.
- command('rocketbrain.db.sourceDocumentationPreview',async target=>vscode.workspace.isTrusted&&sqliteTree&&typeof target?.profileId==='string'&&typeof target.name==='string'
-  ?sqliteTree.tablePreview(target.profileId,target.name,{count:target.count===true}):undefined);
+ command('rocketbrain.db.sourceDocumentationPreview',async target=>{
+  if(closed||!vscode.workspace.isTrusted)return;
+  if(typeof target?.ticket==='string')return jdbcDocumentation.preview(target).catch(()=>undefined);
+  if(sqliteTree&&typeof target?.profileId==='string'&&typeof target.name==='string')
+   return sqliteTree.tablePreview(target.profileId,target.name,{count:target.count===true});});
  // Quick Documentation of a table or a column named in a SQL console of a SQLite file, below the caret (docs/desktop-04430-editor-documentation.md).
  command('rocketbrain.db.editorDocumentation',async(uri,offset)=>{
   if(!vscode.workspace.isTrusted||!sqliteTree||typeof uri!=='string'||!Number.isInteger(offset))return undefined;
@@ -1699,7 +1705,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const api={...manager,savedSourceCount,connectSource,toldFailures,sqliteDialogAdapter:sqliteAdapter,duckDbDialogAdapter:duckDbAdapter,sqlServerDialogAdapter:sqlServerAdapter,
   localDbSetupAdapter:localDbAdapter,
   onDidChangeSources:events.event,
-  otherSourceOf,liveConsoles:live,ddlSources:ddl,
+  otherSourceOf,liveConsoles:live,ddlSources:ddl,jdbcDocumentation,
   attachSqlFileDialect(read){sqlFileDialect=read;},
   attachSchemaCatalog(catalog){schemaCatalog=catalog;},
   attachDefinitions(open){openDefinition=open;},

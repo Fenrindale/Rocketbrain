@@ -4,6 +4,7 @@
 // the saved, single-table plan reviews from the PostgreSQL profile editor.
 const { validatePostgreSqlQuery } = require('./postgresql-jdbc');
 const { parseExact } = require('./explain-plan');
+const { postgreSqlRead } = require('./postgresql-read');
 const MAX_BYTES = 512 * 1024;
 
 function selectForPlan(sql) {
@@ -69,39 +70,19 @@ async function capturePostgreSqlPlan(source, sql, { measured = false, assertCurr
     if (signal.aborted || cancellation?.isCancellationRequested) throw Error('Explain Plan was cancelled.');
     assertCurrent?.();
   };
-  let connection;
   try {
-    check();
-    connection = await source.connect({ readOnly: true, autocommit: false, signal });
-    const state = connection.state();
-    if (!state.open || !state.readOnly || state.autocommit || !database || state.schema !== database || !catalog || state.catalog !== catalog)
-      throw Error('The read-only plan connection must use the same PostgreSQL database and schema as the console.');
-    const run = async (sql, maxRows = 1) => {
-      check();
-      const result = await connection.run(sql, { signal, timeoutMs: 15000, maxRows, maxBytes: MAX_BYTES });
-      check();
-      return result.results;
-    };
-    const values = async (sql, maxRows) => {
-      const results = await run(sql, maxRows), first = results?.[0];
-      if (results?.length !== 1 || first.columns?.length !== 1 || first.truncated || first.cut?.length || !first.rows?.length ||
-          first.rows.some(row => row.length !== 1 || typeof row[0] !== 'string')) throw invalid();
-      return first.rows.map(row => row[0]);
-    };
-    await run('SET TRANSACTION READ ONLY');
-    await run("SET LOCAL statement_timeout = '10s'");
-    await run('SET LOCAL standard_conforming_strings = on');
-    if ((await values('SHOW transaction_read_only', 1))[0] !== 'on') throw Error('PostgreSQL did not confirm a read-only transaction.');
-    const [raw] = await values(`EXPLAIN (FORMAT JSON, ANALYZE ${measured ? 'TRUE' : 'FALSE'})\n${text}`, 1);
-    const lines = measured ? undefined : await values(`EXPLAIN (FORMAT TEXT)\n${text}`, 5000);
-    return consolePlan(raw, { measured, lines });
-  } finally {
-    listener?.dispose();
-    if (connection) {
-      try { if (!connection.closed()) await connection.rollback(); }
-      finally { await connection.close(); }
-    }
-  }
+    return await postgreSqlRead(source, { database, catalog, signal, check, maxBytes: MAX_BYTES }, async run => {
+      const values = async (sql, maxRows) => {
+        const results = await run(sql, maxRows), first = results?.[0];
+        if (results?.length !== 1 || first.columns?.length !== 1 || first.truncated || first.cut?.length || !first.rows?.length ||
+            first.rows.some(row => row.length !== 1 || typeof row[0] !== 'string')) throw invalid();
+        return first.rows.map(row => row[0]);
+      };
+      const [raw] = await values(`EXPLAIN (FORMAT JSON, ANALYZE ${measured ? 'TRUE' : 'FALSE'})\n${text}`, 1);
+      const lines = measured ? undefined : await values(`EXPLAIN (FORMAT TEXT)\n${text}`, 5000);
+      return consolePlan(raw, { measured, lines });
+    });
+  } finally { listener?.dispose(); }
 }
 
 module.exports = { selectForPlan, consolePlan, capturePostgreSqlPlan };

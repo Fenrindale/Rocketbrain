@@ -58,9 +58,10 @@ test('Show Diagram is on for the schemas, tables and views of every engine', () 
   for (const place of ['sqlite.column', 'sqlite.tables']) assert.deepEqual(menus.get(place).items.find(item => item.t === 'Diagrams').s.map(row => row.c), [undefined, undefined], place);
   const kept = menus.get('jdbcOutline');
   assert.match(kept.scope, /viewItem == rocketbrain\.jdbcOutline$/u);
-  assert.deepEqual(kept.items.map(item => item.t), ['Tools', 'Diagrams']);
-  assert.deepEqual(kept.items[0].s, [{ t: 'Full-Text Search…', k: 'Ctrl+Alt+Shift+F', c: 'rocketbrain.db.searchRows' }]);
-  assert.deepEqual(kept.items[1].s.map(item => item.c), ['rocketbrain.db.explorer.diagram', 'rocketbrain.db.explorer.diagramPopup']);
+  assert.deepEqual(kept.items.map(item => item.t), ['Quick Documentation', 'Tools', 'Diagrams']);
+  assert.equal(kept.items[0].c, 'rocketbrain.desktop.sourceDocumentation');
+  assert.deepEqual(kept.items[1].s, [{ t: 'Full-Text Search…', k: 'Ctrl+Alt+Shift+F', c: 'rocketbrain.db.searchRows' }]);
+  assert.deepEqual(kept.items[2].s.map(item => item.c), ['rocketbrain.db.explorer.diagram', 'rocketbrain.db.explorer.diagramPopup']);
 });
 
 test('SQL Generator is on where DataGrip had it on, for the rows of every engine', () => {
@@ -97,9 +98,11 @@ test('Add Bookmark of a menu is the F11 of its row, and a folder has none', () =
 
 test('Quick Documentation of a menu is on where Ctrl+Q shows something, and what F4 does on a folder is left off', () => {
   const at = Object.fromEntries([...menus.keys()].filter(place => /^(?:mysql|sqlite)\./u.test(place)).map(place => [place, rowOf(place, 'Quick Documentation')]).filter(([, item]) => item.c).map(([place, item]) => [place, [item.c, item.e]]));
-  // A driver of another engine tells no page: its rows have the menus of SQLite.
-  const popup = ['rocketbrain.desktop.sourceDocumentation', '!(viewItem =~ /\\.tree\\.jdbc/)'], places = ['schema', 'table', 'view', 'column', 'key', 'foreignKey', 'index', 'check', 'trigger'];
-  assert.deepEqual(at, Object.fromEntries([...places, 'routine'].map(place => `mysql.${place}`).concat(places.map(place => `sqlite.${place}`)).map(place => [place, popup])));
+  // The SQLite menus also serve the rows of JDBC drivers.
+  const popup = 'rocketbrain.desktop.sourceDocumentation', places = ['schema', 'table', 'view', 'column', 'key', 'foreignKey', 'index', 'check', 'trigger'];
+  assert.deepEqual(at, Object.fromEntries([...places, 'routine'].map(place => `mysql.${place}`).concat(places.map(place => `sqlite.${place}`))
+    .map(place => [place, [popup, place.startsWith('mysql.') ? undefined : '!(viewItem =~ /\\.noDocumentation/)']])));
+  assert.deepEqual(menus.get('jdbcDocumentation').items, [{ t: 'Quick Documentation', k: 'Ctrl+Q', c: popup }]);
   for (const place of ['mysql.tables', 'sqlite.columns']) assert.equal(rowOf(place, 'Open the List').c, undefined, place);
 });
 

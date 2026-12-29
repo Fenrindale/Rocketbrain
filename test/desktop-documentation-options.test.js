@@ -244,6 +244,67 @@ test('in Database Explorer the second Ctrl+Q moves the focus into the popup and 
   await page.evaluate(() => { answers['rocketbrain.sql.documentationKey'] = () => true; }); await taken(); await press(); assert.equal(await popup.count(), 0); assert.deepEqual((await taken()).map(call => call[0]), ['rocketbrain.sql.documentationKey']); assert.deepEqual(errors, []);
 });
 
+test('a JDBC popup reads a preview only on request and treats comments and cells as plain text', options, async t => {
+  const { page, errors, taken } = await open(t, { mode: 'database' });
+  const popup = page.locator('.rb-source-doc'), command = 'rocketbrain.db.sourceDocumentationPreview';
+  await page.locator('.monaco-list').focus();
+  await page.evaluate(() => {
+    answers['rocketbrain.db.sourceDocumentation'] = () => ({ title: 'available', rows: [['View', 'available']], contents: [],
+      lines: ['<img src=x>'], code: 'select 2 < 3', preview: { ticket: 'one' } });
+    answers['rocketbrain.db.sourceDocumentationPreview'] = target => target.count ? { count: 1 } : new Promise(resolve => {
+      window.rowsReady = () => resolve({ columns: ['id', '<em>title</em>'], rows: [[null, '<b>notes</b>']] });
+    });
+    return run('rocketbrain.desktop.sourceDocumentation');
+  });
+  assert.equal((await taken()).filter(entry => entry[0] === command).length, 0);
+  const link = name => popup.getByRole('button', { name, exact: true });
+  const preview = link('Show table preview');
+  await preview.click();
+  assert.ok(await preview.isDisabled());
+  await page.evaluate(() => rowsReady());
+  assert.deepEqual(await popup.locator('th,td').allTextContents(), ['id', '<em>title</em>', 'null', '<b>notes</b>']);
+  assert.equal(await popup.locator('img,em,td b').count(), 0);
+  assert.match(await popup.innerText(), /<img src=x>/);
+  await link('click to count(*)').click();
+  await link('click to refresh').click();
+  assert.match(await popup.innerText(), /Rows:\s*1/);
+  assert.deepEqual(await taken(), [false, true, true].map(count => [command, { ticket: 'one', count }]));
+  assert.deepEqual(errors, []);
+});
+
+test('a delayed JDBC answer cannot replace a newer popup or appear after Escape or a caret change', options, async t => {
+  const { page, errors, taken } = await open(t, { mode: 'database' });
+  const popup = page.locator('.rb-source-doc');
+  await page.locator('.monaco-list').focus();
+  await page.evaluate(() => {
+    const show = title => ({ title, rows: [['Table', title]], contents: [] });
+    const slow = () => new Promise(resolve => { window.reply = () => resolve(show('old')); });
+    answers['rocketbrain.db.sourceDocumentation'] = slow;
+    window.pending = run('rocketbrain.desktop.sourceDocumentation');
+    window.next = () => { answers['rocketbrain.db.sourceDocumentation'] = () => show('new'); return run('rocketbrain.desktop.sourceDocumentation'); };
+    answers['rocketbrain.sql.nameDocumentation'] = slow;
+    const model = { uri: { toString: () => 'file:///q.sql' }, getVersionId: () => 1, getOffsetAt: () => 8 };
+    window.editor = { getModel: () => model, getPosition: () => ({ equals: () => !window.moved }) };
+  });
+  await page.waitForFunction(() => !!window.reply);
+  await page.evaluate(() => next());
+  const finish = () => page.evaluate(() => { reply(); window.reply = undefined; return pending; });
+  await finish();
+  assert.equal(await popup.count(), 1);
+  assert.match(await popup.innerText(), /Table: new/);
+  await page.keyboard.press('Escape');
+  for (const escape of [true, false]) {
+    await page.evaluate(() => { window.pending = run('rocketbrain.desktop.editorSourceDocumentation'); });
+    await page.waitForFunction(() => !!window.reply);
+    if (escape) await page.keyboard.press('Escape');
+    else await page.evaluate(() => { window.moved = true; });
+    await finish();
+    assert.equal(await popup.count(), 0);
+  }
+  assert.ok(!(await taken()).some(entry => entry[0] === 'editor.action.showHover'));
+  assert.deepEqual(errors, []);
+});
+
 // ----- What is wrong under the mouse
 // IntelliJ IDEA 2026.3 shows one popup over a name with a warning: the message, the first fix and "More actions…" above the documentation.
 const lampPage = () => { answers['rocketbrain.java.documentationUnderMouse'] = () => ({ id: 1, page: { kind: 'field', name: 'lamp', label: 'lamp', definition: ['int lamp = 1'], content: [], sections: [] } }); };

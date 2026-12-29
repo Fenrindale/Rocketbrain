@@ -176,8 +176,7 @@ test('a table shows its definition and Show table preview, which reads the first
   workbench.dispose();
 });
 
-test('Ctrl+Q on a row of MySQL shows its popup, connected or not, and nothing on the rows of a driver', async () => {
-  // The extension answers for the row that is chosen there, and has nothing for one of a JDBC driver.
+test('Ctrl+Q on a row of MySQL shows its popup, connected or not, and nothing on an unknown row', async () => {
   let answer;
   const failures = [], workbench = createWorkbench('datagrip', false, 1, [], { onNotificationError: error => failures.push(error.message), externalCommands: { 'rocketbrain.db.sourceDocumentation': () => undefined, 'rocketbrain.sql.rowDocumentation': () => { if (answer instanceof Error) throw answer; return answer; } } });
   await flush();
@@ -407,7 +406,7 @@ test('Ctrl+Q on a name in a SQLite console shows the window below the caret, aga
   let told = { title: 'lamp', rows: [['Data Source', 'local.sqlite'], ['Schema', 'main'], ['Table', 'lamp']], contents: [], code: 'create table lamp\n(\n    id integer\n);' };
   let column = 23;
   const position = () => ({ lineNumber: 1, column, equals: other => other.lineNumber === 1 && other.column === column });
-  const model = { uri: { toString: () => 'file:///q/console.sql' }, getOffsetAt: at => at.column - 1 };
+  const model = { uri: { toString: () => 'file:///q/console.sql' }, getVersionId: () => 1, getOffsetAt: at => at.column - 1 };
   const editor = { getModel: () => model, getPosition: position, getScrolledVisiblePosition: () => ({ left: 190, top: 22, height: 22 }),
     getDomNode: () => ({ getBoundingClientRect: () => ({ left: 440, top: 75 }) }) };
   const workbench = createWorkbench('datagrip', false, 1, [], { activeTextEditorControl: editor, externalCommands: {

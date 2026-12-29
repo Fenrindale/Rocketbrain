@@ -74,7 +74,7 @@ function createJdbcOutlines({ contents, live, trusted, snapshot, connectionOf, e
         ...(canOpen(object) && { contextValue: 'rocketbrain.jdbcOutline', command: { command: 'rocketbrain.db.openJdbcSearchResult', title: 'Open Data', arguments: [target] } }) } };
     }, catalog);
     for (const schema of schemas) schema.lastKnown = true;
-    return schemaRows(rows, parent, { schemas, truncated: catalog.truncated, loadedAt: catalog.loadedAt });
+    return schemaRows(rows, parent, { schemas, truncated: catalog.truncated, loadedAt: catalog.loadedAt, ticket: catalog.ticket });
   }
 
   // A refresh can change object numbers. Confirm identity in the old list

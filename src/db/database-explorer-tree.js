@@ -159,7 +159,13 @@ class SchemaTree {
       item.command = undefined;
     }
     // The context menu of a row below a source goes by its place. The row itself keeps the value its own actions look for.
-    const place = this.state.desktop && placeValue(treePlace(item));
+    let place = this.state.desktop && placeValue(treePlace(item));
+    // A routine or a saved column has no DDL or data actions of its own.
+    if (this.state.desktop && !place && (item?.kind === 'source-name' || item?.kind === 'source-element')) {
+      const path = [...upwards(item)], schema = path.find(row => row.kind === 'source-schema');
+      if (!path.some(row => row.kind === 'duckdb-profile' || /^dictionary$/iu.test(row.diagramTarget?.object?.kind)) &&
+          (schema?.outlineTicket || item.kind === 'source-name' && schema?.isCurrent)) place = 'rocketbrain.jdbcDocumentation';
+    }
     // The tooltip of a data source is the number of its connections; one without a connection has none, not even its name.
     const connections = this.state.desktop && this.connectionsOf && isSourceRow(item) && typeof item.profileId === 'string' ? { tooltip: this.connectionsOf(item.sourceId ?? item.profileId) ?? '' } : undefined;
     // Which rows are open counts only for the ones the view does not have yet: after a restart, and when a source has its rows again.

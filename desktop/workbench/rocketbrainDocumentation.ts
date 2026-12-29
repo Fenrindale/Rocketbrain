@@ -157,6 +157,11 @@ export function connectDocumentation(host: DocumentationHost) {
 	const java = connectJavaDocumentation({ root: host.root, run: (command, ...args) => host.run(command, ...args), say: host.say, menu: (point, label, entries) => host.menu(point, label, entries), editor: () => host.editor(), options });
 	drops.push(java, host.command('rocketbrain.desktop.javaDocumentation', (value: unknown) => java.show(value)));
 	let shown: { row: HTMLElement | string; close(): void; toolWindow(): void; focus?(): boolean } | undefined;
+	// A response from a driver can arrive after Escape or another Ctrl+Q.
+	let requested = 0;
+	const cancelRequest = (event: KeyboardEvent) => { if (event.key === 'Escape') requested++; };
+	document.addEventListener('keydown', cancelRequest, true);
+	drops.push({ dispose() { requested++; document.removeEventListener('keydown', cancelRequest, true); } });
 	// The Documentation tool window may answer the key itself: true when it did.
 	const windowTakes = (tree: boolean) => host.run<boolean>('rocketbrain.sql.documentationKey', { tree }).then(value => value === true, () => false);
 	const present = (found: SourceDocumentation, anchor: { left: number; top: number; bottom: number }, row: HTMLElement | string, focusable: boolean, under?: DocumentationUnderMouse) => {
@@ -170,31 +175,37 @@ export function connectDocumentation(host: DocumentationHost) {
 	// Quick Documentation below the focused row of Database Explorer (docs/desktop-04380-data-source-documentation.md). Ctrl+Q on it again
 	// moves the focus into the popup, and once more, there, opens the tool window.
 	const showTree = async () => {
-		const active = document.activeElement as HTMLElement | null;
+		const request = ++requested, active = document.activeElement as HTMLElement | null;
 		// A menu row runs with the focus in its menu: the row is the focused one of Database Explorer (installed 0.438.0).
 		const list = active?.closest?.('.monaco-list') ?? host.tree(), row = list?.querySelector<HTMLElement>('.monaco-list-row.focused') ?? undefined;
 		if (row && shown?.row === row && row.isConnected) { if (!shown.focus?.()) shown.toolWindow(); return; }
-		if (await windowTakes(true)) { shown?.close(); return; }
-		// The first knows the rows of a SQLite file, the second those of a MySQL or MariaDB source, connected or not. Neither knows those of a driver.
+		if (await windowTakes(true)) { if (request === requested) shown?.close(); return; }
+		if (request !== requested) return;
+		// The first knows SQLite and JDBC; the second handles MySQL and MariaDB.
 		const found = await host.run<SourceDocumentation>('rocketbrain.db.sourceDocumentation') ?? await host.run<SourceDocumentation>('rocketbrain.sql.rowDocumentation').catch(error => { host.say(error); return undefined; });
+		if (request !== requested) return;
 		shown?.close();
-		if (!found || !row?.isConnected) return;
+		if (!found || !row?.isConnected || list?.querySelector('.monaco-list-row.focused') !== row ||
+			active === list && active !== document.activeElement) return;
 		const box = row.getBoundingClientRect(), icon = row.querySelector<HTMLElement>('.custom-view-tree-node-item-icon')?.getBoundingClientRect();
 		present(found, { left: icon?.left ?? box.left, top: box.top, bottom: box.bottom }, row, true);
 	};
-	// Ctrl+Q on a table or a column named in SQL of a SQLite file (docs/desktop-04430-editor-documentation.md) or of a MySQL or MariaDB data
-	// source. The popup takes the focus; a second one opens the tool window.
+	// Ctrl+Q on an object named in SQL. The popup takes the focus; a second one opens the tool window.
 	const showEditor = async () => {
-		const control = host.editor(), model = control?.getModel?.(), position = control?.getPosition?.();
+		const request = ++requested, control = host.editor(), model = control?.getModel?.(), position = control?.getPosition?.();
 		const hover = () => void host.run('editor.action.showHover').catch(host.say);
 		if (!control || !model || !position) return hover();
-		const uri = model.uri.toString(), offset = model.getOffsetAt(position), key = `${uri}#${offset}`;
+		const uri = model.uri.toString(), version = model.getVersionId(), offset = model.getOffsetAt(position), key = `${uri}#${offset}`;
+		const current = () => request === requested && host.editor() === control && control.getModel() === model &&
+			model.getVersionId() === version && control.getPosition()?.equals(position);
 		if (shown?.row === key) return shown.toolWindow();
-		if (await windowTakes(false)) { shown?.close(); return; }
+		if (await windowTakes(false)) { if (request === requested) shown?.close(); return; }
+		if (!current()) return;
 		const found = await host.run<SourceDocumentation>('rocketbrain.sql.nameDocumentation', uri, offset).catch(() => undefined);
+		if (!current()) return;
 		shown?.close();
 		if (!found) return hover();
-		const at = control.getModel() === model && control.getPosition()?.equals(position) ? control.getScrolledVisiblePosition(position) : null, box = control.getDomNode()?.getBoundingClientRect();
+		const at = control.getScrolledVisiblePosition(position), box = control.getDomNode()?.getBoundingClientRect();
 		if (at && box) { present(found, { left: box.left + at.left, top: box.top + at.top, bottom: box.top + at.top + at.height }, key, true); shown?.focus?.(); }
 	};
 	// What is wrong at a place without a page: the head is the whole popup.

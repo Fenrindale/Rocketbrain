@@ -129,20 +129,28 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
     if (!found || request !== asked || closed || document.isClosed || document.version !== version ||
         active?.line !== position.line || active?.character !== position.character) return;
     // F4 in the window goes back to the place, as from what the analysis tells.
-    return { ...madePage(found), ...namesOf(document) && { uri: document.uri, position, version, document } };
+    return { ...madePage(found), ...hasNames(document) && { uri: document.uri, position, version, document } };
   }
   // What the analysis tells at once. The names of a MySQL or MariaDB data source are asked for their page first.
-  const pageAtOnce = (editor = vscode.window.activeTextEditor, place) => namesOf(editor?.document) ? undefined : capture(editor, place);
+  const pageAtOnce = (editor = vscode.window.activeTextEditor, place) => hasNames(editor?.document) ? undefined : capture(editor, place);
   // The page of the caret, or of a place under the mouse. A name without a page has what the analysis tells of it.
   async function placePage(editor = vscode.window.activeTextEditor, place) {
     const page = pageAtOnce(editor, place);
     if (page) return page;
     const caret = editor?.selection?.active, reading = sourcePage(editor, place), request = asked, found = await reading, now = editor?.selection?.active;
-    if (found || request !== asked || !namesOf(editor?.document) || !place && (vscode.window.activeTextEditor !== editor || now?.line !== caret?.line || now?.character !== caret?.character)) return found;
+    if (found || request !== asked || !hasNames(editor?.document) || !place && (vscode.window.activeTextEditor !== editor || now?.line !== caret?.line || now?.character !== caret?.character)) return found;
     return capture(editor, place);
   }
   // ----- The window of a name
-  /** The names a MySQL or MariaDB data source holds for an editor, undefined for other editors. The consoles of other engines keep what they had. */
+  function jdbcOf(document) {
+    if (closed || !document || document.isClosed || document.languageId !== 'sql' || !vscode.workspace.isTrusted || !dbConnections?.jdbcDocumentation) return;
+    const dialect = database?.liveConsoleDialect?.(document);
+    if (!dialect || dialect === 'sqlite') return;
+    const item = dbConnections.liveConsoles.ofFile(document.uri);
+    if (item?.dialect === dialect) return item;
+  }
+  const hasNames = document => jdbcOf(document) || namesOf(document);
+  /** The names a MySQL or MariaDB data source holds for an editor, undefined for other editors. */
   function namesOf(document) {
     if (closed || !database || !document || document.isClosed || document.languageId !== 'sql' || database.liveConsoleDialect?.(document)) return undefined;
     let catalog;
@@ -190,10 +198,20 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
   }
   /**
    * Quick Documentation of the table, the view or the column named at a place of a SQL editor, for the popup below the caret and under the
-   * mouse: that of a SQLite file (docs/desktop-04430-editor-documentation.md), or of a MySQL or MariaDB data source. Undefined for other names.
+   * mouse. Read only from the source attached to this editor.
    */
   async function nameDocumentation(uri, offset, document = vscode.workspace.textDocuments?.find(item => item.uri?.toString() === uri)) {
-    if (closed || !vscode.workspace.isTrusted || typeof uri !== 'string' || !Number.isInteger(offset)) return undefined;
+    if (closed || !vscode.workspace.isTrusted || typeof uri !== 'string' || !Number.isInteger(offset) ||
+        document && document.uri?.toString() !== uri) return undefined;
+    try {
+      const item = jdbcOf(document);
+      if (item) {
+        const version = document.version, model = sqlAnalysis.catalogOf(document);
+        const current = () => document.version === version && jdbcOf(document)?.id === item.id && sqlAnalysis.catalogOf(document) === model;
+        const found = await dbConnections.jdbcDocumentation.editor(item, model, document.getText(), offset, current);
+        return current() ? found : undefined;
+      }
+    } catch { return undefined; }
     try {
       const ofFile = await vscode.commands.executeCommand('rocketbrain.db.editorDocumentation', uri, offset);
       if (ofFile) return ofFile;

@@ -52,6 +52,8 @@ function treePlace(node) {
   // The parts of a table name no schema. The nearest row above them that does is theirs.
   const at = family === 'mysql' ? [...upwards(node)].find(row => row.schemaName !== undefined) : undefined;
   return { family, place, ...mixed && { mixed },
+    ...(family === 'jdbc' && (node.elementKind === 'projection' || [...upwards(node)].some(row =>
+      row.kind === 'duckdb-profile' || /^dictionary$/iu.test(row.objectTarget?.object?.kind))) && { noDocumentation: true }),
     ...(family === 'jdbc' && /^(?:schema|tables?|views|routines|columns|keys|foreignKeys|indexes|checks|triggers)$/u.test(place) &&
       [...upwards(node)].some(canImport) && { importData: true }),
     ...(family === 'jdbc' && /^views?$/u.test(place) && ![...upwards(node)].some(row => row.viewDdl) && { noViewDdl: true }),
@@ -59,6 +61,6 @@ function treePlace(node) {
     fixed: [...upwards(node)].some(row => /ReadOnly$/u.test(row.contextValue ?? '')) };
 }
 
-const placeValue = found => found && `rocketbrain.tree.${found.family}.${found.place}${found.other ? '.other' : ''}${found.fixed ? '.fixed' : ''}${found.noViewDdl ? '.noViewDdl' : ''}${found.importData ? '.importData' : ''}`;
+const placeValue = found => found && `rocketbrain.tree.${found.family}.${found.place}${found.other ? '.other' : ''}${found.fixed ? '.fixed' : ''}${found.noViewDdl ? '.noViewDdl' : ''}${found.importData ? '.importData' : ''}${found.noDocumentation ? '.noDocumentation' : ''}`;
 
 module.exports = { treePlace, placeValue, upwards };

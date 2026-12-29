@@ -14,6 +14,7 @@ const { schemasOf } = require('../src/db/engine-tree');
 const { defaults } = require('../src/db/explorer-view-options');
 const { registerJdbc } = require('../src/db/jdbc-vscode');
 const { createJdbcSearch } = require('../src/db/jdbc-search');
+const { createJdbcDocumentation } = require('../src/db/jdbc-documentation');
 const { registerSchemaDiagrams } = require('../src/db/schema-erd-vscode');
 const { createSourceContents } = require('../src/db/source-contents');
 const { createJdbcSources } = require('../src/db/live/jdbc-source');
@@ -104,6 +105,65 @@ const shop = (more = {}) => ({ crate: { columns: columns('id', 'title') }, lamp:
 
 for (const [name, source, at, connect] of [['a driver of the user', 'shop', { catalog: 'shop', schema: 'main' }, async app => { await app.connect(await app.save('shop', DUCK)); }],
   ['a PostgreSQL profile', 'reports', { catalog: 'reports', schema: 'public' }, app => app.connectProfile()]]) {
+  test(`${name}: Quick Documentation uses the selected row, rejects stale responses and stays offline after disconnect`, async t => {
+    const store = engine(at, shop(), { names: { routines: [{ name: 'label_of', type: 'FUNCTION' }] } });
+    const app = explorer(t, { jdbc: store }), contents = createSourceContents(), { live, jdbc, vscode } = app;
+    t.after(() => contents.dispose());
+    const trusted = () => vscode.workspace.isTrusted, search = createJdbcSearch({ live, jdbc, contents, trusted, execute: vscode.commands.executeCommand });
+    jdbc.attachOutlines(search.kept);
+    live.jdbcOutline = search.kept.read;
+    const docs = createJdbcDocumentation({ live, search, trusted }), show = node => docs.row(node, () => true);
+    await connect(app);
+    const active = live.rows().find(row => row.active());
+    const atRow = (...more) => app.row(source, at.schema, ...more);
+    const ofTable = (...more) => atRow('tables', 'crate', ...more);
+    const profile = await show(await app.row(source));
+    assert.deepEqual(profile.contents, ['1 schema', '2 tables', '1 view', '1 routine']);
+    assert.equal(profile.title, source);
+    const schema = await show(await atRow());
+    assert.deepEqual(schema.heading, ['Schema', at.schema]);
+    assert.match(schema.lines[0], /Introspected at/);
+    assert.equal(await show(await atRow('tables')), undefined);
+    const routine = await atRow('routines', 'label_of');
+    assert.equal(app.tree.getTreeItem(routine).contextValue, 'rocketbrain.jdbcDocumentation');
+    assert.deepEqual((await show(routine)).rows.at(-1), ['Routine', 'label_of']);
+    const table = await ofTable(), page = await show(table);
+    const where = [['Data Source', source], ['Database', at.catalog], ['Schema', at.schema], ['Table', 'crate']];
+    assert.deepEqual(page.rows, where);
+    assert.match(page.code, /create table crate/u);
+    assert.equal(Boolean(page.preview), source === 'reports');
+    assert.doesNotMatch(JSON.stringify(page), /secret|127\.0\.0\.1|jdbc:|reader/);
+    const column = await show(await ofTable('columns', 'title'));
+    assert.deepEqual(column.rows, [...where, ['Column', 'title']]);
+    assert.match(column.code, /alter table crate\s+add title/u);
+    let selected = true;
+    const late = docs.row(table, () => selected);
+    selected = false;
+    await assert.rejects(late, /changed/);
+    await live.refresh(active);
+    await assert.rejects(show(table), /changed/);
+    if (page.preview) assert.equal(await docs.preview(page.preview), undefined);
+    await (await ofTable()).details();
+    await live.close(active);
+    const before = store.asked.length, saved = await show(await ofTable());
+    assert.deepEqual(saved.rows, where);
+    assert.match(saved.lines[0], /Last known/);
+    assert.equal(saved.code, undefined);
+    assert.equal(saved.preview, undefined);
+    const keptColumn = await ofTable('columns', 'title');
+    assert.equal(app.tree.getTreeItem(keptColumn).contextValue, 'rocketbrain.jdbcDocumentation');
+    assert.deepEqual((await show(keptColumn)).rows, column.rows);
+    const sql = 'select c.title from crate c';
+    const savedName = await docs.editor(active, undefined, sql, sql.indexOf('title'), () => true);
+    assert.deepEqual(savedName.rows, column.rows);
+    assert.equal(savedName.code, undefined);
+    assert.match(savedName.lines[0], /Last known/);
+    assert.equal(store.asked.length, before);
+    assert.equal(active.active(), false);
+    vscode.workspace.isTrusted = false;
+    assert.equal(await show(table), undefined);
+  });
+
   test(`${name}: the disconnected diagram uses saved columns and checks the table again on double click`, async t => {
     const store = engine(at, shop()), app = explorer(t, { jdbc: store }), contents = createSourceContents();
     t.after(() => contents.dispose());

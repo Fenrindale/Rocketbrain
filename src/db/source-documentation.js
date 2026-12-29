@@ -6,7 +6,8 @@ const { KINDS } = require('./source-tree');
 // then how many objects of each kind it holds. The kinds come in the order DataGrip 2026.3 showed them for a SQLite file; a kind
 // it did not show comes after them.
 const NAMES = [['schema', 'schema', 'schemas'], ['table', 'table', 'tables'], ['view', 'view', 'views'], ['module', 'module', 'modules'],
-  ['routine', 'routine', 'routines'], ['virtual table', 'virtual table', 'virtual tables'], ['collation', 'collation', 'collations'],
+  ['routine', 'routine', 'routines'], ['sequence', 'sequence', 'sequences'], ['object type', 'object type', 'object types'],
+  ['virtual table', 'virtual table', 'virtual tables'], ['collation', 'collation', 'collations'],
   ...KINDS.filter(([kind]) => !['table', 'view', 'virtual table'].includes(kind)).map(([kind, plural]) => [kind, kind, plural])];
 
 /** `outline` is what the tree shows below the data source: { schemas: [{ objects: [{ kind }] }], server: { collations, modules, routines } }. */

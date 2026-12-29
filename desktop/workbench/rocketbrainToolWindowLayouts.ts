@@ -738,7 +738,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 // A table has its definition below and Show table preview, which reads its first rows and can count them (docs/desktop-04390-table-documentation.md).
 // A schema has its name after a plain label and lines of plain text below (docs/desktop-04410-schema-and-key-documentation.md).
 export type SourceDocumentation = { title: string; heading?: [string, string]; rows: ([string, string] | null)[]; contents: string[]; lines?: string[]; code?: string;
-	preview?: { profileId: string; name: string } };
+	preview?: { profileId: string; name: string } | { ticket: string } };
 export type SourceDocumentationTable = { preview(): Promise<{ columns: string[]; rows: (string | null)[][] } | undefined>; count(): Promise<number | undefined> };
 /** The choices of Quick Documentation, and the command that turns one or opens the window of the font size, there. */
 export type DocumentationOptions = { popupFirst: boolean; mouseMove: boolean; run(name: 'PopupFirst' | 'MouseMove' | 'FontSize'): void };
@@ -780,17 +780,22 @@ export function showSourceDocumentation(root: HTMLElement, anchor: { left: numbe
 	}
 	if (documentation.code !== undefined) body.append(part('div', 'rb-source-doc-gap'), part('pre', 'rb-source-doc-code', documentation.code));
 	// A press on a link leaves the focus in the tree, as in the original; the pressed link may be replaced (installed 0.439.0).
-	const link = (text: string, run: () => void) => {
+	const link = (text: string, run: () => Promise<void>) => {
 		const item = part('button', 'rb-source-doc-link', text) as HTMLButtonElement;
 		item.type = 'button'; item.tabIndex = -1;
-		item.addEventListener('mousedown', event => event.preventDefault()); item.addEventListener('click', run);
+		item.addEventListener('mousedown', event => event.preventDefault());
+		item.addEventListener('click', () => {
+			if (item.disabled) return;
+			item.disabled = true;
+			void run().finally(() => { item.disabled = false; });
+		});
 		return item;
 	};
 	if (table) {
-		const shown = link('Show table preview', () => void table.preview().then(found => {
+		const shown = link('Show table preview', () => table.preview().then(found => {
 			if (!found || !popup.element.parentElement) return;
 			const rows = part('div', 'rb-source-doc-line'), count = part('span', 'rb-source-doc-value', ': ?');
-			const counting = (text: string) => link(text, () => void table.count().then(total => {
+			const counting = (text: string) => link(text, () => table.count().then(total => {
 				if (total === undefined || !popup.element.parentElement) return;
 				count.textContent = `: ${total}`; rows.lastElementChild?.remove(); rows.append(counting('click to refresh'));
 			}));

@@ -108,26 +108,35 @@ function createJdbcSearch({ live, jdbc, execute, trusted, contents }) {
     return execute(`rocketbrain.${engine}.openObject`, at);
   }
 
+  // Only the connection that supplied this object may describe it.
+  async function describe(target, token) {
+    const { row, at, naming } = resolve(target);
+    const data = row.kind === 'jdbc-profile' ? await jdbc.describeObserved(at, token) : await row.adapter.describeObject(at);
+    if (token?.isCancellationRequested) return;
+    resolve(target);
+    if (data && !data.gone) return { row, at, naming, detail: driverDetail(data, row.dialect) };
+  }
+
   async function definitionText(target, token) {
     if (token?.isCancellationRequested) return '';
     if (target?.schema !== undefined) return '-- A schema has no definition';
     if (target?.ticket) return '-- Connect to read the current definition.';
     try {
-      const { row, at, naming } = resolve(target);
-      const data = row.kind === 'jdbc-profile' ? await jdbc.describeObserved(at, token) : await row.adapter.describeObject(at);
+      const found = await describe(target, token);
       if (token?.isCancellationRequested) return '';
-      resolve(target);
-      if (!data || data.gone) return noText;
+      if (!found) return noText;
+      const { row, at, naming, detail } = found;
       const { name, schema, catalog, kind } = at.object, type = kindOf(kind);
       const write = type.endsWith('view') ? jdbcView : jdbcTable;
-      return write({ name, type, dialect: row.dialect, naming, schema: schema || catalog, qualified: true, detail: driverDetail(data, row.dialect) });
+      return write({ name, type, dialect: row.dialect, naming, schema: schema || catalog, qualified: true, detail });
     } catch (error) {
       // A database error may quote a host or a login. Never put it into a document.
       if (token?.isCancellationRequested) return '';
       return error?.message === changed ? `-- ${changed}` : noText;
     }
   }
-  return { search, searchAll, open, definitionText, kept, catalog: row => snapshot(row, new Map()) };
+  return { search, searchAll, open, describe, definitionText, kept, catalog: row => snapshot(row, new Map()),
+    connectionId: row => connectionOf(row) ?? snapshot(row, new Map())?.connectionId };
 }
 
 module.exports = { createJdbcSearch };
