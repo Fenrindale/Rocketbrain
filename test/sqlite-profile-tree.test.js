@@ -14,6 +14,40 @@ const vscode = { EventEmitter, TreeItem, ThemeIcon, workspace: { isTrusted: true
 
 const object = (name, kind) => ({ name, kind, columns: [], keys: [], indexes: [], foreignKeys: [], checks: [], triggers: [] });
 
+test('a missing virtual table module leaves the rest of a SQLite file searchable and editable', async t => {
+  const { DatabaseSync } = require('node:sqlite');
+  const { sqliteOutline } = require('../src/db/live/sqlite-outline');
+  const { sqliteTable } = require('../src/db/live/sqlite-definition');
+  // Simulate a file made with a module this SQLite does not load, entirely in memory.
+  const db = new DatabaseSync(':memory:', { defensive: false });
+  t.after(() => db.close());
+  db.exec(`create table books(id integer primary key, title text);
+    create view titles as select title from books;
+    pragma writable_schema=on;
+    insert into sqlite_schema(type,name,tbl_name,rootpage,sql)
+      values('table','lookup','lookup',0,'CREATE VIRTUAL TABLE lookup USING absent_module(title)');
+    pragma writable_schema=reset;`);
+  const all = sql => db.prepare(sql).all();
+  assert.throws(() => all('pragma table_xinfo(lookup)'), /absent_module/u);
+  const source = createSqliteProfileTree(vscode, { read: async () => sqliteOutline(all),
+    adapter: { list: () => [{ id: 'a', revision: 1, profile: { name: 'shop', file: 'shop.sqlite' } }] } });
+  const rows = await rowsBelow(source, source.getChildren()[0]);
+  const lookup = rows.find(row => row.kind === 'sqlite-object' && row.label === 'lookup');
+  assert.deepEqual((await source.getChildren(lookup)).map(row => [row.kind, row.label]),
+    [['source-problem', 'The list of columns may be incomplete.']]);
+  assert.deepEqual((await source.search('title', ['column'])).map(row => row.schema), ['main.books', 'main.titles']);
+  assert.equal((await source.search('look'))[0].name, 'lookup');
+  const edit = sqliteTable(all, 'books');
+  assert.deepEqual(edit.tables, [{ name: 'books', columns: ['id', 'title'], key: ['id'] }]);
+  assert.ok(edit.names.includes('lookup'));
+  assert.throws(() => sqliteTable(all, 'lookup'), /virtual table/u);
+  for (const errcode of [5, 10, 11]) {
+    const fail = sql => { if (sql.includes('table_xinfo')) throw Object.assign(Error('File failure'), { errcode }); return all(sql); };
+    assert.throws(() => sqliteOutline(fail), /File failure/u);
+    assert.throws(() => sqliteTable(fail, 'books'), /File failure/u);
+  }
+});
+
 test('every saved SQLite file has its own tree, read when its row is opened and again after a refresh', async t => {
   const reads = [], saved = ['first', 'second'].map(id => ({ id, revision: 'revision-1', profile: { id, name: id + '.sqlite', file: `C:\\owned\\${id}.sqlite`, connectionType: 'default' } }));
   const source = createSqliteProfileTree(vscode, { adapter: { list: () => saved },
@@ -43,6 +77,65 @@ test('every saved SQLite file has its own tree, read when its row is opened and 
   await assert.rejects(source.refresh('first', 'revision-1'), /changed/u);
   vscode.workspace.isTrusted = false;
   assert.deepEqual(source.getChildren(), []);
+});
+
+test('a SQLite refresh failure marks only the last successful outline of the same file', async () => {
+  const row = { id: 'a', revision: 1, profile: { name: 'books', file: 'a.sqlite' } };
+  let name = 'book', reads = 0;
+  const tree = createSqliteProfileTree(vscode, { adapter: { list: () => [row] }, read: async () => {
+    reads++;
+    if (!name) throw Error('file locked');
+    return { schemas: [{ name: 'main', objects: [object(name, 'table')] }] };
+  } });
+  const objects = async () => (await rowsBelow(tree, tree.getChildren()[0])).filter(item => item.kind === 'sqlite-object')
+    .map(item => [item.label, item.description]);
+  assert.deepEqual(await tree.search('books', ['data-source']), []);
+  assert.equal(reads, 0);
+  assert.deepEqual(await objects(), [['book', undefined]]);
+  const loaded = await tree.schemaDocumentation('a', 'main');
+  name = '';
+  for (let n = 0; n < 2; n++) {
+    await assert.rejects(tree.refresh('a', 1), /locked/u);
+    assert.deepEqual(await objects(), [['book', 'last known']]);
+    assert.deepEqual(await tree.schemaDocumentation('a', 'main'), loaded);
+    assert.deepEqual((await tree.search('book')).map(item => item.name), ['book']);
+  }
+  assert.equal(reads, 3);
+  name = 'edition';
+  await tree.refresh('a', 1);
+  assert.deepEqual(await objects(), [['edition', undefined]]);
+  assert.deepEqual(await tree.search('book'), []);
+  name = '';
+  tree.forget('a');
+  assert.deepEqual(await objects(), [['edition', 'last known']]);
+  row.profile.file = 'other.sqlite';
+  assert.deepEqual(await objects(), []);
+  assert.deepEqual(await tree.search('edition'), []);
+  assert.equal((await tree.getChildren(tree.getChildren()[0]))[0].label, 'file locked');
+  name = 'series';
+  await tree.refresh('a', 1);
+  name = '';
+  row.revision++;
+  assert.deepEqual(await objects(), []);
+});
+
+test('SQLite search and the tree discard an overlapping read after a newer refresh or a change of source', async () => {
+  const rows = [{ id: 'a', revision: 1, profile: { name: 'books', file: 'a.sqlite' } }];
+  const pending = [];
+  const tree = createSqliteProfileTree(vscode, { adapter: { list: () => rows },
+    read: () => new Promise(resolve => pending.push(name => resolve({ schemas: [{ name: 'main', objects: [object(name, 'table')] }] }))) });
+  const first = tree.search('book'), refresh = tree.refresh('a', 1);
+  await Promise.resolve();
+  pending[1]('new_book');
+  await refresh;
+  pending[0]('old_book');
+  assert.deepEqual((await first).map(item => item.name), ['new_book']);
+  tree.forget('a');
+  const changed = tree.search('book');
+  await Promise.resolve();
+  rows.length = 0;
+  pending[2]('private_book');
+  assert.deepEqual(await changed, []);
 });
 
 test('Search Everywhere finds the schemas, tables, views and columns of the saved files whose names hold the text', async () => {

@@ -46,6 +46,7 @@ function treePlace(node) {
     default: if (/-object$/u.test(node?.kind ?? '') && node.objectTarget) place = OBJECTS[String(node.objectTarget.object?.kind ?? '').toLowerCase()] ?? (/VIEW/iu.test(node.objectTarget.object?.kind ?? '') ? 'view' : 'table');
   }
   if (!family || !place || place.startsWith('undefined')) return undefined;
+  if (family === 'jdbc' && [...upwards(node)].some(row => row.lastKnown)) return undefined;
   // The parts of a table name no schema. The nearest row above them that does is theirs.
   const at = family === 'mysql' ? [...upwards(node)].find(row => row.schemaName !== undefined) : undefined;
   return { family, place, ...mixed && { mixed },

@@ -20,7 +20,7 @@ import { IDebugService } from '../contrib/debug/common/debug.js';
 import type { IBreakpoint, IDataBreakpoint, IDebugSession, IFunctionBreakpoint, IStackFrame } from '../contrib/debug/common/debug.js';
 import { Expression } from '../contrib/debug/common/debugModel.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
-import { breakpointAction, breakpointDrawn, breakpointGrounds, breakpointLineKind, breakpointMarks, breakpointMemberLine, breakpointNumbersSetting, breakpointSight, isBreakpointByNumber, isBreakpointOverNumber } from './rocketbrainBreakpointLook.js';
+import { breakpointAction, breakpointDrawn, breakpointGrounds, breakpointLineKind, breakpointMarks, breakpointMemberLine, breakpointNumbersSetting, breakpointSight, isBreakpointByNumber, isBreakpointOverNumber, toggleFieldWatchpoint } from './rocketbrainBreakpointLook.js';
 import { consoleFolding } from './rocketbrainConsoleFolds.js';
 import { connectConsoleFolds } from './rocketbrainDebugConsole.js';
 import { showDebugAsk, showDebugBreakpoints, showDebugEvaluate, showDebugInspect, showDebugParallel, showDebugPointPopup, showDebugTerminate, showDebugText } from './rocketbrainDebugDialogs.js';
@@ -238,7 +238,10 @@ export function connectDebug(workbench: DebugWorkbench) {
 			// A click takes a breakpoint with a condition away without a question; its popup can bring the condition back.
 			else if (here.length) for (const point of here) fail(debug.removeBreakpoints(point.getId()));
 			else if (member) fail(model.getDataBreakpoints().some((point: IDataBreakpoint) => point.getId() === member) ? debug.removeDataBreakpoints(member) : debug.removeFunctionBreakpoints(member));
-			else fail(debug.addBreakpoints(uri, [{ lineNumber: line }]));
+			else {
+				const field = points.java() && toggleFieldWatchpoint(debug, text, line);
+				fail(field || debug.addBreakpoints(uri, [{ lineNumber: line }]));
+			}
 		};
 		const page = workbench.root.ownerDocument; for (const type of ['mousedown', 'pointerdown', 'contextmenu']) { page.addEventListener(type, pressed as EventListener, true); drops.push(() => page.removeEventListener(type, pressed as EventListener, true)); } drops.push(() => popup?.close());
 		const commands: Record<string, (...args: never[]) => unknown> = {

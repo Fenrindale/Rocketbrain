@@ -77,3 +77,40 @@ test('Run to Cursor in a thread that stands alone stops no other', { skip: missi
   assert.deepEqual(await run('rocketbrain-java', { reason: 'breakpoint', allThreadsStopped: false }), [{ lineNumber: 7, column: undefined, mode: 'rocketbrain:{"suspend":"thread"}' }, 'continue']);
   for (const [type, details] of [['rocketbrain-java', { reason: 'breakpoint', allThreadsStopped: true }], ['rocketbrain-java', { reason: 'step' }], ['rocketbrain-python', { reason: 'breakpoint', allThreadsStopped: false }]]) assert.deepEqual(await run(type, details), [{ lineNumber: 7, column: undefined }, 'continue'], type);
 });
+
+test('Run to Cursor overrides a disabled or non-suspending Java breakpoint for one session and restores the latest list', { skip: missingCheckout ?? browserRuntime().skip ?? false }, async t => {
+  const page = await inPage(t, `export { DebugService } from './workbench/contrib/debug/browser/debugService.js';
+    export { DebugModel } from './workbench/contrib/debug/common/debugModel.js';
+    export { constObservable } from './base/common/observable.js'; export { URI } from './base/common/uri.js';`,
+  /^workbench\/contrib\/debug\/(?:common\/debugModel|browser\/debugService)\.ts$/u, { [sourcePath]: patchSource, [servicePath]: patchService });
+  const run = (point, end) => page.evaluate(async ({ point, end }) => {
+    const { DebugModel, DebugService, URI, constObservable } = code, all = () => constObservable([]), uri = URI.file('/p/A.java');
+    const identity = { asCanonicalUri: uri => uri, extUri: { isEqual: (a, b) => a.toString() === b.toString() } };
+    const model = new DebugModel({ breakpoints: all(), functionBreakpoints: all(), exceptionBreakpoints: all(), dataBreakpoints: all(), watchExpressions: all() }, { isDirty: () => false }, identity, {});
+    const [original] = model.addBreakpoints(uri, [{ id: 'original', lineNumber: 7, ...point }, { id: 'earlier', lineNumber: 4 }]);
+    const sent = [], errors = [];
+    let listener;
+    const session = { configuration: { type: 'rocketbrain-java' }, state: 2,
+      onDidChangeState: fn => { listener = fn; return { dispose() { listener = undefined; } }; },
+      async sendBreakpoints(file, points) { sent.push(points.map(bp => [bp.getId() === 'original' ? 'original' : bp.getId() === 'earlier' ? 'earlier' : 'temporary', bp.toDAP().line, bp.toDAP().mode ?? '', bp.toDAP().logMessage ?? ''])); } };
+    const thread = { stopped: true, stoppedDetails: { allThreadsStopped: false }, session,
+      async continue() { if (end === 'failed') throw Error('Cannot resume'); session.state = 3; listener(); } };
+    const service = Object.assign(Object.create(DebugService.prototype), { model, uriIdentityService: identity, cursorStops: new Map(), notificationService: { error: error => errors.push(error.message) },
+      getViewModel: () => ({ focusedThread: thread, focusedSession: session }) });
+    try { await service.runTo(uri, 7); } catch (error) { errors.push(error.message); }
+    if (listener) {
+      if (end === 'edit') model.updateBreakpoints(new Map([['original', { logMessage: 'changed' }]]));
+      await service.sendBreakpoints(uri, false, session);
+      session.state = end === 'ended' ? 0 : 2;
+      listener();
+    }
+    return { sent, errors, pending: service.cursorStops.size, listening: !!listener, same: model.getBreakpoints({ uri, lineNumber: 7 })[0] === original };
+  }, { point, end });
+  const earlier = ['earlier', 4, '', ''], stop = [earlier, ['temporary', 7, 'rocketbrain:{"suspend":"thread"}', '']];
+  const expected = (sent, errors = []) => ({ sent, errors, pending: 0, listening: false, same: true });
+  assert.deepEqual(await run({ enabled: false }, 'stopped'), expected([stop, stop, [earlier]]));
+  assert.deepEqual(await run({ logMessage: 'value' }, 'edit'), expected([stop, stop, [earlier, ['original', 7, '', 'changed']]]));
+  const mode = 'rocketbrain:{"suspend":"none","hit":true}';
+  assert.deepEqual(await run({ mode }, 'failed'), expected([stop, [earlier, ['original', 7, mode, '']]], ['Cannot resume']));
+  assert.deepEqual(await run({ enabled: false }, 'ended'), expected([stop, stop]));
+});

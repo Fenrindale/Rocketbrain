@@ -1,5 +1,6 @@
 import { javaTokens } from './rocketbrainSmartKeysJava.js';
 import type { JavaToken } from './rocketbrainSmartKeysJava.js';
+import type { IDebugService } from '../contrib/debug/common/debug.js';
 
 // BEGIN ROCKETBRAIN BREAKPOINT LOOK
 // What a breakpoint does when it is hit, in the form the debugger is told it, and the mark that shows its kind and its state: beside the
@@ -77,7 +78,7 @@ const breakpointPlaces = /^(?:file|jdt|debug|vscode-notebook-cell|vscode-remote|
 export const isBreakpointByNumber = (isOverNumber: boolean, language: string, scheme: string) => isOverNumber && breakpointPlaces.test(scheme) && !/^(?:sql|rocketbrain-jdbc)$/u.test(language);
 
 /** A member of a Java class and the line with its name. Types within types are joined by $, as the debugger names them. */
-export interface JavaMember { readonly kind: 'method' | 'field'; readonly type: string; readonly name: string; readonly line: number }
+export interface JavaMember { readonly kind: 'method' | 'field'; readonly type: string; readonly name: string; readonly line: number; readonly local?: boolean }
 const javaTypeWords = new Set(['class', 'interface', 'enum', 'record']), javaSides: Readonly<Record<string, string>> = { '(': ')', '[': ']', '{': '}' };
 export function javaMembers(text: string): JavaMember[] {
 	const code = javaTokens(text).filter(token => !['line', 'block', 'doc'].includes(token.kind)), found: JavaMember[] = []; let unit = '', at = 0, line = 1, read = 0;
@@ -92,7 +93,12 @@ export function javaMembers(text: string): JavaMember[] {
 	// One token of a statement or an expression, or a whole bracket or class there.
 	const step = (index: number, type: string): number => {
 		const token = code[index], next = code[index + 1];
-		if (token.kind === 'word' && javaTypeWords.has(token.value) && next?.kind === 'word' && !is(index - 1, '.')) return types(index, type);
+		if (token.kind === 'word' && javaTypeWords.has(token.value) && next?.kind === 'word' && !is(index - 1, '.')) {
+			// Only the compiler knows the binary name of a class local to an expression or statement.
+			const first = found.length, end = types(index, type);
+			for (let at = first; at < found.length; at++) found[at] = { ...found[at], local: true };
+			return end;
+		}
 		if (token.kind === 'word' && token.value === 'new') {
 			// new Name<...>(...) { is the body of a class without a name.
 			let end = index + 1; while (code[end]?.kind === 'word' || is(end, '.') || is(end, '@')) end++;
@@ -160,6 +166,22 @@ export function javaMembersOf(model: JavaTextModel): readonly JavaMember[] {
 	const version = model.getVersionId(); let known = javaMembersKnown.get(model);
 	if (known?.version !== version) { let members: JavaMember[] = []; try { members = javaMembers(model.getValue().replaceAll('\r\n', '\n')); } catch { /* A text that is being typed. */ } known = { version, members }; javaMembersKnown.set(model, known); }
 	return known.members;
+}
+
+/** The same persistent watchpoint as Add Field Watchpoint in the Breakpoints dialog. */
+export const fieldWatchpoint = (name: string): Parameters<IDebugService['addDataBreakpoint']>[0] => ({
+	description: name, src: { type: 0, dataId: name }, canPersist: true,
+	accessTypes: ['read', 'write', 'readWrite'], accessType: 'write'
+});
+export function toggleFieldWatchpoint(debug: IDebugService, model: JavaTextModel & { uri: { scheme: string } }, line: number): Promise<void> | undefined {
+	if (!breakpointPlaces.test(model.uri.scheme)) return;
+	const here = javaMembersOf(model).filter(member => member.line === line);
+	const [field] = here;
+	if (here.length === 1 && field.kind === 'field' && !field.local && !field.type.includes('$$') && !field.type.endsWith('$')) {
+		const name = `${field.type}#${field.name}`;
+		const existing = debug.getModel().getDataBreakpoints().find(point => point.description === name);
+		return existing ? debug.removeDataBreakpoints(existing.getId()) : debug.addDataBreakpoint(fieldWatchpoint(name));
+	}
 }
 // A name before a bracket, with nothing in front of it that only a statement has. Most lines need no look at the whole text.
 const javaHeadLine = /^[^=;"'()]*[\w$]\s*(?:\(|\{\s*$)/u, javaStatementLine = /^\s*(?:\}\s*)?(?:if|for|while|switch|catch|try|do|else|return|throw|new|super|this|synchronized)\b(?!.*\bsynchronized\s+[\w$<])/u;

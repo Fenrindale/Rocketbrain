@@ -10,6 +10,8 @@ const { createProfileTree, registerProfileCatalogViewer, sessionDescription } = 
 const { isSourceRow, rowSource } = require('./row-source');
 const { createLiveConsoles } = require('./live/live-consoles');
 const { createJdbcSources } = require('./live/jdbc-source');
+const { createJdbcSearch } = require('./jdbc-search');
+const { firstDatabaseMatches } = require('../navigation-index');
 const { createDataSourceDialogSession } = require('./data-source-dialog-session');
 const { readSourceFile, readSourceUrl } = require('./data-source-url');
 const { passwordNotes } = require('./password-notes');
@@ -286,7 +288,7 @@ async function reviewSessionModeChange(vscode, database, previous, next) {
  },'No','Yes');
  return answer==='No'?'keep':answer==='Yes'?'disconnect':null;
 }
-function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,sqlite,duckdb,getMode=()=>undefined,
+function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,sqlite,duckdb,contents,getMode=()=>undefined,
  profileState=context.workspaceState,
  globalProfileState,
  getJavaHome=()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
@@ -310,7 +312,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const events=new vscode.EventEmitter();
  const sqliteAdapter=sqlite&&createSqliteDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
-  changed:()=>{events.fire();database.refreshDatabaseExplorer?.();}});
+  changed:previous=>{if(previous)sqliteTree.discard(previous);events.fire();database.refreshDatabaseExplorer?.();}});
  const duckDbAdapter=duckdb&&createDuckDbDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
   changed:()=>{
@@ -446,9 +448,16 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const toldFailures={mark:sourceStates.mark,isTold:sourceStates.isTold,unannounced:sourceStates.unannounced};
  database.attachToldFailures?.(toldFailures);
  let sqlFileDialect;
- const sqliteTree=sqliteAdapter&&createSqliteProfileTree(vscode,{adapter:sqliteAdapter,options:viewOptions});
+ const sqliteTree=sqliteAdapter&&createSqliteProfileTree(vscode,{adapter:sqliteAdapter,options:viewOptions,contents});
  const live=createLiveConsoles({sqliteTree,execute:(id,...args)=>vscode.commands.executeCommand(id,...args),isTrusted:()=>!closed&&vscode.workspace.isTrusted,database,sources,sqliteAdapter,jdbc,
   adapters:{sqlserver:sqlServerAdapter,oracle:oracleAdapter,h2:h2Adapter,hsqldb:hsqldbAdapter,derby:derbyAdapter,cockroach:cockroachAdapter,firebird:firebirdAdapter,clickhouse:clickhouseAdapter}});
+ const driverSearch=createJdbcSearch({live,jdbc,contents,trusted:()=>!closed&&vscode.workspace.isTrusted,execute:(id,...args)=>vscode.commands.executeCommand(id,...args)});
+ const {kept}=driverSearch;
+ if(kept){
+  jdbc?.attachOutlines?.(kept);
+  subscriptions.push(events.event(kept.remember));
+  kept.remember();
+ }
  if(database.openLiveTable)jdbc?.attachTableOpener?.(object=>live.openTable(live.rows().find(row=>row.kind==='jdbc-profile'&&row.active()),object));
  // A console file connects when it is opened without questions, else when it runs.
  database.attachConsoleConnector?.({available:id=>Boolean(live.find(id))||manager.list().some(row=>row.id===id),dialect:id=>live.find(id)?.dialect,catalogKey:live.catalogKey,catalog:live.catalog,columnsOf:live.columnsOf,schemaNames:live.schemaNames,schemaOf:live.schemaOf,
@@ -492,19 +501,19 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   selected:()=>database.selectedDatabaseExplorerItem?.(),ownSource:document=>Boolean(database.describeEditorFile?.(document.uri)),fileDialect:uri=>sqlFileDialect?.(uri)}):undefined;
  if(ddl)database.attachDdlSource?.(ddl.tree);
  if(duckDbSource)database.attachDuckDbSource?.(duckDbSource);
- database.attachSqlServerSource?.(createSqlServerProfileTree(vscode,{adapter:sqlServerAdapter,options:viewOptions}));
+  database.attachSqlServerSource?.(createSqlServerProfileTree(vscode,{adapter:sqlServerAdapter,options:viewOptions,kept}));
  subscriptions.push(vscode.workspace.onDidCloseTextDocument?.(document=>{
   if(document.uri.scheme===clickhouseProjectionScheme)
    clickhouseProjectionDocuments.delete(document.uri.path.split('/')[1]);
   dynamoDbLocalConsoles.delete(document.uri.toString());
  })||{dispose(){}});
- database.attachOracleSource?.(createOracleProfileTree(vscode,{adapter:oracleAdapter,options:viewOptions}));
- database.attachH2Source?.(createH2ProfileTree(vscode,{adapter:h2Adapter,options:viewOptions}));
- database.attachHSQLDBSource?.(createHSQLDBProfileTree(vscode,{adapter:hsqldbAdapter,options:viewOptions}));
- database.attachDerbySource?.(createDerbyProfileTree(vscode,{adapter:derbyAdapter,options:viewOptions}));
- database.attachCockroachSource?.(createCockroachProfileTree(vscode,{adapter:cockroachAdapter,options:viewOptions}));
- database.attachFirebirdSource?.(createFirebirdProfileTree(vscode,{adapter:firebirdAdapter,options:viewOptions}));
- database.attachClickHouseSource?.(createClickHouseProfileTree(vscode,{adapter:clickhouseAdapter,options:viewOptions}));
+  database.attachOracleSource?.(createOracleProfileTree(vscode,{adapter:oracleAdapter,options:viewOptions,kept}));
+  database.attachH2Source?.(createH2ProfileTree(vscode,{adapter:h2Adapter,options:viewOptions,kept}));
+  database.attachHSQLDBSource?.(createHSQLDBProfileTree(vscode,{adapter:hsqldbAdapter,options:viewOptions,kept}));
+  database.attachDerbySource?.(createDerbyProfileTree(vscode,{adapter:derbyAdapter,options:viewOptions,kept}));
+  database.attachCockroachSource?.(createCockroachProfileTree(vscode,{adapter:cockroachAdapter,options:viewOptions,kept}));
+  database.attachFirebirdSource?.(createFirebirdProfileTree(vscode,{adapter:firebirdAdapter,options:viewOptions,kept}));
+  database.attachClickHouseSource?.(createClickHouseProfileTree(vscode,{adapter:clickhouseAdapter,options:viewOptions,kept}));
  subscriptions.push(vscode.workspace.registerTextDocumentContentProvider?.(clickhouseProjectionScheme,{
   provideTextDocumentContent(uri){
    if(closed||!vscode.workspace.isTrusted)return '-- ClickHouse projection definition unavailable.';
@@ -633,24 +642,29 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   // A SQLite data source and its schema, tables, views, columns, keys and indexes (docs/desktop-04380-data-source-documentation.md,
   // docs/desktop-04390-table-documentation.md, docs/desktop-04400-column-documentation.md, docs/desktop-04410-schema-and-key-documentation.md).
   return vscode.workspace.isTrusted&&sqliteTree?sqliteTree.rowDocumentation(item):undefined;});
- // The tables and views of the saved SQLite files for Search Everywhere; a row opens with rocketbrain.sqlite.openSavedObject,
- // and its Preview reads its definition from searchDefinitionScheme.
+ // Search Everywhere reads the saved SQLite files and the current or last known JDBC names.
  const searchDefinitionScheme='rocketbrain-search-definition';
+ command('rocketbrain.db.openJdbcSearchResult',target=>driverSearch.open(target));
  // The data sources of every engine stand by their names alone and open their consoles (docs/desktop-04630-search-everywhere-sources.md).
  command('rocketbrain.db.searchSavedObjects',async request=>{
-  if(!vscode.workspace.isTrusted||!sqliteTree||typeof request?.term!=='string')return [];
+  if(closed||!vscode.workspace.isTrusted||typeof request?.term!=='string'||request.term.length>128)return [];
   const kinds=Array.isArray(request.kinds)?request.kinds.filter(kind=>typeof kind==='string'):undefined,word=request.term.trim().toLowerCase();
-  const sources=kinds?.includes('data-source')&&word?live.rows().filter(row=>String(row.name).toLowerCase().includes(word))
+  if(!word||kinds?.length===0)return [];
+  const [files,drivers]=await Promise.all([sqliteTree?.search(request.term,kinds)??[],driverSearch.searchAll(request.term,kinds)]);
+  if(closed||!vscode.workspace.isTrusted)return [];
+  const sources=kinds?.includes('data-source')?live.rows().filter(row=>String(row.name).toLowerCase().includes(word))
    .map(row=>({name:row.name,kind:'data-source',schema:'',source:'',target:{profileId:row.id,dataSource:true}})):[];
-  return [...sources,...await sqliteTree.search(request.term,kinds)].map(found=>({...found,
+  return firstDatabaseMatches([...sources,...files,...drivers],word).map(found=>({...found,
    preview:`${searchDefinitionScheme}:/${encodeURIComponent(String(found.name).replace(/[\\/]/g,'_'))}.sql?${encodeURIComponent(JSON.stringify(found.target))}`}));
  });
  // A host without content providers (the tests) gets none; the list of disposables then has no hole.
- if(sqliteTree&&vscode.workspace.registerTextDocumentContentProvider)subscriptions.push(vscode.workspace.registerTextDocumentContentProvider(searchDefinitionScheme,{
-  async provideTextDocumentContent(uri){
+ if(vscode.workspace.registerTextDocumentContentProvider)subscriptions.push(vscode.workspace.registerTextDocumentContentProvider(searchDefinitionScheme,{
+  async provideTextDocumentContent(uri,token){
    if(closed||!vscode.workspace.isTrusted)return '';
    let target;try{target=JSON.parse(uri.query);}catch{return '';}
-   if(target?.dataSource===true)return '-- A data source has no definition';
+    if(target?.dataSource===true)return '-- A data source has no definition';
+    if(target?.jdbc===true)return driverSearch.definitionText(target,token);
+    if(!sqliteTree)return '';
    return sqliteTree.definitionText(target).catch(error=>`-- ${error.message}`);
   }}));
  // Show table preview and the count line of that window.
@@ -1085,7 +1099,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  command('rocketbrain.sqlite.openSavedObject',async target=>{
   trusted();
   const row=live.find(target?.profileId);
-  if(!row||row.revision!==target.revision)throw Error('The SQLite data source changed. Reopen Database Explorer.');
+  if(row?.engine!=='sqlite'||row.revision!==target.revision)throw Error('The SQLite data source changed. Reopen Database Explorer.');
   // A column row of Search Everywhere opens its table at that column (docs/desktop-04660-search-everywhere-column.md).
  return live.openTable(row,target.object,undefined,typeof target.column==='string'?{column:target.column}:undefined);
  });

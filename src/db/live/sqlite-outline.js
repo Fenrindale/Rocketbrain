@@ -100,6 +100,15 @@ function triggerText(sql) {
 
 const same = (one, other) => one.length === other.length && one.every((name, at) => String(name).toLowerCase() === String(other[at]).toLowerCase());
 const quote = name => '"' + String(name).replaceAll('"', '""') + '"';
+/** A missing virtual-table module or an invalid view can fail this one lookup.
+ * Keep file, locking and I/O failures visible. A direct request for a table still uses table_xinfo itself. */
+function listedColumns(all, schema, name) {
+  try { return all(`PRAGMA ${quote(schema)}.table_xinfo(${quote(name)})`); }
+  catch (error) {
+    if ((error.errcode & 255) !== 1) throw error; // SQLITE_ERROR
+    return undefined;
+  }
+}
 /** Automatic names first, then the others, each as SQLite's own order of text. */
 const byName = (one, other) => Number(other.automatic ?? false) - Number(one.automatic ?? false) || (one.name < other.name ? -1 : one.name > other.name ? 1 : 0);
 
@@ -116,8 +125,7 @@ function sqliteOutline(all, schema = 'main') {
     const text = kind === 'table' && !system ? tableText(sqlOf('table', item.name)) : { constraints: [], columns: new Map() };
     // A view that names a column its tables lack cannot tell its columns; DataGrip 2026.3 listed such a view with nothing
     // below it and the rest of the file as usual (docs/desktop-04440-broken-view.md).
-    let info;
-    try { info = all(`PRAGMA ${where}.table_xinfo(${quote(item.name)})`); } catch (error) { if (kind !== 'view') throw error; info = []; }
+    const listed = listedColumns(all, schema, item.name), info = listed ?? [];
     const columns = info.filter(column => column.hidden !== 1).map(column => {
       const more = text.columns.get(column.name.toLowerCase()) ?? {};
       return { name: column.name, type: more.type ?? column.type ?? '', nullable: !column.notnull && !column.pk, primaryKey: column.pk > 0, defaultValue: more.generated ?? column.dflt_value ?? null, autoIncrement: more.autoIncrement === true };
@@ -147,7 +155,8 @@ function sqliteOutline(all, schema = 'main') {
     const triggers = statements.filter(found => found.type === 'trigger' && found.owner === item.name).map(found => ({ name: found.name, ...triggerText(found.sql) })).sort(byName);
     const indexed = new Set([...indexes.flatMap(index => index.columns), ...keyColumns].map(column => column.toLowerCase())), linked = new Set(foreignKeys.flatMap(link => link.columns).map(column => column.toLowerCase()));
     for (const column of columns) { column.indexed = indexed.has(column.name.toLowerCase()); column.foreignKey = linked.has(column.name.toLowerCase()); }
-    objects.push({ name, kind, system: /^sqlite_/iu.test(name), columns, keys, foreignKeys, indexes, checks, triggers });
+    objects.push({ name, kind, system: /^sqlite_/iu.test(name), columns, keys, foreignKeys, indexes, checks, triggers,
+      ...(!listed && kind !== 'view' && { columnsTruncated: true }) });
   }
   // A foreign key without columns points at the primary key.
   for (const object of objects) for (const link of object.foreignKeys) if (link.referenced.some(name => name == null)) link.referenced = [...primary.get(link.table.toLowerCase()) ?? []];
@@ -160,4 +169,4 @@ function sqliteOutline(all, schema = 'main') {
     routines: sorted(list('function_list').map(item => ({ name: item.name, arguments: item.narg }))) } };
 }
 
-module.exports = { sqliteOutline, tableText, indexText, triggerText, pieces, parts, closing, plain };
+module.exports = { sqliteOutline, listedColumns, tableText, indexText, triggerText, pieces, parts, closing, plain };

@@ -154,7 +154,7 @@ class SchemaTree {
     if (this.isSaved(item)) this.kept.describe(item);
     if (item?.command?.title === 'Connect') {
       item.connectCommand = item.command;
-      // Its arrow opens to nothing until Refresh has read the source.
+      // Its arrow can show the last known names without connecting.
       item.collapsibleState = this.vscode.TreeItemCollapsibleState.Collapsed;
       item.command = undefined;
     }

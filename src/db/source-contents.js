@@ -12,11 +12,15 @@ const { promisify } = require('node:util');
 const zlib = require('node:zlib');
 const { replaceFile } = require('../replace-file');
 const { normalizeLocalTransport, transportKey } = require('./local-transport');
+const { keepOutline, keepJdbcDetail, sameJdbcObject } = require('./kept-outline');
 
 const gzip = promisify(zlib.gzip), gunzip = promisify(zlib.gunzip), pause = time => new Promise(done => setTimeout(done, time));
 // schema: one of them unpacked, total: all files, days: so long may a source lie unused.
 const LIMITS = { schema: 64 * 1024 * 1024, total: 512 * 1024 * 1024, days: 180 }, DAY = 24 * 60 * 60 * 1000;
 const VERSION = 1, HEAD = 'rocketbrain-source', SCHEMA = 'rocketbrain-schema', HEAD_FILE = 'source.json', LOCK = 'lock';
+const OUTLINE = Symbol('outline');
+const formatOf = name => name === undefined ? HEAD : name === OUTLINE ? 'rocketbrain-outline' : SCHEMA;
+const fileOf = name => name === undefined ? HEAD_FILE : name === OUTLINE ? 'outline.json.gz' : `${short(name)}.json.gz`;
 const BUSY = ['EPERM', 'EACCES', 'EBUSY'], hashOf = text => createHash('sha256').update(text).digest('hex'), short = text => hashOf(text).slice(0, 32);
 const isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/u.test(value), isName = value => typeof value === 'string' && value !== '';
 const missing = error => ['ENOENT', 'ENOTDIR'].includes(error?.code);
@@ -129,7 +133,7 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
   const keyOf = ({ id, target }) => `${idOf(id)}\0${isHash(target) ? target : ''}`;
   function slotIn(folder, name) {
     let slot = folder.slots.get(name);
-    if (!slot) folder.slots.set(name, slot = { folder, name, file: folder.directory && path.join(folder.directory, name === undefined ? HEAD_FILE : `${short(name)}.json.gz`) });
+    if (!slot) folder.slots.set(name, slot = { folder, name, file: folder.directory && path.join(folder.directory, fileOf(name)) });
     return slot;
   }
   function slotOf(source, name) {
@@ -142,6 +146,7 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
   const begin = () => last = Math.max(now(), last + 0.001);
   const isLeaving = ({ file, folder }) => leaving.has(file) || leaving.has(folder.source);
   function tell(sourceId, schema, from) {
+    if (schema === OUTLINE) return;
     for (const listener of [...listeners]) try { listener({ sourceId, schema, from }); } catch (error) { log(`A listener of the kept contents failed (${error?.name}).`); }
   }
   // The clock of the computer may be set back: a mark from the time to come says nothing.
@@ -151,8 +156,8 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
   const enqueue = (work, text) => { const run = queue.then(work).catch(say(text)); queue = run; return run; };
 
   /** Whether a file is what its name says: this format, source, server and schema. */
-  const isOwn = ({ folder, name }, found) => found?.format === (name === undefined ? HEAD : SCHEMA) && found.version === VERSION && found.source === folder.source &&
-    found.target === folder.target && found.schema === name && Number.isFinite(found.started);
+  const isOwn = ({ folder, name }, found) => found?.format === formatOf(name) && found.version === VERSION && found.source === folder.source &&
+    found.target === folder.target && found.schema === (name === OUTLINE ? undefined : name) && Number.isFinite(found.started);
   /** What stands in a file before the catalog, without unpacking all of it. */
   async function startOf(file) {
     const { bytes } = await readFile(file, { length: 4096 }) ?? {}; if (!bytes?.length) return undefined;
@@ -168,10 +173,11 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
       if (file.bytes) found = JSON.parse((name === undefined ? file.bytes : await gunzip(file.bytes, { maxOutputLength: limits.schema })).toString('utf8'));
       if (!isOwn(slot, found)) found = undefined;
       else if (name === undefined) value = { ...keepHead(found), readAt: found.readAt };
+      else if (name === OUTLINE) value = keepOutline(found.catalog);
       else if (found.catalog?.database === name && isCatalog(found.catalog)) value = found.catalog;
     } catch { /* cut off, or something else */ }
     // At the same address another server answers since: what the one before held is not shown for it.
-    if (value && name !== undefined) { const head = slotIn(slot.folder, undefined), { server } = await load(head) ?? {}; if (server && found.server && server !== found.server && found.started < head.started) value = undefined; }
+    if (value && typeof name === 'string') { const head = slotIn(slot.folder, undefined), { server } = await load(head) ?? {}; if (server && found.server && server !== found.server && found.started < head.started) value = undefined; }
     slot.seen = file.identity;
     if (!value || slot.isGone || isLeaving(slot) || slot.value !== undefined && (isLater(slot.started, found.started) || isAhead(found.started) && !isAhead(slot.started) || slot.started === found.started && slot.readAt === found.readAt)) return;
     if (found.started > slot.stale?.at) slot.stale = undefined;
@@ -196,7 +202,8 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
     let bytes;
     if (name === undefined) bytes = Buffer.from(JSON.stringify({ format: HEAD, ...own, started, ...value }));
     else {
-      const { server } = await load(slotIn(folder, undefined)) ?? {}, text = JSON.stringify({ format: SCHEMA, ...own, server, schema: name, started, readAt, catalog: keepCatalog(value) });
+      const text = name === OUTLINE ? JSON.stringify({ format: formatOf(name), ...own, started, readAt, catalog: value }) :
+        JSON.stringify({ format: SCHEMA, ...own, server: (await load(slotIn(folder, undefined)))?.server, schema: name, started, readAt, catalog: keepCatalog(value) });
       if (Buffer.byteLength(text) > limits.schema) { log('A schema is too large to be kept. It is read again after a restart.'); return; }
       bytes = await gzip(text);
     }
@@ -284,6 +291,22 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
       return patiently(async () => (await fs.promises.stat(slot.file)).mtimeMs).catch(() => undefined);
     },
     begin,
+    outline: source => load(slotOf(source, OUTLINE)),
+    putOutline(source, outline, started) {
+      const kept = keepOutline(outline);
+      return kept ? take(slotOf(source, OUTLINE), kept, started) : Promise.resolve();
+    },
+    // A late answer cannot attach to another window's list of tables, even if
+    // it has the same length. Do not advance the timestamp of the list itself.
+    putJdbcDetail(source, started, { objectIndex: index, object }, value) {
+      const slot = known(source, OUTLINE);
+      if (slot?.started !== started || !slot?.value?.jdbc || !Number.isSafeInteger(index) || !sameJdbcObject(slot.value.objects[index], object)) return;
+      const detail = keepJdbcDetail(value);
+      if (!detail) return;
+      const objects = slot.value.objects.slice();
+      objects[index] = { ...objects[index], detail };
+      return take(slot, { ...slot.value, objects }, started);
+    },
     putHead(source, head, started) { const readAt = now(); return take(slotOf(source, undefined), { ...keepHead(head), readAt }, started, readAt); },
     put(source, name, catalog, started) {
       if (!isName(name) || catalog?.database !== name || (catalog.scope ?? 'database') !== 'database') { log('Contents that are not those of the schema were not kept.'); return Promise.resolve(); }

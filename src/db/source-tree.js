@@ -108,7 +108,7 @@ function createTreeRows(vscode, options = () => defaults, { partsByName = false,
     }
     const icon = KINDS.find(([kind]) => kind === object.kind)?.[2] ?? 'table';
     return row(parent, object.name, { id: `${object.kind}:${at}:${object.name}`, kind: 'source-object', icon, tooltip: object.tooltip, description: options().commentsInsteadOfDetails ? object.comment : object.note, ...object.row, details: object.details,
-      children: self => settled(object.details(), detail => elements(self, detail, options().elementsUnderSchema ? ['column', 'projection'] : undefined)) });
+      children: object.details && (self => settled(object.details(), detail => elements(self, detail, options().elementsUnderSchema ? ['column', 'projection'] : undefined))) });
   }
   /** Names that share their start up to the first "_" stand in a folder of that start. */
   function prefixed(parent, objects, make) {
@@ -141,7 +141,7 @@ function createTreeRows(vscode, options = () => defaults, { partsByName = false,
         ...(partial && { description: `${entries.length}+`, tooltip: `The list of ${label} may be incomplete.` }) }));
       else if (partial) found.push(incomplete(parent, label));
     }
-    return elementsUnderSchema ? [...found, ...schemaElements(parent, shown)] : found;
+    return elementsUnderSchema && (!schema.lastKnown || shown.some(object => object.details)) ? [...found, ...schemaElements(parent, shown)] : found;
   }
   /** The elements of all objects of a schema in folders beside them. */
   function schemaElements(parent, objects) {
@@ -149,6 +149,7 @@ function createTreeRows(vscode, options = () => defaults, { partsByName = false,
       const all = [];
       let partial = false;
       for (const object of sorted(objects)) {
+        if (!object.details) { partial = true; continue; }
         const detail = await object.details();
         if (detail[`${FIELDS[kind]}Truncated`]) partial = true;
         for (const item of detail[FIELDS[kind]] ?? []) all.push({ owner: object.name, item });
@@ -164,7 +165,8 @@ function createTreeRows(vscode, options = () => defaults, { partsByName = false,
   function schemaRow(parent, schema, loadedAt) {
     const namesOnly = ['routines', 'sequences', 'types'].filter(key => schema[key]?.length || schema[`${key}Truncated`]);
     return row(parent, schema.name, { id: `schema:${schema.name}`, kind: 'source-schema', icon: 'symbol-namespace',
-      ...(namesOnly.length && { namesOnly }), description: readAt(loadedAt), children: self => objectRows(self, schema) });
+      ...(namesOnly.length && { namesOnly }), description: readAt(loadedAt), ...(schema.lastKnown && { lastKnown: true, description: 'last known' }),
+      children: self => objectRows(self, schema) });
   }
   function serverRows(parent, server) {
     return SERVER.filter(([kind, label]) => visible(kind) && server[label]?.length).map(([kind, label]) =>

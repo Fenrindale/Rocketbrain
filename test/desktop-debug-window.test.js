@@ -469,7 +469,8 @@ test('a click on the number of a line sets, disables and removes a breakpoint, a
   // The row of the usages above a method stands between two lines and is none of them; in a peek the line is one of the editor inside.
   await page.evaluate(() => { java.drawn.zone = 7; }); await press(45, 7); assert.deepEqual([await points(), (await passed()).length], [[], 2]); await page.evaluate(() => { java.drawn.zone = undefined; });
   await page.evaluate(() => { window.peek = markedEditor(['class Peek {', '  int a;', '}'], { path: '/project/src/demo/Peek.java' }); const node = peek.editor.getDomNode(); listed.push(peek.editor); node.style.cssText = 'position:absolute;left:0;top:200px;width:300px;height:100px;z-index:9'; java.editor.getDomNode().append(node); });
-  await press(45, 12); assert.deepEqual([await points(), await passed()], [['Peek.java:2'], []]); await press(45, 12); assert.deepEqual(await points(), []); await page.evaluate(() => { peek.editor.getDomNode().remove(); listed.pop(); });
+  const fields = () => page.evaluate(() => maker.fields.map(({ description, src, accessType, canPersist }) => [description, src.dataId, accessType, canPersist]));
+  await press(45, 12); assert.deepEqual([await points(), await fields(), await passed()], [[], [['Peek#a', 'Peek#a', 'write', true]], []]); await press(45, 12); assert.deepEqual(await fields(), []); await page.evaluate(() => { peek.editor.getDomNode().remove(); listed.pop(); });
   // The older side of a comparison is no text of the program, so a click selects the line there as well.
   await page.evaluate(() => { const model = java.editor.getModel(); window.ownUri = model.uri; model.uri = Object.assign(Object.create(model.uri), { scheme: 'git' }); }); await press(45, 12); assert.deepEqual([await points(), (await passed()).length], [[], 2]); await page.evaluate(() => { java.editor.getModel().uri = ownUri; });
   // In SQL a click on a number selects the line as before; the one that has a mark there is removed.
@@ -477,6 +478,9 @@ test('a click on the number of a line sets, disables and removes a breakpoint, a
 
   // A method breakpoint and a field watchpoint know no line; the class that is open does.
   const marks = () => page.evaluate(() => java.drawn.marks.map(({ range, options }) => [range.startLineNumber, options.className ?? options.lineNumberClassName ?? options.glyphMarginClassName])), waited = () => page.waitForTimeout(80);
+  await press(45, 4); await waited();
+  assert.deepEqual([await fields(), await points(), await marks()], [[['demo.Counter#total', 'demo.Counter#total', 'write', true]], [], [[4, 'rb-bp-number rb-bp rb-bp-field'], [4, 'rb-bp-ground']]]);
+  await press(45, 4); await waited(); assert.deepEqual([await fields(), await marks()], [[], []]);
   await page.evaluate(() => { maker.debug.addFunctionBreakpoint({ name: 'demo.Counter#add', condition: 'value > 3' }, 'method-a'); maker.field({ description: 'demo.Counter#total' }); maker.debug.addFunctionBreakpoint({ name: 'demo.Other#add' }, 'method-b'); }); await waited();
   assert.deepEqual(await marks(), [[8, 'rb-bp-number rb-bp rb-bp-method rb-bp-when'], [4, 'rb-bp-number rb-bp rb-bp-field'], [8, 'rb-bp-ground'], [4, 'rb-bp-ground']]);
   // They follow the text, and the setting.

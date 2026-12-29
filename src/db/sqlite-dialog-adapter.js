@@ -72,7 +72,7 @@ function createSqliteDialogAdapter({ state, isTrusted = () => true, changed = ()
       const entry = { ...reviewed, revision: randomUUID() };
       await state.update(storageKey, { version: 1,
         profiles: [...profiles.filter(item => item.id !== reviewed.id), entry] });
-      changed();
+      changed(previous?.id);
       return list().find(item => item.id === reviewed.id);
     });
   }
@@ -82,7 +82,7 @@ function createSqliteDialogAdapter({ state, isTrusted = () => true, changed = ()
       const profiles = stored(), previous = profiles.find(item => item.id === id);
       if (!previous || previous.revision !== expectedRevision) throw fail('The SQLite data source changed. Reopen the dialog.');
       await state.update(storageKey, { version: 1, profiles: profiles.filter(item => item.id !== id) });
-      changed();
+      changed(id);
       return { removed: true };
     });
   }

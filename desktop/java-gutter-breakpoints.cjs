@@ -35,7 +35,9 @@ function patchBreakpointHint(source) {
 
 const lookEdits = [
   ["import { GutterActionsRegistry } from '../../codeEditor/browser/editorLineNumberMenu.js';\n",
-    "import { breakpointGrounds, breakpointLineKind, breakpointMarks, breakpointNumbersSetting, breakpointOffer, breakpointSight, isBreakpointByNumber, isBreakpointOverNumber } from '../../../browser/rocketbrainBreakpointLook.js';\nimport { GutterActionsRegistry } from '../../codeEditor/browser/editorLineNumberMenu.js';\n"],
+    "import { breakpointGrounds, breakpointLineKind, breakpointMarks, breakpointNumbersSetting, breakpointOffer, breakpointSight, isBreakpointByNumber, isBreakpointOverNumber, toggleFieldWatchpoint } from '../../../browser/rocketbrainBreakpointLook.js';\nimport { GutterActionsRegistry } from '../../codeEditor/browser/editorLineNumberMenu.js';\n"],
+  ['\t\t\t\t\t\tthis.debugService.addBreakpoints(uri, [{ lineNumber }]);',
+    `\t\t\t\t\t\tawait (toggleFieldWatchpoint(this.debugService, model, lineNumber) ?? this.debugService.addBreakpoints(uri, [{ lineNumber }]));`],
   ["import { ILanguageService } from '../../../../editor/common/languages/language.js';\n", ''],
   ['CONTEXT_BREAKPOINT_WIDGET_VISIBLE, DebuggerString, IBreakpoint,', 'CONTEXT_BREAKPOINT_WIDGET_VISIBLE, IBreakpoint,'],
   // The place where a click would set one is shown where its mark will stand.

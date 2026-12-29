@@ -37,7 +37,7 @@ const unread = () => ({});
  * `tooltip` gets the profile. `opened(row)` is the open catalog of a source: { revision, connectionId, connection, objects }, or nothing.
  * `describe(target)` reads a table. `openable(object, opened)` says whether the engine can open its data.
  */
-function createEngineTree(vscode, { name, context = name, adapter, options, tooltip, opened, describe = target => adapter.describeObject(target), openable = () => true, more }) {
+function createEngineTree(vscode, { name, context = name, adapter, options, kept, tooltip, opened, describe = target => adapter.describeObject(target), openable = () => true, more }) {
   const rows = createTreeRows(vscode, options), { Collapsed, None } = vscode.TreeItemCollapsibleState;
   let seen;
   const session = row => {
@@ -55,7 +55,10 @@ function createEngineTree(vscode, { name, context = name, adapter, options, tool
         details: async () => {
           if (!current()) return unread();
           const [detail, extra] = await Promise.all([describe(target), more?.(target)]).catch(error => { throw tellingError(error); });
-          return current() ? { ...driverDetail(detail, name), ...extra } : unread();
+          if (!current()) return unread();
+          const result = { ...driverDetail(detail, name), ...extra };
+          kept?.detail(row.id, target, result);
+          return result;
         } };
     }, now);
     return { schemas, loadedAt: now.loadedAt, truncated: now.truncated, dialect: name };
@@ -72,7 +75,10 @@ function createEngineTree(vscode, { name, context = name, adapter, options, tool
           node.description = String(outline(row, now).schemas.length);
           // The row may be older than the connection its source has now.
           node.children = () => { const next = session(row); return next ? schemaRows(rows, node, outline(row, next)) : []; };
-        } else node.command = { command: `rocketbrain.${context}.openSaved`, title: 'Connect', arguments: [{ profileId: row.id, revision: row.revision }] };
+        } else {
+          node.command = { command: `rocketbrain.${context}.openSaved`, title: 'Connect', arguments: [{ profileId: row.id, revision: row.revision }] };
+          if (kept) node.children = () => kept.children(node, rows);
+        }
         return node;
       });
     }

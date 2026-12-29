@@ -46,6 +46,10 @@ async function open(glyphs, { text: written = '', breakpoints = [], programs = [
     changeDecorations: change => change({ addDecoration: ({ startLineNumber }, options) => { hints.set(++last, [startLineNumber, options.glyphMarginHoverMessage.value]); drawn.offer = options; return last; }, removeDecoration: id => hints.delete(id), deltaDecorations: (_, list) => { if (list.length) drawn.marks = list; return list.map(({ range }) => { ranges.set(String(++last), range); return String(last); }); } }) };
   const debug = { getAdapterManager: () => ({ hasEnabledDebuggers: () => true }), canSetBreakpointsIn: () => true, getViewModel: () => ({}), getModel: () => ({ getBreakpoints: ({ lineNumber } = {}) => breakpoints.filter(point => !lineNumber || point.lineNumber === lineNumber), onDidChangeBreakpoints: on('changed'), getSessions: () => programs, areBreakpointsActivated: () => settings.active !== false }), onDidChangeState: () => never, addBreakpoints: (_, [{ lineNumber }]) => points.push(lineNumber),
     async updateBreakpoints(_, data) { for (const item of breakpoints) Object.assign(item, data.get(item.getId())); listeners.changed(); } };
+  const fields = new Map(), getModel = debug.getModel;
+  debug.getModel = () => ({ ...getModel(), getDataBreakpoints: () => [...fields.values()] });
+  debug.addDataBreakpoint = async field => { fields.set(field.description, { ...field, getId: () => field.description }); points.push(field); };
+  debug.removeDataBreakpoints = async name => { fields.delete(name); points.push('removed ' + name); };
   globalThis.rbLater = []; new module.exports.BreakpointEditorContribution(editor, debug, {}, { invokeFunction: run => run({ get: () => debug }) }, { createKey() {} }, {}, { onDidChangeConfiguration: on('settings'), getValue: name => name === 'debug' ? { showBreakpointsInOverviewRuler: false } : settings[name] }, {});
   // What was put off is done now.
   const draw = async () => { for (const run of globalThis.rbLater.splice(0)) await run(); return drawn; };
@@ -68,6 +72,16 @@ test('a breakpoint is offered only where a click sets one', real, async () => {
 const setting = 'rocketbrain.editor.breakpointsOverLineNumbers', told = action => `rocketbrain:${JSON.stringify(action)}`;
 const LOOPS = ['package demo;', 'class Loops {', '    int total;', '    int add(int value) {', '        total += value;', '        return total;', '    }', '}'].join('\n');
 const point = (lineNumber, more = {}) => ({ lineNumber, uri: { path: '/project/Loops.java' }, enabled: true, getId: () => `line-${lineNumber}`, ...more });
+
+test('an unambiguous Java field in the glyph margin watches writes, leaving statements and local classes alone', real, async () => {
+  const text = ['package demo;', 'class Shelf {', '  class Inner {', '    int count;', '    int left, right;', '    void turn() {', '      class Local { int value; }', '      count++;', '    }', '  }', '}'].join('\n');
+  const page = await open([], { text, settings: { [setting]: false } }), name = 'demo.Shelf$Inner#count';
+  assert.deepEqual(await page.press('cgmr', 4), [{ description: name, src: { type: 0, dataId: name }, canPersist: true, accessTypes: ['read', 'write', 'readWrite'], accessType: 'write' }]);
+  assert.deepEqual(await page.press('cgmr', 4), ['removed ' + name]);
+  for (const line of [5, 6, 7, 8]) assert.deepEqual(await page.press('cgmr', line), [line]);
+  const sql = await open([], { text, language: 'sql' });
+  assert.deepEqual(await sql.press('cgmr', 4), [4]);
+});
 
 test('the marks beside the text tell the kind and the state, and stand over the numbers', real, async () => {
   const answers = { 'line-5': { verified: true }, 'line-8': { verified: false, message: 'No executable code found at this line' }, 'line-2': { verified: false, message: 'Not loaded yet.' } }, programs = [{ getDebugProtocolBreakpoint: id => answers[id] }], settings = {};

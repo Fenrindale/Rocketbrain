@@ -115,6 +115,16 @@ test('JDBC routines and sequences belong to the requested schema even when it ha
   assert.deepEqual(await lines(a), ['sequences | 1+', '  COUNT_ID']);
 });
 
+test('elements grouped under a disconnected schema include only the tables already read', async () => {
+  const rows = createTreeRows(vscode, () => ({ ...defaults, elementsUnderSchema: true }));
+  const schema = { name: 'public', lastKnown: true, objects: [{ kind: 'table', name: 'unread' }] };
+  const [row] = rows.outlineRows(new TreeItem('source'), { schemas: [schema] });
+  assert.deepEqual(await lines(row), ['tables | 1', '  unread']);
+  schema.objects.push({ kind: 'table', name: 'books', details: () => ({ checks: [{ name: 'positive' }] }) });
+  const checks = row.children().find(child => child.label === 'checks');
+  assert.deepEqual(await lines(checks), ['positive | on books', 'The list of checks may be incomplete.']);
+});
+
 test('a type-only schema is kept when the driver also lists other schemas', async () => {
   const options = { ...defaults }, rows = createTreeRows(vscode, () => options);
   const schemas = schemasOf([{ schema: 'B', name: 'ITEM', kind: 'TABLE' }], { schema: 'A' }, () => ({}), { types: [{ name: 'CURRENCY' }], typesTruncated: true });

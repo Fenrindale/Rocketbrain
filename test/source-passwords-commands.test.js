@@ -9,6 +9,7 @@ const { test } = require('node:test');
 const { registerConnectionProfiles } = require('../src/db/connection-profiles-vscode');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { registerJdbc } = require('../src/db/jdbc-vscode');
+const { createSourceContents } = require('../src/db/source-contents');
 const { postgresqlRoute } = require('../src/db/postgresql-jdbc');
 const h2 = require('../src/db/h2-dialog-adapter');
 const cockroach = require('../src/db/cockroach-dialog-adapter');
@@ -16,21 +17,98 @@ const cockroach = require('../src/db/cockroach-dialog-adapter');
 const jar = path.resolve('approved.jar'), approved = driverClass => ({ jar, sha256: 'a'.repeat(64), size: 1200, driverClass, libraries: [], classpathFingerprint: 'b'.repeat(64) });
 
 /** The commands of the extension over saved sources. `server(password)` answers a connection, `type` is what the user types into each question. */
-function extension({ state = [], server = () => {}, type = [], jdbc } = {}) {
+function extension({ state = [], server = () => {}, type = [], jdbc, report, contents } = {}) {
   const values = new Map(state), kept = new Map(), commands = new Map(), asked = [], approvals = [], said = [], none = () => ({ dispose() {} });
-  const vscode = { env: { sessionId: 'run' }, workspace: { isTrusted: true, onDidCloseTextDocument: none, getConfiguration: () => ({ get() {} }) }, EventEmitter: class { event = none; fire() {} dispose() {} },
-    TreeItem: class {}, ThemeIcon: class {}, TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
+  const vscode = { env: { sessionId: 'run' }, workspace: { isTrusted: true, onDidCloseTextDocument: none, getConfiguration: () => ({ get() {} }) },
+    EventEmitter: class { listeners = new Set(); event = listener => { this.listeners.add(listener); return { dispose: () => this.listeners.delete(listener) }; };
+      fire(value) { for (const listener of this.listeners) listener(value); } dispose() { this.listeners.clear(); } },
+    TreeItem: class { constructor(label) { this.label = label; } }, ThemeIcon: class {}, TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
     commands: { registerCommand(name, run) { commands.set(name, run); return none(); }, executeCommand: async (name, ...args) => commands.get(name)?.(...args) },
     window: { registerTreeDataProvider: none, createTreeView: () => ({ visible: true, onDidChangeActiveItem: none, onDidChangeSelection: none, onDidChangeVisibility: none, dispose() {} }),
       async showInputBox({ title, prompt }) { asked.push([title, prompt]); return type.shift(); }, async showWarningMessage(_text, { detail }, answer) { approvals.push(detail); return answer; }, async showErrorMessage(text) { said.push(text); } } };
   const connect = async ({ credential }) => { server(credential); return { connection: credential.url.startsWith('jdbc:h2:') ? { product: 'H2', catalog: 'BOOKS' } : { product: 'PostgreSQL', catalog: 'shop', schema: 'public', version: 'CockroachDB CCL v25' }, objects: [] }; };
-  const sources = { run: connect, async openSession(request) { const catalog = await connect(request); return { catalog, alive: () => true, run: async () => ({ rows: [['CockroachDB CCL v25']] }), close() {} }; }, dispose() {} };
+  const sources = { run: report ?? connect, async openSession(request) { const catalog = await connect(request); return { catalog, alive: () => true, run: async () => ({ rows: [['CockroachDB CCL v25']] }), close() {} }; }, dispose() {} };
   const context = { subscriptions: [], workspaceState: { get: (key, fallback) => values.get(key) ?? fallback, async update(key, value) { values.set(key, structuredClone(value)); } },
     secrets: { get: async key => kept.get(key), async store(key, value) { kept.set(key, value); }, async delete(key) { kept.delete(key); } } };
   const database = { connectMysql() {}, disconnectMysql() {}, activeConnectionProfile: () => null, onDidChangeDatabase: none, refreshDatabaseExplorer() {} };
-  const api = registerConnectionProfiles(context, vscode, { database, desktop: true, sources, jdbc, getMode: () => 'datagrip', getJavaHome: () => path.resolve('jdk') });
-  return { api, asked, approvals, said, kept, values, run: (name, ...args) => commands.get(name)(...args) };
+  const providers = new Map(), opened = [];
+  vscode.workspace.registerTextDocumentContentProvider = (name, provider) => { providers.set(name, provider); return none(); };
+  database.openLiveTable = async ({ table, schema }) => opened.push([schema, table]);
+  let tree;
+  database.attachH2Source = source => { tree = source; };
+  const api = registerConnectionProfiles(context, vscode, { database, desktop: true, sources, jdbc, contents, getMode: () => 'datagrip', getJavaHome: () => path.resolve('jdk') });
+  return { api, asked, approvals, said, kept, values, providers, opened, tree, run: (name, ...args) => commands.get(name)(...args) };
 }
+
+test('H2: the saved names survive Disconnect, and a changed source cannot be opened from them', async t => {
+  const contents = createSourceContents(), id = randomUUID(), revision = randomUUID(), target = { profileId: id, revision };
+  const profile = { id, revision, name: 'Shop', user: 'sa', jar, connectionType: 'remote', host: 'db.example.org', port: 9092,
+    database: 'books', approved: approved(h2.driverClass) };
+  const own = extension({ contents, type: ['example', 'again'], state: [[h2.storageKey, { version: 1, profiles: [profile] }]],
+    report: async () => ({ connection: { product: 'H2', schema: 'PUBLIC' }, objects: [{ name: 'BOOKS', kind: 'BASE TABLE', schema: 'PUBLIC' }] }) });
+  t.after(async () => { await own.api.dispose(); await contents.dispose(); });
+  const find = () => own.run('rocketbrain.db.searchSavedObjects', { term: 'books' });
+  await own.run('rocketbrain.h2.openSaved', target);
+  await own.run('rocketbrain.h2.disconnect');
+  const [source] = own.tree.getChildren(), [schema] = await own.tree.getChildren(source);
+  assert.equal(schema.label, 'PUBLIC');
+  const [tables] = schema.children(), [book] = tables.children();
+  assert.equal(book.label, 'BOOKS');
+  assert.equal(book.description, 'last known');
+  const [hit] = await find();
+  assert.equal(hit.target.ticket, book.command.arguments[0].ticket);
+  const query = decodeURIComponent(hit.preview.split('?')[1]);
+  assert.match(await own.providers.get('rocketbrain-search-definition').provideTextDocumentContent({ query }), /Connect/u);
+  assert.equal(own.asked.length, 1);
+  await own.run(book.command.command, ...book.command.arguments);
+  assert.deepEqual(own.opened, [['PUBLIC', 'BOOKS']]);
+  await own.run('rocketbrain.h2.disconnect');
+  own.values.set(h2.storageKey, { version: 1, profiles: [{ ...profile, revision: randomUUID() }] });
+  assert.deepEqual(await find(), []);
+  assert.deepEqual(await own.tree.getChildren(source), []);
+  await own.run('rocketbrain.db.openJdbcSearchResult', hit.target);
+  assert.match(own.said.at(-1), /changed/u);
+  assert.equal(own.opened.length, 1);
+  assert.equal(own.asked.length, 2);
+});
+
+test('a connected H2 profile supports Search Everywhere even with no SQLite provider', async t => {
+  const id = randomUUID(), revision = randomUUID(), target = { profileId: id, revision }, requests = [];
+  const object = { schema: 'PUBLIC', name: 'ORDERS', kind: 'BASE TABLE', comment: 'private remark' };
+  const own = extension({ type: ['example'], state: [[h2.storageKey, { version: 1, profiles: [{ id, revision, name: 'Shop', user: 'sa', jar,
+    connectionType: 'remote', host: 'db.example.org', port: 9092, database: 'books', approved: approved(h2.driverClass) }] }]],
+    report: async ({ operation }) => {
+      requests.push(operation);
+      return operation === 'catalog' ? { connection: { product: 'H2', catalog: 'BOOKS', schema: 'PUBLIC' },
+        objects: [...Array.from({ length: 4999 }, (_, i) => ({ ...object, name: `PREORDERS_${i}` })), object] } :
+        { columns: [{ name: 'ID', typeName: 'INTEGER' }] };
+    } });
+  t.after(() => own.api.dispose());
+  const find = () => own.run('rocketbrain.db.searchSavedObjects', { term: 'orders' });
+  assert.deepEqual(await find(), []);
+  assert.deepEqual(own.asked, []);
+  await own.run('rocketbrain.h2.openSaved', target);
+  const hits = await find(), [item] = hits;
+  assert.equal(hits.length, 120);
+  assert.equal(item.target.objectIndex, 4999);
+  assert.deepEqual([item.name, item.kind, item.schema, item.source], ['ORDERS', 'table', 'PUBLIC', 'Shop']);
+  assert.doesNotMatch(decodeURIComponent(item.preview), /db\.example|private remark|approved\.jar/u);
+  assert.deepEqual(requests, ['catalog']);
+  const query = decodeURIComponent(item.preview.split('?')[1]);
+  const preview = token => own.providers.get('rocketbrain-search-definition').provideTextDocumentContent({ query }, token);
+  await preview({ isCancellationRequested: true });
+  assert.match(await preview(), /create table PUBLIC\.ORDERS\s+\(\s+ID INTEGER/u);
+  assert.deepEqual(requests, ['catalog', 'describe']);
+  await own.run('rocketbrain.db.openJdbcSearchResult', item.target);
+  assert.deepEqual(own.opened, [['PUBLIC', 'ORDERS']]);
+  await own.run('rocketbrain.h2.disconnect');
+  assert.deepEqual(await find(), []);
+  assert.match(await preview(), /changed/u);
+  await own.run('rocketbrain.db.openJdbcSearchResult', item.target);
+  assert.match(own.said.at(-1), /changed/u);
+  assert.equal(own.opened.length, 1);
+  assert.equal(own.asked.length, 1);
+});
 
 test('a kept password connects without a question, and one that the server refuses is asked for again', async () => {
   const id = randomUUID(), revision = randomUUID(), passwords = [], target = { profileId: id, revision };

@@ -85,22 +85,34 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
   };
   api.stopConnecting = attempts.stop;
   /** Reads what is in a table for its row. `current()` says whether the row still belongs to the open connection. */
-  async function readRow(index, current) {
+  async function readRow(index, current, token) {
     const stop = new AbortController(), work = async () => current() ? api.describe(index, { signal: stop.signal }) : undefined;
+    const cancellation = token?.onCancellationRequested?.(() => stop.abort());
     reading.add(stop);
-    try { return await (current() && api.describesAside() ? work() : inLine(work)); }
+    try { return await (current() && api.describesAside() ? work() : inLine(work, token && stop.signal)); }
     catch (error) {
+      if (token?.isCancellationRequested) return undefined;
       if (!stop.signal.aborted) throw error;
       // The row goes with its connection, once the other one is open.
       await last;
       if (current()) throw Error('This table was not read, because another data source was being connected. Open the row again.');
       return undefined;
-    } finally { reading.delete(stop); }
+    } finally { reading.delete(stop); cancellation?.dispose(); }
   }
+  api.describeObserved = (target, token) => {
+    const { connectionId } = observedJdbcObject(api, target);
+    return readRow(target.objectIndex, () => !token?.isCancellationRequested && connectionId === api.connectionId(), token);
+  };
   context.subscriptions.push({ dispose: () => passwordStore.close() });
+  let kept;
+  api.attachOutlines = outlines => { kept = outlines; };
+  function refreshSources() {
+    kept?.remember();
+    database?.refreshDatabaseExplorer();
+  }
   const sourceAdapter = withSourcePasswords(createCustomJdbcSourceAdapter({ state: profileState,
     isTrusted: () => vscode.workspace.isTrusted, driverApi: api,
-    changed: () => database?.refreshDatabaseExplorer() }),
+    changed: refreshSources }),
     { engine: 'custom-jdbc', label: 'JDBC', isTrusted: () => vscode.workspace.isTrusted, passwords: { state: passwordNotes(context, profileState), secrets: context.secrets, sessionId: vscode.env?.sessionId } });
   api.dialogSourceAdapter = sourceAdapter;
   const connectionDiagnostics = createJdbcConnectionDiagnostics();
@@ -119,7 +131,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
       void vscode.commands.executeCommand('setContext', 'rocketbrain.postgreSqlPlans', api.supportsPostgreSqlPlans());
       void vscode.commands.executeCommand('setContext', 'rocketbrain.postgreSqlMeasurements', api.supportsPostgreSqlMeasurements());
       void vscode.commands.executeCommand('setContext', 'rocketbrain.postgreSqlGrid', api.supportsPostgreSqlGrid());
-      database?.refreshDatabaseExplorer();
+      refreshSources();
     }
   }));
   context.subscriptions.push(api, sourceAdapter, vscode.workspace.registerTextDocumentContentProvider(scheme, {
@@ -319,6 +331,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
         node.iconPath = new vscode.ThemeIcon('database');
         if (active) { node.description = '1'; node.children = () => connectedRows(node, profile.postgresql ? 'postgresql' : dialectOf(profile.urlTemplate)); }
         else node.command = { command: 'rocketbrain.jdbc.openProfile', title: 'Connect', arguments: [profile.id] };
+        if (!active && kept) node.children = () => kept.children(node, treeRows);
         return node;
        });
        const custom = sourceAdapter.list().map(row => {
@@ -334,8 +347,9 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
          node.iconPath = new vscode.ThemeIcon('database');
          if (row.driverStatus !== 'ready') node.tooltip = 'JDBC driver ' + row.driverStatus;
          if (active) { node.description = '1'; node.children = () => connectedRows(node, dialectOf(row.profile.jdbcUrl)); }
-         else node.command = { command: 'rocketbrain.jdbc.openSource',
-           title: 'Connect', arguments: [{ sourceId: row.id }] };
+          else node.command = { command: 'rocketbrain.jdbc.openSource',
+            title: 'Connect', arguments: [{ sourceId: row.id }] };
+          if (!active && kept) node.children = () => kept.children(node, treeRows);
          return node;
        });
        return approved.concat(custom);
@@ -357,7 +371,13 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     return schemaRows(treeRows, parent, { loadedAt: catalogSeen.at, truncated: catalog.truncated, dialect, schemas: schemasOf(catalog.objects, catalog.connection, (object, index) => {
       const contextValue = !plans ? undefined : ['TABLE', 'BASE TABLE'].includes(object.kind) ? 'rocketbrain.jdbcObjectTable' : ['VIEW', 'MATERIALIZED VIEW'].includes(object.kind) ? 'rocketbrain.jdbcObjectView' : undefined;
       const objectTarget = { profileId: parent.profileId, sourceId: parent.sourceId, connectionId, objectIndex: index, object: { ...object } };
-      const details = async () => { const detail = await readRow(index, current).catch(error => { throw tellingError(error); }); return detail && current() ? driverDetail(detail, dialectOf(api.consoleRoute().credential.url)) : unread(); };
+      const details = async () => {
+        const detail = await readRow(index, current).catch(error => { throw tellingError(error); });
+        if (!detail || !current()) return unread();
+        const result = driverDetail(detail, dialectOf(api.consoleRoute().credential.url));
+        kept?.detail(parent.sourceId ?? parent.profileId, objectTarget, result);
+        return result;
+      };
       // A double-click opens a row of a PostgreSQL profile by its context value (src/db/explorer-selection-vscode.js). A command would open it once more.
       return { row: { kind: 'jdbc-object', objectIndex: index, object: { ...object }, objectTarget, isCurrent: current, contextValue,
         ...(!contextValue && { command: { command: 'rocketbrain.jdbc.openObjectData', title: 'Open Data', arguments: [objectTarget] } }) }, details };
@@ -491,7 +511,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
         saved = await passwordStore.withPolicyChange(plan.id, policy, credential,
           () => api.save(plan.id, true));
       }
-      database?.refreshDatabaseExplorer();
+      refreshSources();
       return this.list().find(row => row.id === saved.id);
     },
     async duplicate({ id, revision, profile }) {
@@ -514,7 +534,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
       }
       try { await passwordStore.rememberForConnection(id, credential); }
       catch (error) { if (api.active()?.id === id) api.close(); throw error; }
-      database?.refreshDatabaseExplorer();
+      refreshSources();
       return catalog;
     },
     stopConnecting: id => api.stopConnecting(id),
@@ -522,7 +542,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
       const existing = this.list().find(row => row.id === id);
       if (!existing || existing.revision !== expectedRevision) throw dialogError('The PostgreSQL source changed. Reopen it.');
       await api.remove(id);
-      database?.refreshDatabaseExplorer();
+      refreshSources();
       return { removed: true };
     }
   };

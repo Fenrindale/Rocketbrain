@@ -2,7 +2,7 @@
 
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
-const { settingsIndex, actionsIndex, gitIndex, gitSummary, rankItems } = require('./navigation-index');
+const { settingsIndex, actionsIndex, gitIndex, gitSummary, rankItems, firstDatabaseMatches, MAX_RESULTS } = require('./navigation-index');
 const { createDeclarationOrUsages } = require('./declaration-or-usages');
 const { createTextMatcher, textSearchOptions } = require('./navigation-text-search');
 const { ignoredPatterns, excludeGlob } = require('./ignored-files');
@@ -12,7 +12,6 @@ const { sqlFilesOf } = require('./inspections/sql-files');
 const HISTORY_KEY = 'rocketbrain.recentFiles';
 const MAX_RECENT_FILES = 30;
 const MAX_FILES = 20000;
-const MAX_RESULTS = 120;
 // The Preview of a row of the current live connection reads its text from here (docs/desktop-04630-search-everywhere-sources.md).
 const LIVE_PREVIEW = 'rocketbrain-search-live';
 const MAX_POPUP_SESSIONS = 4;
@@ -285,14 +284,15 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         // All-tab callers are separately limited to DataGrip below.
         if (term.length < 2 || term.length > 128 || !vscode.workspace.isTrusted) return [];
         const saved = await savedDatabaseItems();
-        if (!databaseSearch || !hasLiveDatabase()) return saved.slice(0, MAX_RESULTS);
+        if (token?.isCancellationRequested) return [];
+        if (!databaseSearch || !hasLiveDatabase()) return firstDatabaseMatches(saved, term);
         // A live search that fails says so only when the saved files found nothing.
         const live = await liveDatabaseItems().catch(error => { if (!saved.length) throw error; return []; });
-        return [...saved, ...live].slice(0, MAX_RESULTS);
+        return firstDatabaseMatches([...saved, ...live], term);
       }
-      // The tables and views of the SQLite files saved as data sources: "crate main [second.sqlite]" as in DataGrip.
+      // Saved SQLite files and JDBC catalogs. A selected MySQL schema excludes other sources.
       async function savedDatabaseItems() {
-        if (databaseKindCommand(term)) return [];
+        if (databaseKindCommand(term) || filters.databaseSchemas) return [];
         const kinds = filters.databaseKinds ? [...filters.databaseKinds] : undefined;
         // Without the database part of the extension there are no saved files to search.
         const found = await (async () => vscode.commands.executeCommand('rocketbrain.db.searchSavedObjects', { term, ...kinds ? { kinds } : {} }))().catch(() => []);
@@ -300,7 +300,8 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
           description: [object.kind, object.schema, object.source].filter(Boolean).join(' · '), objectKind: object.kind, objectSchema: object.schema,
           objectSource: object.source, previewUri: typeof object.preview === 'string' ? object.preview : undefined,
           // A data source or schema opens the console of the data source, a trigger its source, a column or an index the data of its table, as DataGrip did.
-          open: () => ['data-source', 'schema'].includes(object.kind) ? vscode.commands.executeCommand('rocketbrain.db.files.openDefaultConsole', { profileId: object.target?.profileId })
+          open: () => object.target?.jdbc === true ? vscode.commands.executeCommand('rocketbrain.db.openJdbcSearchResult', object.target)
+            : ['data-source', 'schema'].includes(object.kind) ? vscode.commands.executeCommand('rocketbrain.db.files.openDefaultConsole', { profileId: object.target?.profileId })
             : object.kind === 'trigger' ? vscode.commands.executeCommand('rocketbrain.sqlite.openSavedDefinition', { profileId: object.target?.profileId, revision: object.target?.revision,
               name: object.target?.trigger, kind: 'trigger', table: object.target?.object?.name })
             : vscode.commands.executeCommand('rocketbrain.sqlite.openSavedObject', object.target) }));

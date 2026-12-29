@@ -13,6 +13,8 @@ const { createFirebirdProfileTree } = require('../src/db/engine-trees');
 const { schemasOf } = require('../src/db/engine-tree');
 const { defaults } = require('../src/db/explorer-view-options');
 const { registerJdbc } = require('../src/db/jdbc-vscode');
+const { createJdbcSearch } = require('../src/db/jdbc-search');
+const { createSourceContents } = require('../src/db/source-contents');
 const { createJdbcSources } = require('../src/db/live/jdbc-source');
 const { createLiveConsoles } = require('../src/db/live/live-consoles');
 const { createTreeObjects } = require('../src/db/tree-objects-vscode');
@@ -96,6 +98,104 @@ const shop = (more = {}) => ({ crate: { columns: columns('id', 'title') }, lamp:
 
 for (const [name, source, at, connect] of [['a driver of the user', 'shop', { catalog: 'shop', schema: 'main' }, async app => { await app.connect(await app.save('shop', DUCK)); }],
   ['a PostgreSQL profile', 'reports', { catalog: 'reports', schema: 'public' }, app => app.connectProfile()]]) {
+  test(`${name}: disconnected Explorer rows and search reconnect only on Open Data and check the new object number`, async t => {
+    const store = engine(at, shop(), { names: { routines: [{ name: 'charge', type: 'FUNCTION' }], sequences: [{ name: 'receipt' }] } });
+    const app = explorer(t, { jdbc: store }), contents = createSourceContents();
+    t.after(() => contents.dispose());
+    const search = createJdbcSearch({ live: app.live, jdbc: app.jdbc, contents, trusted: () => app.vscode.workspace.isTrusted, execute: app.vscode.commands.executeCommand });
+    app.jdbc.attachOutlines(search.kept);
+    await connect(app);
+    const active = app.live.rows().find(row => row.active());
+    await (await app.row(source, at.schema, 'tables', 'lamp')).details();
+    await app.live.close(active);
+    const row = await app.row(source, at.schema, 'tables', 'crate');
+    assert.equal(row.description, 'last known');
+    assert.equal(row.collapsibleState, 0);
+    const column = await app.row(source, at.schema, 'tables', 'lamp', 'columns', 'id');
+    assert.equal(treePlace(column), undefined);
+    assert.equal((await app.row(source, at.schema, 'tables', 'lamp')).command.arguments[0].object.detail, undefined);
+    assert.equal((await app.row(source, at.schema, 'sequences', 'receipt')).label, 'receipt');
+    const [result] = await search.searchAll('crate');
+    assert.deepEqual(JSON.parse(JSON.stringify(result.target)), row.command.arguments[0]);
+    assert.doesNotMatch(JSON.stringify(result), /reader|127\.0\.0\.1|duckdb:|password|secret|revision|connectionId/iu);
+    assert.match(await search.definitionText(result.target), /Connect/u);
+    await assert.rejects(search.open({ ...result.target, objectIndex: 1 }), /changed/u);
+    await assert.rejects(search.open({ ...result.target, ticket: 'expired' }), /changed/u);
+    assert.deepEqual(store.asked, ['catalog', 'lamp']);
+    store.known.delete('crate');
+    store.known.set('crate', { columns: columns('id') });
+    await search.open(result.target);
+    assert.deepEqual(app.opened, [[source, at.schema, 'crate']]);
+    assert.deepEqual(store.asked, ['catalog', 'lamp', 'catalog']);
+    assert.equal((await search.searchAll('crate'))[0].target.objectIndex, 2);
+    await app.live.close(active);
+    const [next] = await search.searchAll('crate');
+    store.known.set('crate', { kind: 'VIEW', columns: columns('id') });
+    await assert.rejects(search.open(result.target), /changed/u);
+    await assert.rejects(search.open(next.target), /changed/u);
+    assert.deepEqual(store.asked, ['catalog', 'lamp', 'catalog', 'catalog']);
+    assert.equal(app.opened.length, 1);
+    app.vscode.workspace.isTrusted = false;
+    assert.deepEqual(await search.searchAll('crate'), []);
+  });
+
+  test(`${name}: Search Everywhere uses the open catalog, reads a preview on demand and rejects stale results`, async t => {
+    const store = engine(at, shop({ tall: { kind: 'VIEW', columns: columns('id'), viewDefinition: at.schema === 'main' ?
+      'CREATE VIEW tall AS SELECT id FROM crate;' : 'SELECT id FROM crate' } }));
+    const app = explorer(t, { jdbc: store }), search = createJdbcSearch({ live: app.live, jdbc: app.jdbc,
+      trusted: () => app.vscode.workspace.isTrusted, execute: app.vscode.commands.executeCommand });
+    assert.deepEqual(search.search('crate'), []);
+    await connect(app);
+    const found = search.search('raTe');
+    assert.deepEqual(found.map(({ name, kind, schema, source }) => [name, kind, schema, source]), [['crate', 'table', at.schema, source]]);
+    assert.equal(search.search('crate', ['view']).length, 0);
+    const [schema] = search.search(at.schema, ['schema']);
+    assert.equal(schema.source, source);
+    const consoles = [];
+    app.commands.set('rocketbrain.db.files.openDefaultConsole', target => consoles.push(target));
+    await search.open(schema.target);
+    assert.deepEqual(consoles, [{ profileId: found[0].target.profileId }]);
+    assert.throws(() => search.open({ ...schema.target, schema: 'elsewhere' }), /changed/u);
+    assert.doesNotMatch(JSON.stringify(found), /reader|127\.0\.0\.1|duckdb:|password|secret|revision/iu);
+    const [view] = search.search('all', ['view']);
+    assert.deepEqual(store.asked, ['catalog']);
+    assert.match(await search.definitionText(view.target), new RegExp(`create view ${at.schema}\\.tall`, 'iu'));
+    const target = JSON.parse(JSON.stringify(found[0].target));
+    assert.match(await search.definitionText(target), new RegExp(`create table ${at.schema}\\.crate`, 'iu'));
+    assert.deepEqual(store.asked, ['catalog', 'tall', 'crate']);
+    await search.open(view.target);
+    await search.open(target);
+    assert.deepEqual(app.opened, [[source, at.schema, 'tall'], [source, at.schema, 'crate']]);
+    assert.throws(() => search.open({ ...target, objectIndex: 1 }), /changed/u);
+    assert.throws(() => search.open({ ...target, object: { ...target.object, schema: 'other' } }), /changed/u);
+    await app.live.refresh(app.live.rows().find(row => row.active()));
+    assert.match(await search.definitionText(target), /changed/u);
+    assert.throws(() => search.open(target), /changed/u);
+    assert.throws(() => search.open(schema.target), /changed/u);
+    assert.equal(consoles.length, 1);
+    app.vscode.workspace.isTrusted = false;
+    assert.deepEqual(search.search('crate'), []);
+  });
+
+  test(`${name}: cancelling a locked search preview lets the next selection load`, { timeout: 5000 }, async t => {
+    const store = engine(at, shop()), app = explorer(t, { jdbc: store });
+    await connect(app);
+    const search = createJdbcSearch({ live: app.live, jdbc: app.jdbc, trusted: () => true, execute: app.vscode.commands.executeCommand });
+    let cancel, disposed = false;
+    const token = { isCancellationRequested: false, onCancellationRequested(stop) {
+      cancel = () => { token.isCancellationRequested = true; stop(); };
+      return { dispose: () => { disposed = true; } };
+    } };
+    store.locked.add('crate');
+    const first = search.definitionText(search.search('crate')[0].target, token);
+    for (let turn = 0; !store.asked.includes('crate') && turn < 200; turn++) await new Promise(setImmediate);
+    assert.equal(store.asked.at(-1), 'crate');
+    cancel();
+    assert.equal(await first, '');
+    assert.equal(disposed, true);
+    assert.match(await search.definitionText(search.search('lamp')[0].target), /create table .*lamp/iu);
+  });
+
   test(`${name}: a table, a view and what is in them are objects with a place, and their menu changes them`, async t => {
     const store = engine(at, shop()), app = explorer(t, { jdbc: store });
     await connect(app);

@@ -63,8 +63,9 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   async function connector(item) {
     if (item.engine === 'sqlite') {
       const { file } = item.route();
+      if (await sqliteTree?.beforeUse?.(item.id, item.revision)) database.refreshDatabaseExplorer?.();
       assertSaved(item);
-      return () => createSqliteSource({ file });
+      return () => createSqliteSource({ file, existing: true });
     }
     if (!item.active()) { await execute(item.open, item.target); if (!item.active()) return undefined; }
     assertSaved(item);

@@ -1,4 +1,4 @@
-import { breakpointAction, breakpointClass, breakpointKindNames, breakpointSight, breakpointTold, debugLogMessage } from './rocketbrainBreakpointLook.js';
+import { breakpointAction, breakpointClass, breakpointKindNames, breakpointSight, breakpointTold, debugLogMessage, fieldWatchpoint } from './rocketbrainBreakpointLook.js';
 import type { BreakpointTold } from './rocketbrainBreakpointLook.js';
 import { debugInside } from './rocketbrainDebugText.js';
 import { createDebugTree } from './rocketbrainDebugTree.js';
@@ -281,7 +281,7 @@ export function showDebugBreakpoints(host: DebugWindowHost & DebugExpressionHost
 			if (name) { change({ types: [...state().types.filter(type => type.name !== name), { name, enabled: true }] }); pick(`exception:${name}`); } return;
 		}
 		const answer = kind === 'field' ? await two('Add Field Watchpoint', 260, ['Fully qualified name of a class:', 'Field name:'], /^(?:[\w$]+\.)*[\w$]+$/u) : await two('Add Method Breakpoint', 340, ['Class pattern:', 'Method name:'], /^(?:[\w$*]+\.)*[\w$*]+$/u); if (!answer) return;
-		const name = answer.join('#'), before = new Set(rows.map(row => row.id)); if (kind === 'method') debug.addFunctionBreakpoint({ name }); else await debug.addDataBreakpoint({ description: name, src: { type: 0 as never, dataId: name }, canPersist: true, accessTypes: ['read', 'write', 'readWrite'], accessType: 'write' });
+		const name = answer.join('#'), before = new Set(rows.map(row => row.id)); if (kind === 'method') debug.addFunctionBreakpoint({ name }); else await debug.addDataBreakpoint(fieldWatchpoint(name));
 		draw(); const added = rows.find(row => !before.has(row.id)); if (added) pick(added.id);
 	};
 	const pick = (key: string) => { tree.select(key); show(key); };

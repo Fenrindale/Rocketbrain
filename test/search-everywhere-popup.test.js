@@ -450,6 +450,48 @@ test('a query that starts with / is left to the window, and a file row says its 
   navigation.dispose();
 });
 
+test('All and Database open JDBC results through their source and leave them out of a selected MySQL scope', async () => {
+  const f = fixture(), opened = [];
+  f.vscode.workspace.isTrusted = true;
+  const target = { jdbc: true, profileId: 'shop', connectionId: 'connection', objectIndex: 8 };
+  const preview = 'rocketbrain-search-definition:/ledger.sql?%7B%7D';
+  f.handlers.set('rocketbrain.db.searchSavedObjects', () => [{ name: 'ledger', kind: 'view', schema: 'PUBLIC', source: 'Shop', target, preview }]);
+  f.handlers.set('rocketbrain.db.openJdbcSearchResult', value => opened.push(value));
+  const navigation = registerNavigation(f.vscode, f.context, { desktop: true, getMode: () => 'datagrip' });
+  const collect = f.handlers.get('rocketbrain.searchEverywhere.collect'), open = f.handlers.get('rocketbrain.searchEverywhere.openResult');
+  const base = { sessionId: 'jdbc:popup', tab: 'database', scope: 'project', query: 'led' };
+  try {
+    for (const [revision, tab] of ['all', 'database'].entries()) {
+      const response = await collect({ ...base, tab, revision });
+      const item = response.items.find(item => item.type === 'database');
+      assert.deepEqual([item.label, item.kind, item.container, item.source, item.place.uri, item.place.whole], ['ledger', 'view', 'PUBLIC', 'Shop', preview, true]);
+      await open({ sessionId: base.sessionId, id: item.id });
+    }
+    assert.deepEqual(opened, [target, target]);
+    assert.deepEqual((await collect({ ...base, revision: 2, databaseSchemas: ['PUBLIC'], databaseScopeRevision: 1 })).items, []);
+  } finally { navigation.dispose(); }
+});
+
+test('a full list of saved objects still admits an exact live match with its original report index', async () => {
+  const f = fixture(), opened = [];
+  f.vscode.workspace.isTrusted = true;
+  f.handlers.set('rocketbrain.db.searchSavedObjects', () => Array.from({ length: 120 }, (_, n) =>
+    ({ name: `old_ledger_${n}`, kind: 'table', schema: 'main', source: 'Local' })));
+  const navigation = registerNavigation(f.vscode, f.context, { desktop: true, getMode: () => 'datagrip', hasLiveDatabase: () => true,
+    databaseSearch: {
+      search: async () => ({ id: 'report', results: ['ledger_view', 'Ledger'].map(name => ({ object: { name, kind: 'table', schema: 'shop' } })) }),
+      open: (report, index) => opened.push([report, index])
+    } });
+  try {
+    const sessionId = 'jdbc:limits';
+    const { items } = await f.handlers.get('rocketbrain.searchEverywhere.collect')({ sessionId, revision: 0, tab: 'database', scope: 'project', query: 'ledger' });
+    assert.equal(items.length, 120);
+    assert.deepEqual(items.slice(0, 2).map(item => item.label), ['Ledger', 'ledger_view']);
+    await f.handlers.get('rocketbrain.searchEverywhere.openResult')({ sessionId, id: items[0].id });
+    assert.deepEqual(opened, [['report', 1]]);
+  } finally { navigation.dispose(); }
+});
+
 test('the Database tab finds the tables and views of saved SQLite files and opens their data', async () => {
   const f = fixture(), asked = [], opened = [];
   f.vscode.workspace.isTrusted = true;

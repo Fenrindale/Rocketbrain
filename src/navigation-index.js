@@ -11,6 +11,7 @@ const coreActions = [['workbench.action.showCommands', 'Show All Commands'], ['w
   ['rocketbrain.desktop.toggleSingleToolWindowBar', 'Use Single Tool Window Bar']];
 const sha = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const entriesPerRepository = 60;
+const MAX_RESULTS = 120;
 
 function settingsIndex(extensions) {
   const found = new Map(coreSettings.map(setting => [setting, { type: 'setting', label: setting, key: setting, description: 'VS Code setting' }]));
@@ -148,4 +149,18 @@ function rankItems(items, query) {
     left.item.description.localeCompare(right.item.description)).map(({ item }) => item);
 }
 
-module.exports = { settingsIndex, actionsIndex, gitIndex, gitSummary, rankItems };
+// Apply the window limit before constructing preview URIs, and again after combining
+// data sources. An exact name at the end of a large catalog must still be reachable.
+function firstDatabaseMatches(items, query) {
+  if (items.length <= MAX_RESULTS) return items;
+  const word = query.trim().toLowerCase(), exact = [], prefix = [], other = [];
+  for (const item of items) {
+    const name = (item.label ?? item.name).toLowerCase();
+    const group = name === word ? exact : name.startsWith(word) ? prefix : other;
+    if (group.length < MAX_RESULTS) group.push(item);
+    if (exact.length === MAX_RESULTS) break;
+  }
+  return [...exact, ...prefix, ...other].slice(0, MAX_RESULTS);
+}
+
+module.exports = { settingsIndex, actionsIndex, gitIndex, gitSummary, rankItems, firstDatabaseMatches, MAX_RESULTS };

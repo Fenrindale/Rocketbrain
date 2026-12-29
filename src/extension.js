@@ -179,7 +179,7 @@ async function activate(context) {
   const embeddedLanguage = require('./db/embedded-language-vscode').registerEmbeddedLanguage(vscode, { catalogSnapshot: database.catalogSnapshot });
   context.subscriptions.push(embeddedLanguage);
   const dbConnections=require('./db/connection-profiles-vscode').registerConnectionProfiles(context,vscode,
-    {database,desktop,jdbc,sqlite,duckdb,profileState,globalProfileState,getJavaHome,sources:jdbcSources,getMode:()=>workspaceMode});activeDbConnections=dbConnections;
+    {database,desktop,jdbc,sqlite,duckdb,contents:activeSourceContents,profileState,globalProfileState,getJavaHome,sources:jdbcSources,getMode:()=>workspaceMode});activeDbConnections=dbConnections;
   database.attachSavedConnectionTree(dbConnections.tree);
   if (profileState.unreadable?.length) require('./db/project-profile-recovery-vscode').reportUnreadableSources(vscode, java.output, profileState);
   if (desktop) context.subscriptions.push(require('./db/restored-tables').registerRestoredTables(vscode, { database }));

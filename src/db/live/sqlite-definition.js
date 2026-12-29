@@ -3,7 +3,7 @@
 // The definition of a SQLite object as the DDL editor shows it: a table is written anew in one layout from what SQLite says of it
 // and from the text that made it; a view keeps its own text. The layout is the one recorded in _local/qa-0312/observed.md.
 
-const { pieces, parts, closing, plain } = require('./sqlite-outline');
+const { pieces, parts, closing, plain, listedColumns } = require('./sqlite-outline');
 const { HEADER, constraint, addColumn, addConstraint, createTable, createIndex, inOrder, placeOf } = require('../table-ddl');
 
 // Names SQLite does not take without quotes.
@@ -312,7 +312,14 @@ function sqliteScript(all, what, { schema = 'main', original = false, renamed, b
 /** What the Create and Modify window needs: the tables with their primary keys, the names that are taken, and all the file says of the table or view `name`. */
 function sqliteTable(all, name, { schema = 'main' } = {}) {
   const where = quoted(schema), xinfo = of => all(`PRAGMA ${where}.table_xinfo("${String(of).replaceAll('"', '""')}")`), objects = all(`SELECT type, name, tbl_name, sql FROM ${where}.sqlite_schema ORDER BY name`);
-  const tables = objects.filter(object => object.type === 'table' && !/^sqlite_/iu.test(object.name)).map(object => { const columns = xinfo(object.name); return { name: object.name, columns: columns.map(column => column.name), key: columns.filter(column => column.pk > 0).sort((one, other) => one.pk - other.pk).map(column => column.name) }; });
+  // Reserve every name, but offer only readable tables as foreign key targets.
+  const tables = [];
+  for (const object of objects) {
+    if (object.type !== 'table' || /^sqlite_/iu.test(object.name)) continue;
+    const columns = listedColumns(all, schema, object.name);
+    if (columns) tables.push({ name: object.name, columns: columns.map(column => column.name),
+      key: columns.filter(column => column.pk > 0).sort((one, other) => one.pk - other.pk).map(column => column.name) });
+  }
   const found = { tables, names: objects.map(object => object.name) };
   if (name === undefined) return found;
   const inside = type => objects.filter(object => object.type === type && object.tbl_name === name && object.sql).map(object => ({ name: object.name, sql: object.sql }));

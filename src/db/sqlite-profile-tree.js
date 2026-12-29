@@ -5,6 +5,7 @@ const { createTreeRows } = require('./source-tree');
 const { createSqliteSource } = require('./live/sqlite-source');
 const { sourceDocumentation } = require('./source-documentation');
 const { sqliteName } = require('./live/sqlite-definition');
+const { sqliteTarget } = require('./kept-outline');
 
 // Show table preview in Quick Documentation reads this many rows, as DataGrip 2026.3 did (docs/desktop-04390-table-documentation.md).
 const PREVIEW_ROWS = 10;
@@ -77,15 +78,49 @@ async function signOf(file) {
 }
 
 /** The rows of the saved SQLite files. Each file is read when its row is opened for the first time, and again after `forget`. */
-function createSqliteProfileTree(vscode, { adapter, options, read = readOutline, about = readAbout, definition = readDefinition, preview = readPreview, column: columnOf = readColumn, script = readScript }) {
+function createSqliteProfileTree(vscode, { adapter, options, contents, read = readOutline, about = readAbout, definition = readDefinition, preview = readPreview, column: columnOf = readColumn, script = readScript }) {
   const rows = createTreeRows(vscode, options), { Collapsed } = vscode.TreeItemCollapsibleState, kept = new Map();
   const saved = (id, revision) => adapter.list().find(item => item.id === id && item.revision === revision);
-  function outline(row) {
-    const before = kept.get(row.id);
-    if (before?.revision === row.revision) return before.outline;
-    const reading = { revision: row.revision, outline: read(row.profile.file).then(found => ({ ...found, loadedAt: new Date().toISOString() })) };
+  const sameFile = (row, entry) => entry && entry.revision === row.revision && entry.file === row.profile.file;
+  // Replace only the entry for this read. An older read that finishes late cannot
+  // overwrite a newer one or make its failure apply to a different file.
+  function begin(row) {
+    const before = kept.get(row.id), file = row.profile.file, started = contents?.begin();
+    const reading = { revision: row.revision, file, value: sameFile(row, before) ? before.value : undefined };
+    const source = contents && sqliteTarget(row.id, reading.revision, file);
+    const current = () => kept.get(row.id) === reading && vscode.workspace.isTrusted && saved(row.id, reading.revision)?.profile.file === file;
     kept.set(row.id, reading);
+    reading.outline = Promise.resolve().then(() => read(file)).then(found => {
+      reading.value = { ...found, loadedAt: new Date().toISOString() };
+      if (contents && current()) void contents.putOutline(source, reading.value, started);
+      return reading.value;
+    }, async error => {
+      reading.failed = true;
+      if (contents && !reading.value && current()) {
+        const last = await contents.outline(source);
+        if (last?.schemas) reading.value = last;
+      }
+      throw error;
+    });
     return reading.outline;
+  }
+  async function outline(row) {
+    for (;;) {
+      const entry = kept.get(row.id);
+      const pending = (sameFile(row, entry) && entry.outline) || begin(row);
+      let found;
+      try { found = await pending; }
+      catch (error) {
+        const last = kept.get(row.id);
+        if (last?.outline === pending) {
+          if (!last.value) throw error;
+          found = { ...last.value, lastKnown: true };
+        }
+      }
+      if (!vscode.workspace.isTrusted || saved(row.id, row.revision)?.profile.file !== row.profile.file)
+        throw Error('The SQLite data source changed. Reopen Database Explorer.');
+      if (kept.get(row.id)?.outline === pending) return found;
+    }
   }
   // Every text of Quick Documentation is read by a process of its own. What was read of a file is kept while the file stays the same.
   const texts = new Map();
@@ -103,10 +138,17 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
   }
   const definitionOf = (row, name, options = {}) => once(row, ['definition', name, options], () => definition(row.profile.file, name, options));
   const columnTextOf = (row, table, column) => once(row, ['column', table, column], () => columnOf(row.profile.file, table, column));
-  const forget = id => { kept.delete(id); texts.delete(id); };
-  function objectRow(row, object) {
+  const forget = id => {
+    const entry = kept.get(id);
+    if (entry?.value) kept.set(id, { revision: entry.revision, file: entry.file, value: entry.value, failed: entry.failed });
+    else kept.delete(id);
+    texts.delete(id);
+  };
+  function objectRow(row, object, lastKnown = false) {
     const objectTarget = { profileId: row.id, revision: row.revision, object: { name: object.name, kind: object.kind } };
-    return { kind: 'sqlite-object', contextValue: 'rocketbrain.sqliteObject', objectTarget, command: { command: 'rocketbrain.sqlite.openSavedObject', title: 'Open Data', arguments: [objectTarget] } };
+    return { kind: 'sqlite-object', contextValue: 'rocketbrain.sqliteObject', objectTarget,
+      ...(lastKnown && { description: 'last known', tooltip: 'The SQLite file could not be read again. These are its last known objects.' }),
+      command: { command: 'rocketbrain.sqlite.openSavedObject', title: 'Open Data', arguments: [objectTarget] } };
   }
   async function children(node) {
     const row = saved(node.profileId, node.profileRevision);
@@ -115,7 +157,7 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
       const found = await outline(row);
       return rows.outlineRows(node, { ...found, schemas: found.schemas.map(schema => ({ ...schema,
         // A column of a table can show its Quick Documentation (docs/desktop-04400-column-documentation.md).
-        objects: schema.objects.map(object => ({ name: object.name, kind: object.kind, row: objectRow(row, object), details: () => object.kind !== 'table' ? object
+        objects: schema.objects.map(object => ({ name: object.name, kind: object.kind, row: objectRow(row, object, found.lastKnown), details: () => object.kind !== 'table' ? object
           : { ...object, columns: object.columns?.map(column => ({ ...column, row: { contextValue: 'rocketbrain.sqliteColumn' } })) } })) })) });
     } catch (error) { return [rows.row(node, error.message, { id: 'problem', kind: 'source-problem', icon: 'error' })]; }
   }
@@ -149,12 +191,13 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
   const tree = {
     /** The schemas, tables, views and columns of the saved files whose names hold the term, for Search Everywhere
      *  (docs/desktop-04610-search-everywhere-sqlite.md, docs/desktop-04620-search-everywhere-definition.md). The kinds are those asked;
-     *  a file that cannot be read is left out. A schema stands in the data source, a column in its schema and table, as DataGrip writes them. */
+     *  a file that cannot be read contributes only its last known names. A schema stands in the data source, a column in its schema and table. */
     async search(term, kinds = ['table', 'view']) {
       const word = String(term ?? '').trim().toLowerCase(), wanted = new Set(kinds), found = [];
-      if (!word) return found;
+      if (!vscode.workspace.isTrusted || !word || !['schema', 'table', 'view', 'column', 'index', 'constraint', 'trigger'].some(kind => wanted.has(kind))) return found;
       const holds = name => String(name).toLowerCase().includes(word);
       for (const row of adapter.list()) {
+        if (!vscode.workspace.isTrusted) return [];
         let read;
         try { read = await outline(row); } catch { continue; }
         for (const schema of read.schemas ?? []) {
@@ -312,11 +355,23 @@ function createSqliteProfileTree(vscode, { adapter, options, read = readOutline,
     },
     /** Reads a file anew: at once for `refresh`, else when its row is opened. */
     forget,
+    discard(id) {
+      kept.delete(id);
+      texts.delete(id);
+      void contents?.forget(`sqlite:${id}`);
+    },
+    // Bring the tree up to date when a file that was unavailable returns.
+    async beforeUse(id, revision) {
+      const previous = kept.get(id);
+      if (!previous?.failed || previous.revision !== revision) return false;
+      await tree.refresh(id, revision);
+      return true;
+    },
     async refresh(id, revision) {
       const row = saved(id, revision);
-      if (!row) throw Error('The SQLite data source changed. Reopen Database Explorer.');
-      forget(id);
-      await outline(row);
+      if (!vscode.workspace.isTrusted || !row) throw Error('The SQLite data source changed. Reopen Database Explorer.');
+      texts.delete(id);
+      await begin(row);
     },
     getChildren(parent) {
       if (!vscode.workspace.isTrusted) return [];

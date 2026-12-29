@@ -18,6 +18,15 @@ const taken = kind => [
   `\t\t\tif ('condition' in update) {\n\t\t\t\t${kind}.condition = update.condition;\n\t\t\t}\n\t\t\tif ('hitCondition' in update) {\n\t\t\t\t${kind}.hitCondition = update.hitCondition;\n\t\t\t}\n\t\t\tif ('mode' in update) {\n\t\t\t\t${kind}.mode = update.mode;\n\t\t\t}`
 ];
 const edits = [
+  // Make a breakpoint for a single adapter request, outside the model's
+  // de-duplicated, persisted list. The user's breakpoint keeps its identity.
+  ['\taddBreakpoints(uri: uri, rawData: IBreakpointData[], fireEvent = true): IBreakpoint[] {',
+    `\tcursorBreakpoint(uri: uri, lineNumber: number, column: number | undefined, mode: string | undefined): IBreakpoint {
+\t\treturn new Breakpoint({ uri, lineNumber, column, mode, enabled: true, adapterData: undefined, triggeredBy: undefined },
+\t\t\tthis.textFileService, this.uriIdentityService, this.logService);
+\t}
+
+\taddBreakpoints(uri: uri, rawData: IBreakpointData[], fireEvent = true): IBreakpoint[] {`],
   update('functionBreakpoint', 'FunctionBreakpoint'), taken('functionBreakpoint'), update('dataBreakpoint', 'DataBreakpoint'), taken('dataBreakpoint'),
   ['\t\t\tname: this.name,\n\t\t\tcondition: this.condition,\n\t\t\thitCondition: this.hitCondition,\n\t\t};',
     '\t\t\tname: this.name,\n\t\t\tcondition: this.condition,\n\t\t\thitCondition: this.hitCondition,\n\t\t\tmode: this.mode,\n\t\t} as DebugProtocol.FunctionBreakpoint;'],
@@ -35,6 +44,67 @@ const widgetEdits = [[
 const servicePath = 'src/vs/workbench/contrib/debug/browser/debugService.ts';
 const serviceSha256 = 'e4eb18137ae656543ff1ab0f45a7952a9409505e3b8adb90f25259a28d373816';
 const serviceEdits = [[
+  '\tpublic async sendBreakpoints(modelUri: uri, sourceModified = false, session?: IDebugSession): Promise<void> {',
+  `\tprivate readonly cursorStops = new Map<IDebugSession, IBreakpoint>();
+
+\t// The saved line is disabled or only logs a message. Send the cursor stop
+\t// to this session alone and restore the current list on the very next stop.
+\tprivate async runToOccupiedLine(thread: IThread, uri: uri, lineNumber: number, column: number | undefined): Promise<void> {
+\t\tconst session = thread.session;
+\t\tif (this.cursorStops.has(session)) {
+\t\t\treturn;
+\t\t}
+\t\tconst mode = thread.stoppedDetails?.allThreadsStopped === false ? 'rocketbrain:{"suspend":"thread"}' : undefined;
+\t\tconst cursor = this.model.cursorBreakpoint(uri, lineNumber, column, mode);
+\t\tthis.cursorStops.set(session, cursor);
+\t\tlet listener: IDisposable | undefined;
+\t\tconst restore = async () => {
+\t\t\tif (this.cursorStops.get(session) !== cursor) {
+\t\t\t\treturn;
+\t\t\t}
+\t\t\tlistener?.dispose();
+\t\t\tthis.cursorStops.delete(session);
+\t\t\tif (session.state !== State.Inactive) {
+\t\t\t\tawait this.sendBreakpoints(uri, false, session);
+\t\t\t}
+\t\t};
+\t\ttry {
+\t\t\tawait this.sendBreakpoints(uri, false, session);
+\t\t\tif (!thread.stopped || session.state === State.Inactive) {
+\t\t\t\treturn await restore();
+\t\t\t}
+\t\t\tlistener = session.onDidChangeState(() => {
+\t\t\t\tif (session.state === State.Stopped || session.state === State.Inactive) {
+\t\t\t\t\tvoid restore().catch(error => this.notificationService.error(error));
+\t\t\t\t}
+\t\t\t});
+\t\t\tawait thread.continue();
+\t\t} catch (error) {
+\t\t\tawait restore();
+\t\t\tthrow error;
+\t\t}
+\t}
+
+\tpublic async sendBreakpoints(modelUri: uri, sourceModified = false, session?: IDebugSession): Promise<void> {`
+], [
+  '\t\t\t\tawait s.sendBreakpoints(modelUri, sessionBps, sourceModified);',
+  `\t\t\t\tconst cursor = this.cursorStops.get(s);
+\t\t\t\tif (cursor && this.uriIdentityService.extUri.isEqual(cursor.originalUri, modelUri)) {
+\t\t\t\t\tawait s.sendBreakpoints(modelUri, [...sessionBps.filter(bp => bp.lineNumber !== cursor.lineNumber), cursor], sourceModified);
+\t\t\t\t} else {
+\t\t\t\t\tawait s.sendBreakpoints(modelUri, sessionBps, sourceModified);
+\t\t\t\t}`
+], [
+  '\t\tlet threadToContinue = this.getViewModel().focusedThread;\n\t\tconst addTempBreakPoint = async () => {',
+  `\t\tlet threadToContinue = this.getViewModel().focusedThread;
+\t\tif (threadToContinue?.stopped && this.getViewModel().focusedSession?.configuration.type === 'rocketbrain-java') {
+\t\t\tconst here = this.getModel().getBreakpoints({ lineNumber, uri });
+\t\t\tif (here.length && (!this.model.areBreakpointsActivated() || here.every(bp => !bp.enabled || bp.logMessage || bp.mode?.includes('"suspend":"none"')))) {
+\t\t\t\treturn this.runToOccupiedLine(threadToContinue, uri, lineNumber, column);
+\t\t\t}
+\t\t}
+\t\tconst addTempBreakPoint = async () => {`
+], [
   '\t\tconst breakpoints = await this.addBreakpoints(uri, [{ lineNumber, column }], false);\n',
   `\t\t// The others run on, so they are not stopped at the cursor either.
 \t\tconst alone = viewModel.focusedSession?.configuration.type === 'rocketbrain-java' && viewModel.focusedThread?.stoppedDetails?.allThreadsStopped === false;
