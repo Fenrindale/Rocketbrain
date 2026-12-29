@@ -227,6 +227,7 @@ test('a query is evaluated in the session of its SQLite console and written to O
 test('the Evaluate window shows the answer as DataGrip did: 500 by 350, the tree with its types, and an error in the same place', async t => {
   const fs = require('node:fs'), path = require('node:path'), { buildSync } = require('esbuild'), { browserRuntime } = require('./helpers/browser-runtime');
   const folder = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime();
+  if (runtime.skip) return t.skip(runtime.skip);
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } });
@@ -279,6 +280,7 @@ test('the Evaluate window shows the answer as DataGrip did: 500 by 350, the tree
 test('the popup of Quick Evaluate Expression shows what DataGrip did for each answer, and closes as it did', async t => {
   const fs = require('node:fs'), path = require('node:path'), { buildSync } = require('esbuild'), { browserRuntime } = require('./helpers/browser-runtime');
   const folder = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime();
+  if (runtime.skip) return t.skip(runtime.skip);
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } });
