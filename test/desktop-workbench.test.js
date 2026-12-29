@@ -260,6 +260,11 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   button('Explain').click();
   assert.deepEqual(workbench.root.querySelector('.rb-sql-console-explain-menu').children.map(child => child.disabled), [false, true]);
   button('Explain').click();
+  const explainButton = button('Explain');
+  workbench.updateContext('rocketbrain.sqlToolbarExplainHidden', true); await flush();
+  assert.equal(explainButton.hidden, true);
+  workbench.updateContext('rocketbrain.sqlToolbarExplainHidden', false); await flush();
+  assert.equal(explainButton.hidden, false);
   workbench.updateContext('rocketbrain.sqlToolbarAnalysable', true); await flush();
   button('Tx: Auto').click(); await flush();
   const menu = workbench.root.querySelector('.rb-sql-console-menu');

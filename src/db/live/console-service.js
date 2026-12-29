@@ -618,12 +618,41 @@ class LiveConsoleService {
   }
 }
 
-for (const name of ['explainQueryPlan', 'measureQueryPlan', 'explainGroundedQuery', 'previewScript', 'runScript', 'describeScript', 'discardScript']) {
+for (const name of ['explainGroundedQuery', 'previewScript', 'runScript', 'describeScript', 'discardScript']) {
   LiveConsoleService.prototype[name] = async function unsupported() { throw fail('ROCKETBRAIN_UNSUPPORTED', 'This action reads MySQL and MariaDB data sources.'); };
 }
-/** Explain Plan of SQLite: EXPLAIN QUERY PLAN for the tree and EXPLAIN for Raw, read with the connection of the metadata. Neither runs the statement. */
-LiveConsoleService.prototype.explainQueryPlan = async function explainQueryPlan(sql, { assertCurrent, format = 'json' } = {}) {
-  if (this.dialect !== 'sqlite' || format !== 'json') throw fail('ROCKETBRAIN_UNSUPPORTED', 'Explain Plan reads MySQL, MariaDB and SQLite data sources.');
+async function postgreSqlPlan(service, sql, { sessionId, expectedConnectionId, assertCurrent, cancellation }, measured) {
+  const { capturePostgreSqlPlan } = require('../postgresql-console-plan');
+  const session = service._session(sessionId), connection = session.connection;
+  const { database, catalog } = session;
+  if (session.controller) throw fail('ROCKETBRAIN_SESSION_BUSY', 'This console already has a running query.');
+  // Ctrl+F2, closing this console and cancelling the progress notification
+  // must all stop the plan connection without touching the original transaction.
+  const controller = session.controller = new AbortController();
+  const current = () => {
+    assertCurrent?.();
+    service._expect(session, expectedConnectionId);
+    if (service._session(sessionId) !== session || connection !== session.connection || !isOpen(connection) ||
+        session.controller !== controller || session.database !== database || session.catalog !== catalog) throw Error('The console is busy or changed. Explain the query again.');
+  };
+  try {
+    current();
+    const plan = await capturePostgreSqlPlan(service._source, sql, { database, catalog, measured, cancellation, controller, assertCurrent: current });
+    if (controller.signal.aborted || cancellation?.isCancellationRequested) throw Error('Explain Plan was cancelled.');
+    current();
+    return plan;
+  } finally { if (session.controller === controller) session.controller = undefined; }
+}
+LiveConsoleService.prototype.measureQueryPlan = async function measureQueryPlan(sql, options = {}) {
+  if (this.engine !== 'postgresql') throw fail('ROCKETBRAIN_UNSUPPORTED', 'Explain Analyse reads MySQL, MariaDB and PostgreSQL data sources.');
+  if (options.confirmed !== true) throw Error('Approve execution before measuring this PostgreSQL query.');
+  return postgreSqlPlan(this, sql, options, true);
+};
+LiveConsoleService.prototype.explainQueryPlan = async function explainQueryPlan(sql, options = {}) {
+  const { assertCurrent, format = 'json' } = options;
+  if (this.engine === 'postgresql' && format === 'json') return postgreSqlPlan(this, sql, options, false);
+  // SQLite's two EXPLAIN statements read the metadata connection. Neither executes the statement.
+  if (this.dialect !== 'sqlite' || format !== 'json') throw fail('ROCKETBRAIN_UNSUPPORTED', 'Explain Plan reads PostgreSQL, MySQL, MariaDB and SQLite data sources.');
   const { sqlitePlanStatement, sqlitePlanReport } = require('../sqlite-plan');
   const { text, word } = sqlitePlanStatement(sql);
   this._open();

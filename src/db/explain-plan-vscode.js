@@ -23,7 +23,7 @@ const OPEN_SAMPLES = 'rocketbrain.sql.openPlanSamples';
 const MAX_PANELS = 8;
 const hash = text => createHash('sha256').update(text).digest('hex');
 
-function captureSource(document, selection, profileScoped = isProfileConsole, { allowProfile = false } = {}) {
+function captureSource(document, selection, profileScoped = isProfileConsole, { allowProfile = false, dialect } = {}) {
   if (!allowProfile && profileScoped(document)) throw Error('Use an active database console for execution plan review. This SQL editor has a dedicated profile.');
   if (!document || document.isClosed || document.languageId !== 'sql' || !selection) {
     throw Error('Open a SQL editor and select a query or place the cursor in one.');
@@ -32,7 +32,7 @@ function captureSource(document, selection, profileScoped = isProfileConsole, { 
   if (Buffer.byteLength(text) > 8 * 1024 * 1024) throw Error('Open a SQL document smaller than 8 MiB to explain a query.');
   const active = document.offsetAt(selection.active);
   const start = document.offsetAt(selection.start), end = document.offsetAt(selection.end);
-  const sql = selection.isEmpty ? statementAt(text, active) : text.slice(start, end);
+  const sql = selection.isEmpty ? statementAt(text, active, { dialect }) : text.slice(start, end);
   return { document, uri: document.uri, version: document.version, active, start, end, digest: hash(text), sql };
 }
 
@@ -73,7 +73,7 @@ function registerExplainPlans(context, vscode, { database, outputOnly: lowerOnly
   function sameTarget(left, right) {
     if (left?.kind === 'profile' || right?.kind === 'profile') {
       return left?.kind === right?.kind && left.sourceUri === right.sourceUri &&
-        left.sourceVersion === right.sourceVersion &&
+        left.sourceVersion === right.sourceVersion && left.dialect === right.dialect &&
         left.sessionId === right.sessionId && left.connectionEpoch === right.connectionEpoch &&
         left.connectionId === right.connectionId && left.profileId === right.profileId &&
         left.key === right.key && left.database === right.database;
@@ -135,19 +135,22 @@ function registerExplainPlans(context, vscode, { database, outputOnly: lowerOnly
   }
 
   async function open({ document, selection, cancellation } = {}) {
-    return capture({ source: captureSource(document, selection, profileScoped, { allowProfile: true }),
-      target: explainTarget(document), cancellation });
+    trusted(cancellation);
+    const target = explainTarget(document);
+    const source = captureSource(document, selection, profileScoped, { allowProfile: true, dialect: target.dialect });
+    return capture({ source, target, cancellation });
   }
 
   function prepareMeasurement({ document, selection }) {
     trusted();
-    const source = captureSource(document, selection, profileScoped, { allowProfile: true });
-    validatePlanQuery(source.sql, undefined, { measured: true });
     const target = explainTarget(document);
+    const source = captureSource(document, selection, profileScoped, { allowProfile: true, dialect: target.dialect });
+    if (target.dialect === 'postgresql') require('./postgresql-console-plan').selectForPlan(source.sql);
+    else validatePlanQuery(source.sql, undefined, { measured: true });
     while (reviews.size >= MAX_PANELS) reviews.delete(reviews.keys().next().value);
     const id = randomUUID(), expiresAt = Date.now() + 120000;
     reviews.set(id, { source, target, expiresAt });
-    return { id, expiresAt, destination: target.label };
+    return { id, expiresAt, destination: target.label, ...(target.dialect === 'postgresql' && { dialect: 'postgresql' }) };
   }
 
   async function measure(id, { confirmed, cancellation } = {}) {
@@ -162,7 +165,7 @@ function registerExplainPlans(context, vscode, { database, outputOnly: lowerOnly
   async function capture({ source, target, cancellation, measured = false }) {
     trusted(cancellation);
     if (opening) throw Error('Wait for the current visual EXPLAIN capture.');
-    const outputOnly = lowerOnly || measured && target?.kind === 'profile';
+    const outputOnly = lowerOnly || target?.dialect === 'postgresql' || measured && target?.kind === 'profile';
     if (!outputOnly && panels.size >= MAX_PANELS) throw Error('Close a visual EXPLAIN panel before opening another.');
     const unchanged = () => checkCapture(source, target, cancellation);
     opening = true;
@@ -575,22 +578,38 @@ function registerExplainPlans(context, vscode, { database, outputOnly: lowerOnly
     }
   }
 
+  async function choosePlanSource(resource) {
+    trusted();
+    const editor = sqlEditorForAction(vscode, resource);
+    if (!editor) throw Error('Open a SQL editor and select a query or place the cursor in one.');
+    const { document, selection } = editor, { version } = document;
+    if (await database.connectConsole?.(document) === false) return;
+    trusted();
+    if (document.isClosed || document.version !== version) throw Error('The SQL editor changed. Choose the statement again.');
+    const target = explainTarget(document);
+    const chosen = await database.chooseStatementToExplain?.(document, selection);
+    if (chosen === null) return;
+    const check = () => checkCapture({ document, version }, target);
+    check();
+    return { document, selection: chosen ?? selection, check };
+  }
+
   context.subscriptions.push(vscode.commands.registerCommand(VISUAL_EXPLAIN, async resource => {
     try {
-      const editor = sqlEditorForAction(vscode, resource);
-      if (editor && await database.connectConsole?.(editor.document) === false) return;
-      const chosen = editor && await database.chooseStatementToExplain?.(editor.document, editor.selection);
-      if (chosen === null) return;
+      const choice = await choosePlanSource(resource);
+      if (!choice) return;
       return await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Explain Plan', cancellable: true },
-        (_, cancellation) => open({ document: editor?.document, selection: chosen ?? editor?.selection, cancellation }));
+        (_, cancellation) => { choice.check(); return open({ ...choice, cancellation }); });
     } catch (error) { await vscode.window.showErrorMessage(error.message); }
   }));
   context.subscriptions.push(vscode.commands.registerCommand(MEASURE_PLAN, async resource => {
     let review;
     try {
-      const editor = sqlEditorForAction(vscode, resource);
-      review = prepareMeasurement({ document: editor?.document, selection: editor?.selection });
-      if (!profileScoped(editor?.document)) {
+      const choice = await choosePlanSource(resource);
+      if (!choice) return;
+      choice.check();
+      review = prepareMeasurement(choice);
+      if (review.dialect === 'postgresql' || !profileScoped(choice.document)) {
         const approval = await vscode.window.showWarningMessage('Run this read-only SQL on ' + review.destination + ' to measure its plan?',
           { modal: true, detail: 'The server executes the selected query in a separate read-only session. Rocketbrain requests a server timeout and closes its measurement connection on cancellation or timeout.' }, 'Measure plan');
         if (approval !== 'Measure plan') return;

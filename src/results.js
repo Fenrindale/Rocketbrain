@@ -2168,6 +2168,10 @@ class ResultsView {
       record.error = error;
       record.sessionState = sessionState || result?.state;
       record.elapsedMs = elapsedMs ?? result?.durationMs;
+      // H2 sends the whole plan in one cell. A column named PLAN in an
+      // ordinary query still follows the usual grid settings.
+      if (record.dialect === 'h2' && result?.columns?.length === 1 && result.columns[0] === 'PLAN' &&
+          result.rows?.length === 1 && words(record.sql, 'h2')[0]?.word === 'EXPLAIN') record.multilinePlan = true;
       record.tableLabel = singleTable(result, record.sql) ?? (result?.edit?.direct && result.edit.table && result.edit.canEdit ? [result.edit.schema, result.edit.table].filter(Boolean).join('.').slice(0, 100) : undefined);
       const replaced = this.replacedTabs.get(record);
       this.replacedTabs.delete(record);

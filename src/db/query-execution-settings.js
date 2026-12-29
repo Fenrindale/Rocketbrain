@@ -351,7 +351,7 @@ function branchAt(text, operators, from, to, caret) {
 
 // The queries of one statement that DataGrip's Statements popup lists: the branch and the subquery around the caret, from the innermost
 // outwards, then the top-level branch, then the whole statement.
-function statementCandidates(text, statement, caret) {
+function statementCandidates(text, statement, caret, explained) {
   const candidates = [];
   const add = (from, to) => {
     while (from < to && /\s/.test(text[from])) from++;
@@ -368,8 +368,9 @@ function statementCandidates(text, statement, caret) {
     }
     add(inner.start, inner.end);
   }
-  const branch = topBranch(text, statement, caret);
+  const branch = topBranch(text, statement, caret, explained);
   if (branch) add(branch.start, branch.end);
+  if (explained !== undefined) add(explained, codeEnd(text, statement));
   candidates.push({ sql: statement.sql, start: statement.firstCode, end: statement.lastCode });
   return candidates;
 }
@@ -381,10 +382,31 @@ function codeEnd(text, statement) {
   while (end > statement.firstCode && /\s/.test(text[end - 1])) end--;
   return end;
 }
-function topBranch(text, statement, caret) {
+function topBranch(text, statement, caret, start = statement.firstCode) {
   if (!statement.operators?.length) return null;
   const end = statement.tail?.length ? statement.tail[0] : codeEnd(text, statement);
-  return branchAt(text, statement.operators, statement.firstCode, end, caret);
+  return branchAt(text, statement.operators, start, end, caret);
+}
+
+// In an H2 console Execute on the SELECT offers it before the complete
+// EXPLAIN [ANALYZE] statement. A caret in the prefix runs the complete plan.
+function h2ExplainedSelect(text, statement) {
+  let at = statement.firstCode;
+  const next = () => {
+    while (at < statement.lastCode) {
+      if (/\s/u.test(text[at])) { at++; continue; }
+      const part = lexemeAt(text, at, 'h2');
+      if (part?.kind !== 'comment') break;
+      at = part.end;
+    }
+    WORD.lastIndex = at;
+    return WORD.exec(text)?.[0].toUpperCase();
+  };
+  if (next() !== 'EXPLAIN') return;
+  at = WORD.lastIndex;
+  let word = next();
+  if (word === 'ANALYZE') { at = WORD.lastIndex; word = next(); }
+  if (word === 'SELECT') return at;
 }
 
 /** A semicolon with nothing before it is read as a statement of its own, which runs nothing. */
@@ -469,16 +491,19 @@ function resolveQueryExecution(input, settingsInput = DEFAULTS) {
   // statement; else the whole statement runs. A caret at the end of the statement counts from its start, so a UNION offers its first branch.
   const at = caret >= codeEnd(text, current) ? current.firstCode : caret;
   const insideSubquery = current.nestedRanges.some(range => at > range.start && at < range.end);
-  const insideBranch = Boolean(topBranch(text, current, at));
+  const h2Query = dialect === 'h2' && settings.executeCaretInside === 'Ask what to execute' ? h2ExplainedSelect(text, current) : undefined;
+  const explained = h2Query !== undefined && at >= h2Query ? h2Query : undefined;
+  const insideBranch = Boolean(topBranch(text, current, at, h2Query));
   if (settings.executeCaretInside === 'Smallest subquery or statement') {
     const [smallest] = statementCandidates(text, current, at); if (smallest.start !== current.firstCode || smallest.end !== current.lastCode) return oneRun(text, smallest, 'subquery');
   }
   if (settings.executeCaretInside === 'Ask what to execute') {
     const isSeveral = input.wholeScript === true && isOneOfSeveral(text, current, reader, options);
-    if (insideSubquery || insideBranch || isSeveral) {
-      const candidates = statementCandidates(text, current, at), selected = candidates.length - 1;
+    if (insideSubquery || insideBranch || isSeveral || explained !== undefined) {
+      const candidates = statementCandidates(text, current, at, explained);
+      const selected = candidates.length - (explained !== undefined ? 2 : 1);
       if (isSeveral) { const from = text.search(/\S/u), to = text.trimEnd().length; candidates.push({ sql: text.slice(from, to), start: from, end: to, isScript: true }); }
-      return { kind: 'reviewRequired', reason: insideSubquery ? 'nested-query-scope' : insideBranch ? 'set-operation-branch' : 'several-statements',
+      return { kind: 'reviewRequired', reason: insideSubquery || explained !== undefined ? 'nested-query-scope' : insideBranch ? 'set-operation-branch' : 'several-statements',
         statement: current.sql, range: { start: current.start, end: current.end }, candidates, selected };
     }
   }

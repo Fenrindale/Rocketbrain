@@ -2011,6 +2011,19 @@
   }
   function renderPlanTree(plan, state) {
     const tree = $('database-plan-tree');
+    const postgres = plan?.engine === 'postgresql';
+    const table = $('database-plan-table');
+    const estimate = [['rows', 'estimated_rows', 'Rows'], ['costs', 'estimated_total_cost', 'Total Cost'], ['costs', 'estimated_first_row_cost', 'Startup Cost']];
+    const measured = [['actual', 'actual_rows', 'Actual Rows'], ['actual', 'actual_total_time', 'Actual Total Time'], ['actual', 'actual_startup_time', 'Actual Startup Time']];
+    const metrics = postgres ? estimate.flatMap((column, index) => plan.measured ? [column, measured[index]] : [column]) : [estimate[0], measured[0]];
+    table.classList.toggle('database-plan-postgres', postgres);
+    table.classList.toggle('database-plan-measured', postgres && plan.measured);
+    table.querySelector('.database-plan-table-header').replaceChildren(...['Operation', 'Params', ...metrics.map(([, , label]) => label), 'Raw Desc'].map(label => {
+      const cell = document.createElement('span');
+      cell.setAttribute('role', 'columnheader');
+      cell.textContent = label;
+      return cell;
+    }));
     const fragment = document.createDocumentFragment();
     const nodes = plan?.nodes || [];
     const byId = new Map(nodes.map(node => [node.id, node]));
@@ -2075,6 +2088,8 @@
         ...planMetrics(node.expressions)].map(metric => `${metric.label}: ${metric.value}`).join(' · ');
       // A SQLite plan has no row counts: its table has Operation, Params and Raw Desc only.
       if (plan.engine === 'sqlite') item.append(operation, planCell(params, params), planCell(description, description));
+      else if (postgres) item.append(operation, planCell(params, params),
+        ...metrics.map(([group, key, title]) => planCell(planMetric(node[group], [key])?.value, title)), planCell(description, description));
       else item.append(operation, planCell(params, params), planCell(rows?.value, rows?.label),
         planCell(actual?.value, actual?.label), planCell(description, description));
       item.onclick = () => select(node);
@@ -2133,6 +2148,7 @@
   }
   // The program of SQLite's EXPLAIN in columns, <null> where a cell is empty, as the original's grid shows it.
   function planRawTable({ columns, rows }) {
+    if (columns.length === 1) return [columns[0], ...rows.map(row => row[0])].join('\n');
     const cells = [columns, ...rows.map(row => row.map(cell => cell === null || cell === undefined ? '<null>' : String(cell)))];
     const widths = columns.map((_, at) => Math.min(60, Math.max(...cells.map(row => String(row[at] ?? '').length))));
     return cells.map(row => row.map((cell, at) => String(cell ?? '').slice(0, 60).padEnd(widths[at])).join('  ').trimEnd()).join('\n');
@@ -3696,8 +3712,9 @@
     if (layout.defaultWidths && (layout.measured || !rows.length)) return;
     const letter = gridLetterWidth(), letters = value => { let count = 0; for (const sign of String(value).slice(0, 80)) count += sign.codePointAt(0) > 0x10ff ? 2 : 1; return count; };
     layout.defaultWidths = record.result.columns.map((name, index) => {
-      const longest = rows.slice(0, 100).reduce((most, row) => Math.max(most, letters(row[index] ?? '<null>')), 0);
-      return Math.min(360, Math.round(Math.max(letters(name) * letter + 88, longest * letter + 14)));
+      const longest = record.multilinePlan ? String(rows[0]?.[index] ?? '').slice(0, 65536).split(/\r\n?|\n/u).reduce((most, line) => Math.max(most, letters(line)), 0)
+        : rows.slice(0, 100).reduce((most, row) => Math.max(most, letters(row[index] ?? '<null>')), 0);
+      return Math.min(record.multilinePlan ? 600 : 360, Math.round(Math.max(letters(name) * letter + 88, longest * letter + 14)));
     });
     layout.measured = rows.length > 0;
   }
@@ -4875,7 +4892,7 @@
     const value = localRowValue(record, row, index);
     if (value === null) return '<null>';
     const type = !pending && !row.wrong?.has(index) && !row.inserted ? columnDisplayType(record, index) : 'number', shown = type !== 'number' && timestampText(value, type) || text(value);
-    return centralTable ? shown : shown.replace(/\r\n|\r|\n/gu, '⏎');
+    return centralTable || record.multilinePlan ? shown : shown.replace(/\r\n|\r|\n/gu, '⏎');
   }
   function presentDataCell(cell, record, row, index, enabled) {
     const column = record.result.edit?.columns[index];
@@ -4903,7 +4920,7 @@
     if (storageClass) cell.title = 'SQLite ' + storageClass;
     if (pending) cell.classList.add('modified');
     // A row of the grid is one line high, so a line break is a character of its own there.
-    if (!centralTable && cellPositions.get(cell)?.mode === 'grid' && /[\r\n]/u.test(cell.textContent)) cell.textContent = cell.textContent.replace(/\r\n|\r|\n/gu, '⏎');
+    if (!centralTable && !record.multilinePlan && cellPositions.get(cell)?.mode === 'grid' && /[\r\n]/u.test(cell.textContent)) cell.textContent = cell.textContent.replace(/\r\n|\r|\n/gu, '⏎');
     if (isCut(record, row.index, index)) {
       if (cellPositions.get(cell)?.mode === 'grid') cell.prepend(cutLabel(value, cutSizes(record.result).get(row.index + ',' + index)));
       cell.title = 'Only the beginning of this value was read.';
@@ -7410,6 +7427,8 @@
 
   function renderGrid(active, result, rows, enabled, layout, columns, pageRows, scrolled) {
     const table = document.createElement('table'), head = table.createTHead().insertRow();
+    const multiline = active.multilinePlan;
+    if (multiline) table.classList.add('result-grid-plan');
     const corner = document.createElement('th');
     corner.className = 'row-number';
     head.append(corner);
@@ -7499,7 +7518,7 @@
       number.className = 'row-number';
       // Letters of another font, as Korean ones or the ⏎, and a check box do not make a row higher than its neighbours. It is as high as a line
       // with the space and the border of a cell, also without a number.
-      if (!result.browse) tr.style.height = 'calc(1lh + 7px)';
+      if (!result.browse && !multiline) tr.style.height = 'calc(1lh + 7px)';
       markGridRow(tr, active, row, failed);
       if (enabled && !direct) addRowEditActions(number, active, row);
       addRelatedRowAction(number, active, row, true);
@@ -7508,7 +7527,7 @@
         td.tabIndex = -1;
         td.dataset.resultCell = '';
         td.dataset.resultColumn = String(index);
-        if (!result.browse) td.style.lineHeight = LINE;
+        if (!result.browse && !multiline) td.style.lineHeight = LINE;
         registerDataCell(td, active, row, index, 'grid');
         fillGridCell(td, active, row, index, gridSheet.isEnabled);
         pin(td, index);

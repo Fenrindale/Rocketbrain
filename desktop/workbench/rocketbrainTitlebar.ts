@@ -665,6 +665,7 @@ const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile', 'rocketbra
 	'gitOpenRepositoryCount', 'canNavigateBack', 'canNavigateForward',
 	'rocketbrain.sqlToolbarRunnable', 'rocketbrain.sqlToolbarPendingTransaction',
 	'rocketbrain.sqlToolbarAutocommit', 'rocketbrain.sqlToolbarExplainable', 'rocketbrain.sqlToolbarAnalysable', 'rocketbrain.sqlToolbarCanCancel',
+	'rocketbrain.sqlToolbarExplainHidden',
 	'rocketbrain.sqlToolbarSchema', 'rocketbrain.sqlToolbarIntrospectedSchema', 'rocketbrain.sqlToolbarResolveMode',
 	'rocketbrain.sqlInEditorResults', 'rocketbrain.dbFiles.managedConsoleActive', 'rocketbrain.profileDdlEditor', 'rocketbrain.db.objectChanged',
 	'rocketbrain.databaseQuickStart', 'rocketbrain.db.sqlFileToolbar', 'rocketbrain.sqlToolbarDataSource', 'rocketbrain.mysqlConnected',

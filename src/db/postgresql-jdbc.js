@@ -140,7 +140,7 @@ function rejectControl(token, isQuoted = false) {
   }
 }
 
-function validatePostgreSqlQuery(sql) {
+function validatePostgreSqlQuery(sql, { forPlan = false } = {}) {
   if (typeof sql !== 'string' || !sql.trim() || sql.includes('\0') || Buffer.byteLength(sql) > maxSql) {
     throw fail('Enter a PostgreSQL query of at most 128 KiB.');
   }
@@ -187,6 +187,7 @@ function validatePostgreSqlQuery(sql) {
     cursor++;
   }
   if (!first) throw fail('Run a supported read-only PostgreSQL statement.');
+  if (forPlan && first !== 'SELECT' && first !== 'WITH') throw fail('Choose a PostgreSQL SELECT or WITH SELECT statement.');
   return sql;
 }
 

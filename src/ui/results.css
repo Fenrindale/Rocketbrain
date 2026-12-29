@@ -443,6 +443,7 @@ body.vscode-high-contrast-light #grid td.result-cell-selected, body.vscode-high-
 #export-columns { width: 15em; }
 #grid .result-grid-sized { table-layout: fixed; min-width: 0; }
 #grid .result-grid-sized th, #grid .result-grid-sized td { max-width: none; padding-block: 3px; }
+#grid .result-grid-plan td { vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Values stand close to the lines. The funnel and the sort mark stand at the right end of a head, beside its name. */
 #grid .result-grid-sized td[data-result-cell] { padding-inline: 5px; }
 #grid .result-grid-sized th[data-result-column] { padding-inline: 6px 50px; }
@@ -1073,6 +1074,10 @@ body[data-side-panel-open="bottom"][data-pagination-position^="gridBottom"] #bro
 #query-error .result-dialog-actions { justify-content: flex-end; }
 /* SQLite plans have Operation, Params and Raw Desc only, about as wide as each other, as DataGrip shows them. */
 #database-plan-table.database-plan-sqlite { --database-plan-columns:minmax(190px,1.1fr) minmax(120px,1fr) minmax(160px,1.05fr); }
+#database-plan-table.database-plan-postgres { --database-plan-columns:minmax(185px,1.25fr) minmax(160px,1fr) 65px 90px 100px minmax(170px,1.4fr); }
+#database-plan-table.database-plan-postgres.database-plan-measured { --database-plan-columns:minmax(185px,1.25fr) minmax(160px,1fr) 65px 88px 90px 136px 100px 145px minmax(170px,1.4fr); }
+#database-plan-table.database-plan-postgres :is(.database-plan-table-header, #database-plan-tree li) { min-width:770px; }
+#database-plan-table.database-plan-postgres.database-plan-measured :is(.database-plan-table-header, #database-plan-tree li) { min-width:1139px; }
 #database-plan-table.database-plan-sqlite .database-plan-table-header > span:nth-child(3), #database-plan-table.database-plan-sqlite .database-plan-table-header > span:nth-child(4) { display:none; }
 #database-plan-table.database-plan-sqlite .database-plan-table-header, #database-plan-table.database-plan-sqlite #database-plan-tree li { min-width:470px; }
 #database-plan-details strong[hidden] { display:none; }

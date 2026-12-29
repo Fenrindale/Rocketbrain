@@ -551,14 +551,18 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const isRunnable = Boolean(action?.run || action?.edit && lostSource(document));
     const sessionActions = Boolean(action?.run && vscode.workspace.isTrusted &&
       (dedicated ? session : state.mysql) && !session?.needsReconnect && !session?.outcomeUnknown);
+    const planDialect = action?.edit && liveDialect(document);
+    const postgresPlan = planDialect === 'postgresql' && (binding ? profileSessions.get(binding.id)?.db.engine === 'postgresql' :
+      consoleConnector?.engine?.(consoleSourceId(document)) === 'postgresql');
     const toolbar = {
       sqlInEditorResults: document?.languageId === 'sql' &&
         results.resultsLocation(document.uri.toString()) === 'editor',
       sqlToolbarRunnable: isRunnable,
       sqlToolbarAutocommit: session ? Boolean(session.autocommit) : dedicated && isRunnable,
-      // Plans are read from MySQL, MariaDB and SQLite. Explain Analyse runs the statement and is there for MySQL and MariaDB only.
-      sqlToolbarExplainable: Boolean(action?.run) && (!liveDialect(document) || liveDialect(document) === 'sqlite'),
-      sqlToolbarAnalysable: Boolean(action?.run) && !liveDialect(document),
+      // A custom JDBC URL alone does not enable PostgreSQL execution plans.
+      sqlToolbarExplainable: Boolean(action?.run) && (!planDialect || planDialect === 'sqlite' || postgresPlan),
+      sqlToolbarAnalysable: Boolean(action?.run) && (!planDialect || postgresPlan),
+      sqlToolbarExplainHidden: planDialect === 'h2',
       sqlToolbarSchema: dedicated && session?.connected ? session.database : undefined,
       sqlToolbarIntrospectedSchema: dedicated && binding ? introspectedSchema(profileSessions.get(binding.id)?.profile, session) : undefined,
       sqlToolbarResolveMode: managedResolveMode(document),
@@ -1777,11 +1781,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     return { kind: 'profile', sourceUri: document.uri.toString(), sourceVersion: document.version, sessionId: binding.id,
       connectionEpoch: binding.epoch, connectionId: session.connectionId, profileId: record.profile.id,
-      key: record.routeKey, label: record.label, database: session.database };
+      key: record.routeKey, label: record.label, database: session.database,
+      ...(['postgresql', 'sqlite'].includes(record.db.engine) && { dialect: record.db.engine }) };
   }
   function sameExplainTarget(target, current) {
     return target?.kind === current.kind && target.sourceUri === current.sourceUri &&
-      target.sourceVersion === current.sourceVersion &&
+      target.sourceVersion === current.sourceVersion && target.dialect === current.dialect &&
       target.sessionId === current.sessionId && target.connectionEpoch === current.connectionEpoch &&
       target.connectionId === current.connectionId && target.profileId === current.profileId &&
       target.key === current.key && target.database === current.database;
@@ -3532,7 +3537,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
             throw Error('Visual EXPLAIN for a non-introspected console schema is not available yet.');
           }
           current();
-          const plan = await db.explainQueryPlan(sql, { format, assertCurrent: current });
+          const plan = await db.explainQueryPlan(sql, { format, assertCurrent: current, cancellation, sessionId: id, expectedConnectionId: target.connectionId });
           current();
           return plan;
         });
@@ -3580,7 +3585,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
             throw Error('Measured plans for a non-introspected console schema are not available yet.');
           }
           current();
-          const plan = await db.measureQueryPlan(sql, { assertCurrent: current, cancellation });
+          const plan = await db.measureQueryPlan(sql, { assertCurrent: current, cancellation, confirmed, sessionId: id, expectedConnectionId: target.connectionId });
           current();
           return plan;
         });

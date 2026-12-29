@@ -425,6 +425,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const ready = options.context('rocketbrain.sqlToolbarRunnable') === true;
 		const auto = options.context('rocketbrain.sqlToolbarAutocommit') === true;
 		executeButton!.disabled = !ready;
+		explainButton!.hidden = options.context('rocketbrain.sqlToolbarExplainHidden') === true;
 		explainButton!.disabled = !ready || options.context('isWorkspaceTrusted') !== true ||
 			options.context('rocketbrain.sqlToolbarExplainable') === false;
 		parametersButton!.disabled = !ready || options.context('isWorkspaceTrusted') !== true;

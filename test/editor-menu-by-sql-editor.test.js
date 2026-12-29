@@ -60,6 +60,9 @@ test('a query console has Duplicate and no Run or Git rows; a MySQL or MariaDB o
   const plan = shown(editorMenu.items, keys).find(row => row !== '-' && row.t === 'Explain Plan');
   assert.deepEqual(plan.s.map(row => [row.t, row.c]), [['Explain Plan', 'rocketbrain.sql.explainVisual'], ['Explain Analyse', 'rocketbrain.sql.measurePlan']]);
   assert.equal(plan.s.length, 2);
+  const h2 = { ...keys, 'rocketbrain.sqlToolbarAnalysable': false, 'rocketbrain.sqlToolbarExplainHidden': true };
+  assert.match(text(h2), /Evaluate Expression…; Execute; Execute to File/);
+  assert.doesNotMatch(text(h2), /Explain Plan/);
   // A console that is no file, opened from a data source, is a console too.
   assert.equal(text({ ...repo, 'rocketbrain.profileConsole': true }).includes('Duplicate; |; '), true);
   assert.deepEqual((row => [row.c, row.e])(shown(editorMenu.items, keys).find(row => row !== '-' && row.t === 'Duplicate')),

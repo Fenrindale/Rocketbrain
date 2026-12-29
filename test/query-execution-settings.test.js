@@ -7,6 +7,28 @@ const {
   splitVisibleStatements, resolveQueryExecution
 } = require('../src/db/query-execution-settings');
 
+test('H2 Execute offers the inner SELECT first only when the caret is in that query', () => {
+  const select = 'select n from public.qa_rules where n = 7 order by n';
+  for (const prefix of ['explain ', 'EXPLAIN ANALYZE ', 'Explain /* SELECT */ Analyze // select\n']) {
+    const text = prefix + select + ';';
+    const at = (caretOffset, extra) => resolveQueryExecution({ text, dialect: 'h2', caretOffset, ...extra });
+    const ask = at(text.indexOf('qa_rules'));
+    assert.equal(ask.kind, 'reviewRequired');
+    assert.deepEqual(ask.candidates.map(c => c.sql), [select, text]);
+    assert.equal(ask.selected, 0);
+    assert.deepEqual(ask.candidates.map(c => text.slice(c.start, c.end)), [select, text]);
+    for (const offset of [2, prefix.length - 1, text.length - 1, text.length]) assert.deepEqual(at(offset).statements, [text]);
+    assert.deepEqual(at(prefix.length + 3, { selectionStart: 0, selectionEnd: text.length }).statements, [text]);
+    assert.deepEqual(at(prefix.length + 3, { dialect: 'postgresql' }).statements, [text]);
+  }
+  const sql = 'EXPLAIN SELECT 1 UNION ALL SELECT 2;', text = `select 0;\n${sql}`;
+  const ask = resolveQueryExecution({ text, dialect: 'h2', wholeScript: true, caretOffset: text.indexOf('1') });
+  assert.deepEqual(ask.candidates.map(c => c.sql), ['SELECT 1', 'SELECT 1 UNION ALL SELECT 2', sql, text]);
+  assert.equal(ask.selected, 1);
+  for (const text of ['EXPLAIN UPDATE t SET x = 1', 'EXPLAIN ANALYZE DELETE FROM t', "SELECT 'EXPLAIN SELECT 1'", 'EXPLAIN /* select */ TABLE t'])
+    assert.deepEqual(resolveQueryExecution({ text, dialect: 'h2', caretOffset: text.length - 2 }).statements, [text]);
+});
+
 test('observed Execute defaults and unsupported choices stay distinct', () => {
   assert.equal(DEFAULTS.executeCaretInside, 'Ask what to execute');
   assert.equal(DEFAULTS.executeCaretOutside, 'Nothing');
