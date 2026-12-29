@@ -41,11 +41,11 @@ function relations(list) {
   for (let i = 0; i < list.length; i++) {
     if (!RELATION.has(list[i].word) || list[i].word === 'TABLE') continue;
     for (let at = i + 1; name(at) !== undefined;) {
-      let table = name(at), schema; at++;
-      while (list[at]?.sign === '.' && list[at + 1]?.name !== undefined) { schema = table; table = list[at + 1].name; at += 2; }
+      let table = name(at), schema, catalog, tableAt = at; at++;
+      while (list[at]?.sign === '.' && list[at + 1]?.name !== undefined) { catalog = schema; schema = table; tableAt = at + 1; table = list[tableAt].name; at += 2; }
       if (list[at]?.word === 'AS') at++;
       const alias = name(at); if (alias !== undefined) at++;
-      found.push({ table, schema, alias: alias ?? table });
+      found.push({ table, schema, catalog, alias: alias ?? table, tableAt });
       if (list[at]?.sign !== ',' || list[i].word !== 'FROM') break;
       at++;
     }
@@ -68,13 +68,15 @@ function statementAt(text, offset, dialect) {
 }
 
 /** The name at the offset, or the table that the alias at the offset stands for in its statement. */
-function subjectAt(text, offset, dialect) {
+function diagramSubject(text, offset, dialect) {
   const { start, end } = statementAt(text, offset, dialect), list = tokens(text.slice(start, end), dialect), at = offset - start;
   const word = list.find(item => item.name !== undefined && item.start <= at && at <= item.end);
   if (!word) return undefined;
-  const named = relations(list).find(item => item.alias.toLowerCase() === word.name.toLowerCase());
-  return named?.table ?? word.name;
+  const tables = relations(list);
+  const named = tables.find(item => list[item.tableAt] === word) ?? tables.find(item => item.alias.toLowerCase() === word.name.toLowerCase());
+  return named ? { name: named.table, schema: named.schema, ...(named.catalog && { catalog: named.catalog }) } : { name: word.name };
 }
+const subjectAt = (...args) => diagramSubject(...args)?.name;
 
 /**
  * What can stand at the caret of a console of any engine: the columns of the tables the statement names, tables, views, aliases
@@ -129,4 +131,4 @@ function registerLiveCompletion(vscode, { dialectOf, catalogOf }) {
   }, '.');
 }
 
-module.exports = { liveCompletions, registerLiveCompletion, subjectAt, KEYWORDS };
+module.exports = { liveCompletions, registerLiveCompletion, subjectAt, diagramSubject, KEYWORDS };

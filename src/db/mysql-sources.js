@@ -4,7 +4,7 @@
 // source in front is the one `state` of the database workbench shows; every other one is asked for by its id. A source that is not known is an
 // error and never the one in front: a statement that reaches another server than the one the user sees is the worst that can happen here.
 
-const { createHash } = require('node:crypto');
+const { serverOf } = require('./catalog-origin');
 const { connectionProfile } = require('./connection-security');
 const { transportLabel } = require('./local-transport');
 const { contextOf } = require('./object-source');
@@ -167,13 +167,13 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     return record.kept.value === true;
   }
   /** Takes over what was read of a schema. `started`: contents.begin() before the read. False when it says too little to take the place of anything. */
-  function take(record, catalog, started, version) {
+  function take(record, catalog, started, version, previous) {
     const isDefault = Boolean(record.db) && catalog.database === record.database;
     readStarted.set(catalog, started); readEpoch.set(catalog, record.epoch);
     readVersion.set(catalog, version);
     if (isDefault) { Object.assign(record, { metadata: catalog, schema: objectsOf(catalog) }); record.fingerprints.clear(); }
     // Without the server's rules for names a catalog is of no use to a console.
-    if (catalog.semanticContextObserved && isName(catalog.database)) void contents.put(placeOf(record), catalog.database, catalog, started);
+    if (catalog.semanticContextObserved && isName(catalog.database)) void contents.put(placeOf(record), catalog.database, catalog, started, previous);
     else if (isDefault) tell(record, 'contents', { schema: catalog.database, from: 'read' });
     return isDefault || catalog.semanticContextObserved === true;
   }
@@ -311,6 +311,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     const db = openService(config, { sharedSessionId: ['single-shared', 'shared-introspection'].includes(config.sessionControl) ? `source-${++services}` : 'default' });
     const check = () => {
       if (attempt.stopped) throw attempt.stopped; assertOpen();
+      if (attempt.selection && (find(record.id) !== record || record.key !== savedKey || !rowOf(record.id))) throw cancelled(MOVED);
       // That the one before was disconnected meanwhile takes nothing from anybody. Another connection in its place was not there when the user asked.
       const now = seat(); if ((now !== watched || now.epoch !== before) && (maxConnected > 1 || now !== offline)) throw inTheWay(CHANGED);
     };
@@ -330,16 +331,23 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
       const tableLayoutConnection = tableLayoutConnectionKey(config, profile), database = profile?.database ?? config.database;
       // A connection that was opened before the profile was changed may lead to another server.
       const place = saved && tableLayoutConnection === tableLayoutConnectionKey(undefined, { ...saved, database }) ? { id: record.id, target: targetOf(saved) } : { id: record.id };
-      const started = contents.begin(), version = versionOf(record); let metadata = null, failure;
-      try { await db.connectMetadata(); reads({ schema: database, index: 1, count: 1 }); metadata = await db.metadata(); } catch (error) {
+      const started = contents.begin(), version = versionOf(record); let metadata = null, failure, adopted;
+      try {
+        await db.connectMetadata(); check(); reads({ schema: database, index: 1, count: 1 });
+        const job = attempt.selection;
+        if (job && (job.schemas?.[0] ?? database) === database) adopted = await adopt(db, place, database, job, check);
+        metadata = adopted?.catalog ?? await db.metadata(undefined, { remember: !!place.target });
+      } catch (error) {
         failure = failureOf(error);
         if (!saved || isKeptOut(failure) || attempt.stopped || !await answers(db)) throw error;
         const kept = await contents.schema(place, database); metadata = kept ? asLastKnown(kept) : null;
       }
       check();
       if (metadata && !failure) {
-        readStarted.set(metadata, started); readVersion.set(metadata, version);
-        if (metadata.semanticContextObserved && isName(database)) void contents.put(place, metadata.database, metadata, started);
+        const since = adopted?.started ?? started;
+        readStarted.set(metadata, since); readVersion.set(metadata, version);
+        if (metadata.semanticContextObserved && isName(database)) void contents.put(place, metadata.database, metadata, since, adopted?.previous);
+        if (adopted) attempt.selection.adopted = adopted;
       }
       if (attempt.quiet && surplusFor(record).length) throw taken();
       const inThePlace = () => [...record.db ? [record] : [], ...surplusFor(record), ...offline ? [offline] : []]; let leaving;
@@ -398,13 +406,13 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     frontWish = ++asked; if (record !== inFront) { inFront = record; tell(record, 'state', { from: 'front' }); }
     return record;
   }
-  async function connect(id, { quiet = false, front = !quiet, signal } = {}) {
+  async function connect(id, { quiet = false, front = !quiet, signal } = {}, selection) {
     const record = known(id), shown = () => front && record.db ? bringForward(id) : record; assertOpen();
     if (isReady(record)) return shown();
     const under = record.connecting;
     if (under) try { await waitFor(record, under, signal); return shown(); } catch (error) {
       // The user asks while somebody in the background tries, who may not ask for a password.
-      if (quiet || !under.quiet || under.stopped || signal?.aborted) throw error; return connect(id, { quiet, front, signal });
+      if (quiet || !under.quiet || under.stopped || signal?.aborted) throw error; return connect(id, { quiet, front, signal }, selection);
     }
     if (quiet) {
       if (record.db) throw cancelled('This data source was changed after it was connected. Connect it again.');
@@ -414,6 +422,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     }
     assertRoom(record);
     return attemptOf(record, { quiet, isFront: front, signal }, async attempt => {
+      attempt.selection = selection;
       const isDone = await profiles.connect(record.id, { quiet, signal: attempt.signal });
       if (isReady(record) || attempt.stopped) return;
       if (quiet && isDone === false) throw cancelled('Connect this data source first. It asks for a password.');
@@ -456,18 +465,49 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     // Older servers have no id of their own.
     const [[own] = []] = await ask(dialect === 'mysql' ? 'SELECT @@server_uuid' : 'SELECT @@server_uid').catch(error => { assertCurrent(); if (endsReading(failureOf(error))) throw error; return []; });
     const { kinds } = await contextOf(async () => ({ rows: [[String(version), database]] })), truncated = found.length > MAX_NAMES, names = found.slice(0, MAX_NAMES);
-    void contents.putHead(place, { server: own ? createHash('sha256').update(JSON.stringify(['rocketbrain-server', dialect, String(own)])).digest('hex') : undefined, dialect, serverVersion: String(version),
+    void contents.putHead(place, { server: own ? serverOf(dialect, own) : undefined, dialect, serverVersion: String(version),
       sqlMode: String(mode).split(',').filter(Boolean), tableNameCaseSensitive: isSensitive, names, truncated, kinds }, started);
     const has = new Set(names.map(name => isSensitive ? name : name.toLowerCase())), isGone = name => !truncated && name !== database && !has.has(isSensitive ? name : name.toLowerCase());
     const gone = (before?.names ?? []).filter(isGone); if (gone.length) void contents.drop(place, gone);
     return { isGone };
   }
-  /** Only merge into a catalog from this metadata connection. The service
-   * checks its connection identity again before and after every query. */
+  /** Only an explicit selection may use a previous login's structure. Force
+   * Refresh of a source, normal connects and background DDL keep full reads. */
+  async function adopt(db, place, schema, job, assertCurrent) {
+    if (!job.names?.length || job.names.length > MAX_CHOSEN || job.quiet || job.expectedEpoch !== undefined ||
+        !place.target || !db.adoptCatalog || !contents.startedAt) return;
+    const before = await contents.schema(place, schema), started = contents.startedAt(place, schema, before);
+    assertCurrent();
+    if (!before || started === undefined || !job.waiters || job.stopped) return;
+    const check = () => {
+      assertCurrent();
+      if (job.stopped) throw job.stopped;
+      if (!job.waiters) throw cancelled(NOT_READ);
+      if (contents.startedAt(place, schema, before) !== started) throw Error('The saved schema changed during refresh.');
+    };
+    try {
+      const found = await db.adoptCatalog({ before, schema, names: job.names, assertCurrent: check });
+      check();
+      if (!found.full) return { ...found, started, previous: before };
+    } catch (error) {
+      assertCurrent();
+      if (error?.code) throw error;
+    }
+  }
+  /** A live base is accepted only by the service that read it. A saved base
+   * needs a separate check against the current server and effective account. */
   async function readObjects(record, job, schema, assertCurrent) {
     const { db } = record, own = schema === record.database;
     const before = catalogOf(record, schema);
-    if (!before || readEpoch.get(before) !== record.epoch || job.names?.length > MAX_CHOSEN) return undefined;
+    if (job.names?.length > MAX_CHOSEN) return undefined;
+    if (!before || readEpoch.get(before) !== record.epoch) {
+      if (own) return;
+      const version = versionOf(record), found = await adopt(db, record.place, schema, job, assertCurrent);
+      assertCurrent();
+      if (!found) return;
+      take(record, found.catalog, found.started, version, found.previous);
+      return found.report;
+    }
     if (own ? !isWhole(record) : contents.staleReason(placeOf(record), schema)) return undefined;
     const started = job.names && readStarted.get(before) || contents.begin(), version = versionOf(record); let found;
     try {
@@ -478,7 +518,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
       assertCurrent(); if (error?.code) throw error; return undefined;
     }
     assertCurrent(); if (found.full) return undefined;
-    take(record, found.catalog, started, version);
+    take(record, found.catalog, started, version, job.names ? before : undefined);
     if (own) record.fingerprints = found.fingerprints;
     return found.report;
   }
@@ -492,15 +532,25 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
       const session = record.db.getMetadataSessionState();
       if (!session.connected || session.needsReconnect || session.outcomeUnknown) throw cancelled(DISCONNECTED);
       if (session.inTransaction) throw inTheWay(BUSY);
-    } else await connect(record.id, { quiet: job.quiet, front: job.front });
+    } else await connect(record.id, { quiet: job.quiet, front: job.front }, job.names ? job : undefined);
     if (job.stopped) throw job.stopped; if (!record.db) throw cancelled(DISCONNECTED);
     if (record.work.size) throw inTheWay('Finish the current database operation before refreshing metadata.');
     const { db, database } = record, guard = guardOf(record), result = { read: [], failed: [], gone: [], report: undefined };
-    const assertCurrent = () => { if (job.stopped) throw job.stopped; if (!guard()) throw cancelled(DISCONNECTED); };
+    const assertCurrent = () => {
+      if (job.stopped) throw job.stopped;
+      if (!guard()) throw cancelled(DISCONNECTED);
+      if (job.names && record.place?.target && (find(record.id) !== record || !isReady(record) || !rowOf(record.id))) throw cancelled(MOVED);
+    };
     record.work.add(READING); record.reading = job; tell(record, 'state');
     try {
       let schemas = job.schemas ?? (job.names || job.incremental ? [database] : [...new Set([database, ...shownOf(record)])].filter(isName));
-      if (!wasConnected && isWhole(record) && schemas.includes(database)) { result.read.push(database); schemas = schemas.filter(schema => schema !== database); }
+      if (!wasConnected && isWhole(record) && schemas.includes(database)) {
+        if (job.adopted?.catalog === record.metadata) {
+          result.report = job.adopted.report;
+          record.fingerprints = job.adopted.fingerprints;
+        }
+        result.read.push(database); schemas = schemas.filter(schema => schema !== database);
+      }
       else if (job.names || job.incremental && schemas[0] === database) {
         const schema = schemas[0];
         job.at = { schema, index: 1, count: 1 }; tell(record, 'state');
@@ -516,7 +566,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
         job.at = { schema, index: index + 1, count: schemas.length }; tell(record, 'state');
         const started = contents.begin(), version = versionOf(record);
         try {
-          const catalog = await db.metadata(schema); assertCurrent();
+          const catalog = await db.metadata(schema, { remember: !!record.place.target }); assertCurrent();
           if (!take(record, catalog, started, version)) throw Error('Server SQL mode and identifier rules could not be observed.');
           result.read.push(schema);
         } catch (error) {

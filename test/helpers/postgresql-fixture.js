@@ -73,7 +73,10 @@ async function startPostgreSqlFixture(bin) {
     assert.deepEqual(tag, { kind: marker, id });
     assert.equal(path.dirname(await fs.realpath(folder)), root);
     if (child && !exited) {
-      try { await run(program('pg_ctl'), ['stop', '-D', data, '-m', 'fast', '-w', '-t', '10'], { cwd: alias, env, timeout: 12000 }); }
+      // A fast shutdown still waits for the final checkpoint. Let pg_ctl finish
+      // that work before killing the parent and leaving its workers behind.
+      const seconds = process.platform === 'win32' ? 30 : 10;
+      try { await run(program('pg_ctl'), ['stop', '-D', data, '-m', 'fast', '-w', '-t', String(seconds)], { cwd: alias, env, timeout: seconds * 1000 + 2000 }); }
       catch { child.kill('SIGKILL'); }
       const halted = await Promise.race([exit.then(() => true), pause(4000, false, { ref: false })]);
       assert.equal(halted, true, 'The owned PostgreSQL process did not exit.');

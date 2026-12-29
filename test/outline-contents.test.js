@@ -9,6 +9,9 @@ const { gunzipSync, gzipSync } = require('node:zlib');
 const test = require('node:test');
 const { createSourceContents } = require('../src/db/source-contents');
 const { sqliteTarget, jdbcTarget } = require('../src/db/kept-outline');
+const { outlineDiagram } = require('../src/db/outline-diagram');
+const { buildDiagram } = require('../src/db/schema-erd');
+const { registerSchemaDiagrams } = require('../src/db/schema-erd-vscode');
 const { createSqliteProfileTree } = require('../src/db/sqlite-profile-tree');
 const { createLiveConsoles } = require('../src/db/live/live-consoles');
 const { createSqliteSource } = require('../src/db/live/sqlite-source');
@@ -59,6 +62,11 @@ test('a missing saved SQLite file leaves its outline after restart, but opening 
   const second = start();
   const found = await second.rows();
   assert.equal(found.find(item => item.label === 'books').description, 'last known');
+  const last = await second.tree.diagramOutline(row.id, row.revision);
+  assert.equal(last.lastKnown, true);
+  const { catalog } = outlineDiagram({ dialect: 'sqlite' }, last);
+  assert.deepEqual(buildDiagram(catalog).nodes.map(node => node.name), ['books', 'loans', 'titles']);
+  assert.equal(await second.tree.diagramOutline(row.id, 'other'), undefined);
   assert.deepEqual(await second.tree.schemaDocumentation(row.id, 'main'), at);
   assert.deepEqual((await second.tree.search('title', ['column'])).map(hit => hit.schema), ['main.books', 'main.titles']);
   assert.deepEqual((await second.tree.search('title', ['index', 'constraint'])).map(hit => hit.name), ['title_index', 'title_length']);
@@ -87,6 +95,47 @@ test('a missing saved SQLite file leaves its outline after restart, but opening 
   assert.equal(await start().contents.outline(source), undefined);
 });
 
+test('a SQLite diagram survives a file disappearing after the tree was read and checks what came back before opening data', async t => {
+  const { start, file, adapter, row } = await fixture(t);
+  const { tree, rows } = start(), opened = [], sent = [], errors = [], commands = new Map();
+  const quiet = () => ({ dispose() {} });
+  let send;
+  const editor = { ...vscode, ViewColumn: { One: 1 }, commands: { registerCommand(id, fn) { commands.set(id, fn); return quiet(); } },
+    window: { showErrorMessage: error => errors.push(error), createWebviewPanel: () => ({
+      webview: { onDidReceiveMessage(fn) { send = fn; return quiet(); }, postMessage(message) { sent.push(message); } },
+      onDidDispose: quiet, dispose() {} }) } };
+  const database = { onDidChangeDatabase: quiet, openLiveTable: ({ table }) => opened.push(table) };
+  const live = createLiveConsoles({ sqliteAdapter: adapter, sqliteTree: tree, database });
+  live.diagramOutline = item => tree.diagramOutline(item.id, item.revision);
+  const tools = registerSchemaDiagrams({ workspaceState: { get: (_key, fallback) => fallback } }, editor, { database, live: () => live });
+  t.after(() => tools.dispose());
+  const books = (await rows()).find(object => object.label === 'books');
+  const diagram = () => commands.get('rocketbrain.schema.diagram')(books);
+  await fs.rename(file, file + '.away');
+  const saved = await diagram();
+  assert.deepEqual(errors, []);
+  assert.equal(saved.diagram.lastKnown, true);
+  assert.deepEqual(saved.diagram.nodes.map(node => node.name), ['books', 'loans']);
+  await send({ type: 'refresh', token: saved.token });
+  assert.equal(sent.at(-1).type, 'error');
+  await assert.rejects(fs.stat(file), { code: 'ENOENT' });
+  await fs.rename(file + '.away', file);
+  await send({ type: 'openTable', token: saved.token, name: 'books' });
+  assert.equal(sent.at(-1).type, 'diagram');
+  assert.equal(sent.at(-1).diagram.lastKnown, undefined);
+  assert.deepEqual(opened, ['books']);
+  await fs.rename(file, file + '.away');
+  const next = await diagram();
+  assert.equal(next.diagram.lastKnown, true);
+  await fs.rename(file + '.away', file);
+  const db = new DatabaseSync(file);
+  try { db.exec('drop table loans; drop table books; create view books as select 1 as id'); } finally { db.close(); }
+  await send({ type: 'openTable', token: next.token, name: 'books' });
+  assert.equal(sent.at(-1).type, 'stale');
+  assert.deepEqual(opened, ['books']);
+  assert.equal(live.find(row.id).active(), true);
+});
+
 test('a JDBC outline keeps identifiers across restarts but no settings, comments or object definitions', async t => {
   const { start, disk } = await fixture(t);
   const row = { id: 'private-id', engine: 'postgresql', server: 'private-url', revision: 'private-login' };
@@ -102,6 +151,8 @@ test('a JDBC outline keeps identifiers across restarts but no settings, comments
   await first.putJdbcDetail(source, started, target, { columns: [{ name: 'num', type: 'integer', comment: 'private-comment', defaultValue: 'private-default' },
     { name: 'price', type: 'DECIMAL(10, 2)' }, { name: 'state', type: "ENUM('private-state')" }],
     keys: [{ primary: true, name: 'pk', columns: ['num'] }, { name: 'expression', columns: ['private-expression'] }],
+    foreignKeys: [{ name: 'outside', schema: 'archive', table: 'books', columns: ['num'], referenced: ['num'], extra: 'private-extra' },
+      { name: 'unknown', table: 'books', columns: ['num'], referenced: ['num'] }],
     indexes: [{ name: 'expression', columns: ['private-expression'] }], checks: [{ name: 'positive', text: 'private-check' }],
     triggers: [{ name: 'charge', event: 'private-trigger' }], viewDefinition: 'private-view' });
   await first.putJdbcDetail(source, started, target, { columns: [] });
@@ -114,6 +165,9 @@ test('a JDBC outline keeps identifiers across restarts but no settings, comments
   assert.deepEqual(item, { name: 'books', kind: 'TABLE', schema: 'public', catalog: null });
   assert.deepEqual(detail.columns.map(column => [column.name, column.type]), [['num', 'integer'], ['price', 'DECIMAL(10, 2)'], ['state', '']]);
   assert.deepEqual(detail.keys.map(key => key.name), ['pk']);
+  const picture = outlineDiagram({ id: row.id, dialect: 'postgresql' }, { ...saved, ticket: 'only-in-this-window' });
+  assert.equal(picture.partial, true);
+  assert.deepEqual(buildDiagram(picture.catalog).edges.map(edge => [edge.name, edge.parentSchema, edge.parentVisible]), [['outside', 'archive', false]]);
   assert.equal(detail.keysTruncated, true);
   assert.equal(detail.indexesTruncated, true);
   assert.deepEqual(detail.checks, [{ name: 'positive' }]);

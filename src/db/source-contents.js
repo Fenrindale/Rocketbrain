@@ -13,6 +13,7 @@ const zlib = require('node:zlib');
 const { replaceFile } = require('../replace-file');
 const { normalizeLocalTransport, transportKey } = require('./local-transport');
 const { keepOutline, keepJdbcDetail, sameJdbcObject } = require('./kept-outline');
+const { originOf, rememberOrigin } = require('./catalog-origin');
 
 const gzip = promisify(zlib.gzip), gunzip = promisify(zlib.gunzip), pause = time => new Promise(done => setTimeout(done, time));
 // schema: one of them unpacked, total: all files, days: so long may a source lie unused.
@@ -174,12 +175,21 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
       if (!isOwn(slot, found)) found = undefined;
       else if (name === undefined) value = { ...keepHead(found), readAt: found.readAt };
       else if (name === OUTLINE) value = keepOutline(found.catalog);
-      else if (found.catalog?.database === name && isCatalog(found.catalog)) value = found.catalog;
+      else if (found.catalog?.database === name && isCatalog(found.catalog)) {
+        value = found.catalog;
+        if (isHash(found.server) && isHash(found.stamp)) {
+          value = keepCatalog(value);
+          rememberOrigin(value, { server: found.server, stamp: found.stamp }, []);
+        }
+      }
     } catch { /* cut off, or something else */ }
     // At the same address another server answers since: what the one before held is not shown for it.
     if (value && typeof name === 'string') { const head = slotIn(slot.folder, undefined), { server } = await load(head) ?? {}; if (server && found.server && server !== found.server && found.started < head.started) value = undefined; }
+    if (slot.isGone || isLeaving(slot) || file.identity === slot.seen) return;
+    if (!value) { if (slot.value === undefined) slot.seen = file.identity; return; }
+    if (slot.value !== undefined && (isLater(slot.started, found.started) || isAhead(found.started) && !isAhead(slot.started) ||
+        slot.started === found.started && slot.readAt === found.readAt && typeof name !== 'string')) return;
     slot.seen = file.identity;
-    if (!value || slot.isGone || isLeaving(slot) || slot.value !== undefined && (isLater(slot.started, found.started) || isAhead(found.started) && !isAhead(slot.started) || slot.started === found.started && slot.readAt === found.readAt)) return;
     if (found.started > slot.stale?.at) slot.stale = undefined;
     Object.assign(slot, { value, started: found.started, readAt: found.readAt }); tell(slot.folder.id, name, 'disk');
   }
@@ -202,14 +212,16 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
     let bytes;
     if (name === undefined) bytes = Buffer.from(JSON.stringify({ format: HEAD, ...own, started, ...value }));
     else {
+      const origin = originOf(value);
       const text = name === OUTLINE ? JSON.stringify({ format: formatOf(name), ...own, started, readAt, catalog: value }) :
-        JSON.stringify({ format: SCHEMA, ...own, server: (await load(slotIn(folder, undefined)))?.server, schema: name, started, readAt, catalog: keepCatalog(value) });
+        JSON.stringify({ format: SCHEMA, ...own, server: origin?.server ?? (await load(slotIn(folder, undefined)))?.server, stamp: origin?.stamp,
+          schema: name, started, readAt, catalog: keepCatalog(value) });
       if (Buffer.byteLength(text) > limits.schema) { log('A schema is too large to be kept. It is read again after a restart.'); return; }
       bytes = await gzip(text);
     }
     const put = async () => {
       // While this was packed the slot may have got a read that began later: from the file of another window, or from here, and that one is written next.
-      if (slot.isGone || isLater(slot.started, started)) return;
+      if (slot.isGone || slot.value !== value || isLater(slot.started, started)) return;
       // Another window may have written a read that began later.
       if (await identityAt(file) !== slot.seen) {
         let there;
@@ -218,7 +230,10 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
           // Corrupt data may be replaced. A locked file could hold a newer read.
           if (BUSY.includes(error.code)) throw error;
         }
-        if (isOwn(slot, there) && isLater(there.started, started)) return;
+        // Two windows may have refreshed different tables of the same full
+        // read. A partial copy based on the old file cannot replace its peer.
+        if (isOwn(slot, there) && (isLater(there.started, started) ||
+            typeof name === 'string' && there.started === started && value.refresh?.mode === 'object')) return;
       }
       // The folder says whose it is even when the names of the schemas were never read.
       if (name !== undefined) await fs.promises.writeFile(path.join(folder.directory, HEAD_FILE), JSON.stringify({ format: HEAD, ...own }), { flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });
@@ -289,6 +304,11 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
     peekHead: source => known(source, undefined)?.value,
     schema: async (source, name) => isName(name) ? load(slotOf(source, name)) : undefined,
     peek: (source, name) => isName(name) ? known(source, name)?.value : undefined,
+    // A selected-object refresh must not advance the start of the full read.
+    startedAt(source, name, catalog) {
+      const slot = isName(name) ? known(source, name) : undefined;
+      if (slot && slot.value === catalog && !slot.stale && !slot.isGone && !isLeaving(slot) && !isAhead(slot.started)) return slot.started;
+    },
     /** Whether a schema is there after a restart too: what waits is written first, and then the file answers. Without a folder the memory does. */
     async has(source, name) {
       const slot = isName(name) ? slotOf(source, name) : undefined;
@@ -320,9 +340,12 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
       return take(slot, { ...slot.value, objects }, started);
     },
     putHead(source, head, started) { const readAt = now(); return take(slotOf(source, undefined), { ...keepHead(head), readAt }, started, readAt); },
-    put(source, name, catalog, started) {
+    put(source, name, catalog, started, previous) {
       if (!isName(name) || catalog?.database !== name || (catalog.scope ?? 'database') !== 'database') { log('Contents that are not those of the schema were not kept.'); return Promise.resolve(); }
-      return take(slotOf(source, name), catalog, started);
+      const slot = slotOf(source, name);
+      // A disk check may already have picked up the other window's copy.
+      if (previous && slot?.value !== previous) return Promise.resolve();
+      return take(slot, catalog, started);
     },
     markStale(source, name, reason) { const slot = isName(name) ? slotOf(source, name) : undefined; if (!slot) return; slot.stale = { reason: String(reason ?? ''), at: begin() }; tell(slot.folder.id, name, 'stale'); },
     /** Why the contents of a schema are only the last known ones: what markStale was given. Undefined when they are as they were read. */

@@ -10,6 +10,7 @@ const { runsAgain } = require('./run-again');
 const { operationOf, outcomeOf, driverActivity } = require('./activity-log');
 const { readMetadata, attachCheckMetadata, readForeignKeyTargetCatalog, readRelationshipJoinCatalog } = require('./metadata');
 const { readCatalogRefresh } = require('./catalog-refresh');
+const { canReuse, hasRetainedObjects, originOf, observeOrigin, rememberOrigin } = require('./catalog-origin');
 const { readRelatedCatalog } = require('./related-rows');
 const { readJoinCatalog } = require('./join-catalog');
 const { isolationLevel, serverIsolationLevel } = require('./transaction-isolation');
@@ -2031,9 +2032,9 @@ class MysqlService {
   isCurrentCatalog(catalog) {
     const session = this._metadataSession;
     return session.connected && !session.needsReconnect && !session.outcomeUnknown && !session.inTransaction &&
-      !session.temporaryNames && this._catalogConnections.get(session.connection)?.has(catalog) === true;
+      !session.temporaryNames && !hasRetainedObjects(catalog) && this._catalogConnections.get(session.connection)?.has(catalog) === true;
   }
-  async metadata(database = this._options.database) {
+  async metadata(database = this._options.database, { remember = false } = {}) {
     this._assertOpen();
     let connection, lost;
     const stopped = this._stoppedReads, isStopped = () => stopped !== this._stoppedReads;
@@ -2061,6 +2062,12 @@ class MysqlService {
     }catch{catalog.semanticContextObserved=false;catalog.warnings.push({area:'semanticContext',message:'Server SQL mode and identifier rules could not be observed.'});}
     if (catalog.semanticContextObserved) {
       await attachCheckMetadata(read, catalog);
+      // A shared console can switch roles between metadata statements.
+      if (remember && catalog.complete && !lost && this._metadataSession !== this._sessions.get(this._sharedSessionId)) {
+        const origin = await observeOrigin(read, catalog).catch(() => undefined);
+        const session = this._metadataSession;
+        if (origin && !session.inTransaction && !session.temporaryNames && !session.outcomeUnknown) rememberOrigin(catalog, origin);
+      }
       if (connection && connection === this._metadataSession.connection) this._rememberCatalog(connection, catalog);
     }
     if (lost || connection && connection !== this._metadataSession.connection) {
@@ -2109,7 +2116,38 @@ class MysqlService {
     assertCurrent();
     const result = await this._relationshipCatalog(readCatalogRefresh, { ...request, assertCurrent });
     assertCurrent();
-    if (!result.full) this._rememberCatalog(connection, result.catalog);
+    if (!result.full) {
+      this._rememberCatalog(connection, result.catalog);
+      const retained = hasRetainedObjects(request.before) && (request.names || !result.catalog.complete || result.report.failed.length);
+      rememberOrigin(result.catalog, originOf(request.before), retained ? result.report.refreshed : undefined, request.before);
+    }
+    return result;
+  }
+  /** Refresh selected objects on a verified base. The base itself never becomes
+   * a live catalog, and no fingerprints survive the change of connection. */
+  async adoptCatalog({ before, schema = this._options.database, names, assertCurrent }) {
+    this._assertOpen();
+    const session = this._metadataSession, { connection } = session, stopped = this._stoppedReads;
+    const safe = () => connection && session === this._metadataSession && session !== this._sessions.get(this._sharedSessionId) && session.connection === connection &&
+      session.connected && !session.inTransaction && !session.temporaryNames && !session.needsReconnect && !session.outcomeUnknown;
+    if (!names?.length || !safe() || !canReuse(before, schema)) return { full: true };
+    const check = () => {
+      assertCurrent?.();
+      if (this._disposed || stopped !== this._stoppedReads || !safe()) throw fail('ROCKETBRAIN_CANCELLED', 'The metadata session changed during refresh.');
+    };
+    const origin = originOf(before);
+    const matches = async () => {
+      check();
+      const seen = await observeOrigin((sql, values) => this._metadataQuery(sql, values), before).catch(() => undefined);
+      check();
+      return seen?.server === origin.server && seen.stamp === origin.stamp;
+    };
+    if (!await matches()) return { full: true };
+    const result = await this._relationshipCatalog(readCatalogRefresh, { before, schema, names, assertCurrent: check });
+    check();
+    if (result.full || result.report.failed.length || !result.catalog.complete || !await matches()) return { full: true };
+    rememberOrigin(result.catalog, origin, result.report.refreshed);
+    this._rememberCatalog(connection, result.catalog);
     return result;
   }
   relatedRowsCatalog(request) { return this._relationshipCatalog(readRelatedCatalog, request); }

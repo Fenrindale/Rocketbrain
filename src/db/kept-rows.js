@@ -5,6 +5,7 @@
 // names its source, its connection and its schema: an action that takes one has to go there and nowhere else (db/live-row.js).
 
 const { mysqlDetail } = require('./mysql-tree-detail');
+const { isRetainedTable } = require('./catalog-origin');
 
 const MOVED = 'The settings of this data source were changed after it was connected. These are the objects of the server before. Refresh reads the new one.';
 const NOT_READ = 'Not introspected';
@@ -190,7 +191,8 @@ function createKeptRows(vscode, { sources, rows, options, catalog = () => undefi
     const stale = staleIn(record, schema, found), tables = rows.sorted(tablesIn(record, schema, found).filter(({ kind }) => !wanted || kind === wanted));
     if (!isDefault) takeOver(() => tables.map(({ kind, name }) => [idOf(record, schema, kind, name), tableIdOf(record, schema, name)]));
     return rows.prefixed(parent, tables, (self, table) => {
-      const reason = stale(table.name);
+      const reason = stale(table.name) ?? (record.db && isRetainedTable(found, table.name) ?
+        'This object was read on a previous connection. Refresh it to check its current structure.' : undefined);
       return Object.assign(newTable(table.name), { id: tableIdOf(record, schema, table.name), kind: 'table', table, parent: self, iconPath: new vscode.ThemeIcon('table'),
         contextValue: `rocketbrain.${table.kind}${end}`, description: commentsInsteadOfDetails && table.comment || (reason === undefined ? undefined : 'last known'), ...reason && { tooltip: reason }, ...binding,
         children() { return below(this, partRows); } });

@@ -479,7 +479,14 @@ class LiveConsoleService {
   }
 
   /** Where the reader finds the tables of a database, or of the one it is in itself. */
-  _place(connection, database) {
+  _place(connection, database, diagram) {
+    // SQL Server's console switches catalogs, but its tree and diagrams
+    // group tables by schema inside that catalog.
+    if (diagram && this.dialect === 'sqlserver') {
+      const { catalog, schema } = connection.state(), name = database || schema;
+      if (!name || !catalog || diagram.catalog && diagram.catalog !== catalog) throw Error('Choose a schema in the connected SQL Server database.');
+      return { name, where: { catalog, schema: name } };
+    }
     const name = database ?? this._name(connection.state());
     return { name, where: this._source.switches === 'catalog' ? { catalog: name } : { catalog: connection.state().catalog ?? '', schema: name } };
   }
@@ -488,13 +495,17 @@ class LiveConsoleService {
    * of the tables comes with its columns, and those of `named`; the others are `unread`. `all` reads every column, for what works on whole tables.
    * The drivers of Oracle, H2 and Derby list the synonyms with the tables, often without columns, and HSQLDB is asked for them.
    */
-  async metadata(database, { named = [], all: isWhole = false } = {}) {
+  async metadata(database, { named = [], all: isWhole = false, diagram } = {}) {
     this._open();
-    const connection = await this._reader(), { name, where } = this._place(connection, database);
+    const connection = await this._reader(), { name, where } = this._place(connection, database, diagram);
     const { tables: listed, truncated } = await connection.tables({ ...where, limit: MOST_TABLES }); if (this.dialect === 'hsqldb') listed.push(...await synonymsOf(connection, name));
     // Firebird keeps its own tables beside those of the user, and its driver names them first.
     const isOfSystem = item => /^SYSTEM\b/u.test(item.kind ?? ''), system = listed.filter(isOfSystem), tables = system.length ? [...listed.filter(item => !isOfSystem(item)), ...system] : listed;
     const { columns, truncated: isCut } = isWhole || tables.length <= TABLES_AHEAD ? await connection.columns({ ...where, limit: isWhole ? MOST_COLUMNS : COLUMNS_AHEAD }) : { columns: [], truncated: true };
+    if (diagram && this.dialect === 'sqlserver') {
+      const outside = item => item.catalog !== where.catalog || item.schema !== where.schema;
+      if (tables.some(outside) || columns.some(outside)) throw Error('The driver returned objects outside the selected schema.');
+    }
     const objects = new Map(tables.map(item => [item.name, { name: item.name, kind: /VIEW/u.test(item.kind ?? '') ? 'view' : 'table', comment: item.comment, columns: [], indexes: [], foreignKeys: [], checks: [], ...(item.virtual && { virtual: true }), ...(isOfSystem(item) && { system: true }), ...(/SYNONYM/u.test(item.kind ?? '') && { synonym: true }) }]));
     // Which columns are the key decides in PostgreSQL what may stand beside a GROUP BY. Its driver tells the keys of a schema at once, the others would be asked for each table.
     const keys = this.dialect === 'postgresql' && !isCut && connection.schemaKeys ? await connection.schemaKeys(where).catch(error => { if (connection.closed()) throw error; }) : undefined;
@@ -513,7 +524,8 @@ class LiveConsoleService {
     };
     const programs = await readNames('routines'), counters = await readNames('sequences'), types = await readNames('types');
     const all = [...objects.values()], hasUnread = all.some(item => item.unread);
-    const catalog = { database: name, dialect: this.dialect, ...(this.dialect === 'h2' && connection.server.names && { naming: connection.server.names }),
+    const catalog = { database: name, dialect: this.dialect, ...(diagram && this.dialect === 'sqlserver' && { catalog: where.catalog }),
+      ...(this.dialect === 'h2' && connection.server.names && { naming: connection.server.names }),
       serverVersion: connection.server.version, revision: this._revision, loadedAt: new Date().toISOString(), scope: 'database', visibility: 'current-account',
       tables: all.filter(item => item.kind !== 'view'), views: all.filter(item => item.kind === 'view'), routines: programs?.routines ?? [], triggers: [],
       ...(counters && { sequences: counters.sequences }), ...(types && { types: types.types }),
@@ -540,9 +552,9 @@ class LiveConsoleService {
     return found;
   }
   /** The foreign keys of tables of the database that metadata read, one table after the other: { table: [link] }. */
-  async foreignKeys(names, database) {
+  async foreignKeys(names, database, diagram) {
     this._open();
-    const connection = await this._reader(), { where } = this._place(connection, database), found = {};
+    const connection = await this._reader(), { where } = this._place(connection, database, diagram), found = {};
     if (!connection.links) return found;
     for (const table of names) found[table] = await connection.links({ ...where, table }).catch(() => []);
     return found;

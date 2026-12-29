@@ -23,7 +23,8 @@ const ACTIONS = {
   refresh: ['rocketbrain.db.explorer.refresh', 'column', 'table', 'catalogObject', 'schema', 'catalogSchema', 'profile'],
   documentation: ['rocketbrain.sql.documentationFromExplorer', 'column', 'table'], sqlGenerator: ['rocketbrain.db.explorer.sqlGenerator', 'table'],
   selectSchema: ['rocketbrain.db.explorer.selectSchema', 'profile'], generatePojos: ['rocketbrain.db.explorer.generatePojos', 'table'], importData: ['rocketbrain.db.explorer.importData', 'table'],
-  diagram: ['rocketbrain.db.explorer.diagram', 'column', 'table', 'schema'], diagramPopup: ['rocketbrain.db.explorer.diagramPopup', 'column', 'table', 'schema'],
+  diagram: ['rocketbrain.db.explorer.diagram', 'column', 'table', 'catalogObject', 'schema', 'catalogSchema'],
+  diagramPopup: ['rocketbrain.db.explorer.diagramPopup', 'column', 'table', 'catalogObject', 'schema', 'catalogSchema'],
   diagnosticFiles: ['rocketbrain.db.explorer.generateIntrospectorDiagnostics', 'profile']
 };
 const WORDS = { foreignKey: 'foreign key' };

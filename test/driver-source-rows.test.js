@@ -14,6 +14,7 @@ const { schemasOf } = require('../src/db/engine-tree');
 const { defaults } = require('../src/db/explorer-view-options');
 const { registerJdbc } = require('../src/db/jdbc-vscode');
 const { createJdbcSearch } = require('../src/db/jdbc-search');
+const { registerSchemaDiagrams } = require('../src/db/schema-erd-vscode');
 const { createSourceContents } = require('../src/db/source-contents');
 const { createJdbcSources } = require('../src/db/live/jdbc-source');
 const { createLiveConsoles } = require('../src/db/live/live-consoles');
@@ -103,6 +104,58 @@ const shop = (more = {}) => ({ crate: { columns: columns('id', 'title') }, lamp:
 
 for (const [name, source, at, connect] of [['a driver of the user', 'shop', { catalog: 'shop', schema: 'main' }, async app => { await app.connect(await app.save('shop', DUCK)); }],
   ['a PostgreSQL profile', 'reports', { catalog: 'reports', schema: 'public' }, app => app.connectProfile()]]) {
+  test(`${name}: the disconnected diagram uses saved columns and checks the table again on double click`, async t => {
+    const store = engine(at, shop()), app = explorer(t, { jdbc: store }), contents = createSourceContents();
+    t.after(() => contents.dispose());
+    const { vscode, database, live, commands } = app;
+    const search = createJdbcSearch({ live, jdbc: app.jdbc, contents, trusted: () => vscode.workspace.isTrusted, execute: vscode.commands.executeCommand });
+    app.jdbc.attachOutlines(search.kept);
+    live.diagramOutline = search.kept.read;
+    live.openDiagramObject = search.open;
+    const quiet = () => ({ dispose() {} }), panels = [];
+    database.onDidChangeDatabase = quiet;
+    vscode.ViewColumn = { One: 1 };
+    vscode.window.createWebviewPanel = (_type, title) => {
+      const panel = { title, sent: [], webview: { onDidReceiveMessage(fn) { panel.receive = fn; return quiet(); }, postMessage(message) { panel.sent.push(message); } },
+        onDidDispose: quiet, dispose() {} }; panels.push(panel); return panel;
+    };
+    const tools = registerSchemaDiagrams({ workspaceState: { get: (_key, fallback) => fallback } }, vscode, { database, live: () => live });
+    t.after(() => tools.dispose());
+    await connect(app);
+    const active = live.rows().find(row => row.active());
+    await (await app.row(source, at.schema, 'tables', 'lamp')).details();
+    await live.close(active);
+    const diagram = commands.get('rocketbrain.schema.diagram');
+    const object = await app.row(source, at.schema, 'tables', 'lamp');
+    assert.equal(app.tree.getTreeItem(object).contextValue, 'rocketbrain.jdbcOutline');
+    const lamp = await diagram(object);
+    assert.deepEqual(app.errors, []);
+    assert.deepEqual([lamp.diagram.focus, lamp.diagram.nodes[0].columns[0].name, lamp.diagram.lastKnown, lamp.diagram.partial], ['lamp', 'id', true, true]);
+    const schema = await app.row(source, at.schema);
+    assert.equal(app.tree.getTreeItem(schema).contextValue, 'rocketbrain.jdbcOutline');
+    const all = await diagram(schema);
+    assert.deepEqual(all.diagram.nodes.map(node => node.name), ['crate', 'lamp', 'tall']);
+    assert.equal(panels[1].title, at.schema);
+    await panels[1].receive({ type: 'ready' });
+    assert.doesNotMatch(JSON.stringify(panels[1].sent), /ticket|objectIndex|jdbc:|reader|secret|127\.0\.0\.1/iu);
+    assert.deepEqual(store.asked, ['catalog', 'lamp']);
+    assert.equal(active.active(), false);
+    const signIn = commands.get(active.open);
+    let dismissed = 0;
+    commands.set(active.open, () => { dismissed++; });
+    await panels[0].receive({ type: 'refresh', token: lamp.token });
+    await panels[0].receive({ type: 'openTable', token: lamp.token, name: 'lamp' });
+    assert.equal(dismissed, 2);
+    assert.deepEqual([panels[0].sent, app.opened, app.errors], [[], [], []]);
+    assert.equal(active.active(), false);
+    commands.set(active.open, signIn);
+    store.known.delete('lamp');
+    store.known.set('lamp', { columns: columns('id') });
+    await panels[0].receive({ type: 'openTable', token: lamp.token, name: 'lamp' });
+    assert.deepEqual(app.opened, [[source, at.schema, 'lamp']]);
+    assert.deepEqual(store.asked, ['catalog', 'lamp', 'catalog']);
+  });
+
   test(`${name}: disconnected Explorer rows and search reconnect only on Open Data and check the new object number`, async t => {
     const store = engine(at, shop(), { names: { routines: [{ name: 'charge', type: 'FUNCTION' }], sequences: [{ name: 'receipt' }] } });
     const app = explorer(t, { jdbc: store }), contents = createSourceContents();

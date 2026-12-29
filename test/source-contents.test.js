@@ -38,6 +38,27 @@ async function place(t) {
   return { root, base, start, files, schemas, textOf, lines, events };
 }
 
+test('selections in two windows cannot replace a peer update from the same full read', async t => {
+  const { start, lines } = await place(t), source = sourceOf(profileOf(ONE)), now = () => 1000;
+  const first = start({ now }), second = start({ now });
+  const original = await catalogOf('shop'), started = first.begin();
+  await first.put(source, 'shop', original, started);
+  const shared = await second.schema(source, 'shop');
+  const change = (before, name) => ({ ...before, tables: [{ ...before.tables[0], name }], refresh: { mode: 'object' } });
+  const changed = change(original, 'updated');
+  await first.put(source, 'shop', changed, started, original);
+  const late = change(shared, 'obsolete');
+  await second.put(source, 'shop', late, started, shared);
+  assert.equal((await start().schema(source, 'shop')).tables[0].name, 'updated');
+  await second.check();
+  assert.equal(second.peek(source, 'shop').tables[0].name, 'updated');
+  await second.put(source, 'shop', change(late, 'also_obsolete'), started, late);
+  assert.equal(second.peek(source, 'shop').tables[0].name, 'updated');
+  await first.put(source, 'shop', change(changed, 'newer'), started, changed);
+  assert.equal((await start().schema(source, 'shop')).tables[0].name, 'newer');
+  assert.deepEqual(lines, []);
+});
+
 test('what was read is there after a restart, the same for every reader', async t => {
   const { base, start, files, textOf, events, lines } = await place(t), source = sourceOf(profileOf(ONE)), catalog = await catalogOf('shop', { tables: ['orders', 'items'] });
   const server = hash('one server'), head = { server, dialect: 'mysql', serverVersion: '8.4.3', sqlMode: ['ANSI_QUOTES'], tableNameCaseSensitive: true, names: ['shop', 'stock'], truncated: false, kinds: [{ kind: 'procedure', label: 'Procedures' }, 'view'] };

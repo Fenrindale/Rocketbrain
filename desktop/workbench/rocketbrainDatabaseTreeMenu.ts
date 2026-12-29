@@ -88,7 +88,7 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 		...folder ? [{ t: 'Copy/Paste', s: [], u: 1 } as MainMenuSpecRow] : [sub('Copy/Paste', [row('Copy Reference', 'Ctrl+Alt+Shift+C', 'copyReference')])],
 		...data || part && place !== 'trigger' ? [row('Edit Data', 'F4', 'editData')] : [], row('Refresh', 'Ctrl+F5', 'refresh'), ...data ? [row('Join Across Data Sources…')] : [], '-',
 		row('Rename…', 'Shift+F6', renamed, renames), ...folder ? [] : [colors], '-', ...about, '-', ...levels, ...place === 'routine' ? [row('Run Procedure…', undefined, 'runRoutine', own), '-' as const] : [],
-		scripts, ...done.length ? [sub('Object Actions', done)] : [], tools, sub('Import/Export', moved), sub('Diagrams', [row('Show Diagram…', 'Ctrl+Alt+Shift+U', diagram('diagram'), own), row('Show Diagram Popup…', 'Ctrl+Alt+U', diagram('diagramPopup'), own)]), '-',
+		scripts, ...done.length ? [sub('Object Actions', done)] : [], tools, sub('Import/Export', moved), sub('Diagrams', [row('Show Diagram…', 'Ctrl+Alt+Shift+U', diagram('diagram')), row('Show Diagram Popup…', 'Ctrl+Alt+U', diagram('diagramPopup'))]), '-',
 		sub('Diagnostics', [row('Dump Metadata Model'), row('Generate Introspector Diagnostic Files', undefined, only('diagnosticFiles'), own), '-', row('Clear Stored Sources')]), '-', row('Drop…', 'Delete', drops ? 'drop' : undefined, free)];
 }
 
@@ -115,6 +115,8 @@ export function databaseTreeMenus(sources: readonly MainMenuSpecRow[]): ContextM
 		items: rowsOf(family, place, sources)
 	}))), { place: 'database-folder', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.dataSourceFolder$/', items: folderRows(sources) },
 		{ place: 'database-ddl-source', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem == rocketbrain.ddlSource', items: ddlSourceRows(sources) },
+		{ place: 'database-jdbcOutline', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem == rocketbrain.jdbcOutline',
+			items: [sub('Diagrams', [row('Show Diagram…', 'Ctrl+Alt+Shift+U', 'rocketbrain.db.explorer.diagram'), row('Show Diagram Popup…', 'Ctrl+Alt+U', 'rocketbrain.db.explorer.diagramPopup')])] },
 		{ place: 'database-ddl-object', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.ddl(?:Object|Column)$/', items: ddlObjectRows }];
 }
 

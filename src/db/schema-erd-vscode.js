@@ -5,8 +5,14 @@ const { tableInventory, buildDiagram, linkedCatalog, defaultLayout, normalizeLay
   digest, scopeKey, maxLogical, logicalRelation, logicalEdges, logicalKey } = require('./schema-erd');
 const { diagramHtml } = require('./schema-erd-view');
 const { crossLogicalKey, maxCrossLogical, maxPairs, compatibleColumns, sameMapping, readSaved } = require('./cross-schema-logical');
-const { subjectAt } = require('./live/console-completion');
+const { diagramSubject } = require('./live/console-completion');
+const { outlineDiagram } = require('./outline-diagram');
+const { switchOf } = require('./live/jdbc-source');
+const { upwards } = require('./tree-place');
+const { kindOf } = require('./source-tree');
 const { rowAction } = require('./row-action');
+const { mysqlDiagrams } = require('./mysql-diagram');
+const { endedByUser } = require('./source-failure');
 
 const layoutsKey = 'rocketbrain.schemaDiagram.layouts.v1';
 const maxSavedScopes = 24;
@@ -31,6 +37,7 @@ function parseDiagramPng(value) {
 }
 
 function registerSchemaDiagrams(context, vscode, { database, live = () => undefined }) {
+  const mysql = mysqlDiagrams(database);
   let epoch, generation = 0, disposed = false, pending, refreshing = false;
   // One editor tab for each subject, a table or a whole data source, as in DataGrip 2026.3 (_local/qa-0344/observed.md).
   // A tab keeps its subject: its frame goes when the connected catalog changes, and comes back when the catalog is refreshed.
@@ -41,6 +48,17 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
 
   function trusted() {
     if (disposed || !vscode.workspace.isTrusted) throw new Error('Open a trusted workspace to use the schema diagram.');
+  }
+  function checkSource(source, refreshing = false) {
+    trusted();
+    mysql.check(source);
+    if (source?.item && live()?.find) {
+      const row = live().find(source.id);
+      if (!row || row.revision !== source.item.revision || row.server !== source.item.server || row.engine !== source.item.engine)
+        throw Error('The data source changed. Reopen the diagram.');
+      if (!refreshing && Object.hasOwn(source, 'catalogKey') && live().catalogKey?.(source.id) !== source.catalogKey)
+        throw Error('The catalog changed. Refresh the diagram.');
+    }
   }
 
   function getCollection(key) {
@@ -67,30 +85,24 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     return revision;
   }
 
-  // source: a data source with a connection of its own, as readLive gives it; without one, the connected MySQL or MariaDB catalog.
+  // A source belongs to the diagram, independently of the front connection.
+  // The plain extension can also draw its active catalog without a saved source.
   function capture(focus, source) {
-    trusted();
-    if (source) {
-      const diagram = buildDiagram(source.catalog, { focus }), layoutScope = digest(['live-v1', source.id, diagram.identity]);
-      const savedLayout = getRecord(layoutsKey, layoutScope), placement = defaultLayout(diagram);
-      let layout = placement;
-      if (savedLayout) { try { layout = normalizeLayout(diagram, savedLayout.value); } catch { /* Older layout entries can be replaced. */ } }
-      return { token: randomUUID(), epoch, generation, source, name: source.name, catalog: source.catalog, diagram, layout, placement, layoutScope, profileScope: null, records: [],
-        layoutRevision: savedLayout?.revision };
-    }
-    const catalog = database.catalogSnapshot();
+    checkSource(source);
+    const catalog = source ? source.catalog : database.catalogSnapshot();
     tableInventory(catalog);
-    const profileScope = scopeKey(catalog, database.activeConnectionProfile?.());
+    const profileScope = source ? source.profileScope ?? null : scopeKey(catalog, database.activeConnectionProfile?.());
     const savedRelations = profileScope ? getRecord(logicalKey, profileScope) : undefined;
     const records = savedRelations?.value || [];
     const diagram = buildDiagram(catalog, { focus, logical: logicalEdges(catalog, records) });
-    const layoutScope = digest([profileScope, diagram.identity]);
+    if (source?.lastKnown) Object.assign(diagram, { lastKnown: true, partial: Boolean(source.partial) });
+    const layoutScope = source && !source.mysql ? digest(['live-v1', source.key, diagram.identity]) : digest([profileScope ?? source?.key, diagram.identity]);
     const savedLayout = getRecord(layoutsKey, layoutScope), placement = defaultLayout(diagram);
     let layout = placement;
     if (savedLayout) {
       try { layout = normalizeLayout(diagram, savedLayout.value); } catch { /* Older layout entries can be replaced. */ }
     }
-    return { token: randomUUID(), epoch, generation, name: database.activeConnectionProfile?.()?.name || catalog.database, catalog, diagram, layout, placement, layoutScope, profileScope, records,
+    return { token: randomUUID(), epoch, generation, source, name: (source ? source.name : database.activeConnectionProfile?.()?.name) || catalog.database, catalog, diagram, layout, placement, layoutScope, profileScope, records,
       layoutRevision: savedLayout?.revision, logicalRevision: savedRelations?.revision };
   }
 
@@ -98,10 +110,11 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     for (const tab of tabs.values()) if (tab.frame && tab.frame.token === token) return tab;
   }
 
-  function active(token) {
+  function active(token, refreshing = false) {
     trusted();
     const frame = tabOf(token)?.frame;
     if (!frame || !frame.source && frame.generation !== generation) throw new Error('The catalog changed. Reopen the diagram.');
+    checkSource(frame.source, refreshing);
     return frame;
   }
 
@@ -109,7 +122,12 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
 
   // A diagram of the connected catalog drawn again, as after a refresh or a change of its logical relationships.
   function recapture(tab) {
-    try { tab.frame = capture(tab.focus); publish(tab.frame, true); }
+    try {
+      const address = tab.frame?.source?.mysql;
+      const next = capture(tab.focus, address && mysql.snapshot(address));
+      if (address && tab.focus && next.diagram.nodes.find(node => node.name === tab.focus)?.kind !== tab.kind) throw Error('The diagram subject changed. Reopen the diagram.');
+      tab.frame = next; publish(next, true);
+    }
     catch (error) { tab.frame = undefined; post(tab, { type: 'stale', text: error.message }); }
   }
 
@@ -182,10 +200,14 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
       if (!current) return;
       trusted();
       if (!source && current.generation !== generation) throw new Error('The catalog changed while opening the diagram.');
-      const key = JSON.stringify([current.source?.id ?? null, current.diagram.focus ?? null]);
+      checkSource(source);
+      const key = JSON.stringify([source?.key ?? source?.id ?? null, current.diagram.focus ?? null]);
       let tab = tabs.get(key);
       const frame = tab?.frame;
-      if (frame && frame.generation === current.generation && frame.diagram.identity === current.diagram.identity &&
+      if (frame && (source?.mysql ? frame.catalog === current.catalog : source ? frame.source?.catalogKey === source.catalogKey : frame.generation === current.generation) &&
+          frame.diagram.identity === current.diagram.identity && frame.diagram.lastKnown === current.diagram.lastKnown && frame.diagram.partial === current.diagram.partial &&
+          (!source?.targets || source.ticket === frame.source?.ticket) &&
+          digest(frame.diagram.nodes) === digest(current.diagram.nodes) &&
           frame.layoutRevision === current.layoutRevision && frame.logicalRevision === current.logicalRevision &&
           digest(frame.diagram.edges) === digest(current.diagram.edges)) {
         tab.panel.title = current.diagram.focus || title || current.name;
@@ -197,7 +219,7 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
         const panel = vscode.window.createWebviewPanel('rocketbrain.schemaDiagram', current.diagram.focus || title || current.name, vscode.ViewColumn.One, {
           enableScripts: true, retainContextWhenHidden: true, localResourceRoots: []
         });
-        tab = { key, panel, frame: current, focus: current.diagram.focus || undefined };
+        tab = { key, panel, frame: current, focus: current.diagram.focus || undefined, bound: Boolean(source) };
         tabs.set(key, tab);
         const shown = tab, messages = panel.webview.onDidReceiveMessage(message => receive(message, shown));
         panel.onDidDispose(() => {
@@ -206,6 +228,7 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
         });
         panel.webview.html = diagramHtml(randomBytes(24).toString('hex'));
       } else { tab.frame = current; tab.panel.reveal?.(); publish(current); }
+      tab.kind = current.diagram.nodes.find(node => node.name === tab.focus)?.kind;
       tab.panel.title = current.diagram.focus || title || current.name;
       return { token: current.token, diagram: structuredClone(current.diagram), layout: structuredClone(current.layout) };
     });
@@ -217,6 +240,7 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
       if (!current) return;
       trusted();
       if (!source && current.generation !== generation) throw new Error('The catalog changed while opening the diagram.');
+      checkSource(source);
       popupPanel?.dispose();
       popupFrame = current;
       const shown = vscode.window.createWebviewPanel('rocketbrain.schemaDiagramPopup',
@@ -292,13 +316,24 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
 
   async function refresh(current) {
     const tab = tabOf(current.token);
+    if (current.source?.mysql) {
+      // The contents event also updates the other tabs of this schema.
+      await mysql.reload(current.source.mysql);
+      if (tab && tabs.get(tab.key) === tab && tab.frame === current) recapture(tab);
+      return;
+    }
     if (current.source) {
-      const source = await readLive(current.source.item);
+      const source = await readLive(current.source.item, current.source.schema, true, current.catalog.catalog);
+      if (!source) return;
       trusted();
       if (!tab || tabs.get(tab.key) !== tab || tab.frame !== current) throw new Error('The diagram changed. Reopen it.');
+      if (source.key !== current.source.key || tab.focus && !tableInventory(source.catalog).some(table => table.name === tab.focus && table.kind === tab.kind)) {
+        tab.frame = undefined;
+        throw Error('The diagram subject changed. Reopen the diagram.');
+      }
       tab.frame = capture(tab.focus, source);
       publish(tab.frame, true);
-      return;
+      return tab.frame;
     }
     refreshing = true;
     try {
@@ -306,7 +341,7 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
       trusted();
       if (epoch !== current.epoch || !tab || tabs.get(tab.key) !== tab) throw new Error('The database connection changed. Reopen the diagram.');
       // The catalog was read again for every diagram of it.
-      for (const other of tabs.values()) if (other === tab || !other.frame?.source) recapture(other);
+      for (const other of tabs.values()) if (!other.bound) recapture(other);
     } finally { refreshing = false; }
   }
 
@@ -318,10 +353,10 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     current.logicalRevision = await store(logicalKey, current.profileScope, records.length ? records : undefined, current.logicalRevision);
     active(token);
     const tab = tabOf(token);
-    tab.frame = capture(tab.focus);
+    tab.frame = capture(tab.focus, current.source);
     publish(tab.frame, true);
     // The other diagrams of the same connection show the same relationships.
-    for (const other of tabs.values()) if (other !== tab && other.frame && !other.frame.source && other.frame.profileScope === current.profileScope) recapture(other);
+    for (const other of tabs.values()) if (other !== tab && other.frame?.profileScope === current.profileScope) recapture(other);
     return { token: tab.frame.token, diagram: structuredClone(tab.frame.diagram) };
   }
 
@@ -460,12 +495,16 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
   async function chooseRelation(current) {
     const pick = (choices, title) => vscode.window.showQuickPick(choices, { title, ignoreFocusOut: true });
     const actions = [{ label: 'Add Logical Relationship', add: true },
-      { label: 'Manage Cross-Schema Logical Relationships', cross: true }, ...current.records.map(record => ({
+      ...(!current.source || current.profileScope === scopeKey(current.catalog, database.activeConnectionProfile?.()) ?
+        [{ label: 'Manage Cross-Schema Logical Relationships', cross: true }] : []), ...current.records.map(record => ({
       label: 'Remove ' + record.name, description: record.child + ' → ' + record.parent, id: record.id
     }))];
     const action = await pick(actions, 'Logical Relationships');
     if (!action) return;
-    if (action.cross) return manageCrossRelations();
+    if (action.cross) {
+      if (active(current.token).profileScope !== crossScope().profileScope) throw Error('The active source changed. Reopen the diagram.');
+      return manageCrossRelations();
+    }
     if (action.id) {
       const accepted = await vscode.window.showWarningMessage('Remove this workspace relationship?', { modal: true }, 'Remove Relationship');
       if (accepted === 'Remove Relationship') await removeRelation(current.token, action.id);
@@ -502,7 +541,8 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     if (message.type === 'ready') { if (tab.frame) publish(tab.frame); return; }
     try {
       await exclusive(async () => {
-        const current = active(message.token);
+        const current = active(message.token, message.type === 'refresh');
+        if (tab.frame !== current) return;
         switch (message.type) {
           case 'refresh': return refresh(current);
           case 'saveLayout': return saveLayout(current.token, message.layout);
@@ -512,14 +552,25 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
           case 'logical': return chooseRelation(current);
           case 'openTable':
             if (current.diagram.nodes.some(node => node.kind === 'table' && node.name === message.name)) {
-              if (current.source) return live()?.openTable(current.source.item, { name: message.name, kind: 'table', schema: current.catalog.database });
+              if (current.source?.mysql) return database.openMysqlObjectData({ name: message.name, kind: 'table', schema: current.catalog.database }, undefined, { sourceId: current.source.id });
+              if (current.source?.targets) return live()?.openDiagramObject(current.source.targets.get(message.name));
+              if (current.source) {
+                if (current.source.lastKnown && current.source.item.engine === 'sqlite') {
+                  const restored = await refresh(current);
+                  if (!restored || !restored.diagram.nodes.some(node => node.name === message.name && node.kind === 'table'))
+                    throw Error('The diagram subject changed. Reopen the diagram.');
+                  active(restored.token);
+                }
+                return live()?.openTable(current.source.item, { name: message.name, kind: 'table', schema: current.catalog.database });
+              }
               return vscode.commands.executeCommand('rocketbrain.openTable', message.name);
             }
         }
       });
     } catch (error) {
-      if (message.type === 'refresh' && !tab.frame) post(tab, { type: 'stale', text: error.message });
-      else status(message.token, error.message);
+      if (endedByUser(error)) return;
+      if (!tab.frame && ['refresh', 'openTable'].includes(message.type)) post(tab, { type: 'stale', text: error.message });
+      else if (tab.frame?.token === message.token) post(tab, { type: 'error', token: message.token, text: error.message });
     }
   }
 
@@ -534,18 +585,58 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
       if (!refreshing) post(tab, { type: 'stale', text: 'The connection or catalog changed. Reopen Schema Diagram.' });
     }
   }));
+  if (database.sources?.onDidChange) subscriptions.push(database.sources.onDidChange(({ sourceId, kind, schema }) => {
+    if (disposed || !vscode.workspace.isTrusted || !['contents', 'connected', 'disconnected'].includes(kind)) return;
+    const differs = frame => {
+      const address = frame?.source?.mysql;
+      if (!address || address.id !== sourceId || schema !== undefined && address.schema !== schema) return false;
+      try { mysql.check(frame.source); return false; } catch { return true; }
+    };
+    if (differs(popupFrame)) popupPanel?.dispose();
+    for (const tab of tabs.values()) if (differs(tab.frame)) recapture(tab);
+  }));
   // ----- Data sources with a connection of their own (SQLite, PostgreSQL, JDBC)
-  // DataGrip 2026.3 shows the diagram of a table, or of a whole data source, of any engine (_local/qa-0344/observed.md). Database
-  // Explorer must have connected the source; its catalog and the foreign keys of its tables are read through a connection of its own.
-  async function readLive(item) {
+  // A disconnected source can show its last known structure. Only an explicit
+  // refresh of that diagram or opening a table can reconnect the source.
+  async function readLive(item, schema, refresh = false, catalog) {
     const consoles = live();
-    if (!consoles || !item.active()) throw new Error(`Connect ${item.name} in Database Explorer first.`);
-    const { metadata, links } = await consoles.lend(item, async service => {
-      const metadata = await service.metadata(undefined, { all: true });
-      return { metadata, links: await service.foreignKeys(metadata.tables.slice(0, maxLinkedTables).map(table => table.name), metadata.database) };
-    });
-    trusted();
-    return { item, id: item.id, name: item.name, catalog: linkedCatalog(metadata, links) };
+    const source = { item, id: item.id, name: item.name, schema };
+    checkSource(source);
+    const sqlite = item.engine === 'sqlite', diagram = item.dialect === 'sqlserver' ? { catalog } : undefined;
+    const saved = async () => {
+      const outline = await consoles.diagramOutline?.(item);
+      checkSource(source);
+      if (sqlite && !outline?.lastKnown) return;
+      const kept = outlineDiagram(item, outline, schema, catalog);
+      if (kept) return { ...kept, ticket: outline.ticket };
+    };
+    let result;
+    if (refresh && !item.active() && consoles) {
+      await consoles.refresh(item);
+      checkSource(source);
+      if (!item.active()) return; // Connection dialog dismissed.
+    }
+    source.catalogKey = consoles?.catalogKey?.(item.id);
+    if (!item.active() && consoles) {
+      result = await saved();
+    }
+    else if (consoles) {
+      try {
+        result = await consoles.lend(item, async service => {
+          checkSource(source);
+          const metadata = await service.metadata(schema || undefined, { all: true, diagram });
+          checkSource(source);
+          const links = await service.foreignKeys(metadata.tables.slice(0, maxLinkedTables).map(table => table.name), metadata.database, diagram);
+          return { catalog: linkedCatalog(metadata, links) };
+        });
+      } catch (error) {
+        if (!refresh && sqlite) result = await saved();
+        if (!result) throw error;
+      }
+    }
+    checkSource(source);
+    if (!result) throw new Error(`Connect ${item.name} in Database Explorer first.`);
+    return { ...source, ...result, key: digest(['diagram', item.id, item.engine, item.revision, item.server, result.catalog.catalog, result.catalog.database]) };
   }
   // The table or view a name stands for in a catalog, as its catalog writes it.
   function tableNamed(catalog, name) {
@@ -559,11 +650,26 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     item.schemaName || (typeof item.label === 'string' ? item.label : item.label?.label) : undefined;
   // A row of Database Explorer: a data source, a schema, or a table or view in it.
   async function target(item) {
+    trusted();
     const other = item && vscode.workspace.isTrusted ? live()?.ofNode(item) : undefined;
+    const at = !other && item && database.liveRows?.address(item);
+    if (at && database.sources) return mysql.row(item, at);
     if (!other) return { focus: focusFromExplorer(item), title: schemaTitle(item) };
-    let object; for (let at = item; at && !object; at = at.parent) object = at.objectTarget?.object;
-    const source = await readLive(other);
-    return { source, title: schemaTitle(item), focus: ['table', 'view'].includes(String(object?.kind).toLowerCase()) ? tableNamed(source.catalog, object.name) : undefined };
+    const ancestors = [...upwards(item)], row = ancestors.find(node => node.objectTarget || node.diagramTarget);
+    const address = row?.objectTarget ?? row?.diagramTarget, object = address?.object;
+    const parent = ancestors.find(node => node.kind === 'source-schema');
+    const revision = ancestors.find(node => node.sourceRevision !== undefined || node.profileRevision !== undefined);
+    if (row?.isCurrent?.() === false || revision && (revision.sourceRevision ?? revision.profileRevision) !== other.revision)
+      throw Error('The selected database object changed. Select it again.');
+    const byCatalog = switchOf(other.dialect) === 'catalog' && other.dialect !== 'sqlserver';
+    const schema = other.engine === 'sqlite' || switchOf(other.dialect) === null ? undefined :
+      (byCatalog ? object?.catalog : object?.schema) || (parent?.schemaName === '' ? undefined : schemaTitle(parent));
+    const source = await readLive(other, schema, false, object?.catalog);
+    const focus = object && kindOf(object.kind) !== 'dictionary' ? other.dialect === 'sqlite' ? tableNamed(source.catalog, object.name) : object.name : undefined;
+    if (object && (!focus || row.isCurrent?.() === false || row.diagramTarget && source.ticket !== row.diagramTarget.ticket ||
+        !source.catalog[kindOf(object.kind).endsWith('view') ? 'views' : 'tables'].some(table => table.name === focus)))
+      throw Error('The selected table or view changed. Refresh and select it again.');
+    return { source, title: schemaTitle(item), focus };
   }
   // The SQL editor: the table or the alias at the caret, else the whole data source of the console or file.
   async function fromEditor() {
@@ -571,18 +677,21 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     const editor = vscode.window.activeTextEditor;
     if (!editor) throw new Error('Open a query console or a SQL file.');
     const document = editor.document, other = live()?.ofFile(document.uri);
-    const name = subjectAt(document.getText(), document.offsetAt(editor.selection.active), other?.dialect);
-    if (other) { const source = await readLive(other); return { source, focus: tableNamed(source.catalog, name) }; }
-    const attached = database.describeEditorFile?.(document.uri)?.profileId, profile = database.activeConnectionProfile?.();
+    const { name, schema, catalog } = diagramSubject(document.getText(), document.offsetAt(editor.selection.active), other?.dialect) ?? {};
+    if (other) { const source = await readLive(other, other.engine === 'sqlite' || !switchOf(other.dialect) ? undefined : schema, false, catalog); return { source, focus: tableNamed(source.catalog, name) }; }
+    const route = database.describeEditorFile?.(document.uri), attached = route?.profileId, profile = database.activeConnectionProfile?.();
+    if (attached && database.sources?.has(attached)) {
+      const source = await mysql.read(attached, schema || route.database);
+      return { source, focus: tableNamed(source.catalog, name) };
+    }
     if (!attached || attached !== profile?.id) throw new Error('Choose a data source for this file, and connect it.');
     return { focus: tableNamed(database.catalogSnapshot(), name) };
   }
   const shown = (open, from) => async item => {
     // Undefined where the user connected no source, or was told already why it could not be.
     try { const found = await from(item); if (!found) return; const { focus, source, title } = found; return await open({ focus, source, title, allowPrompt: true }); }
-    catch (error) { if (!disposed) await vscode.window.showErrorMessage('Rocketbrain Diagram: ' + error.message); }
+    catch (error) { if (!disposed && !endedByUser(error)) await vscode.window.showErrorMessage('Rocketbrain Diagram: ' + error.message); }
   };
-  // A diagram is one of the source in front, so that of a row comes there first.
   const fromRow = id => rowAction(database, id, target), diagram = 'rocketbrain.schema.diagram', popup = 'rocketbrain.schema.diagramPopup';
   subscriptions.push(vscode.commands.registerCommand(diagram, shown(openDiagram, fromRow(diagram))));
   subscriptions.push(vscode.commands.registerCommand(popup, shown(openPopup, fromRow(popup))));

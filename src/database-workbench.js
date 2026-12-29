@@ -22,6 +22,7 @@ const { logicalKey, scopeKey, logicalEdges } = require('./db/schema-erd');
 const { targetOf } = require('./db/source-contents');
 const { tableLayoutConnectionKey } = require('./db/result-layouts');
 const { createMetadataCache, observeCatalogIdentity } = require('./db/metadata-cache');
+const { hasRetainedObjects } = require('./db/catalog-origin');
 const { runCatalogOperation } = require('./db/catalog-refresh');
 const { sqlEditorForAction } = require('./db/sql-editor-target');
 const { isSqlUri } = require('./inspections/sql-files');
@@ -627,7 +628,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }) : undefined;
   async function verifySavedMetadata(db, id, catalog, current) {
     try {
-      if (!id || !current() || !metadataCache.has(id)) return;
+      if (!id || !current() || hasRetainedObjects(catalog) || !metadataCache.has(id)) return;
       const identity = await observeCatalogIdentity(db, catalog);
       const outcome = await metadataCache.revalidate(id, identity, catalog, current);
       if (outcome === 'matched' || outcome === 'invalidated') refreshOfflineDocuments(id);

@@ -13,26 +13,90 @@ const { registerSqlRunConfigurations } = require('../src/db/sql-run-configuratio
 const { registerTableTransfer } = require('../src/db/table-transfer-vscode');
 const { registerEntityScaffolding } = require('../src/jpa/entity-scaffold-vscode');
 const { rowAction } = require('../src/db/row-action');
+const { createTreeObjects } = require('../src/db/tree-objects-vscode');
+const { createDatabaseExplorerActions } = require('../src/db/database-explorer-actions-vscode');
 const { rowWindow } = require('./helpers/row-window');
 
 const start = (t, given) => { const window = rowWindow(given); t.after(() => window.close()); return window; };
 const quiet = () => ({ dispose() {} });
 
-test('the diagram of a row is that of its source, which comes to the front', async t => {
+test('diagrams of kept tables and schemas neither connect nor change the front source', async t => {
   const panels = [], database = { onDidChangeDatabase: quiet, liveCatalogIdentity: () => window.sources.front() && window.sources.identity(window.sources.front().id) }; let tools;
   const window = start(t, { database, register(vscode, own) {
-    vscode.ViewColumn = { One: 1, Beside: 2 }; vscode.window.createWebviewPanel = (type, title) => { const panel = { type, title, webview: { onDidReceiveMessage: quiet, postMessage() {} }, onDidDispose: quiet, reveal() {}, dispose() {} }; panels.push(panel); return panel; };
+    vscode.ViewColumn = { One: 1, Beside: 2 }; vscode.window.createWebviewPanel = (type, title) => {
+      const panel = { type, title, sent: [], webview: { onDidReceiveMessage(fn) { panel.send = fn; return quiet(); }, postMessage(message) { panel.sent.push(message); } },
+        onDidDispose: quiet, reveal() {}, dispose() {} }; panels.push(panel); return panel;
+    };
     tools = registerSchemaDiagrams({ workspaceState: own.memento }, vscode, { database: own.database });
   } }), { ids, sources } = window; t.after(() => tools.dispose());
-  await window.keep('a', 'b'); await sources.connect(ids.b);
+  await window.keep('a', 'b'); await sources.connect(ids.b); window.stop('a'); window.questions('a');
   const columnsOf = opened => opened.diagram.nodes.map(node => node.columns[0].name);
-  assert.deepEqual([columnsOf(await window.run('rocketbrain.schema.diagram', await window.row('A', 'shop', 'tables', 'orders'))), sources.front().id], [['a_shop'], ids.a]);
+  const shop = await window.run('rocketbrain.schema.diagram', await window.row('A', 'shop', 'tables', 'orders'));
+  assert.deepEqual([columnsOf(shop), sources.front().id], [['a_shop'], ids.b]);
+  assert.equal(shop.diagram.lastKnown, true);
   assert.deepEqual([columnsOf(await window.run('rocketbrain.schema.diagramPopup', await window.row('B', 'shop', 'tables', 'orders', 'columns', 'note'))), sources.front().id], [['b_shop'], ids.b]);
   assert.deepEqual([...new Set(columnsOf(await window.run('rocketbrain.schema.diagram', await window.row('A'))))], ['a_shop']); assert.deepEqual(window.errors, []);
   // The table of the same name in another schema is not taken for it.
-  assert.equal(await window.run('rocketbrain.schema.diagram', await window.row('A', 'crm', 'tables', 'orders')), undefined); assert.match(window.errors.pop(), /default schema of the data source only/u);
-  window.servers.b.schemas.shop.splice(0, 1); await sources.refresh(ids.a); const row = await window.row('B', 'shop', 'tables', 'orders'); await sources.refresh(ids.b);
-  assert.equal(await window.run('rocketbrain.schema.diagram', row), undefined); assert.match(window.errors.pop(), /B: the table "orders" in "shop" is not there any more/u); assert.equal(panels.length, 3);
+  const crm = await window.run('rocketbrain.schema.diagram', await window.row('A', 'crm', 'tables', 'orders'));
+  assert.deepEqual(columnsOf(crm), ['a_crm']);
+  const deps = { database: window.database, dbConnections: { list: () => window.rows }, objectSources: window.objects };
+  window.vscode.commands.executeCommand = window.run;
+  const commands = createTreeObjects(window.vscode, deps), explorer = createDatabaseExplorerActions(window.vscode, deps);
+  for (const name of ['diagram', 'diagramPopup']) window.commands.set(`rocketbrain.db.explorer.${name}`, explorer[name]);
+  const parent = { ...await window.row('A', 'crm'), kind: 'catalogSchema' };
+  const order = { ...await window.row('A', 'crm', 'tables', 'orders'), kind: 'catalogObject', object: { name: 'orders', kind: 'table', schema: 'crm' }, parent };
+  assert.equal((await commands.diagram(order)).token, crm.token);
+  window.database.describeEditorFile = () => ({ profileId: ids.a, database: 'shop' });
+  window.vscode.window.activeTextEditor = { document: { uri: {}, getText: () => 'select o.note from `crm`.`orders` as o', offsetAt: () => 7 }, selection: {} };
+  assert.equal((await window.run('rocketbrain.schema.editorDiagram')).token, crm.token);
+  assert.notEqual(shop.token, crm.token);
+  assert.equal((await window.run('rocketbrain.schema.diagram', await window.row('A', 'crm', 'tables', 'orders'))).token, crm.token);
+  assert.deepEqual(window.questions('a'), []);
+  assert.equal(sources.isConnected(ids.a), false);
+  await panels[3].send({ type: 'openTable', token: crm.token, name: 'orders' });
+  assert.deepEqual(window.opened, [['data', 'a', { name: 'orders', kind: 'table', schema: 'crm' }]]);
+  window.servers.b.schemas.shop.splice(0, 1); const row = await window.row('B', 'shop', 'tables', 'orders'); await sources.refresh(ids.b);
+  assert.equal(await window.run('rocketbrain.schema.diagram', row), undefined); assert.match(window.errors.pop(), /B: the table "orders" in "shop" is not there any more/u); assert.equal(panels.length, 4);
+  assert.doesNotThrow(() => tools.layoutDocument(crm.token, crm.layout));
+  window.start('a');
+  await panels[3].send({ type: 'refresh', token: crm.token });
+  assert.equal(panels[3].sent.at(-1).diagram.database, 'crm');
+  assert.throws(() => tools.layoutDocument(crm.token, crm.layout), /catalog changed/u);
+  const fresh = panels[3].sent.at(-1);
+  assert.equal(fresh.diagram.lastKnown, undefined);
+  assert.deepEqual([...new Set(columnsOf(await commands.diagramPopup(parent)))], ['a_crm']);
+  window.rows[0].profile.host = 'moved.test'; window.rows[0].revision = 'a-2';
+  await panels[3].send({ type: 'openTable', token: fresh.token, name: 'orders' });
+  assert.equal(window.opened.length, 1);
+  assert.throws(() => tools.layoutDocument(fresh.token, fresh.layout), /changed/u);
+});
+
+test('positions and logical relationships survive refresh only on diagrams of the same source and schema', async t => {
+  let tools;
+  const window = start(t, { maxConnected: 2, database: { onDidChangeDatabase: quiet }, register(vscode, own) {
+    vscode.workspace.workspaceFolders = [{}];
+    vscode.ViewColumn = { One: 1 };
+    vscode.window.createWebviewPanel = () => ({ onDidDispose: quiet, dispose() {}, webview: { onDidReceiveMessage: quiet, postMessage() {} } });
+    tools = registerSchemaDiagrams({ workspaceState: own.memento }, vscode, { database: own.database });
+  } });
+  t.after(() => tools.dispose());
+  await window.keep('a', 'b'); await window.sources.connect(window.ids.b);
+  const open = async (letter, schema) => window.run('rocketbrain.schema.diagram', await window.row(letter, schema, 'tables', 'orders'));
+  const a = await open('A', 'shop'), b = await open('B', 'shop'), crm = await open('A', 'crm');
+  a.layout.positions[0].x += 60;
+  await tools.saveLayout(a.token, a.layout);
+  await tools.addRelation(a.token, { name: 'prior order', child: 'orders', parent: 'orders', pairs: [{ child: 'note', parent: 'a_shop' }] });
+  await window.sources.refresh(window.ids.a, { front: false });
+  const reopened = await open('A', 'shop');
+  assert.deepEqual(reopened.layout, a.layout);
+  assert.deepEqual(reopened.diagram.edges.map(edge => edge.name), ['prior order']);
+  for (const other of [await open('B', 'shop'), await open('A', 'crm')]) {
+    assert.equal(other.diagram.edges.length, 0);
+    assert.notEqual(other.layout.positions[0].x, a.layout.positions[0].x);
+  }
+  assert.equal((await open('B', 'shop')).token, b.token);
+  assert.equal(crm.diagram.database, 'crm');
+  assert.equal(window.sources.front().id, window.ids.b);
 });
 
 test('a diagram without a row is that of the source in front, and one that is not connected opens nothing', async t => {

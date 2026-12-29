@@ -128,9 +128,24 @@ either('data, definitions, texts and scripts are those of the row', async (t, ma
   await toConsole('drop table orders;'); assert.deepEqual(window.consoles.at(-1), ['a', 'use shop_test;\n\ndrop table orders;']);
 });
 
+test('the diagram commands pass the selected row through both Explorer and the tree menu', async t => {
+  const window = await start(t);
+  for (const command of ['diagram', 'diagramPopup']) for (const prefix of ['tree', 'explorer']) {
+    const id = `rocketbrain.db.${prefix}.${command}`;
+    assert.equal(ROW_COMMANDS[id], 'kept');
+    for (const row of [await inTest(window), await inTest(window, 'tables', 'orders'), await inTest(window, 'views', 'totals')]) {
+      await window.run(id, row);
+      const [[called, target]] = window.asked.splice(0);
+      assert.equal(called, `schema.${command}`);
+      assert.equal(target, row);
+    }
+  }
+  assert.deepEqual([window.errors, window.questions('a'), window.sources.front().id], [[], [], window.ids.b]);
+});
+
 test('an action that hands on the bare name of a table takes no row of another schema', async t => {
   const window = await start(t), fronts = Object.keys(ROW_COMMANDS).filter(id => ROW_COMMANDS[id].startsWith('front') && window.commands.has(id) && /\.db\.(?:tree|explorer)\./u.test(id));
-  assert.ok(fronts.length > 20, fronts.join());
+  assert.equal(fronts.length, 20, fronts.join());
   for (const id of fronts) {
     window.asked.length = window.errors.length = window.opened.length = 0; const isRoutine = /run(?:Function|Procedure|Routine)$/u.test(id);
     await window.run(id, isRoutine ? await inTest(window, 'routines', 'close_day') : /iagnostic/u.test(id) ? await inTest(window) : await inTest(window, 'tables', 'orders'));

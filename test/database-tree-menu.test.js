@@ -56,6 +56,10 @@ test('Show Diagram is on for the schemas, tables and views of every engine', () 
     assert.deepEqual(rows.map(row => row.c), ['rocketbrain.db.tree.diagram', 'rocketbrain.db.tree.diagramPopup'], place);
   }
   for (const place of ['sqlite.column', 'sqlite.tables']) assert.deepEqual(menus.get(place).items.find(item => item.t === 'Diagrams').s.map(row => row.c), [undefined, undefined], place);
+  const kept = menus.get('jdbcOutline');
+  assert.match(kept.scope, /viewItem == rocketbrain\.jdbcOutline$/u);
+  assert.deepEqual(kept.items.map(item => item.t), ['Diagrams']);
+  assert.deepEqual(kept.items[0].s.map(item => item.c), ['rocketbrain.db.explorer.diagram', 'rocketbrain.db.explorer.diagramPopup']);
 });
 
 test('SQL Generator is on where DataGrip had it on, for the rows of every engine', () => {
@@ -95,6 +99,6 @@ test('what still works in the default schema of the connection only is off on th
   const lines = [...menus].filter(([place]) => place.startsWith('mysql.')).flatMap(([, menu]) => flat(menu.items)).filter(item => ROW_COMMANDS[item.c]), bound = new Set();
   // db/live-row.js refuses such a row for an action that hands on the bare name of a table.
   for (const { t, c, e = '' } of lines) { assert.equal(/\\\.other/u.test(e), ROW_COMMANDS[c].startsWith('front'), `${t}: ${c} is ${ROW_COMMANDS[c]}`); if (/\\\.other/u.test(e)) bound.add(c.replace('rocketbrain.', '')); }
-  assert.deepEqual([...bound].sort(), ['db.tree.diagnosticFiles', 'db.tree.diagram', 'db.tree.diagramPopup', 'db.tree.generatePojos', 'db.tree.runRoutine', 'schema.compareOriginProfile']);
+  assert.deepEqual([...bound].sort(), ['db.tree.diagnosticFiles', 'db.tree.generatePojos', 'db.tree.runRoutine', 'schema.compareOriginProfile']);
   for (const place of ['mysql.table', 'mysql.view', 'sqlite.schema']) assert.equal(rowOf(place, 'Compare Schema Structure With…').c, undefined, place);
 });

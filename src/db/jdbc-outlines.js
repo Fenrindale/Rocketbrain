@@ -70,8 +70,8 @@ function createJdbcOutlines({ contents, live, trusted, snapshot, connectionOf, e
     const schemas = schemasOf(catalog.objects, catalog.connection, (object, objectIndex) => {
       const target = { jdbc: true, profileId: row.id, ticket: catalog.ticket, objectIndex, object: identity(object) };
       return { ...(object.detail && { details: () => object.detail }),
-        row: { description: 'last known', tooltip: 'Connect to read the current definition.',
-        ...(canOpen(object) && { command: { command: 'rocketbrain.db.openJdbcSearchResult', title: 'Open Data', arguments: [target] } }) } };
+        row: { description: 'last known', diagramTarget: target, tooltip: 'Connect to read the current definition.',
+        ...(canOpen(object) && { contextValue: 'rocketbrain.jdbcOutline', command: { command: 'rocketbrain.db.openJdbcSearchResult', title: 'Open Data', arguments: [target] } }) } };
     }, catalog);
     for (const schema of schemas) schema.lastKnown = true;
     return schemaRows(rows, parent, { schemas, truncated: catalog.truncated, loadedAt: catalog.loadedAt });

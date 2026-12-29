@@ -355,6 +355,19 @@ function createSqliteProfileTree(vscode, { adapter, options, contents, read = re
     },
     /** Reads a file anew: at once for `refresh`, else when its row is opened. */
     forget,
+    async diagramOutline(id, revision) {
+      const row = saved(id, revision);
+      if (!row || !vscode.workspace.isTrusted) return;
+      // A diagram opens the file independently of Explorer. If that open
+      // failed after Explorer's last success, verify the file again first.
+      const entry = kept.get(id);
+      if (sameFile(row, entry) && !entry.failed && entry.value && entry.outline) {
+        await entry.outline.catch(() => {});
+        if (!vscode.workspace.isTrusted || saved(id, revision)?.profile.file !== row.profile.file) return;
+        if (kept.get(id) === entry && !entry.failed) forget(id);
+      }
+      return outline(row);
+    },
     discard(id) {
       kept.delete(id);
       texts.delete(id);

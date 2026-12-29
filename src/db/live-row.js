@@ -5,6 +5,7 @@
 // user sees: an id nobody knows is an error and never the source in front, five chosen rows stay five, and an object that is gone is told by its name.
 
 const { defaultOf, isReadOnly } = require('./kept-rows');
+const { hasRetainedObjects } = require('./catalog-origin');
 const { endedByUser } = require('./source-failure');
 const { upwards } = require('./tree-place');
 
@@ -19,6 +20,7 @@ const { upwards } = require('./tree-place');
  */
 const KINDS = {
   kept: `db.explorer.connectSource db.explorer.disconnectSource db.explorer.properties db.explorer.duplicateSource db.explorer.removeSource db.explorer.selectSchema db.explorer.newConsole db.explorer.openSelectedDefaultConsole
+    db.explorer.diagram db.explorer.diagramPopup db.tree.diagram db.tree.diagramPopup schema.diagram schema.diagramPopup
     db.explorer.copyReference db.explorer.copyDataSource db.explorer.newObject db.explorer.refresh db.explorer.forceRefresh
     db.tree.newConsole db.tree.selectSchema db.tree.refresh db.tree.documentation db.tree.copyReference db.tree.findUsages db.tree.showUsages db.tree.selectAll db.tree.selectFirst
     db.tree.insertRows db.tree.updateRows db.tree.deleteRows db.tree.runScript db.tree.key.definition db.tree.key.newWindow db.tree.key.selectIn db.tree.key.refactorThis db.tree.key.properties db.tree.key.jump db.tree.key.usageSettings
@@ -33,9 +35,9 @@ const KINDS = {
     db.tree.exportData db.tree.copyTable db.tree.dumpDdl db.inspectViewImpact db.findCatalogUsages`,
   write: `db.explorer.newView db.explorer.newSchema db.explorer.newDatabase db.tree.newTable db.tree.newView db.tree.newSchema db.tree.newColumn db.tree.newKey db.tree.newForeignKey db.tree.newIndex db.tree.newCheck
     db.tree.newTrigger db.tree.modify db.tree.rename db.tree.drop db.tree.dropPrimaryKey db.tree.truncate db.tree.importFiles`,
-  front: `db.explorer.copyDdl db.explorer.ddlToConsole db.explorer.exportDdl db.explorer.sqlGenerator db.explorer.generatePojos db.explorer.diagram db.explorer.diagramPopup db.explorer.runFunction db.explorer.runProcedure
-    db.explorer.generateIntrospectorDiagnostics db.tree.generatePojos db.tree.diagram db.tree.diagramPopup db.tree.runRoutine db.tree.diagnosticFiles db.sqlGenerator db.refreshObjectMetadata
-    openTableSnapshot schema.exportDdl schema.compareOriginProfile schema.diagram schema.diagramPopup jpa.generateEntity data.captureTransferSource`,
+  front: `db.explorer.copyDdl db.explorer.ddlToConsole db.explorer.exportDdl db.explorer.sqlGenerator db.explorer.generatePojos db.explorer.runFunction db.explorer.runProcedure
+    db.explorer.generateIntrospectorDiagnostics db.tree.generatePojos db.tree.runRoutine db.tree.diagnosticFiles db.sqlGenerator db.refreshObjectMetadata
+    openTableSnapshot schema.exportDdl schema.compareOriginProfile jpa.generateEntity data.captureTransferSource`,
   'front write': `db.explorer.newTable db.explorer.newColumn db.explorer.newIndex db.explorer.newPrimaryKey db.explorer.newForeignKey db.explorer.modifyTable db.explorer.rename db.explorer.importData db.tree.importData
     data.transfer`
 };
@@ -128,9 +130,13 @@ function createLiveRows({ sources, tree, toldFailures = () => undefined }) {
     check(); await sources.connect(id, { front }); check();
     const { epoch } = record;
     for (const schema of schemas) {
-      if (!(fresh && !readOf(record).has(schema)) && await sources.load(id, schema)) continue;
+      // A selected-table refresh can connect the source without inspecting
+      // any other table. A write cannot rely on that older structure.
+      const catalog = await sources.load(id, schema);
+      if (catalog && (!fresh || readOf(record).has(schema) && !hasRetainedObjects(catalog))) continue;
       await assertSchema(record, schema);
       const { failed } = await sources.refresh(id, { schemas: [schema], front }); if (failed.length) throw Error(`${nameOf(record)}: ${failed[0].text}`);
+      if (fresh && hasRetainedObjects(sources.peek(id, schema))) throw Error(`${nameOf(record)}: refresh the schema before editing it.`);
     }
     return () => {
       if (!record.db || record.epoch !== epoch) throw Error(`${nameOf(record)}: the data source was disconnected meanwhile. Try again.`);

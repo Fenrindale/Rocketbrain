@@ -348,15 +348,23 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
       if (!preserve) layout = structuredClone(message.layout);
       selected = previous && message.diagram.nodes.some(node => node.name === previous) ? previous : null;
       notice.hidden = true;
+      const saved = byId('last-known');
+      saved.hidden = !message.diagram.lastKnown;
+      saved.textContent = message.diagram.partial ? 'Last known · Some columns or relationships are unavailable' : 'Last known';
       byId('toolbar').classList.remove('stale');
       status.textContent = message.popup ? 'Preview. Escape closes it.' : '';
       if (preserve) draw(); else requestAnimationFrame(fit);
     } else if (message?.token === current?.token && message.type === 'layout') {
       layout = structuredClone(message.layout);
       draw(); status.textContent = 'Layout imported';
-    } else if (message?.token === current?.token && message.type === 'status') status.textContent = message.text;
+    } else if (current && message?.token === current.token && (message.type === 'status' || message.type === 'error')) {
+      status.textContent = message.text;
+      notice.hidden = message.type !== 'error';
+      if (!notice.hidden) notice.textContent = message.text;
+    }
     else if (message?.type === 'stale') {
       current = undefined;
+      byId('last-known').hidden = true;
       byId('toolbar').classList.add('stale');
       notice.textContent = message.text;
       notice.hidden = false;
@@ -406,6 +414,7 @@ function diagramHtml(nonce) {
 .separator{width:1px;height:16px;margin:0 3px;background:var(--vscode-widget-border,#43454a)}
 #viewport{flex:1;min-height:0;overflow:auto;position:relative;outline:none}canvas{display:block;touch-action:none}
 #notice{position:absolute;inset:40px 0 auto;text-align:center;color:var(--vscode-descriptionForeground,#868a91)}
+#last-known{position:absolute;bottom:6px;right:10px;margin:0;padding:3px 6px;pointer-events:none;background:var(--vscode-editorWidget-background);color:var(--vscode-descriptionForeground)}
 #export-menu{position:fixed;z-index:5;min-width:190px;padding:4px;border:1px solid var(--vscode-menu-border,var(--vscode-widget-border,#43454a));border-radius:6px;background:var(--vscode-menu-background,#2b2d30);color:var(--vscode-menu-foreground,#dfe1e5);box-shadow:0 4px 14px rgba(0,0,0,.35)}
 #export-menu[hidden]{display:none}
 #export-menu [role=menuitem]{display:flex;align-items:center;gap:8px;width:100%;height:24px;padding:0 8px;border:0;border-radius:4px;color:inherit;background:transparent;font:inherit;text-align:left}
@@ -431,7 +440,7 @@ ${button('refresh', 'Refresh Data Model', icons.refresh)}${button('diagram-setti
 <button id="export-image" type="button" role="menuitem" tabindex="-1"><span class="label">Export to Image…</span></button>
 <button type="button" role="menuitem" aria-disabled="true" tabindex="-1"><span class="label">Print…</span></button>
 </div>
-<div id="viewport" tabindex="0" aria-label="Diagram canvas"><canvas id="diagram" aria-hidden="true"></canvas><p id="notice" hidden></p></div>
+<div id="viewport" tabindex="0" aria-label="Diagram canvas"><canvas id="diagram" aria-hidden="true"></canvas><p id="notice" hidden></p><p id="last-known" hidden></p></div>
 <p id="status" class="visually-hidden" role="status" aria-live="polite"></p>
 <script nonce="${nonce}">const card = ${JSON.stringify(card)}, maxPosition = ${maxPosition};
 const nodeSize = ${nodeSize.toString()};

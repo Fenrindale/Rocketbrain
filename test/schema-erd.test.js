@@ -4,6 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildDiagram, defaultLayout, parseLayout, normalizeLayout, logicalEdges, logicalRelation, scopeKey, linkedCatalog } = require('../src/db/schema-erd');
 const { registerSchemaDiagrams, parseDiagramPng } = require('../src/db/schema-erd-vscode');
+const { LiveConsoleService } = require('../src/db/live/console-service');
+const { diagramSubject } = require('../src/db/live/console-completion');
+const { outlineDiagram } = require('../src/db/outline-diagram');
 
 const column = (name, primaryKey = false) => ({ name, type: 'int', primaryKey, nullable: false, defaultValue: 'excluded default' });
 const parent = { name: 'parent', kind: 'table', columns: [column('pk1', true), column('pk2', true)] };
@@ -271,6 +274,92 @@ test('Show Diagram reads another data source, and the SQL editor shows the table
   await commands.get('rocketbrain.schema.diagram')({ kind: 'sqlite-profile', sourceId: 'lite-1' });
   assert.match(errors.at(-1), /Connect second.sqlite in Database Explorer/);
   await tools.dispose();
+});
+
+test('SQL Server diagrams keep the catalog and schema distinct in the editor, the driver and the saved outline', async t => {
+  assert.deepEqual(diagramSubject('select b.id from [shop].[archive].[books] b', 7, 'sqlserver'), { name: 'books', schema: 'archive', catalog: 'shop' });
+  const at = { catalog: 'shop', schema: 'archive' }, current = { ...at, schema: 'dbo' };
+  const table = { ...at, name: 'books', kind: 'TABLE' }, detail = { columns: [column('id')], foreignKeys: [] };
+  const calls = [], reader = {
+    state: () => current, server: {}, closed: () => false, close() {},
+    async tables(where) { calls.push(where); return { tables: [table] }; },
+    async columns(where) { calls.push(where); return { columns: [{ ...at, table: 'books', name: 'id', typeName: 'int' }] }; },
+    async links(where) { calls.push(where); return []; }
+  };
+  const service = new LiveConsoleService({ dialect: 'sqlserver', switches: 'catalog', connect: async () => reader });
+  t.after(() => service.dispose());
+  const live = await service.metadata('archive', { all: true, diagram: at });
+  await service.foreignKeys(['books'], live.database, at);
+  assert.deepEqual(calls.map(({ catalog, schema }) => ({ catalog, schema })), [at, at, at]);
+  assert.deepEqual([live.catalog, live.database, live.tables[0].columns[0].name], ['shop', 'archive', 'id']);
+  const item = { id: 'server', dialect: 'sqlserver' }, outline = { jdbc: true, ticket: 'one', connection: current,
+    objects: [{ ...table, ...current }, { ...table, detail }] };
+  const saved = outlineDiagram(item, outline, 'archive', 'shop');
+  assert.equal(saved.targets.get('books').objectIndex, 1);
+  assert.equal(saved.partial, false);
+  assert.throws(() => outlineDiagram(item, outline, 'archive', 'other'), /SQL Server/);
+  await assert.rejects(service.metadata('archive', { diagram: { catalog: 'other' } }), /SQL Server/);
+  table.schema = 'dbo';
+  await assert.rejects(service.metadata('archive', { diagram: at }), /outside/);
+});
+
+test('a JDBC diagram stays in its schema and refuses an old connection or a changed table', async t => {
+  const panels = [], commands = new Map(), calls = [], errors = [];
+  let key = 1, kind = 'table', item = { id: 'jdbc', engine: 'postgresql', dialect: 'postgresql', name: 'db', revision: 'one', active: () => true };
+  let afterRead;
+  const live = { ofNode: () => item, ofFile: () => item, find: () => item, catalogKey: () => key,
+    lend: async (_row, work) => work({
+      async metadata(schema) {
+        calls.push(['read', schema]);
+        const node = { name: 'books', kind, columns: [{ name: schema, type: 'int' }] };
+        return { database: schema, tables: kind === 'table' ? [node] : [], views: kind === 'view' ? [node] : [] };
+      },
+      foreignKeys: async () => { await afterRead?.(); return {}; }
+    }),
+    openTable: (_source, object) => calls.push(['open', object.schema]) };
+  const quiet = () => ({ dispose() {} });
+  const vscode = { workspace: { isTrusted: true }, ViewColumn: { One: 1 }, commands: { registerCommand(id, fn) { commands.set(id, fn); return quiet(); } },
+    window: { showErrorMessage: text => errors.push(text), createWebviewPanel() {
+      const panel = { sent: [], dispose() {}, onDidDispose: quiet, webview: { postMessage(message) { panel.sent.push(message); }, onDidReceiveMessage(fn) { panel.send = fn; return quiet(); } } };
+      panels.push(panel); return panel;
+    } } };
+  const tools = registerSchemaDiagrams({ workspaceState: { get: (_key, fallback) => fallback } }, vscode, { live: () => live, database: { onDidChangeDatabase: quiet } });
+  t.after(() => tools.dispose());
+  const open = schema => commands.get('rocketbrain.schema.diagram')({ kind: 'jdbc-object', parent: { kind: 'source-schema', label: schema, profileRevision: 'one' },
+    objectTarget: { object: { name: 'books', kind: 'TABLE', schema } } });
+  const orders = await open('orders'), archive = await open('archive');
+  vscode.window.activeTextEditor = { document: { uri: {}, getText: () => 'select b.id from "archive"."books" b', offsetAt: () => 7 }, selection: {} };
+  assert.equal((await commands.get('rocketbrain.schema.editorDiagram')()).token, archive.token);
+  assert.equal(panels.length, 2);
+  assert.deepEqual(calls.splice(0), [['read', 'orders'], ['read', 'archive'], ['read', 'archive']]);
+  key++;
+  await panels[0].send({ type: 'openTable', token: orders.token, name: 'books' });
+  assert.deepEqual(calls, []);
+  assert.match(panels[0].sent.at(-1).text, /catalog changed/);
+  await panels[0].send({ type: 'refresh', token: orders.token });
+  const refreshed = panels[0].sent.at(-1);
+  assert.notEqual(refreshed.token, orders.token);
+  await panels[0].send({ type: 'openTable', token: refreshed.token, name: 'books' });
+  assert.deepEqual(calls.splice(0), [['read', 'orders'], ['open', 'orders']]);
+  afterRead = () => key++;
+  await panels[0].send({ type: 'refresh', token: refreshed.token });
+  assert.match(panels[0].sent.at(-1).text, /catalog changed/);
+  assert.deepEqual(calls.splice(0), [['read', 'orders']]);
+  afterRead = undefined;
+  kind = 'view';
+  await panels[0].send({ type: 'refresh', token: refreshed.token });
+  assert.equal(panels[0].sent.at(-1).type, 'stale');
+  assert.throws(() => tools.layoutDocument(refreshed.token, refreshed.layout), /catalog changed/);
+  item = { ...item, revision: 'two' };
+  await panels[1].send({ type: 'refresh', token: archive.token });
+  assert.match(panels[1].sent.at(-1).text, /data source changed/);
+  assert.deepEqual(calls, [['read', 'orders']]);
+  assert.equal(await open('archive'), undefined);
+  assert.match(errors.pop(), /object changed/);
+  item = undefined;
+  await panels[1].send({ type: 'openTable', token: archive.token, name: 'books' });
+  assert.match(panels[1].sent.at(-1).text, /data source changed/);
+  assert.deepEqual(calls, [['read', 'orders']]);
 });
 
 test('each diagram of the connected catalog keeps its own tab, goes stale with the catalog and comes back when it is refreshed', async () => {
