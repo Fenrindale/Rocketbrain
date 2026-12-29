@@ -4502,6 +4502,7 @@
 
 /* The dialogs on top: Macros, Environment Variables, Choose Main Class, the tasks of Before launch and the templates. */
 .monaco-workbench.rb-workbench .rb-runc-child-backdrop { padding: 8px; }
+.monaco-workbench.rb-workbench .rb-settings-backdrop ~ .rb-runc-child-backdrop { z-index: 10002; }
 .monaco-workbench.rb-workbench .rb-runc-child-body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 12px 16px; overflow: auto; }
 .monaco-workbench.rb-workbench .rb-runc-pick-list { flex: 1 1 auto; min-height: 120px; overflow: auto; border: 1px solid var(--vscode-panel-border); border-radius: 4px; outline: 0; }
 .monaco-workbench.rb-workbench .rb-runc-pick-row { display: flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; white-space: nowrap; }

@@ -89,7 +89,9 @@ test('the Environment Variables child masks input and keeps Cancel and Escape lo
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1200, height: 820 } });
   const folder = path.resolve(__dirname, '../desktop/workbench');
-  await page.setContent('<main class="monaco-workbench rb-workbench"><button id="edit">Edit</button></main>');
+  await page.setContent(`<main class="monaco-workbench rb-workbench">
+    <div class="rb-clone-backdrop rb-settings-backdrop"><button id="edit">Edit</button></div>
+  </main>`);
   await page.addStyleTag({ path: path.join(folder, 'rocketbrainWorkbench.css') });
   const body = name => fs.readFileSync(path.join(folder, 'rocketbrain' + name + '.ts'), 'utf8').split('// BEGIN ROCKETBRAIN ')[1].split('\n').slice(1).join('\n');
   await page.addScriptTag({ content: esbuild.transformSync(body('TerminalEnvironment') + '\n' + body('RunConfigurations'), {
@@ -110,6 +112,10 @@ test('the Environment Variables child masks input and keeps Cancel and Escape lo
   for (const action of ['Escape', 'Cancel', 'OK']) {
     await edit.click();
     assert.ok(await dialog.getByRole('checkbox').isChecked());
+    assert.ok(await button('Add').evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      return node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    }), 'Settings must not cover the Environment Variables window');
     await button('Add').click();
     assert.ok(await button('OK').isDisabled());
     await dialog.getByLabel('Name 1').fill('RB_FIXTURE');
