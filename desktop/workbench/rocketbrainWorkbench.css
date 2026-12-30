@@ -10690,8 +10690,16 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 	cursor: pointer;
 }
 .monaco-workbench.rb-workbench .rb-sync-changes .rb-sync-button:hover { background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, .25)); }
+/* "Auto test on" (rocketbrainAutoTests.ts) comes with the mouse, and stands below the bar of changed build files. */
+.monaco-workbench.rb-workbench .monaco-editor .rb-auto-tests { align-items: center; margin-top: 38px; margin-right: 30px; padding: 4px; font: 13px/18px var(--vscode-workbench-font-family, "Segoe UI", sans-serif); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.monaco-workbench.rb-workbench .monaco-editor .rb-auto-tests.rb-shown { opacity: 1; pointer-events: auto; }
+.monaco-workbench.rb-workbench .rb-auto-tests .rb-auto-tests-text { padding: 0 6px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-auto-tests .rb-sync-button[aria-pressed="true"] { background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground)); }
+.monaco-workbench.rb-workbench .monaco-editor .overlayWidgets:has(> .rb-sync-changes:not(.rb-auto-tests)) > .rb-auto-tests { margin-top: 68px; }
 .monaco-workbench.rb-workbench .monaco-editor .overlayWidgets:has(> .find-widget.visible) > .rb-sync-changes { margin-top: 66px; }
 .monaco-workbench.rb-workbench .monaco-editor .overlayWidgets:has(> .find-widget.visible.replaceToggled) > .rb-sync-changes { margin-top: 96px; }
+.monaco-workbench.rb-workbench .monaco-editor .overlayWidgets:has(> .find-widget.visible):has(> .rb-sync-changes:not(.rb-auto-tests)) > .rb-auto-tests { margin-top: 100px; }
+.monaco-workbench.rb-workbench .monaco-editor .overlayWidgets:has(> .find-widget.visible.replaceToggled):has(> .rb-sync-changes:not(.rb-auto-tests)) > .rb-auto-tests { margin-top: 130px; }
 /* The find bar lies over the same corner. */
 .monaco-workbench.rb-workbench .monaco-editor .overlayWidgets:has(> .find-widget.visible) > .rb-inspections { margin-top: 38px; }
 .monaco-workbench.rb-workbench .monaco-editor .overlayWidgets:has(> .find-widget.visible.replaceToggled) > .rb-inspections { margin-top: 68px; }

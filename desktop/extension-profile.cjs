@@ -246,6 +246,10 @@ function applyDesktopExtensionProfile(manifest) {
     'emmet.triggerExpansionOnTab': true,
     // Settings > System Settings: the originals save files when the IDE loses focus.
     'files.autoSave': 'onWindowChange',
+    // Settings > Editor > General > On Save: the changed lines lose their trailing spaces (rocketbrainTrailingSpaces.ts). Two of them break
+    // a line of Markdown.
+    'files.trimTrailingWhitespace': true,
+    '[markdown]': { ...(contributions.configurationDefaults?.['[markdown]'] ?? {}), 'files.trimTrailingWhitespace': false },
     'terminal.integrated.commandsToSkipShell': [...new Set([
       ...(contributions.configurationDefaults?.['terminal.integrated.commandsToSkipShell'] ?? []),
       'rocketbrain.desktop.toggleToolWindows',

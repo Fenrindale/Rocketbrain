@@ -150,7 +150,7 @@ export function createHttpResponses(host: HttpRunHost, runId: string, live: () =
 	};
 	const runner = (number: number) => {
 		let item = runners.get(number);
-		if (!item) runners.set(number, item = createTestRunner({ ...host, state: async () => ({ run: await host.tests(runId, number), history: [] }), changed: () => undefined,
+		if (!item) runners.set(number, item = createTestRunner({ ...host, state: async () => ({ run: await host.tests(runId, number), history: [] }), changed: () => undefined, repeats: false,
 			act: async (_, action, id) => { if (action === 'jump' && id?.startsWith('test:')) return host.act(runId, number, 'test', Number(id.slice(5))); if (action === 'run' || action === 'rerunFailed') host.rerun(); return undefined; } }, `${runId}:${number}`, live));
 		return item;
 	};

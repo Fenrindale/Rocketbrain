@@ -441,7 +441,7 @@ function registerNewElements(context, vscode, { project, projectView, getMode, f
     const lines = [...chosen.root ? ['root = true', ''] : [], ...chosen.standard ? ['[*]', `charset = ${settings.get('files.encoding', 'utf8') === 'utf8bom' ? 'utf-8-bom' : 'utf-8'}`,
       `end_of_line = ${eol === '\n' || eol === 'auto' && process.platform !== 'win32' ? 'lf' : 'crlf'}`, `indent_size = ${indent === 'tabSize' ? tab : indent}`,
       `indent_style = ${settings.get('editor.insertSpaces', true) ? 'space' : 'tab'}`, `insert_final_newline = ${settings.get('files.insertFinalNewline', false)}`,
-      `tab_width = ${tab}`, `trim_trailing_whitespace = ${settings.get('files.trimTrailingWhitespace', false)}`, ''] : []];
+      `tab_width = ${tab}`, `trim_trailing_whitespace = ${settings.get('files.trimTrailingWhitespace', false) && settings.get('rocketbrain.editor.trailingSpacesLines') === 'all'}`, ''] : []];
     return make(place, place.directory, ['.editorconfig'], { text: lines.join('\n') });
   }
   async function projectLocales() {

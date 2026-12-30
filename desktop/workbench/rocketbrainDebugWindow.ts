@@ -283,7 +283,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 		open: (link: DebugLink) => host.link(link, run.session),
 		scratch: (text: string) => fail(host.run('rocketbrain.editor.scratchFile', text)),
 		search: (text: string) => fail(host.run('rocketbrain.desktop.debug.search', text)), compare: (text: string) => fail(host.run('rocketbrain.java.debugWindow.compare', text)),
-		state: (id: string) => host.run('rocketbrain.java.testRunner.state', id) as Promise<{ run: TestRunnerRun | null; history: TestRunnerPast[] } | undefined>,
+		repeats: true, state: (id: string) => host.run('rocketbrain.java.testRunner.state', id) as Promise<{ run: TestRunnerRun | null; history: TestRunnerPast[] } | undefined>,
 		act: (id: string, action: string, nodeId?: string, settings?: object) => host.run('rocketbrain.java.testRunner.act', { id, action, ...nodeId ? { nodeId } : {}, ...settings ? { settings: { ...settings, ...debugging && action === 'rerunFailed' ? { debug: true } : {} } } : {} }),
 		modify: () => host.modify(run.session), read: (key: string) => host.keep?.(key) ?? null, write: (key: string, value: string) => { host.keep?.(key, value); },
 		changed: () => { run.touch?.(); if (run === active) placeTools(); } });

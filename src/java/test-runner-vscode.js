@@ -10,6 +10,7 @@ const { createTestHistoryFiles } = require('./test-history-files');
 const { sourceTestMarks } = require('./test-marks');
 const { written } = require('./source-scope');
 const { isOutput } = require('./usage-target');
+const { createAutoTests } = require('./auto-tests');
 
 // The test runner of the Run tool window, as IntelliJ IDEA 2026.3 has it (orig-idea/pages-0302): every Java test run gets a Run
 // window tab, and the workbench draws its tree, status line and console from what this module tells. The results stay in the
@@ -24,8 +25,8 @@ const RECENT = 'rocketbrain.desktop.debug.recentTests';
 const MAX_OPEN_DIFFS = 16;
 const MAX_RECENT_FAILED = 20;
 
-// `configurations` has the run configurations of the project: their store, and the runner that starts one.
-function registerTestRunner(vscode, { testing, processes, configurations, folder: kept, report }) {
+// `configurations` has the run configurations of the project: their store, and the runner that starts one. `memory` keeps what holds for all projects.
+function registerTestRunner(vscode, { testing, processes, configurations, folder: kept, report, memory }) {
   const store = testing?.testResults;
   if (!store || !processes) throw Error('The Java test runner needs the test engine and the Run window.');
   const subscriptions = [], diffs = new Map(), followers = new Map(), due = new Set(), fromFile = new Map(), files = kept ? createTestHistoryFiles(kept, { report }) : undefined;
@@ -36,13 +37,21 @@ function registerTestRunner(vscode, { testing, processes, configurations, folder
   };
   const hasFailed = node => node.kind === 'test' && ['failed', 'errored'].includes(node.status), failedCount = run => run.nodes.filter(hasFailed).length;
 
-  // A run gets its tab when it starts; an earlier run from Test History gets one that has already ended.
-  function open(id, earlier = false) {
+  const auto = createAutoTests(vscode, { store, memory, start: startAgain, isBusy: () => testing.snapshot().state === 'running', fail: error => void vscode.window.showErrorMessage(`Java tests: ${error.message}`) });
+  // Rerun Automatically: the configuration as it is now, or the tests that the run had chosen. Code with errors is not tested, and no window opens for them.
+  async function startAgain({ id, owner, debug, coverage }) {
+    if (owner && configurations?.store?.get(owner)) { const started = await configurations.runner.run(owner, { debug, coverage: Boolean(coverage), asked: true, quiet: true }); await started?.finished; return; }
+    if (configurations?.runner.compile && !await configurations.runner.compile({ quiet: true })) return;
+    await act({ id, action: 'rerun', settings: { debug }, isCompiled: Boolean(configurations?.runner.compile) });
+  }
+
+  // A run gets its tab when it starts; an earlier run from Test History gets one that has already ended. One that began by itself leaves a hidden window hidden.
+  function open(id, earlier = false, quiet = false) {
     const run = store.detail(id);
     if (!run) return;
     if (run.debug && !earlier) { if (run.state === 'running') followers.set(id, () => followers.delete(id)); return; }
     const folder = (vscode.workspace.workspaceFolders ?? []).find(item => item.uri.scheme === 'file');
-    void processes.run({ name: run.title, folder, ...(run.owner && !run.restored && { owner: run.owner }), window: { icon: 'test', testRun: id, ...(run.coverage && { coverage: true }) },
+    void processes.run({ name: run.title, folder, ...(run.owner && !run.restored && { owner: run.owner }), window: { icon: 'test', testRun: id, ...(run.coverage && { coverage: true }), ...(quiet && { activate: false }) },
       task: ({ signal }) => new Promise(resolve => {
         const end = () => { followers.delete(id); const now = store.detail(id); resolve(!now || now.state !== 'completed' || failedCount(now) ? 1 : 0); };
         if (earlier || run.state !== 'running') { end(); return; }
@@ -59,7 +68,7 @@ function registerTestRunner(vscode, { testing, processes, configurations, folder
   function changed() {
     if (disposed) return;
     const newest = store.snapshot().selectedSessionId;
-    if (newest && newest !== seen) { seen = newest; open(newest); }
+    if (newest && newest !== seen) { seen = newest; open(newest, false, auto.began(store.detail(newest))); }
     if (newest) due.add(newest);
     for (const [id, end] of followers) if (store.detail(id)?.state !== 'running') { due.add(id); end(); keep(id); }
     timer ??= setTimeout(tell, 100);
@@ -235,12 +244,14 @@ function registerTestRunner(vscode, { testing, processes, configurations, folder
     return vscode.window.showTextDocument(document, { preview: true, selection: new vscode.Range(at, at) });
   }
   // A run marks the discovered tests as possibly out of date; they are read again before tests run from the Run window.
-  async function fresh(restored) {
-    const { state: now, tests } = testing.snapshot(); if ((now === 'stale' || restored && !tests.length) && testing.discover) await testing.discover();
+  async function fresh(restored, isCompiled) {
+    const { state: now, tests } = testing.snapshot(); if ((now === 'stale' || restored && !tests.length) && testing.discover) await (isCompiled ? testing.discover({ build: false }) : testing.discover());
     trusted();
   }
-  async function act({ id, action, nodeId, settings = {} } = {}) {
+  async function act({ id, action, nodeId, settings = {}, isCompiled = false } = {}) {
     trusted();
+    if (action === 'auto') return auto.set({ ...settings, id });
+    if (action === 'closed') return auto.closed(id);
     if (action === 'show') return show(id);
     if (action === 'import') return importing();
     if (action === 'export') return exporting(id);
@@ -248,7 +259,7 @@ function registerTestRunner(vscode, { testing, processes, configurations, folder
     if (action === 'difference') return difference(id, nodeId);
     // As with a program, Rerun ends what still runs.
     if (action === 'rerun' && store.detail(id)?.state === 'running') { await testing.stopRun(id); trusted(); }
-    const { restored, projects } = ended(id); await vscode.workspace.saveAll?.(false); await fresh(restored);
+    const { restored, projects } = ended(id); await vscode.workspace.saveAll?.(false); await fresh(restored, isCompiled);
     const run = found(ended(id)), project = projects.length === 1 ? projects[0].label : undefined;
     if (action === 'rerun' || action === 'rerunFailed') {
       // The window that shows the run says whether its tests are debugged again.
@@ -283,7 +294,7 @@ function registerTestRunner(vscode, { testing, processes, configurations, folder
     }
   }));
   return { state, act, open, dispose() {
-    if (disposed) return; disposed = true; clearTimeout(timer); diffs.clear();
+    if (disposed) return; disposed = true; auto.dispose(); clearTimeout(timer); diffs.clear();
     for (const end of [...followers.values()]) end();
     for (const item of subscriptions) item.dispose();
   } };

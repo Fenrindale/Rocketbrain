@@ -9,7 +9,8 @@ const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
 const defaults = () => new Map([['editor.mouseWheelZoom', false], ['editor.dragAndDrop', true], ['editor.wrappingIndent', 'same'],
   ['editor.scrollBeyondLastLine', false], ['editor.cursorSurroundingLines', 1], ['editor.smoothScrolling', true],
-  ['editor.copyWithSyntaxHighlighting', true], ['files.trimTrailingWhitespace', false], ['files.trimFinalNewlines', false],
+  ['editor.copyWithSyntaxHighlighting', true], ['files.trimTrailingWhitespace', true], ['files.trimFinalNewlines', false],
+  ['rocketbrain.editor.trailingSpacesLines', 'changed'], ['rocketbrain.editor.keepTrailingSpacesOnCaretLine', true],
   ['files.insertFinalNewline', false], ['editor.fontSize', 14], ['editor.wordWrap', 'off']]);
 const open = async ({ mode = 'datagrip', options = { page: 'editor-general' } } = {}) => {
   const writes = [], values = new Map(), known = defaults();
@@ -87,11 +88,10 @@ test('the rows show the editor settings and keep the recorded value where Rocket
     [[true, true], [false, true]]);
   assert.deepEqual(state('Copy (Ctrl+C) as rich text'), [true, false]);
   assert.equal(control('Color scheme for copied fragment:').disabled, true);
-  assert.deepEqual(state('Remove trailing spaces on:'), [false, false]);
-  // Code OSS removes trailing spaces on every line.
+  assert.deepEqual(state('Remove trailing spaces on:'), [true, false]);
   assert.deepEqual([control('Lines to remove trailing spaces on').value, control('Lines to remove trailing spaces on').disabled],
-    ['all', true]);
-  assert.deepEqual(state('Keep trailing spaces on caret line'), [true, true]);
+    ['changed', false]);
+  assert.deepEqual(state('Keep trailing spaces on caret line'), [true, false]);
   assert.deepEqual(state('Remove trailing blank lines at the end of saved files'), [false, false]);
   assert.deepEqual(state('Ensure every saved file ends with a line break'), [false, false]);
 });
@@ -112,7 +112,11 @@ test('the editor rows stage their changes and Apply writes them', async () => {
   const offset = control('Vertical scroll offset:'); offset.value = '3'; offset.listeners.get('input')();
   check(control('Enable smooth scrolling'), false);
   check(control('Copy (Ctrl+C) as rich text'), false);
-  check(control('Remove trailing spaces on:'), true);
+  const lines = control('Lines to remove trailing spaces on'); lines.value = 'all'; lines.listeners.get('change')();
+  check(control('Keep trailing spaces on caret line'), false);
+  // Both have a meaning only while spaces are removed at all.
+  check(control('Remove trailing spaces on:'), false);
+  assert.deepEqual([lines.disabled, control('Keep trailing spaces on caret line').disabled], [true, true]);
   check(control('Remove trailing blank lines at the end of saved files'), true);
   check(control('Ensure every saved file ends with a line break'), true);
   assert.deepEqual(writes, []);
@@ -120,7 +124,8 @@ test('the editor rows stage their changes and Apply writes them', async () => {
   assert.deepEqual(writes.sort(), [['editor.copyWithSyntaxHighlighting', false, 2], ['editor.cursorSurroundingLines', 3, 2],
     ['editor.dragAndDrop', false, 2], ['editor.mouseWheelZoom', true, 2], ['editor.scrollBeyondLastLine', true, 2],
     ['editor.smoothScrolling', false, 2], ['editor.wrappingIndent', 'none', 2], ['files.insertFinalNewline', true, 2],
-    ['files.trimFinalNewlines', true, 2], ['files.trimTrailingWhitespace', true, 2]]);
+    ['files.trimFinalNewlines', true, 2], ['files.trimTrailingWhitespace', false, 2],
+    ['rocketbrain.editor.keepTrailingSpacesOnCaretLine', false, 2], ['rocketbrain.editor.trailingSpacesLines', 'all', 2]]);
 });
 
 test('opening Settings at an Editor > General setting focuses its row', async () => {

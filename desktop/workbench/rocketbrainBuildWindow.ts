@@ -14,7 +14,7 @@ type BuildState = 'running' | 'succeeded' | 'errors' | 'failed' | 'cancelled';
 export type BuildEvent =
 	{ type: 'start'; id: number; title: string; kind: 'build' | 'rebuild'; started: number } |
 	{ type: 'write'; id: number; lines: BuildLine[] } |
-	{ type: 'end'; id: number; state: Exclude<BuildState, 'running'>; ended: number; files: BuildFile[]; failure?: string; log?: boolean; upToDate?: boolean; showError?: boolean; notify?: boolean };
+	{ type: 'end'; id: number; state: Exclude<BuildState, 'running'>; ended: number; files: BuildFile[]; failure?: string; log?: boolean; upToDate?: boolean; showError?: boolean; notify?: boolean; quiet?: boolean };
 interface Build { id: number; title: string; kind: 'build' | 'rebuild'; state: BuildState; started: number; ended: number; lines: BuildLine[]; files: BuildFile[]; failure?: string; log?: boolean; upToDate: boolean }
 export interface BuildWorkbench {
 	readonly root: HTMLElement;
@@ -173,7 +173,7 @@ export function createBuildWindow(host: BuildWorkbench) {
 		}
 		drawTabs(); tick(); host.changed();
 		if (event.notify !== false && event.state !== 'cancelled') host.note(event.state === 'succeeded' ? event.files.length ? 2 : 1 : 3, summary);
-		if (event.state === 'errors' || event.state === 'failed') void host.show(false).then(() => first && event.showError !== false ? host.open({ uri: first.file.uri, line: first.problem.line, column: first.problem.column }, false) : undefined).catch(host.say);
+		if (!event.quiet && (event.state === 'errors' || event.state === 'failed')) void host.show(false).then(() => first && event.showError !== false ? host.open({ uri: first.file.uri, line: first.problem.line, column: first.problem.column }, false) : undefined).catch(host.say);
 	};
 	select(undefined);
 	return {

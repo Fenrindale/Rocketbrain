@@ -89,12 +89,12 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
   };
 
   // One thing before the launch. False ends the run.
-  async function before(step, row, context, trail) {
+  async function before(step, row, context, trail, quiet) {
     if (['build', 'buildNoCheck', 'buildProject'].includes(step.kind)) {
       await engine.start();
       const own = step.kind !== 'buildProject' && { mainClass: row.values.mainClass || '', projectName: row.values.projectName || row.values.module || '' };
       const compile = stopped => build(engine, { mainClass: '', projectName: '', ...own, isFullBuild: false }, stopped);
-      const good = engine.builds ? await buildBefore(engine.builds, compile) : [1, 'SUCCEED'].includes(await compile());
+      const good = engine.builds ? await buildBefore(engine.builds, compile, { isQuiet: quiet }) : [1, 'SUCCEED'].includes(await compile());
       if (step.kind === 'buildNoCheck' || good) return true;
       // The Build tool window has opened with the errors.
       if (engine.builds) return false;
@@ -103,7 +103,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     }
     if (step.kind === 'configuration') {
       if (trail.includes(step.id)) throw fail('A configuration cannot be run before itself.');
-      const started = await run(step.id, { trail });
+      const started = await run(step.id, { trail, quiet });
       return Boolean(started) && (await started.finished ?? 0) === 0;
     }
     if (step.kind === 'browser') { await vscode.env.openExternal(vscode.Uri.parse(await expand(step.url, context), true)); return true; }
@@ -209,7 +209,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
   async function settingsOfTests(id) {
     trusted(); const row = await store.read(id); return row && ['junit', 'testng'].includes(row.type) ? testSettings(row, await expanded(row.values, contextOf(row.values))) : undefined;
   }
-  async function launch(row, debug, trail, covered) {
+  async function launch(row, debug, trail, covered, quiet) {
     const { values } = row, context = contextOf(values), { project } = context;
     const trouble = Model.problem(row.type, row.name, values, { projects: store.projects(), configurations: store.list(), exists: fs.existsSync });
     if (trouble) throw fail(`${row.name}: ${trouble}`);
@@ -217,7 +217,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     if (covered && (!coverage() || !COVERED.includes(row.type))) throw fail(`${row.name} runs, but its coverage cannot be measured.`);
     const ready = await expanded(values, context);
     await vscode.workspace.saveAll?.(false);
-    for (const step of values.steps) if (!await before(step, row, context, [...trail, row.id])) { output?.appendLine?.(`${row.name} was not started: the step before it did not succeed.`); return undefined; }
+    for (const step of values.steps) if (!await before(step, row, context, [...trail, row.id], quiet)) { output?.appendLine?.(`${row.name} was not started: the step before it did not succeed.`); return undefined; }
     trusted();
     if (row.type === 'application' || row.type === 'spring-boot') return program(row, ready, debug, context, covered);
     if (row.type === 'junit' || row.type === 'testng') return tests(row, ready, debug, covered);
@@ -231,10 +231,17 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
       return session(row, ready, { request: 'attach', hostName: ready.host.trim(), port: Number(ready.port), projectName: project?.name, sourcePaths: project ? sources(project) : store.projects().flatMap(sources) });
     }
     const started = [];
-    for (const id of values.configurations) { const next = await run(id, { debug, trail: [...trail, row.id] }); if (next) started.push(next); }
+    for (const id of values.configurations) { const next = await run(id, { debug, trail: [...trail, row.id], quiet }); if (next) started.push(next); }
     return started.length ? { finished: Promise.all(started.map(item => item.finished)).then(codes => codes.find(code => code) ?? 0) } : undefined;
   }
-  async function run(id, { debug = false, coverage: covered = false, trail = [], asked = false } = {}) {
+  /** Compiles what has changed, for tests without a configuration. False when the code has errors. */
+  async function compile({ quiet = false } = {}) {
+    trusted(); await engine.start();
+    const work = stopped => build(engine, { mainClass: '', projectName: '', isFullBuild: false }, stopped);
+    return engine.builds ? buildBefore(engine.builds, work, { isQuiet: quiet }) : [1, 'SUCCEED'].includes(await work());
+  }
+  // asked: the settings are not shown before the start. quiet: errors of the build before it open no window.
+  async function run(id, { debug = false, coverage: covered = false, trail = [], asked = false, quiet = false } = {}) {
     trusted();
     if (trail.includes(id)) throw fail('A configuration cannot run itself.');
     const row = await store.read(id);
@@ -244,10 +251,10 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     // One made from its source and never changed starts the way it was made.
     if (row.temporary && temporaryStart && !temporaryStart.changed(id)) { const ok = await temporaryStart.start(id, covered ? 'coverage' : debug); return ok ? { configurationId: id, debug, finished: Promise.resolve(undefined) } : undefined; }
     const on = debug || row.type === 'remote';
-    try { const started = await launch(row, on, trail, covered); return started && { configurationId: id, debug: on, state: 'running', ...started }; }
+    try { const started = await launch(row, on, trail, covered, quiet); return started && { configurationId: id, debug: on, state: 'running', ...started }; }
     catch (error) { if (error instanceof Cancelled) return undefined; throw error; }
   }
-  return { run, started, settingsOfTests, lastMode: id => lastModes.get(id), dispose() { for (const item of subscriptions) item.dispose(); } };
+  return { run, compile, started, settingsOfTests, lastMode: id => lastModes.get(id), dispose() { for (const item of subscriptions) item.dispose(); } };
 }
 
 module.exports = { COVERED, createRunConfigurationRunner };

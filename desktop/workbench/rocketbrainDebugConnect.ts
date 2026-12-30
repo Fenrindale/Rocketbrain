@@ -29,6 +29,7 @@ import { createHttpViewer } from './rocketbrainHttpViewer.js';
 import { createDebugWindows, debugOwner, debugWay, debugWindowStorageKey, readDebugOptions } from './rocketbrainDebugWindow.js';
 import type { DebugInlineLine, DebugKind, DebugRun, DebugWatch, DebugWay, DebugWindowHost } from './rocketbrainDebugWindow.js';
 import { openTraceLink, showStackTrace, stackTraceType } from './rocketbrainStackTrace.js';
+import { tellAutoTests } from './rocketbrainAutoTests.js';
 import { showRecentTests, showTestExport, testHistoryTitle } from './rocketbrainTestRunner.js';
 import type { RecentTest, TestExport, TestRunnerPast } from './rocketbrainTestRunner.js';
 import { nameTestHistoryRows } from './rocketbrainTitlebarMenu.js';
@@ -255,6 +256,8 @@ export function connectDebug(workbench: DebugWorkbench) {
 			stackTrace: () => showStackTrace(host, { clipboard: () => clipboard.readText(), tell: (session, threads) => windows!.side('run').tell(session, threads) }),
 			// The extension tells that a test run changed; its tab asks for the run again.
 			testRunner: (id: string) => { if (typeof id === 'string') windows?.testChanged(id); },
+			// Rerun Automatically: which runs repeat by themselves, how long after a change, and whether the editors say so.
+			autoTests: tellAutoTests,
 			// Run Recent Tests: what the extension knows was tested last. The answer is the pressed row and how.
 			recentTests: (rows: RecentTest[]) => showRecentTests(workbench.root, Array.isArray(rows) ? rows : []),
 			// The earlier test runs, for Run > Test History.

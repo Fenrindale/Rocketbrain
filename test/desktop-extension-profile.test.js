@@ -103,6 +103,8 @@ test('Desktop projection removes exclusive extension contributions and leaves or
   assert.equal(contributions.configurationDefaults['workbench.tree.renderIndentGuides'], 'none');
   assert.equal(contributions.configurationDefaults['workbench.list.smoothScrolling'], true);
   assert.equal(contributions.configurationDefaults['files.autoSave'], 'onWindowChange');
+  // Settings > Editor > General > On Save: trailing spaces go, but in Markdown two of them break a line.
+  assert.deepEqual([contributions.configurationDefaults['files.trimTrailingWhitespace'], contributions.configurationDefaults['[markdown]']['files.trimTrailingWhitespace']], [true, false]);
   // Settings > Editor > Emmet: the originals expand an abbreviation with Tab.
   assert.equal(contributions.configurationDefaults['emmet.triggerExpansionOnTab'], true);
   // Settings > Editor > General defaults of the originals (docs/desktop-02460-editor-general.md).

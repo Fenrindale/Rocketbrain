@@ -274,6 +274,27 @@ test('a test run shows the test runner of IntelliJ IDEA in its Run tab: buttons,
   await page.click('.rb-dbg-button[aria-label="Import Tests from File…"]'); await settle(); assert.deepEqual(calls.at(-1), ['rocketbrain.java.testRunner.act', { id: 'r1', action: 'import' }]);
 }));
 
+test('Rerun Automatically is pressed while the extension says so, More sets its delay and the bar in the editor, and a closed tab is told', browser, () => withWindows({ kind: 'run' }, async ({ page, calls, settle }) => {
+  await page.evaluate(() => {
+    const node = (id, parentId, kind, label) => ({ id, parentId, kind, label, status: 'passed', durationMs: 1, output: '', failure: null, order: Number(id.slice(1)) });
+    maker.answer({ 'rocketbrain.java.testRunner.state': { run: { id: 'r1', title: 'CalcTest', state: 'completed', startedAt: 1000, endedAt: 1890, runningNodeId: null, output: '', nodes: [node('n0', null, 'project', 'demo'), node('n1', 'n0', 'test', 'adds')] }, history: [] } });
+    window.program = maker.start('CalcTest', { run: true, window: { icon: 'test', testRun: 'r1' } }); program.end();
+    window.auto = (runs, more = {}) => dbg.tellAutoTests({ runs, delay: 3, status: true, ...more });
+  });
+  await settle(); await settle(); const toggle = '.rb-dbg-button[aria-label="Rerun Automatically"]', pressed = () => page.getAttribute(toggle, 'aria-pressed'), told = () => calls.at(-1)[1];
+  assert.deepEqual([await page.isDisabled(toggle), await pressed()], [false, 'false']); await page.click(toggle); await settle(); assert.deepEqual(told(), { id: 'r1', action: 'auto', settings: { on: true } });
+  // The button follows what the extension says, not the click.
+  assert.equal(await pressed(), 'false'); await page.evaluate(() => auto(['r1'])); assert.equal(await pressed(), 'true'); await page.click(toggle); await settle(); assert.deepEqual(told(), { id: 'r1', action: 'auto', settings: { on: false } });
+  await page.evaluate(() => auto(['r0'], { delay: 7, status: false })); assert.equal(await pressed(), 'false');
+  const open = async () => { await page.click('.rb-dbg-button[aria-label="More"]'); await page.hover('.rb-tool-window-context-menu >> text=Test Runner Settings'); }, delays = () => page.$$eval('.rb-tool-window-context-menu button', items => items.filter(item => /^\d+s$/u.test(item.textContent.trim())).map(item => [item.textContent.trim(), item.getAttribute('aria-checked') === 'true']));
+  await open(); await page.hover('.rb-tool-window-context-menu >> text=Set Auto-Test Delay'); assert.deepEqual(await delays(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(value => [`${value}s`, value === 7]));
+  await page.click('.rb-tool-window-context-menu >> text="10s"'); await settle(); assert.deepEqual(told(), { id: 'r1', action: 'auto', settings: { delay: 10 } });
+  await open(); await page.click('.rb-tool-window-context-menu >> text=Show Auto-Test Status in the Editor'); await settle(); assert.deepEqual(told(), { id: 'r1', action: 'auto', settings: { status: true } });
+  // The tab of the next run takes the place of this one, and the extension hears of it.
+  calls.length = 0; await page.evaluate(() => { window.program = maker.start('CalcTest', { run: true, window: { icon: 'test', testRun: 'r2' } }); }); await settle(); await settle();
+  assert.deepEqual(calls.filter(call => call[1]?.action === 'closed').map(call => call[1]), [{ id: 'r1', action: 'closed' }]);
+}));
+
 test('tests that are debugged show the same tree, status line and console in the Debug window, also while one stops at a breakpoint', browser, () => withWindows({}, async ({ page, calls, texts, settle }) => {
   await page.evaluate(() => {
     const node = (id, parentId, kind, label, status, more = {}) => ({ id, parentId, kind, label, status, durationMs: null, output: '', failure: null, order: Number(id.slice(1)), ...more });
@@ -425,6 +446,7 @@ test('the connection tells every window of a test run, and shows the recent test
     rbCommands['rocketbrain.desktop.debug.connect']({ get: id => given[id] ?? quiet({}) });
     maker.start('CartTest', { window: { icon: 'test', testRun: 'r7' } });
   }); await settle();
+  assert.equal(await page.evaluate(() => typeof rbCommands['rocketbrain.desktop.debug.autoTests']), 'function');
   const before = await page.evaluate(() => asked.filter(([id]) => id === 'rocketbrain.java.testRunner.state').length);
   await page.evaluate(() => { rbCommands['rocketbrain.desktop.debug.testRunner'](undefined, 'r7'); }); await settle();
   assert.deepEqual([before > 0, await page.evaluate(() => asked.filter(([id, run]) => id === 'rocketbrain.java.testRunner.state' && run === 'r7').length > 0)], [true, true]);

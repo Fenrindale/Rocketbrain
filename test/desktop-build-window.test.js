@@ -71,6 +71,12 @@ test('a build that finds errors: the window, its rows and their texts', { skip: 
   await page.keyboard.press('F4'); assert.deepEqual((await seen('opened')).at(-1), ['file:///a/Broken.java', 8, 16, false]);
 });
 
+test('errors of a build for tests that run again by themselves leave the window as it is', { skip: runtime.skip }, async t => {
+  const { rows, tell, seen } = await open(t);
+  await tell({ type: 'start', id: 1, title: 'shop', kind: 'build', started: noon }); await tell({ type: 'end', id: 1, state: 'errors', ended: noon, files, showError: true, notify: true, quiet: true });
+  assert.deepEqual([await seen('shown'), await seen('opened'), (await seen('notes')).length], [[], [], 1]); assert.match((await rows())[0], /^shop: build failed/u);
+});
+
 test('menus, filters, pinned tabs and what stays for the next time', { skip: runtime.skip }, async t => {
   const r = await open(t), { page, rows, tell, text, button, seen } = r;
   const build = async (id, state, own) => { await page.evaluate(([id, started]) => commands['rocketbrain.desktop.buildWindow']({ type: 'start', id, title: 'shop', kind: 'rebuild', started }), [id, noon - 200]); await tell({ type: 'end', id, state, ended: noon, files: own, notify: false }); };

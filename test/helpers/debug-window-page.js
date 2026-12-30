@@ -8,7 +8,7 @@ const path = require('node:path');
 const esbuild = require('esbuild');
 
 const workbench = path.join(__dirname, '..', '..', 'desktop', 'workbench');
-const contents = `export * from './rocketbrainDebugWindow'; export * from './rocketbrainDebugDialogs'; export * from './rocketbrainServicesWindow'; export * from './rocketbrainStackTrace'; export { passTreeFocus, showRecordedMenu } from './rocketbrainToolWindowLayouts'; export { showRecentTests, showTestExport } from './rocketbrainTestRunner';
+const contents = `export * from './rocketbrainDebugWindow'; export * from './rocketbrainDebugDialogs'; export * from './rocketbrainServicesWindow'; export * from './rocketbrainStackTrace'; export { passTreeFocus, showRecordedMenu } from './rocketbrainToolWindowLayouts'; export { showRecentTests, showTestExport } from './rocketbrainTestRunner'; export { tellAutoTests } from './rocketbrainAutoTests';
 export { createDebugger } from ${JSON.stringify(path.join(__dirname, 'debug-window-debugger.js').replaceAll('\\', '/'))};`;
 let bundle;
 async function windowBundle() {

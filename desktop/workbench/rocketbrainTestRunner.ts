@@ -1,3 +1,4 @@
+import { autoTestDelays, autoTestsNow, onAutoTests } from './rocketbrainAutoTests.js';
 import { createDebugConsole } from './rocketbrainDebugConsole.js';
 import type { DebugConsole, DebugConsoleElement, DebugConsoleHost } from './rocketbrainDebugConsole.js';
 import { gitBrowse, gitButton, gitChoice, gitDialog, gitInput, gitPart } from './rocketbrainGitDialogs.js';
@@ -44,7 +45,10 @@ export function readTestRunnerOptions(raw: string | null): TestRunnerOptions {
 export interface TestRunnerHost extends Omit<DebugConsoleHost, 'running' | 'clear' | 'input' | 'endInput'> {
 	// What the extension knows about a run and the earlier runs; undefined when the run is gone.
 	state(id: string): Promise<{ run: TestRunnerRun | null; history: TestRunnerPast[] } | undefined>;
-	act(id: string, action: 'rerunFailed' | 'run' | 'debug' | 'coverage' | 'jump' | 'difference' | 'show' | 'import' | 'export', nodeId?: string, settings?: { nonStarted?: boolean; sourceAtException?: boolean }): Promise<unknown>;
+	act(id: string, action: 'rerunFailed' | 'run' | 'debug' | 'coverage' | 'jump' | 'difference' | 'show' | 'import' | 'export' | 'auto' | 'closed', nodeId?: string,
+		settings?: { nonStarted?: boolean; sourceAtException?: boolean; on?: boolean; delay?: number; status?: boolean }): Promise<unknown>;
+	// Whether the tests can run again by themselves; then the extension hears of a tab that is closed.
+	readonly repeats?: boolean;
 	modify(): void;
 	// The run changed: its tab may get another icon.
 	changed?(): void;
@@ -302,7 +306,8 @@ export function createTestRunner(host: TestRunnerHost, runId: string, live: () =
 	const flip = (name: 'passed' | 'ignored') => () => { options[name] = !options[name]; save(); tools(); draw(); };
 	const showMenu = (at: HTMLElement, name: string, entries: RecordedMenuEntry[]) => { const box = at.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, name, entries); };
 	const setting = (name: 'track' | 'statistics' | 'sourceAtException' | 'singleClick' | 'firstFailed' | 'wallTime' | 'nonStarted') => ({ checked: options[name], run: () => { options[name] = !options[name]; save(); draw(); } });
-	const rerunFailed = button('debug-rerun', 'Rerun Failed Tests', () => fail(host.act(runId, 'rerunFailed', undefined, { nonStarted: options.nonStarted }))), auto = button('sync', 'Rerun Automatically', () => undefined);
+	const isAuto = () => autoTestsNow().runs.includes(runId);
+	const rerunFailed = button('debug-rerun', 'Rerun Failed Tests', () => fail(host.act(runId, 'rerunFailed', undefined, { nonStarted: options.nonStarted }))), auto = button('sync', 'Rerun Automatically', () => fail(host.act(runId, 'auto', undefined, { on: !isAuto() })));
 	const passed = button('check', 'Show Passed', flip('passed')), ignored = button('circle-slash', 'Show Ignored', flip('ignored'));
 	const sorting = button('list-ordered', 'Sorting Options', made => showMenu(made, 'Sorting Options', [
 		{ title: 'Suites Always on Top', checked: options.suitesFirst, run: () => { options.suitesFirst = !options.suitesFirst; save(); draw(); } },
@@ -310,13 +315,13 @@ export function createTestRunner(host: TestRunnerHost, runId: string, live: () =
 	const scroll = button('target', 'Scroll to Running Test', () => { if (run?.runningNodeId) select(run.runningNodeId); });
 	const importing = button('arrow-down', 'Import Tests from File…', () => fail(host.act(runId, 'import'))), past = button('history', 'Test History', made => showMenu(made, 'Test History',
 		history.filter(item => item.id !== runId).length ? history.filter(item => item.id !== runId).map(item => ({ title: testHistoryTitle(item), run: () => fail(host.act(item.id, 'show')) })) : [{ title: 'Nothing here' }]));
-	auto.disabled = true;
+	auto.disabled = !host.repeats;
 	const line = () => gitPart(document, 'span', 'rb-dbg-line-between');
 	const before = [rerunFailed, auto], others = [passed, ignored, line(), sorting, scroll, line(), importing, past], after = debugged ? [] : [line(), ...others, line()];
 	if (debugged) { const head = gitPart(document, 'div', 'rb-dbg-head rb-tr-head'); head.setAttribute('role', 'toolbar'); head.setAttribute('aria-label', 'Test Results'); head.append(...others); left.prepend(head); }
 	const tools = () => {
 		const counts = testRunnerCounts(run?.nodes ?? []);
-		auto.hidden = !!run?.restored; rerunFailed.disabled = busy() || !counts.failed; scroll.disabled = !busy() || !run?.runningNodeId; check(passed, options.passed); check(ignored, options.ignored); check(auto, false);
+		auto.hidden = !!run?.restored; rerunFailed.disabled = busy() || !counts.failed; scroll.disabled = !busy() || !run?.runningNodeId; check(passed, options.passed); check(ignored, options.ignored); check(auto, isAuto());
 	};
 	// The More menu of the Run window for a test run.
 	const moreRows = (modify: RecordedMenuEntry): RecordedMenuEntry[] => [{ title: 'Expand All', key: 'Ctrl+NumPad +', run: () => expandAll(true) }, { title: 'Collapse All', key: 'Ctrl+NumPad -', run: () => expandAll(false) }, '-',
@@ -324,9 +329,11 @@ export function createTestRunner(host: TestRunnerHost, runId: string, live: () =
 		{ title: 'Test Runner Settings', rows: [{ title: 'Track Running Test', ...setting('track') }, { title: 'Show Inline Statistics', ...setting('statistics') }, '-',
 			{ title: 'Scroll To', rows: [{ title: 'Stack Trace', checked: false }, '-', ...(['top', 'bottom'] as const).map(value => ({ title: value === 'top' ? 'Top' : 'Bottom', checked: options.scrollTo === value, run: () => { options.scrollTo = value; save(); } }))] },
 			{ title: 'Open Source at Exception', ...setting('sourceAtException') }, { title: 'Navigate with Single Click', ...setting('singleClick') },
-			{ title: 'Set Auto-Test Delay', rows: [1, 2, 3, 5, 10].map(value => ({ title: `${value}s`, checked: value === 3 })) }, { title: 'Show Auto-Test Status in the Editor', checked: true }, '-',
+			{ title: 'Set Auto-Test Delay', rows: autoTestDelays.map(value => ({ title: `${value}s`, checked: value === autoTestsNow().delay, run: () => fail(host.act(runId, 'auto', undefined, { delay: value })) })) },
+			{ title: 'Show Auto-Test Status in the Editor', checked: autoTestsNow().status, run: () => fail(host.act(runId, 'auto', undefined, { status: !autoTestsNow().status })) }, '-',
 			{ title: 'Select First Failed Test When Finished', ...setting('firstFailed') }, '-', { title: 'Use Wall Time', ...setting('wallTime') }, '-',
 			{ title: 'Include Non-Started Tests in Rerun Failed', ...setting('nonStarted') }] }, ...run?.restored ? [] : [modify]];
+	const drop = onAutoTests(() => { if (!disposed) tools(); });
 	refresh(); tools();
 	return {
 		node, before, after, moreRows, refresh, tools, options,
@@ -337,7 +344,7 @@ export function createTestRunner(host: TestRunnerHost, runId: string, live: () =
 		get result() { return !run || run.state === 'running' ? undefined : testRunnerCounts(run.nodes).failed || run.state === 'errored' ? 'error' : 'pass'; },
 		focus() { tree.focus(); },
 		shown() { says.shown(); },
-		dispose() { disposed = true; node.remove(); for (const item of [...before, ...after]) item.remove(); },
+		dispose() { disposed = true; drop(); if (host.repeats) void Promise.resolve(host.act(runId, 'closed')).catch(() => undefined); node.remove(); for (const item of [...before, ...after]) item.remove(); },
 	};
 }
 export type TestRunner = ReturnType<typeof createTestRunner>;

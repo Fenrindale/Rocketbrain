@@ -94,7 +94,8 @@ function registerBuilds(vscode, { output, backgroundTasks, reason, quiet = 250, 
   // work gets { token, line(text, bold), write(text), isAnew() } and answers with 'succeeded', 'errors', 'failed' or 'cancelled'.
   // engine: the problems are those of the Java engine, for the files that inside takes; console: they stand in what the build writes.
   // whole: the project is built, not a part of it. isAnew says that everything is compiled although nothing has changed.
-  async function run({ kind = 'build', work, inside, engine = true, console: written = false, whole = false, again = true }) {
+  // isQuiet: errors do not open the window.
+  async function run({ kind = 'build', work, inside, engine = true, console: written = false, whole = false, again = true, isQuiet = false }) {
     if (disposed) throw Error('The project is closing.');
     if (current) throw Error('A build is already running.');
     const source = new vscode.CancellationTokenSource(), build = current = { id: ++number, source }; build.done = new Promise(resolve => { build.end = resolve; });
@@ -130,7 +131,7 @@ function registerBuilds(vscode, { output, backgroundTasks, reason, quiet = 250, 
     }
     const files = groupProblems(problems, root());
     const settings = vscode.workspace.getConfiguration('rocketbrain.java.build');
-    await send({ type: 'end', id: build.id, state, ended: Date.now(), files, ...(failure && { failure }), ...(isInLog && { log: true }), upToDate: still && state === 'succeeded' && !files.length,
+    await send({ type: 'end', id: build.id, state, ended: Date.now(), files, ...(failure && { failure }), ...(isInLog && { log: true }), ...(isQuiet && { quiet: true }), upToDate: still && state === 'succeeded' && !files.length,
       showError: settings.get('showFirstError', true) !== false, notify: settings.get('notifyOnCompletion', true) !== false });
     return { state, files, ...(failure && { failure }) };
   }
@@ -146,10 +147,10 @@ function registerBuilds(vscode, { output, backgroundTasks, reason, quiet = 250, 
 }
 
 // The build before a run stands in the same window, which opens when it finds errors. compile gets the token of the window's Stop button.
-async function buildBefore(builds, compile) {
+async function buildBefore(builds, compile, { isQuiet = false } = {}) {
   // Several programs that start together are built one after the other.
   while (builds.running) await builds.idle();
-  const { state } = await builds.run({ again: false, work: async ({ token, line }) => {
+  const { state } = await builds.run({ again: false, ...(isQuiet && { isQuiet }), work: async ({ token, line }) => {
     line('Compiling what has changed before the start');
     // Whoever has to finish something first, as the start of the engine, may hear of the end later than the window.
     let heard; const stopped = new Promise(resolve => { heard = token.onCancellationRequested?.(resolve); });
