@@ -1,6 +1,8 @@
 import { gitButton, gitDialog, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
+import { createDialectPage, validDialectDraft } from './rocketbrainDatabaseMiscPages.js';
+import type { SqlDialectDraft, SqlDialectRun } from './rocketbrainDatabaseMiscPages.js';
 
 // BEGIN ROCKETBRAIN EDITOR BANNER
 // The banner IntelliJ IDEA 2026.3 shows above a Java file of a project without a JDK, "Project JDK is not defined"
@@ -341,17 +343,25 @@ export function showBannerOptions(host: EditorBannerHost, rows: readonly BannerO
 
 // SQL Dialects as "Change dialect to…" of DataGrip 2026.3 opened it: Global and Project SQL Dialect at <None>, the files with a dialect
 // under Path | SQL Dialect with the file of the banner first, and a comment. The dialect of a row is picked from a list under it.
-// Rocketbrain keeps no dialect for the whole project or for every project, and adds no path here, so those stay off.
+// A single local project can also edit its defaults and paths. Multiple roots keep their per-file choices.
 export interface SqlDialectsRow { readonly key: string; readonly path: string; readonly dialect: string }
-export interface SqlDialectsRequest { readonly rows: readonly SqlDialectsRow[]; readonly dialects: readonly string[] }
+export interface SqlDialectsRequest { readonly rows: readonly SqlDialectsRow[]; readonly dialects: readonly string[]; readonly draft?: SqlDialectDraft }
 export interface SqlDialectsChange { readonly key: string; readonly dialect: string }
 const dialectText = (value: unknown, limit: number): value is string => typeof value === 'string' && value.length > 0 && value.length <= limit;
 export function validSqlDialects(request: SqlDialectsRequest): boolean {
 	return Boolean(request) && Array.isArray(request.dialects) && request.dialects.length > 0 && request.dialects.length <= 200 && request.dialects.every(name => dialectText(name, 100)) &&
 		Array.isArray(request.rows) && request.rows.length <= 2000 && request.rows.every(row => row && dialectText(row.key, 8192) && dialectText(row.path, 8192) && request.dialects.includes(row.dialect)) &&
-		new Set(request.rows.map(row => row.key)).size === request.rows.length;
+		new Set(request.rows.map(row => row.key)).size === request.rows.length && (!request.draft || validDialectDraft(request.draft));
 }
-export function showSqlDialectsDialog(host: GitDialogHost, request: SqlDialectsRequest): Promise<SqlDialectsChange[] | undefined> {
+export function showSqlDialectsDialog(host: GitDialogHost, request: SqlDialectsRequest, run?: SqlDialectRun) {
+	const initial = request.draft;
+	if (initial && run) {
+		return gitDialog<Pick<SqlDialectDraft, 'token' | 'global' | 'project' | 'rows'>>(host, { title: 'SQL Dialects', width: 468, help: true }, (content, frame) => {
+			const page = createDialectPage(host, { initial, run, content, active: () => content.isConnected, update: () => {}, accept: () => frame.accept.click() });
+			page.render();
+			return { read: page.read, focus: content.querySelector<HTMLElement>('.rb-dbmisc-table') ?? undefined };
+		});
+	}
 	return gitDialog<SqlDialectsChange[]>(host, { title: 'SQL Dialects', width: 468, help: true }, body => {
 		const document = host.root.ownerDocument, values = request.rows.map(row => row.dialect);
 		body.classList.add('rb-sqld-body');

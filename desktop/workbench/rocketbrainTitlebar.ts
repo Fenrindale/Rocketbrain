@@ -41,7 +41,7 @@ import { createAppearanceListPage, createTrustedLocationsPage } from './rocketbr
 import { accessibilityRows, dataEditorAppearanceRows, dataSharingRows, editorFontName, fontAvailable, fontChoices, grammarBundles, naturalLanguageRows,
 	readerModeRows, spellingRows, textMateRows, emmetRows, emmetCssRows, emmetHtmlRows, emmetJsxRows, copyrightRows, copyrightFormattingRows, duplicatesRows, grammarStyleRows, injectionGrammars, todoRows,
 	languageInjectionRows, dateFormatRows, dateFormatSample, kerberosRows, languageRegionRows, passwordRows, processElevationRows, serverCertificateRows } from './rocketbrainSystemSettingsPages.js';
-import { createCsvFormatsPage, createDatabaseMiscPage, keepTableFocus, databaseAiToolsRows, presentationAssistantRows, databaseDialectRows, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
+import { createCsvFormatsPage, createDatabaseMiscPage, keepTableFocus, databaseAiToolsRows, presentationAssistantRows, createDialectPage, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { createFileTemplatesPage } from './rocketbrainFileTemplatesPage.js';
@@ -2805,7 +2805,7 @@ class RocketbrainWorkbench {
 			const dialogs: GitDialogHost = Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous), pickFile: () => Promise.resolve(undefined),
 				pickFolder: () => Promise.resolve(undefined), menu: (point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]) => {
 					this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); } });
-			return showSqlDialectsDialog(dialogs, request);
+			return showSqlDialectsDialog(dialogs, request, (id, arg) => this.commands.executeCommand(id, arg));
 		}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newNamePopup', (accessor, request: NewNameRequest) => {
 			if (!validNewName(request)) throw new Error('Choose what to create.');
@@ -14410,8 +14410,9 @@ class RocketbrainWorkbench {
 			child: () => this.closeDialog,
 			status: (text, redraw) => { message = text; if (redraw) renderPage(); updateFooter(); }
 		});
-		if (this.workspaceTrust.onDidChangeTrust) subscriptions.add(this.workspaceTrust.onDidChangeTrust(terminalVariables.invalidate));
-		if (this.workspace.onDidChangeWorkspaceFolders) subscriptions.add(this.workspace.onDidChangeWorkspaceFolders(terminalVariables.invalidate));
+		const projectChanged = () => { terminalVariables.invalidate(); databaseDialectsPage.invalidate(); };
+		if (this.workspaceTrust.onDidChangeTrust) subscriptions.add(this.workspaceTrust.onDidChangeTrust(projectChanged));
+		if (this.workspace.onDidChangeWorkspaceFolders) subscriptions.add(this.workspace.onDidChangeWorkspaceFolders(projectChanged));
 		const hasPending = () => terminalVariables.dirty || drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 ||
 			Boolean(toolbarDraft) || Boolean(mainMenuDraft) || Boolean(ideaMappingDraft) || Boolean(databaseMappingDraft) ||
 			Boolean(quickListsPage.draft) || todoChanged() || fileScopeDraft?.dirty === true || Boolean(fileColorsPage.draft) ||
@@ -14434,7 +14435,7 @@ class RocketbrainWorkbench {
 		};
 		const finish = () => {
 			if (closed || busy) return;
-			terminalVariables.close();
+			terminalVariables.close(); databaseDialectsPage.close();
 			pendingQueryChooserEscape = undefined;
 			quickListsPage.closePicker?.();
 			closeTodoChildDialog?.();
@@ -15224,9 +15225,11 @@ class RocketbrainWorkbench {
 			run: (command, ...args) => this.commands.executeCommand(command, ...args),
 			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
 			open: page => openPage(page === 'scopes' ? 'Appearance & Behavior > Scopes' : 'Editor > Color Scheme > General'), openPage });
-		trustedChanged = () => trustedLocationsPage.changed() || inspectionsPage.changed();
+		trustedChanged = () => trustedLocationsPage.changed() || inspectionsPage.changed() || databaseDialectsPage.changed();
 		const databaseAiToolsPage = createDatabaseMiscPage(this, { content, title: 'Database › AI Tools', rows: databaseAiToolsRows, className: 'rb-dbmisc-ai-tools', height: 380 });
-		const databaseDialectsPage = createDatabaseMiscPage(this, { content, title: 'Database › SQL Dialects', rows: databaseDialectRows, className: 'rb-dbmisc-dialects', height: 540 });
+		const databaseDialectsPage = createDialectPage(this.fileActionsHost(), { content, run: (id, arg) => this.commands.executeCommand(id, arg),
+			active: () => !closed && selectedPage === 'database-sql-dialects', accept: () => ok.click(),
+			update: text => { message = text ?? ''; updateFooter(); } });
 		const databaseScopesPage = createDatabaseMiscPage(this, { content, title: 'Database › SQL Resolution Scopes', className: 'rb-dbmisc-scopes', height: 540,
 			rows: () => databaseScopeRows(configuration.inspect<unknown>('rocketbrain.sql.analysis.resolutionScopes')?.value) });
 		const databaseOtherPage = createDatabaseMiscPage(this, { content, title: 'Database › Other', rows: databaseOtherRows, className: 'rb-dbmisc-other', height: 740 });
@@ -16165,6 +16168,7 @@ class RocketbrainWorkbench {
 		const draftOn = (page: (typeof pages)[number], draft: SettingDraft) => page.fields.some(field => field.key === draft.field.key && field.override === draft.field.override);
 		const pageChanged = (page: (typeof pages)[number]): boolean => {
 			if (page.id === 'tools-terminal' && terminalVariables.dirty) return true;
+			if (page.id === 'database-sql-dialects') return databaseDialectsPage.changed();
 			if (colorSchemePages.owns(page.id)) return colorSchemePages.changed(page.id);
 			if (page.id === 'vcs-file-status-colors') return fileStatusColorsPage.changed();
 			if (Array.from(drafts.values()).some(draft => draftOn(page, draft))) return true;
@@ -16204,6 +16208,7 @@ class RocketbrainWorkbench {
 				case 'http-proxy': httpProxyPage.reset(); break;
 				case 'trusted-locations': trustedLocationsPage.reset(); break;
 				case 'tools-terminal': terminalVariables.reset(); break;
+				case 'database-sql-dialects': databaseDialectsPage.reset(); break;
 				case 'editor-inspections': inspectionsPage.revert(); break;
 				case 'file-templates': fileTemplatesPage.reset(); break;
 				case 'editor-live-templates': liveTemplatesState.model = undefined; break;
@@ -17336,6 +17341,10 @@ class RocketbrainWorkbench {
 					applied++;
 					this.fileColors.refresh();
 				} catch (error) { failed++; message = `Scopes: ${String(error)}`; }
+			}
+			if (databaseDialectsPage.changed()) {
+				try { await databaseDialectsPage.apply(); applied++; }
+				catch { failed++; message = 'Could not save SQL dialects. Check project paths, trust and settings changes in other windows.'; }
 			}
 			if (inspectionsPage.changed()) {
 				try { await inspectionsPage.apply(); applied++; } catch (error) { failed++; message = `Inspections: ${error instanceof Error ? error.message : String(error)}`; }

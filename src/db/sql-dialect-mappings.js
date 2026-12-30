@@ -42,7 +42,9 @@ function readDialectMappings(text) {
   if (end < 0) return mappings;
   for (const line of text.slice(start, end).split(/\r?\n/)) {
     const found = fileLine.exec(line);
-    if (!found || !found[2].startsWith(PROJECT_DIR)) continue;
+    if (!found) continue;
+    if (found[2] === 'PROJECT') { mappings.projectWide = unescape(found[3]); continue; }
+    if (!found[2].startsWith(PROJECT_DIR)) continue;
     const relative = unescape(found[2].slice(PROJECT_DIR.length)), id = unescape(found[3]);
     if (relative && !relative.split('/').includes('..') && id) mappings.set(relative, id);
   }
@@ -87,4 +89,55 @@ function writeDialectMapping(text, relative, id) {
   return lines.join(eol);
 }
 
-module.exports = { SQL_DIALECTS, DEFAULT_DIALECT, dialectName, mappingPath, readDialectMappings, writeDialectMapping };
+// Settings replaces the full set. Only rewrite a layout whose entire mapping component we understand.
+// Keep the other components byte-for-byte, even when the final dialect is cleared.
+function editableMappings(text) {
+  const invalid = () => { throw Error('Check the format and dialects in .idea/sqldialects.xml.'); };
+  const eol = text?.includes('\r\n') ? '\r\n' : '\n';
+  const body = text ?? '<?xml version="1.0" encoding="UTF-8"?>\n<project version="4">\n</project>\n';
+  if (Buffer.byteLength(body) > 1048576 || /<!(?:DOCTYPE|ENTITY|\[CDATA|--)|\uFFFD/i.test(body) || body.split(eol).some(line => /[\r\n]/.test(line))) invalid();
+  const lines = body.split(eol), end = lines.findIndex(line => line.trim() === '</project>');
+  const header = lines[0].replace(/^\uFEFF/, '').trim(), top = header === '<?xml version="1.0" encoding="UTF-8"?>' ? 1 : 0;
+  if (end <= top || lines[top].replace(/^\uFEFF/, '').trim() !== '<project version="4">' || lines.slice(end + 1).some(s => s.trim())) invalid();
+  const files = new Map();
+  let start = end, count = 0, project;
+  const mentions = body.match(/<component\b[^>]*?\bname\s*=\s*["']SqlDialectMappings["']/g)?.length ?? 0;
+  for (let i = top + 1; i < end; i++) {
+    const line = lines[i].trim();
+    if (!/^<component name="SqlDialectMappings"(?:\s*\/)?>$/.test(line)) continue;
+    if (start !== end) invalid();
+    start = i;
+    if (!line.endsWith('/>')) {
+      while (++i < end && lines[i].trim() !== '</component>') {
+        if (!lines[i].trim()) continue;
+        const row = fileLine.exec(lines[i]);
+        if (!row || !byId.has(row[3]) || /&(?!amp;|lt;|gt;|quot;|apos;)|[<>]/.test(row[2])) invalid();
+        if (row[2] === 'PROJECT') {
+          if (project) invalid();
+          project = row[3];
+        } else {
+          if (!row[2].startsWith(PROJECT_DIR)) invalid();
+          const relative = unescape(row[2].slice(PROJECT_DIR.length));
+          if (files.has(relative) || files.size >= 2000) invalid();
+          files.set(relative, row[3]);
+        }
+      }
+      if (i >= end) invalid();
+    }
+    count = i + 1 - start;
+  }
+  if (mentions !== Number(count !== 0)) invalid();
+  function write(next, whole) {
+    const entries = [...next].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    const rows = entries.map(([name, id]) => `    <file url="${escape(PROJECT_DIR + name)}" dialect="${id}" />`);
+    if (whole) rows.push(`    <file url="PROJECT" dialect="${whole}" />`);
+    if (!rows.length && !lines.slice(top + 1, start).concat(lines.slice(start + count, end)).some(line => line.trim())) return undefined;
+    const section = rows.length ? [`  <component name="${COMPONENT}">`, ...rows, '  </component>'] : [];
+    const result = [...lines.slice(0, start), ...section, ...lines.slice(start + count)].join(eol);
+    if (Buffer.byteLength(result) > 1048576) invalid();
+    return result;
+  }
+  return { files, project, write };
+}
+
+module.exports = { SQL_DIALECTS, DEFAULT_DIALECT, dialectName, mappingPath, readDialectMappings, writeDialectMapping, editableMappings };

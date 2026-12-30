@@ -1,9 +1,12 @@
+import { gitDialog, gitPart } from './rocketbrainGitDialogs.js';
+import type { GitDialogHost } from './rocketbrainGitDialogs.js';
+
 // BEGIN ROCKETBRAIN DATABASE MISC PAGES
 // Database > Database Explorer, AI Tools, SQL Dialects, SQL Resolution Scopes and Other as recorded in DataGrip 2026.3
 // (orig-dg/settings-db-explorer-0258.png and .json, orig-dg/settings-{ai-tools,sql-dialects,sql-resolution-scopes,other}-0271.png
 // and .json, the lower half of Other read from the same .json). Rocketbrain's Database Explorer has no filter, and its data source
 // colors are never painted over the editor itself, so those two boxes keep their values (docs/desktop-03510-data-source-colors.md);
-// its database agents only run reviewed read-only tasks, its SQL editor has no per-path dialects, and its consoles, schema dialogs and
+// its database agents only run reviewed read-only tasks, and its consoles, schema dialogs and
 // code generation have none of the Other page's options, so every row keeps the value DataGrip showed and is disabled. The SQL
 // Resolution Scopes table lists Rocketbrain's own rules (rocketbrain.sql.analysis.resolutionScopes), which tie a SQL file or folder
 // to a database in a local DDL file; they are edited in settings.json.
@@ -78,6 +81,7 @@ export type MiscRow =
 		// removes. Each change draws the page again.
 		live?: MiscLiveTable };
 export type MiscLiveTable = { label: string; select: (index: number) => void; open: (index: number) => void;
+	cell?: (index: number, column: number) => HTMLElement | undefined; accept?: () => void; editCell?: (index: number) => void;
 	// A tool that opens a menu gets its own button to open it under.
 	tools: Record<string, ((tool?: HTMLElement) => void) | undefined>; check?: (index: number, checked: boolean) => void };
 
@@ -128,7 +132,7 @@ export const databaseAiToolsRows: MiscRow[] = [
 		{ kind: 'comment', text: note, top: top + 37, left: 245, width: 420, lines },
 	]),
 ];
-// SQL Dialects: the two dialect choices at <None> and the empty Path | SQL Dialect table.
+// The empty state also serves as the read-only layout while the extension loads.
 export const databaseDialectRows: MiscRow[] = [
 	{ kind: 'combo', text: 'Global SQL Dialect:', top: -2, value: '<None>', at: 116, width: 80, nameLeft: 0, height: 24 },
 	{ kind: 'combo', text: 'Project SQL Dialect:', top: 27, value: '<None>', at: 116, width: 80, nameLeft: 0, height: 24 },
@@ -498,7 +502,11 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					Duplicate: 'copy', 'Enable Selected Injections': 'pass', 'Disable Selected Injections': 'circle-slash', 'Move to Project Scope': 'arrow-small-down',
 					Import: 'cloud-download', Export: 'export', 'Set as Default': 'check', Folder: 'folder', Refresh: 'refresh' };
 				const live = row.live, label = live?.label;
-				const focusTable = () => (ctx.content.querySelector(`.rb-dbmisc-table[aria-label="${label}"]`) as HTMLElement | null)?.focus();
+				const focusTable = () => {
+					const target = ctx.content.querySelector<HTMLElement>(`.rb-dbmisc-table[aria-label="${label}"]`);
+					target?.focus();
+					if (live?.cell) target?.querySelector<HTMLElement>('.rb-dbmisc-selected')?.scrollIntoView?.({ block: 'nearest' });
+				};
 				let added: HTMLElement | undefined;
 				for (const name of row.tools) {
 					const tool = element('button', `rb-dbmisc-tool codicon codicon-${icons[name] ?? 'circle'}`);
@@ -585,7 +593,8 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 						cell.append(text('rb-dbmisc-cell-name', cells[0]), text('rb-dbmisc-under', cells[1] ?? ''));
 						line.classList.add('rb-dbmisc-two-lines'); first.push(cell);
 					} else first.push(text('rb-dbmisc-cell', cells[0]));
-					line.append(...first, ...cells.slice(row.aside || row.under ? 2 : 1).filter(Boolean).map(cell => text(row.trailing ? 'rb-dbmisc-cell rb-dbmisc-trailing' : 'rb-dbmisc-cell', cell)));
+					line.append(...first, ...cells.slice(row.aside || row.under ? 2 : 1).filter(Boolean).map((cell, at) =>
+						live?.cell?.(index, at + 1) ?? text(row.trailing ? 'rb-dbmisc-cell rb-dbmisc-trailing' : 'rb-dbmisc-cell', cell)));
 					table.append(line); choose(line, index, box);
 				}
 				if (live && label) {
@@ -597,7 +606,8 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 						else if (event.altKey && event.key === 'Delete') { event.preventDefault(); live.tools.Remove?.(); }
 						else if (event.key === 'ArrowDown') move(at < 0 ? 0 : at + 1);
 						else if (event.key === 'ArrowUp') move(at < 0 ? 0 : at - 1);
-						else if (event.key === 'Enter' && at >= 0) { event.preventDefault(); live.open(at); }
+						else if ((event.key === 'F2' || event.key === ' ') && at >= 0 && live.editCell) { event.preventDefault(); live.editCell(at); }
+						else if (event.key === 'Enter' && at >= 0) { event.preventDefault(); if (live.accept) { event.stopPropagation(); live.accept(); } else live.open(at); }
 					});
 				}
 				// A list without tools (Duplicates) has no tool row.
@@ -610,7 +620,8 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 			}
 		}
 		updateGroups(); changed();
-		content.append(heading, root);
+		if (ctx.title) content.append(heading);
+		content.append(root);
 		// Rocketbrain's font sets these names about 7 % wider than DataGrip's (the installed 0.271.0 cut all three names on Other), so a
 		// name that does not fit before its control gets a smaller font instead of losing its end; the ellipsis stays for anything narrower.
 		// The width of the whole text, also of one that is cut now, to a fraction of a pixel.
@@ -627,6 +638,207 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 		for (const { item, room } of tight) fit(item, room);
 	};
 	return page;
+}
+
+export interface SqlDialectDraft {
+	token: string;
+	global: string;
+	project: string;
+	dialects: string[];
+	rows: { name: string; dialect: string; temporary?: boolean }[];
+}
+export type SqlDialectRun = (command: string, request: object) => Promise<unknown>;
+type DialectHost = Pick<GitDialogHost, 'root' | 'closeDialog'>;
+const dialectSettingsCommand = 'rocketbrain.db.sqlDialects.settings';
+export const validDialectDraft = (value: unknown): value is SqlDialectDraft => {
+	const data = value as SqlDialectDraft;
+	if (!data || typeof data.token !== 'string' || !/^[\da-f-]{36}$/i.test(data.token) || !Array.isArray(data.dialects) ||
+		!data.dialects.length || data.dialects.length > 200 || !data.dialects.every(item => typeof item === 'string' && item.length <= 100)) return false;
+	return [data.global, data.project].every(name => name === '<None>' || data.dialects.includes(name)) &&
+		Array.isArray(data.rows) && data.rows.length <= 2000 && data.rows.every(row => row && typeof row.name === 'string' && row.name.length > 0 &&
+			row.name.length <= 4096 && data.dialects.includes(row.dialect));
+};
+const dialectPathKey = (name: string) => name.toLowerCase();
+function selectDialectPath(host: DialectHost, run: SqlDialectRun, draft: SqlDialectDraft, current?: string) {
+	return gitDialog<string>(host, { title: 'Select Path', width: 520 }, (body, frame) => {
+		const doc = body.ownerDocument;
+		const path = gitPart(doc, 'input', 'rb-settings-input'), buttons = gitPart(doc, 'div', 'rb-dialog-actions');
+		path.value = current?.replaceAll('/', '\\') ?? ''; path.placeholder = 'Project-relative file or folder'; path.maxLength = 4096;
+		path.setAttribute('aria-label', 'Path');
+		const check = async (browse?: 'file' | 'folder') => {
+			if (path.disabled) return;
+			path.disabled = frame.accept.disabled = true;
+			try {
+				const item = await run(dialectSettingsCommand, { action: 'path', token: draft.token, name: path.value, browse }) as { name?: string } | undefined;
+				if (!frame.dialog.isConnected || !item?.name) return;
+				if (current && draft.rows.some(row => row.name !== current && dialectPathKey(row.name) === dialectPathKey(item.name!))) {
+					frame.say('That path already has a mapping.'); return;
+				}
+				frame.finish(item.name);
+			} catch { frame.say('Choose an existing path inside this project. If the project changed, reopen SQL Dialects.'); }
+			finally { path.disabled = frame.accept.disabled = false; if (frame.dialog.isConnected) path.focus(); }
+		};
+		for (const choice of ['file', 'folder'] as const) {
+			const button = gitPart(doc, 'button', 'rb-dialog-button', choice === 'file' ? 'File…' : 'Folder…');
+			button.type = 'button'; button.addEventListener('click', () => void check(choice)); buttons.append(button);
+		}
+		body.append(path, buttons);
+		return { focus: path, read: () => { void check(); return undefined; } };
+	});
+}
+
+// The Settings page and the smaller editor dialog have the same draft. Only Apply/OK sends it back.
+export function createDialectPage(host: DialectHost, ctx: { content: HTMLElement; run: SqlDialectRun; active: () => boolean;
+	update: (message?: string) => void; accept: () => void; initial?: SqlDialectDraft }) {
+	const compact = !!ctx.initial, none = '<None>';
+	let draft: SqlDialectDraft | undefined, saved: SqlDialectDraft | undefined;
+	let selected = -1, loading = false, generation = 0;
+	const own = (data: SqlDialectDraft) => data.rows.filter(row => !row.temporary);
+	const signature = (data: SqlDialectDraft) => JSON.stringify([data.global, data.project, own(data).map(row => [row.name, row.dialect])]);
+	const changed = () => !!saved && !!draft && signature(draft) !== signature(saved);
+	const reset = () => {
+		selected = -1;
+		draft = saved && { ...saved, rows: saved.rows.map(row => ({ ...row })) };
+	};
+	const receive = (value: unknown) => {
+		if (!validDialectDraft(value)) throw new Error('Open a trusted local project to edit SQL dialects.');
+		saved = value; reset();
+	};
+	if (ctx.initial) receive(ctx.initial);
+	const drop = (value: SqlDialectDraft | undefined) => {
+		if (value) void ctx.run(dialectSettingsCommand, { action: 'close', token: value.token }).catch(() => {});
+	};
+	const close = () => { generation++; drop(saved); saved = draft = undefined; loading = false; };
+	const invalidate = () => {
+		if (!saved && !loading && !ctx.active()) return;
+		close();
+		if (ctx.active()) page.render();
+		ctx.update('The project or its trust changed. Reopen SQL Dialects to load the current settings.');
+	};
+	const read = () => draft && { token: draft.token, global: draft.global, project: draft.project, rows: own(draft) };
+	const apply = async () => {
+		const turn = generation;
+		const result = await ctx.run(dialectSettingsCommand, { ...read(), action: 'apply' });
+		if (turn !== generation) { if (validDialectDraft(result)) drop(result); throw new Error('The project changed.'); }
+		receive(result);
+	};
+	const table = () => ctx.content.querySelector<HTMLElement>('.rb-dbmisc-table');
+	const inherited = (data: SqlDialectDraft, name: string) => {
+		const key = dialectPathKey(name);
+		const folder = data.rows.filter(row => !row.temporary && key.startsWith(dialectPathKey(row.name) + '/'))
+			.sort((a, b) => b.name.length - a.name.length)[0];
+		return folder?.dialect ?? [data.project, data.global].find(choice => choice !== none) ?? 'Generic SQL';
+	};
+	const refresh = (focus = false) => {
+		if (draft) for (const row of draft.rows) if (row.temporary) row.dialect = inherited(draft, row.name);
+		if (ctx.active()) {
+			page.render();
+			if (focus) {
+				table()?.focus(); table()?.querySelector<HTMLElement>('.rb-dbmisc-selected')?.scrollIntoView?.({ block: 'nearest' });
+			}
+		}
+		ctx.update('');
+	};
+	const pick = async (data: SqlDialectDraft, index: number) => {
+		const item = data.rows[index];
+		const name = await selectDialectPath(host, ctx.run, data, item?.name);
+		if (!name || data !== draft || !ctx.active()) return;
+		const key = dialectPathKey(name), existing = data.rows.find(row => dialectPathKey(row.name) === key);
+		if (!existing) {
+			if (item) data.rows.splice(index, 1);
+			data.rows.push({ name, dialect: item?.dialect ?? inherited(data, name) });
+			data.rows.sort((a, b) => Number(!!b.temporary) - Number(!!a.temporary) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+		} else if (!item) delete existing.temporary;
+		selected = data.rows.findIndex(row => dialectPathKey(row.name) === key);
+		refresh(true);
+	};
+	const setDialect = async (data: SqlDialectDraft, index: number, choice: string) => {
+		const item = data.rows[index];
+		if (item.dialect === choice || !data.dialects.includes(choice)) return;
+		const children = data.rows.filter(row => !row.temporary && dialectPathKey(row.name).startsWith(dialectPathKey(item.name) + '/'));
+		selected = index;
+		if (children.length) {
+			const answer = await gitDialog<boolean>(host, { title: 'SQL Dialects', width: 440, mark: 'question',
+				text: 'Override SQL dialects recursively?', ok: 'Override' }, (body, frame) => {
+				const keep = gitPart(body.ownerDocument, 'button', 'rb-dialog-button', 'Do Not Override');
+				keep.type = 'button'; keep.addEventListener('click', () => frame.finish(false));
+				frame.footer.insertBefore(keep, frame.accept.nextSibling);
+				return { read: () => true };
+			});
+			if (data !== draft || !ctx.active()) return;
+			if (answer === undefined) { refresh(true); return; }
+			if (answer) data.rows = data.rows.filter(row => !children.includes(row));
+		}
+		item.dialect = choice; delete item.temporary;
+		selected = data.rows.indexOf(item); refresh(true);
+	};
+	const rows = (): MiscRow[] => {
+		const data = draft;
+		if (!data) return databaseDialectRows;
+		return databaseDialectRows.map((row, at): MiscRow => {
+			if (row.kind === 'combo') {
+				const key = at === 0 ? 'global' : 'project';
+				return { ...row, width: Math.max(80, data[key].length * 8 + 30), setting: { key, choices: [none, ...data.dialects],
+					read: () => data[key], write: choice => choice } };
+			}
+			if (row.kind !== 'table') return compact && row.kind === 'comment' ? { ...row, top: 223, width: 420 } : row;
+			const ready = selected >= 0 && !!data.rows[selected];
+			const live: MiscLiveTable = {
+				label: 'SQL Dialects', select: index => { selected = index; }, open: index => void pick(data, index), accept: ctx.accept,
+				editCell: compact ? index => {
+					const field = table()?.querySelectorAll<HTMLSelectElement>('.rb-sqld-combo')[index];
+					field?.focus();
+					try { field?.showPicker?.(); } catch { /* Arrow keys also work with the cell focused. */ }
+				} : undefined,
+				tools: {
+					Add: data.rows.length < 2000 ? () => void pick(data, -1) : undefined,
+					Remove: ready ? () => { data.rows.splice(selected, 1); selected = -1; refresh(true); } : undefined,
+					Edit: ready ? () => void pick(data, selected) : undefined
+				},
+				cell: index => {
+					const item = data.rows[index], doc = ctx.content.ownerDocument;
+					const field = gitPart(doc, 'select', 'rb-sqld-combo');
+					field.setAttribute('aria-label', `SQL Dialect: ${item.name}`);
+					field.style.cssText = 'width:100%;padding-left:8px;border:0;background-color:transparent';
+					const add = (name: string) => {
+						const option = gitPart(doc, 'option', '', name); option.value = name; field.append(option);
+					};
+					// Populate large tables on demand. Only the current dialect is visible while a cell is idle.
+					const fill = () => {
+						if (field.children.length === data.dialects.length) return;
+						field.replaceChildren(); data.dialects.forEach(add); field.value = item.dialect;
+					};
+					if (data.rows.length <= 100) fill();
+					else { add(item.dialect); field.addEventListener('focus', fill); field.addEventListener('pointerdown', fill); }
+					for (const type of ['click', 'dblclick', 'keydown']) field.addEventListener(type, event => event.stopPropagation());
+					field.addEventListener('change', () => void setDialect(data, index, field.value));
+					return field;
+				}
+			};
+			return { ...row, ...(compact ? { width: 426, height: 152, split: 210, emptyTop: 147 } : {}), live, selected, scroll: true,
+				rows: data.rows.map(item => ['...\\' + item.name.replaceAll('/', '\\'), item.dialect]) };
+		});
+	};
+	const page = createDatabaseMiscPage({ element: (tag: keyof HTMLElementTagNameMap, name: string) => gitPart(ctx.content.ownerDocument, tag, name) },
+		{ content: ctx.content, title: compact ? '' : 'Database › SQL Dialects', rows, className: 'rb-dbmisc-dialects', height: compact ? 280 : 550,
+			value: () => undefined, stage: (key, value) => {
+				if (!draft || (key !== 'global' && key !== 'project') || typeof value !== 'string') return;
+				draft[key] = value; selected = -1; refresh();
+			} });
+	const render = () => {
+		page.render();
+		if (draft || loading || compact) return;
+		loading = true;
+		const turn = ++generation;
+		void ctx.run(dialectSettingsCommand, { action: 'read' }).then(value => {
+			if (turn !== generation) { if (validDialectDraft(value)) drop(value); return; }
+			receive(value);
+			if (ctx.active()) page.render();
+		}).catch(() => {
+			if (turn === generation && ctx.active()) ctx.update('Check workspace trust and .idea/sqldialects.xml, then reopen SQL Dialects.');
+		}).finally(() => { if (turn === generation) loading = false; });
+	};
+	return { render, read, reset, changed, close, invalidate, apply };
 }
 // Database > CSV Formats as recorded in DataGrip 2026.3 (orig-dg/settings-csv-formats-0271.png and .json, page at 251): the Formats list
 // over the selected format's separators, quotation rules and boxes on the left, and the format's preview as text and as a grid on the

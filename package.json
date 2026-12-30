@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.538.163",
+  "version": "0.539.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -5383,6 +5383,13 @@
             "removed": { "type": "array", "items": { "type": "string" }, "description": "Built-in templates that were taken away, as Group/abbreviation." },
             "off": { "type": "array", "items": { "type": "string" }, "description": "Templates that aren't offered, as Group/abbreviation." }
           }
+        },
+        "rocketbrain.sql.globalDialect": {
+          "type": "string",
+          "scope": "application",
+          "default": "",
+          "enum": ["", "Dynamo", "Redshift", "CassandraQL", "Derby", "HiveQL", "SparkSQL", "AZURE", "ClickHouse", "Cockroach", "CouchbaseQuery", "Databricks", "DuckDB", "Exasol", "GenericSQL", "BigQuery", "Greenplum", "H2", "HSQLDB", "DB2_IS", "DB2", "DB2_ZOS", "MariaDB", "TSQL", "MongoDB", "MySQL", "Oracle", "NetSuite", "OracleSqlPlus", "PostgreSQL", "Redis", "Snowflake", "SQL92", "SQLite", "Sybase", "Vertica"],
+          "description": "Database | SQL Dialects: fallback dialect for SQL files without a file, folder or project mapping. Empty leaves it unconfigured."
         },
         "rocketbrain.sql.postfixCompletion": {
           "type": "boolean",
