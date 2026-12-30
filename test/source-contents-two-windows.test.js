@@ -57,9 +57,10 @@ if (!isMainThread) {
   });
 
   test('a read that began later stays, even when the older one is just being put in place', async t => {
-    const { start } = await place(t), first = start(), second = start(), { rename } = fs.promises, older = first.begin(), newer = older + 5; let calls = 0, isHeld;
+    const { start } = await place(t), first = start(), second = start(), { rename } = fs.promises, older = first.begin(), newer = older + 5; let calls = 0, isFirst = true, isHeld;
     const held = new Promise(done => { isHeld = done; });
-    t.mock.method(fs.promises, 'rename', async (...paths) => { if (++calls === 1) { isHeld(); await new Promise(done => setTimeout(done, 150)); } return rename(...paths); });
+    // Windows refuses a rename now and then, and it is tried again: only those that were done count.
+    t.mock.method(fs.promises, 'rename', async (...paths) => { if (isFirst) { isFirst = false; isHeld(); await new Promise(done => setTimeout(done, 150)); } await rename(...paths); calls++; });
     const slow = first.put(source, 'shop', catalogOf('shop', 'older'), older); await held;
     await Promise.all([slow, second.put(source, 'shop', catalogOf('shop', 'newer'), newer)]);
     assert.equal(readOf(await start().schema(source, 'shop')), 'newer'); assert.equal(calls, 2);
