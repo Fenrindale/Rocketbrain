@@ -13,7 +13,8 @@ test('Data Editor settings declare the window scope used by the shared results v
     'paginationPosition', 'inEditorPagingByDefault', 'submitChangesImmediately',
     'showQuickActionsPopupToolbar', 'customizeQuickActionsPopupToolbar',
     'quickActionRelatedRows', 'quickActionOpenUrl', 'quickActionOpenFile', 'customFont', 'fontFamily', 'fontSize', 'lineHeight',
-    'alternateRowColors', 'booleanDisplay']) {
+    'alternateRowColors', 'booleanDisplay', 'transposeTables', 'decimalSeparator', 'groupingSeparatorEnabled', 'groupingSeparator', 'infinity', 'nan',
+    'numberPatternEnabled', 'numberPattern', ...['dateTimePattern', 'dateTimeZonePattern', 'timePattern', 'timeZonePattern', 'datePattern'].flatMap(name => [name + 'Enabled', name])]) {
     assert.equal(properties[`rocketbrain.database.dataEditor.${key}`].scope, 'window');
   }
 });
@@ -32,7 +33,9 @@ test('Data Editor settings are validated and sent to active results when Apply c
     ['dataEditor.fontSize', 15],
     ['dataEditor.lineHeight', 1.5],
     ['dataEditor.alternateRowColors', true],
-    ['dataEditor.booleanDisplay', 'checkboxes']
+    ['dataEditor.booleanDisplay', 'checkboxes'],
+    ['dataEditor.transposeTables', 'oneRow'],
+    ['dataEditor.decimalSeparator', ',']
   ]);
   let changed;
   const messages = [];
@@ -45,6 +48,7 @@ test('Data Editor settings are validated and sent to active results when Apply c
   view.send();
   assert.deepEqual(messages.at(-1).dataEditorPreferences,
     { customFont: true, fontFamily: 'Cascadia Mono', fontSize: 15, lineHeight: 1.5, alternateRowColors: true, booleanDisplay: 'checkboxes',
+      transposeTables: 'oneRow', formats: { number: { least: 1, size: 3, shift: 0, positive: ['', ''], negative: ['-', ''], group: '', decimal: ',', infinity: 'Infinity', nan: 'NaN' } },
       pageSize: 100, filterHistorySize: 2, localFilterByDefault: true, sortViaOrderBy: false,
       submitChangesImmediately: true,
       inEditorPagingByDefault: true,
@@ -64,9 +68,12 @@ test('Data Editor settings are validated and sent to active results when Apply c
   values.set('dataEditor.lineHeight', 0.1);
   values.set('dataEditor.alternateRowColors', 'yes');
   values.set('dataEditor.booleanDisplay', 'boxes');
+  values.set('dataEditor.transposeTables', 'sometimes');
+  values.set('dataEditor.decimalSeparator', 7);
+  values.set('dataEditor.datePatternEnabled', 'true');
   changed({ affectsConfiguration: key => key === 'rocketbrain.database.dataEditor' });
   assert.deepEqual(messages.at(-1).dataEditorPreferences,
-    { customFont: false, fontFamily: '', fontSize: 13, lineHeight: 1.2, alternateRowColors: false, booleanDisplay: 'text',
+    { customFont: false, fontFamily: '', fontSize: 13, lineHeight: 1.2, alternateRowColors: false, booleanDisplay: 'text', transposeTables: 'never', formats: undefined,
       pageSize: 500, filterHistorySize: 10, localFilterByDefault: true, sortViaOrderBy: false,
       submitChangesImmediately: false,
       inEditorPagingByDefault: false,
@@ -504,3 +511,106 @@ test('in-editor query results apply the paging default only to new grids and mov
     assert.equal(await visibleRows(), 205);
     assert.deepEqual(errors, []);
   });
+
+/** The page of a surface with its host. Settings change through `set`. */
+async function gridPage(t, settings, surface) {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1200, height: 650 } }), errors = [], actions = [], panels = [], values = new Map(Object.entries(settings));
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route => {
+    const asset = route.request().url().split('/').at(-1);
+    if (!['results.js', 'results.css'].includes(asset)) return route.abort();
+    return route.fulfill({ contentType: asset.endsWith('.js') ? 'application/javascript' : 'text/css', body: fs.readFileSync(path.join(__dirname, '../src/ui', asset), 'utf8') });
+  });
+  let changed, posted = Promise.resolve(), sample;
+  const makePanel = () => {
+    let receive;
+    const panel = { visible: true, onDidDispose() {}, receive: message => receive(message), webview: { cspSource: 'https://rocketbrain.test', html: '',
+      asWebviewUri: uri => `https://rocketbrain.test/${path.posix.basename(uri)}`, onDidReceiveMessage: listener => { receive = listener; return { dispose() {} }; },
+      postMessage: message => posted = posted.then(() => page.evaluate(payload => window.dispatchEvent(new MessageEvent('message', { data: payload })), message)) } };
+    panels.push(panel);
+    return panel;
+  };
+  const host = new ResultsView({ Uri: { joinPath: (base, ...parts) => path.posix.join(base, ...parts) }, ViewColumn: { Active: 1 },
+    commands: { registerCommand: (id, run) => { if (id === 'rocketbrain.results.formatSample') sample = run; return { dispose() {} }; } },
+    workspace: { isTrusted: true, getConfiguration: () => ({ get: (key, fallback) => values.has(key) ? values.get(key) : fallback }),
+      onDidChangeConfiguration: listener => { changed = listener; return { dispose() {} }; } },
+    window: { showErrorMessage: message => errors.push(message), createWebviewPanel: makePanel } },
+  { extensionUri: '/virtual/rocketbrain', subscriptions: [], workspaceState: { get() {} } },
+  { editAction: async (id, message) => { actions.push(message); host.editState(id, { editResponseId: message.requestId }); } });
+  if (surface !== 'table') host.resolveWebviewView(makePanel());
+  await page.exposeFunction('__postToHost', message => panels.at(-1).receive(message));
+  await page.evaluate(() => { window.acquireVsCodeApi = () => ({ postMessage: message => window.__postToHost(message), getState: () => undefined, setState() {} }); });
+  return { page, host, errors, actions, sample: request => sample(request), settled: () => posted,
+    async show() { await page.setContent(panels.at(-1).webview.html, { waitUntil: 'networkidle' }); await posted; },
+    async set(more) { for (const [key, value] of Object.entries(more)) values.set(key, value); changed({ affectsConfiguration: key => key === 'rocketbrain.database.dataEditor' }); await posted; } };
+}
+
+const formatTable = rows => { const query = { page: 0, pageSize: 25, sort: [], filters: [] }, types = ['int', 'decimal(14,4)', 'varchar(40)', 'date', 'datetime'];
+  return { columns: ['id', 'price', 'note', 'day', 'at'], rows, rowCount: rows.length, durationMs: 1, browse: { ...query, pageable: true, hasPrevious: false, hasNext: false },
+    edit: { table: 'items', modelId: 'items-' + rows.length, rowIds: rows.map((_, index) => 'row' + index), canEdit: true, query,
+      columns: types.map((type, index) => ({ name: ['id', 'price', 'note', 'day', 'at'][index], type, editable: true, primaryKey: index === 0, kind: ['integer', 'decimal', 'text', 'datetime', 'datetime'][index] })) } }; };
+
+test('number and date formats change what a grid shows, at once and only there', { skip: runtime.skip, timeout: 30000 }, async t => {
+  const grid = await gridPage(t, {}, 'table'), { page, host } = grid;
+  const id = host.begin('SELECT * FROM items', 'DB', { surface: 'table', table: 'items', tableKey: 'items', sessionId: 'fixture', readOnly: false });
+  host.finish(id, formatTable([[1234567, '1234567.8900', '1234567', '2026-03-04', '2026-03-04 13:05:09'], [2, '-0.5000', null, '0000-00-00', null]]), undefined, { autocommit: true });
+  host.openTablePanel(id);
+  await grid.show();
+  await page.locator('#grid tbody tr').nth(1).waitFor();
+  const shown = () => page.locator('#grid tbody tr').evaluateAll(rows => rows.map(row => [...row.querySelectorAll('td[data-result-column]')].map(cell => cell.textContent)));
+  const plain = [['1234567', '1234567.8900', '1234567', '2026-03-04', '2026-03-04 13:05:09'], ['2', '-0.5000', '<null>', '0000-00-00', '<null>']];
+  assert.deepEqual(await shown(), plain);
+  await grid.set({ 'dataEditor.groupingSeparatorEnabled': true, 'dataEditor.groupingSeparator': '.', 'dataEditor.decimalSeparator': ',',
+    'dataEditor.datePatternEnabled': true, 'dataEditor.datePattern': 'dd.MM.yy', 'dataEditor.dateTimePatternEnabled': true, 'dataEditor.dateTimePattern': 'dd/MM/yyyy HH:mm' });
+  assert.deepEqual(await shown(), [['1.234.567', '1.234.567,8900', '1234567', '04.03.26', '04/03/2026 13:05'], ['2', '-0,5000', '<null>', '0000-00-00', '<null>']]);
+  const price = page.locator('#grid tbody tr').first().locator('td[data-result-column="1"]');
+  assert.equal(await price.evaluate(cell => cell.classList.contains('numeric')), true, 'a number stays at the right end');
+  // The field of a cell holds the value, not its look.
+  for (const [column, value] of [[1, '1234567.8900'], [4, '2026-03-04 13:05:09']]) {
+    await page.locator('#grid tbody tr').first().locator(`td[data-result-column="${column}"]`).dblclick();
+    assert.equal(await page.locator('#grid .inline-cell-input').evaluate(field => field.value ?? field.textContent), value);
+    await page.keyboard.press('Escape');
+  }
+  assert.equal((await shown())[0][1], '1.234.567,8900', 'the look comes back after Escape');
+  await grid.set({ 'dataEditor.numberPatternEnabled': true, 'dataEditor.numberPattern': '0,0,0' });
+  assert.deepEqual((await shown())[0].slice(0, 2), ['1234567', '1234567.8900'], 'a wrong pattern shows the numbers as they come');
+  await grid.set({ 'dataEditor.numberPatternEnabled': false, 'dataEditor.groupingSeparatorEnabled': false, 'dataEditor.decimalSeparator': '.',
+    'dataEditor.datePatternEnabled': false, 'dataEditor.dateTimePatternEnabled': false });
+  assert.deepEqual(await shown(), plain);
+  assert.deepEqual(grid.sample({ kind: 'date', pattern: "yyyy 'a" }), { problem: "Invalid pattern: a ' is missing at the end." });
+  assert.deepEqual(grid.errors, []);
+});
+
+for (const [asked, count, mode] of [['never', 1, 'grid'], ['oneRow', 1, 'transpose'], ['oneRow', 2, 'grid'], ['always', 2, 'transpose']]) {
+  test(`a table with ${count} row(s) opens as ${mode} when tables are transposed: ${asked}`, { skip: runtime.skip, timeout: 30000 }, async t => {
+    const grid = await gridPage(t, { 'dataEditor.transposeTables': asked, 'dataEditor.groupingSeparatorEnabled': true, 'dataEditor.groupingSeparator': ',' }, 'table'), { page, host } = grid;
+    const rows = [[1234567, '1.5000', 'one', '2026-03-04', null], [2, '2.0000', 'two', null, null]].slice(0, count);
+    const id = host.begin('SELECT * FROM items', 'DB', { surface: 'table', table: 'items', tableKey: 'items', sessionId: 'fixture', readOnly: false });
+    host.finish(id, formatTable(rows), undefined, { autocommit: true });
+    host.openTablePanel(id);
+    await grid.show();
+    await page.waitForFunction(() => /1,234,567/u.test(document.getElementById('grid').textContent));
+    assert.equal(await page.locator('#result-view').inputValue(), mode);
+    const other = mode === 'grid' ? 'transpose' : 'grid';
+    await page.evaluate(value => { const view = document.getElementById('result-view'); view.value = value; view.dispatchEvent(new Event('change', { bubbles: true })); }, other);
+    await grid.set({ 'dataEditor.transposeTables': 'always' });
+    host.finish(id, formatTable(rows.slice(0, 1)), undefined, { autocommit: true });
+    await grid.settled();
+    assert.equal(await page.locator('#result-view').inputValue(), other, 'a table that is open keeps the view that was chosen');
+    assert.deepEqual(grid.errors, []);
+  });
+}
+
+test('the result of a query is not transposed on its own', { skip: runtime.skip, timeout: 30000 }, async t => {
+  const grid = await gridPage(t, { 'dataEditor.transposeTables': 'always' }), { page, host } = grid;
+  await grid.show();
+  const id = host.begin('SELECT 1 AS one', 'DB', { readOnly: true });
+  host.finish(id, { columns: ['one'], rows: [[1]], rowCount: 1, durationMs: 1 });
+  await grid.settled();
+  await page.getByRole('tab', { name: `Result ${id}`, exact: true }).click();
+  assert.equal(await page.locator('#result-view').inputValue(), 'grid');
+  assert.deepEqual(grid.errors, []);
+});

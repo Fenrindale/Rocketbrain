@@ -32,6 +32,24 @@ function integerColumns(result) {
   });
 }
 
+/** What the columns of dates and times hold, by their places. The name of the type comes first: PostgreSQL gives timestamptz the number of timestamp. */
+function temporalColumns(result) {
+  const kindOf = (name, number) => {
+    const type = typeof name === 'string' ? name.trim().toLowerCase() : '';
+    if (/^(?:timestamptz|datetimeoffset|timestamp\b.*\bwith (?:local )?time zone)/u.test(type)) return 'datetimeZone';
+    if (/^(?:timetz|time\b.*\bwith time zone)/u.test(type)) return 'timeZone';
+    if (/^(?:timestamp|datetime|smalldatetime)/u.test(type)) return 'datetime';
+    if (/^(?:date|time)\b/u.test(type)) return type.slice(0, 4);
+    return { 91: 'date', 92: 'time', 93: 'datetime', 2013: 'timeZone', 2014: 'datetimeZone' }[number];
+  };
+  return Object.fromEntries(result.columns.flatMap((_, index) => {
+    const column = result.edit?.columns?.[index], field = result.fields?.[index];
+    const kind = column?.type ? kindOf(column.type) : typeof field?.type === 'number' ? { 7: 'datetime', 10: 'date', 11: 'time', 12: 'datetime', 14: 'date' }[field.type]
+      : kindOf(field?.type, field?.jdbcType);
+    return kind ? [[index, kind]] : [];
+  }));
+}
+
 const pow10 = exponent => 10n ** BigInt(exponent);
 const abs = number => number < 0n ? -number : number;
 
@@ -180,4 +198,4 @@ function summarizeDecimalSamples(values) {
   return { count, omitted: values.length-count, min: parsed[0].value, median, max: parsed.at(-1).value };
 }
 
-module.exports = { analyzeResult, numericColumns, integerColumns, normalizeCapturedNumber, summarizeDecimalSamples };
+module.exports = { analyzeResult, numericColumns, integerColumns, normalizeCapturedNumber, summarizeDecimalSamples, temporalColumns };

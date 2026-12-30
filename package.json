@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.543.163",
+  "version": "0.544.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -4669,6 +4669,125 @@
           "enum": ["text", "checkboxes"],
           "scope": "window",
           "description": "Appearance & Behavior | Data Editor and Viewer: show true and false values in grids as words or as check boxes."
+        },
+        "rocketbrain.database.dataEditor.transposeTables": {
+          "type": "string",
+          "default": "never",
+          "enum": ["never", "oneRow", "always"],
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer: show the columns of a table or view as rows when it opens: never, when it has one row, or always. Query results are not changed."
+        },
+        "rocketbrain.database.dataEditor.decimalSeparator": {
+          "type": "string",
+          "default": ".",
+          "maxLength": 2,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Custom Number Formats: the character between whole and decimal digits in grids. Editing, copying and exporting keep the value as the database gives it."
+        },
+        "rocketbrain.database.dataEditor.groupingSeparatorEnabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Custom Number Formats: put the grouping separator between groups of three digits in grids."
+        },
+        "rocketbrain.database.dataEditor.groupingSeparator": {
+          "type": "string",
+          "default": "",
+          "maxLength": 2,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Custom Number Formats: the character between groups of digits, such as a comma or a space."
+        },
+        "rocketbrain.database.dataEditor.infinity": {
+          "type": "string",
+          "default": "Infinity",
+          "maxLength": 100,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Custom Number Formats: how a grid shows infinity."
+        },
+        "rocketbrain.database.dataEditor.nan": {
+          "type": "string",
+          "default": "NaN",
+          "maxLength": 100,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Custom Number Formats: how a grid shows a value that is not a number."
+        },
+        "rocketbrain.database.dataEditor.numberPatternEnabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Custom Number Formats: use the number pattern below."
+        },
+        "rocketbrain.database.dataEditor.numberPattern": {
+          "type": "string",
+          "default": "",
+          "maxLength": 100,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Custom Number Formats: a pattern of java.text.DecimalFormat, written with the two separators above, such as #,##0.00. It sets the groups and the text around a number; the digits after the decimal separator stay those of the value."
+        },
+        "rocketbrain.database.dataEditor.dateTimePatternEnabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Custom Date/Time Formats: show a datetime or timestamp in grids with the pattern below."
+        },
+        "rocketbrain.database.dataEditor.dateTimePattern": {
+          "type": "string",
+          "default": "yyyy-MM-dd HH:mm:ss",
+          "maxLength": 100,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Custom Date/Time Formats: the pattern for a datetime or timestamp, with letters such as yyyy, MM, dd, HH, mm and ss."
+        },
+        "rocketbrain.database.dataEditor.dateTimeZonePatternEnabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Custom Date/Time Formats: show a datetime or timestamp with a time zone in grids with the pattern below."
+        },
+        "rocketbrain.database.dataEditor.dateTimeZonePattern": {
+          "type": "string",
+          "default": "yyyy-MM-dd HH:mm:ss Z",
+          "maxLength": 100,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Custom Date/Time Formats: the pattern for a datetime or timestamp with a time zone, with letters such as yyyy, MM, dd, HH, mm and ss."
+        },
+        "rocketbrain.database.dataEditor.timePatternEnabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Custom Date/Time Formats: show a time in grids with the pattern below."
+        },
+        "rocketbrain.database.dataEditor.timePattern": {
+          "type": "string",
+          "default": "HH:mm:ss",
+          "maxLength": 100,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Custom Date/Time Formats: the pattern for a time, with letters such as yyyy, MM, dd, HH, mm and ss."
+        },
+        "rocketbrain.database.dataEditor.timeZonePatternEnabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Custom Date/Time Formats: show a time with a time zone in grids with the pattern below."
+        },
+        "rocketbrain.database.dataEditor.timeZonePattern": {
+          "type": "string",
+          "default": "HH:mm:ss Z",
+          "maxLength": 100,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Custom Date/Time Formats: the pattern for a time with a time zone, with letters such as yyyy, MM, dd, HH, mm and ss."
+        },
+        "rocketbrain.database.dataEditor.datePatternEnabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Custom Date/Time Formats: show a date in grids with the pattern below."
+        },
+        "rocketbrain.database.dataEditor.datePattern": {
+          "type": "string",
+          "default": "yyyy-MM-dd",
+          "maxLength": 100,
+          "scope": "window",
+          "description": "Database | Data Editor and Viewer | Custom Date/Time Formats: the pattern for a date, with letters such as yyyy, MM, dd, HH, mm and ss."
         },
         "rocketbrain.database.dataEditor.pageSize": {
           "type": "number",

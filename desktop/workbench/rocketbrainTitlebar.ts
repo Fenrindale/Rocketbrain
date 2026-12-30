@@ -53,6 +53,7 @@ import { createSqlCodeStylePage, sqlStyleFrom, sqlStyleKey, sqlStyleLanguages } 
 import { createPostfixTemplates } from './rocketbrainPostfixPage.js';
 import { createLiveTemplates, liveTemplatesKey, showSaveAsLiveTemplate, type LiveTemplatesDescription, type LiveTemplatesState } from './rocketbrainLiveTemplatesPage.js';
 import { createTemplateFieldParts, createTemplatePreview, editorTabNameEntries } from './rocketbrainTemplateField.js';
+import { formatProblem, gridFontChoices, showFormatSample } from './rocketbrainFormatSample.js';
 import { createCodeStylePage, createOtherFileTypesPage } from './rocketbrainCodeStylePage.js';
 import { createLanguageStylePages, languageStyleKeys, languageStyleLanguages } from './rocketbrainCodeStyleLanguagePages.js';
 import { createActionsOnSavePage } from './rocketbrainActionsOnSavePage.js';
@@ -16826,7 +16827,8 @@ class RocketbrainWorkbench {
 				let control: HTMLInputElement | HTMLSelectElement;
 				if (field.kind === 'select') {
 					const input = this.element('select', 'rb-clone-select');
-					const choices = (field.terminalFont !== undefined ? terminalFonts?.options : field.options) ?? [];
+					const choices = (field.terminalFont !== undefined ? terminalFonts?.options
+						: field.fonts ? gridFontChoices(this.root.ownerDocument, configuration.getValue?.('editor.fontFamily')) : field.options) ?? [];
 					if (field.terminalFont !== undefined && terminalFonts) terminalFonts.inputs[field.terminalFont] = input;
 					for (const item of choices) {
 						const option = this.element('option', ''); option.value = item.value; option.textContent = item.label;
@@ -16918,7 +16920,7 @@ class RocketbrainWorkbench {
 				};
 				// A text field also redraws the preview of its template (Query Files and Consoles).
 				control.addEventListener(field.kind === 'number' || field.kind === 'text' ? 'input' : 'change', () => {
-					saveDraft(); if (field.kind === 'text') previews.get(field.key)?.(control.value);
+					saveDraft(); previews.get(field.key)?.(control.value);
 				});
 				// Reset puts the original value back; the buttons under the value put their word in at the caret.
 				const put = (value: string, caret?: number) => {
@@ -16997,8 +16999,9 @@ class RocketbrainWorkbench {
 				if (field.horizontal) row.classList.add('rb-settings-horizontal-radio');
 				// A name that already ends with the original's colon does not get a second one, nor does a name the original leaves without.
 				if (field.label.endsWith(':') || field.unpunctuated) row.classList.add('rb-settings-punctuated');
-				const suffix = field.suffix ? this.element('span', 'rb-settings-suffix') : undefined;
-				if (suffix) suffix.textContent = field.suffix!;
+				const suffix = field.suffix || field.sample ? this.element('span', 'rb-settings-suffix') : undefined;
+				if (suffix) suffix.textContent = field.suffix ?? '';
+				if (suffix && field.sample) showFormatSample(field, suffix, this.commands, stagedValue, previews);
 				if (field.bare) label.classList.add('rb-settings-bare-name');
 				const help = field.help && !field.variables ? this.element('span', 'rb-settings-help codicon codicon-question') : undefined;
 				if (help) { help.title = field.help!; help.setAttribute('role', 'img'); help.setAttribute('aria-label', field.help!); }
@@ -17116,6 +17119,8 @@ class RocketbrainWorkbench {
 			}
 			const templatesProblem = fileTemplatesPage.problem() ?? (drafts.has(`${ConfigurationTarget.USER}:${liveTemplatesKey}`) ? liveTemplatesState.model?.problem() : undefined);
 			if (templatesProblem) { message = templatesProblem; updateFooter(); return false; }
+			const wrongFormat = await formatProblem(drafts.values(), this.commands, stagedValue);
+			if (wrongFormat) { message = wrongFormat; updateFooter(); return false; }
 			for (const draft of drafts.values()) {
 				if (draft.field.key === 'rocketbrain.java.newProject.defaultParent') {
 					const parent = String(draft.value).trim();

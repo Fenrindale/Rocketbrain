@@ -12,7 +12,8 @@ const { documentationSize } = require('./documentation-tabs');
 const { createResultLayouts, resultTableKey } = require('./db/result-layouts');
 const { createResultFilters, filterName } = require('./db/result-filters');
 const { createResultSorts, sortPresetName } = require('./db/result-sorts');
-const { analyzeResult, numericColumns, integerColumns } = require('./db/result-analysis');
+const { analyzeResult, numericColumns, integerColumns, temporalColumns } = require('./db/result-analysis');
+const { formatSample, gridFormats } = require('./db/grid-formats');
 const { mapResult, mapColumns } = require('./db/result-map');
 const { compareDatasets: compareCaptures, selectDatasetChanges } = require('./db/dataset-comparison');
 const { createDatabaseOutput } = require('./db/database-output');
@@ -177,6 +178,9 @@ class ResultsView {
       this.onWindowClosed(token);
     });
     if (windowClosed) context.subscriptions.push(windowClosed);
+    // Settings shows what a pattern of numbers or dates gives, and does not save one of dates that cannot be read.
+    const sampleCommand = vscode.commands?.registerCommand?.('rocketbrain.results.formatSample', request => formatSample(request));
+    if (sampleCommand) context.subscriptions.push(sampleCommand);
   }
   windowMode() {
     return this.vscode.workspace?.getConfiguration?.('rocketbrain.database')
@@ -212,6 +216,8 @@ class ResultsView {
       lineHeight: Number.isFinite(requestedLineHeight) && requestedLineHeight >= 0.6 && requestedLineHeight <= 3 ? requestedLineHeight : 1.2,
       alternateRowColors: config?.get?.('dataEditor.alternateRowColors', false) === true,
       booleanDisplay: config?.get?.('dataEditor.booleanDisplay', 'text') === 'checkboxes' ? 'checkboxes' : 'text',
+      formats: gridFormats((name, usual) => config?.get?.('dataEditor.' + name, usual) ?? usual),
+      transposeTables: ['oneRow', 'always'].find(value => value === config?.get?.('dataEditor.transposeTables', 'never')) ?? 'never',
       pageSize: isDefaultPageSize(requestedPageSize) ? requestedPageSize : 500,
       filterHistorySize: Number.isInteger(requestedHistory) && requestedHistory >= 0 && requestedHistory <= 100
         ? requestedHistory : 10,
@@ -1401,7 +1407,7 @@ class ResultsView {
       record.pageLimit = maxRows;
       record.sessionState = result.state;
       record.chart = result.columns?.length ? { revision: ++this.resultSequence, numeric: numericColumns(result),
-        integer: integerColumns(result) } : undefined;
+        integer: integerColumns(result), temporal: temporalColumns(result) } : undefined;
       record.mapColumns = mapColumns(result);
       // Large values ended the reading of a table before its last row: as many rows as fitted are read once more, from its end.
       const from = record.countedRows - result.rowCount;
@@ -2184,7 +2190,7 @@ class ResultsView {
         this.resultClosed?.(replaced.id);
       }
       record.chart = result?.columns?.length ? { revision: ++this.resultSequence, numeric: numericColumns(result),
-        integer: integerColumns(result) } : undefined;
+        integer: integerColumns(result), temporal: temporalColumns(result) } : undefined;
       record.mapColumns = mapColumns(result);
       if (record.surface !== 'table' && this.databaseOutput.finish(id, result, error, record.sessionState)) {
         const selectCompletedClient = !this.activateOutputOnlyForSelectedFile();

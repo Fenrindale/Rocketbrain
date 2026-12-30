@@ -453,6 +453,8 @@ test('Smart Keys in Java mode adds the IDEA rows: the documentation stub under E
   assert.deepEqual([tags.checked, tags.disabled], [true, false]);
 });
 
+const dataEditorDefaults = () => Object.entries(require('../package.json').contributes.configuration.properties).flatMap(([key, { default: value }]) =>
+  /\.dataEditor\.(?:customFont|font|lineHeight|alternate|boolean|transpose|decimal|grouping|infinity|nan|number|date|time)/u.test(key) ? [[key, value]] : []);
 test('Data Editor and Viewer has the groups and rows of the original DataGrip page', async () => {
   // orig-dg/settings-data-editor-0230.png and settings-data-editor-p1-0230.png to -p4-0230.png.
   const defaults = new Map([['rocketbrain.database.dataEditor.pageSize', 500],
@@ -461,7 +463,7 @@ test('Data Editor and Viewer has the groups and rows of the original DataGrip pa
     ['rocketbrain.database.dataEditor.showQuickActionsPopupToolbar', true],
     ['rocketbrain.database.dataEditor.customizeQuickActionsPopupToolbar', true],
     ['rocketbrain.database.dataEditor.localFilterByDefault', true], ['rocketbrain.database.dataEditor.sortViaOrderBy', true],
-    ['rocketbrain.database.dataEditor.submitChangesImmediately', false]]);
+    ['rocketbrain.database.dataEditor.submitChangesImmediately', false], ...dataEditorDefaults()]);
   const configurationService = {
     keys: () => ({ default: [...defaults.keys()] }),
     inspect: key => ({ defaultValue: defaults.get(key) }),
@@ -488,7 +490,7 @@ test('Data Editor and Viewer has the groups and rows of the original DataGrip pa
   assert.deepEqual([control('Limit page size to:').checked, control('Limit page size to:').disabled, control('Page size').value,
     control('Page size').disabled, control('Page size').type], [true, false, '500', false, 'number']);
   assert.deepEqual(['Result set prefetch size', 'Maximum number of bytes loaded per value', 'Rows in preview', 'Size', 'Line height']
-    .map(label => control(label).value), ['100', '204800', '10', '13.0', '1.2']);
+    .map(label => control(label).value), ['100', '204800', '10', '13', '1.2']);
   assert.equal(control('Filter history size').value, '10');
   const preview = all().find(element => element.className?.split(' ').includes('rb-settings-field') &&
     element.children.some(child => child.textContent === 'Rows in preview'));
@@ -498,6 +500,50 @@ test('Data Editor and Viewer has the groups and rows of the original DataGrip pa
   assert.deepEqual([control('Datetime/timestamp pattern').value, control('Date pattern').value], ['yyyy-MM-dd HH:mm:ss', 'yyyy-MM-dd']);
   assert.equal(control('Add columns to sorting with').value, 'altClick');
   assert.equal(control('Enable customization of the quick actions popup toolbar').disabled, false);
+});
+
+test('Data Editor and Viewer saves fonts and formats, shows a sample, and refuses a date pattern that cannot be read', async () => {
+  const { formatSample } = require('../src/db/grid-formats');
+  const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve)); };
+  const values = new Map(), defaults = new Map(dataEditorDefaults()), writes = [], P = 'rocketbrain.database.dataEditor.';
+  const workbench = createWorkbench('datagrip', false, 1, [], { configurationService: { keys: () => ({ default: [...defaults.keys()] }),
+    inspect: key => ({ defaultValue: defaults.get(key), ...(values.has(key) && { userValue: values.get(key) }) }),
+    getValue: key => key === 'editor.fontFamily' ? "'JetBrains Mono', Consolas" : values.get(key) ?? defaults.get(key),
+    async updateValue(key, value) { writes.push([key.slice(P.length), value]); values.set(key, value); } } });
+  const execute = workbench.commands.executeCommand.bind(workbench.commands);
+  workbench.commands.executeCommand = async (id, ...args) => id === 'rocketbrain.results.formatSample' ? formatSample(args[0]) : execute(id, ...args);
+  await execute('rocketbrain.desktop.settingsDialog', { page: 'data-editor-viewer' });
+  await flush();
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]), all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
+  const control = label => all().find(element => element.attributes.get('aria-label') === label);
+  const turn = (label, on) => { control(label).checked = on; control(label).listeners.get('change')(); };
+  const type = (label, text) => { control(label).value = text; control(label).listeners.get(control(label).tag === 'select' ? 'change' : 'input')(); };
+  const sample = label => all().find(row => row.className?.split(' ').includes('rb-settings-field') && descendants(row).includes(control(label))).children.find(child => child.className === 'rb-settings-suffix');
+  const apply = async () => { all().find(element => element.tag === 'button' && element.textContent === 'Apply').click(); await flush(); };
+  assert.deepEqual([control('Font').disabled, control('Size').disabled, control('Grouping separator value').disabled, control('Date pattern').disabled], [true, true, true, true]);
+  assert.equal(sample('Number pattern value').textContent, '123456789.123');
+  assert.match(sample('Date pattern').textContent, /^\d{4}-\d\d-\d\d$/u);
+  turn('Use custom font:', true); type('Size', '15');
+  assert.equal(control('Font').disabled, false);
+  assert.equal(control('Font').value, '', 'the font of the editor');
+  turn('Grouping separator:', true); type('Grouping separator value', ','); await flush();
+  assert.equal(sample('Number pattern value').textContent, '123,456,789.123', 'the sample follows the separators');
+  turn('Number pattern', true); type('Number pattern value', '#,##0.00'); await flush();
+  assert.equal(sample('Number pattern value').textContent, '123,456,789.12');
+  type('Automatically transpose tables', 'oneRow');
+  turn('Date', true); type('Date pattern', 'yyyy I'); await flush();
+  assert.match(sample('Date pattern').textContent, /^Invalid pattern: the letter I/u);
+  assert.equal(sample('Date pattern').dataset.problem, 'true');
+  await apply();
+  assert.deepEqual(writes, [], 'nothing is saved');
+  assert.ok(all().some(element => /^Cannot save Date pattern\. Invalid pattern: the letter I/u.test(element.textContent)));
+  type('Date pattern', 'dd.MM.yy'); type('Number pattern value', '0.0.0');
+  await apply();
+  assert.deepEqual(new Map(writes), new Map([['customFont', true], ['fontSize', 15], ['transposeTables', 'oneRow'], ['groupingSeparatorEnabled', true], ['groupingSeparator', ','],
+    ['numberPatternEnabled', true], ['numberPattern', '0.0.0'], ['datePatternEnabled', true], ['datePattern', 'dd.MM.yy']]), 'a wrong number pattern is saved, as in the original');
+  // A wrong pattern behind a clear box is not in use.
+  writes.length = 0; type('Time pattern', 'HH I'); await apply();
+  assert.deepEqual(writes, [['timePattern', 'HH I']]);
 });
 
 test('Limit page size to: is a box with a number, and a clear box is no limit', async () => {

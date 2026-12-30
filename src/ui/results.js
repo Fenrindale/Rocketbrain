@@ -145,7 +145,8 @@
     paginationPosition: 'gridBottom', inEditorPagingByDefault: false, submitChangesImmediately: false,
     showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,
     quickActionRelatedRows: true, quickActionOpenUrl: true, quickActionOpenFile: true,
-    customFont: false, fontFamily: '', fontSize: 13, lineHeight: 1.2, alternateRowColors: false, booleanDisplay: 'text' };
+    customFont: false, fontFamily: '', fontSize: 13, lineHeight: 1.2, alternateRowColors: false, booleanDisplay: 'text',
+    formats: undefined, transposeTables: 'never' };
   // Appearance & Behavior > Data Editor and Viewer: the grid takes its own font when one is chosen, and may shade every second row.
   function applyGridAppearance() {
     const body = document.body, preferences = dataEditorPreferences;
@@ -3719,7 +3720,7 @@
     const letter = gridLetterWidth(), letters = value => { let count = 0; for (const sign of String(value).slice(0, 80)) count += sign.codePointAt(0) > 0x10ff ? 2 : 1; return count; };
     layout.defaultWidths = record.result.columns.map((name, index) => {
       const longest = record.multilinePlan ? String(rows[0]?.[index] ?? '').slice(0, 65536).split(/\r\n?|\n/u).reduce((most, line) => Math.max(most, letters(line)), 0)
-        : rows.slice(0, 100).reduce((most, row) => Math.max(most, letters(row[index] ?? '<null>')), 0);
+        : rows.slice(0, 100).reduce((most, row) => Math.max(most, letters(formattedText(record, index, row[index]) ?? row[index] ?? '<null>')), 0);
       return Math.min(record.multilinePlan ? 600 : 360, Math.round(Math.max(letters(name) * letter + 88, longest * letter + 14)));
     });
     layout.measured = rows.length > 0;
@@ -3747,7 +3748,7 @@
         layout = { signature, preference, order, hidden,
           pinned: new Set(matched.filter(column => column.pinned).map(column => indices.get(column.name))),
           widths: Object.fromEntries(matched.filter(column => column.width !== undefined).map(column => [indices.get(column.name), column.width])),
-          mode: viewModes.includes(previous?.mode) ? previous.mode : 'grid',
+          mode: viewModes.includes(previous?.mode) ? previous.mode : 'grid', isNew: !previous,
           row: previous?.row || 0, open: previous?.open === true,
           displayTypes: validDisplayTypes(previous?.signature === signature ? previous.displayTypes : undefined, columns.length) };
         layouts.set(record.id, layout);
@@ -3772,12 +3773,22 @@
         displayTypes: validDisplayTypes(saved.displayTypes, columns.length) };
     } else {
       layout = { signature, order: columns.map((_, index) => index), hidden: new Set(), pinned: new Set(),
-        widths: {}, mode: 'grid', row: 0, open: false };
+        widths: {}, mode: 'grid', row: 0, open: false, isNew: true };
     }
     savedLayouts.delete(record.id);
     openColumnWidths(record, layout);
     layouts.set(record.id, layout);
     return layout;
+  }
+
+  /** Automatically transpose tables: asked once, when the rows of a table stand there for the first time. A query result stays as it is. */
+  function openTransposed(record) {
+    const layout = resultLayout(record), { result } = record;
+    if (!layout.isNew || record.state !== 'done' || !result.columns.length) return;
+    delete layout.isNew;
+    const asked = dataEditorPreferences.transposeTables;
+    if (!liveTable && !centralTable || layout.mode !== 'grid') return;
+    if (asked === 'always' || asked === 'oneRow' && result.rows.length === 1 && !result.truncated && !result.browse?.hasNext) layout.mode = 'transpose';
   }
 
   function dockedFor(record) {
@@ -4649,6 +4660,11 @@
     else if (typeof value === 'number') cell.classList.add('numeric');
   }
 
+  function presentFormatted(cell, record, index, value) {
+    const shown = formattedText(record, index, value);
+    if (shown !== undefined) cell.textContent = cell.title = shown;
+  }
+
   /** Puts the rows back into the results that came without them, because this page has them. False when it doesn't. */
   function rowsBack(records) {
     for (const { id, result } of records) {
@@ -4897,7 +4913,8 @@
     if (!row.wrong?.has(index) && (pending?.kind === 'default' || row.inserted && !pending)) return untouchedValue(column, pending);
     const value = localRowValue(record, row, index);
     if (value === null) return '<null>';
-    const type = !pending && !row.wrong?.has(index) && !row.inserted ? columnDisplayType(record, index) : 'number', shown = type !== 'number' && timestampText(value, type) || text(value);
+    const type = !pending && !row.wrong?.has(index) && !row.inserted ? columnDisplayType(record, index) : 'number';
+    const shown = type !== 'number' && timestampText(value, type) || !row.wrong?.has(index) && pending?.kind !== 'expression' && formattedText(record, index, value) || text(value);
     return centralTable || record.multilinePlan ? shown : shown.replace(/\r\n|\r|\n/gu, '⏎');
   }
   function presentDataCell(cell, record, row, index, enabled) {
@@ -4917,7 +4934,7 @@
     if (shown) {
       cell.textContent = cell.title = shown;
       cell.classList.remove('numeric');
-    }
+    } else if (!wrong && left === undefined && pending?.kind !== 'expression' && !cell.classList.contains('result-boolean')) presentFormatted(cell, record, index, value);
     if (pending?.kind === 'expression') {
       cell.classList.add('sql-expression');
       cell.title = 'SQL Expression: ' + pending.text;
@@ -5356,6 +5373,69 @@
     const year = date.getUTCFullYear();
     return `${year < 0 ? '-' + pad(-year, 4) : pad(year, 4)}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ` +
       `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}.${pad(date.getUTCMilliseconds(), 3)}`;
+  }
+
+  // Custom Number Formats and Custom Date/Time Formats. The two functions are those of src/db/grid-formats.js, which reads the patterns.
+  function formattedNumber(format, value) {
+    const text = Object.is(value, -0) ? '-0' : String(value);
+    if (/^[+-]?inf(?:inity)?$/iu.test(text)) return (text[0] === '-' ? '-' : '') + format.infinity;
+    if (/^nan$/iu.test(text)) return format.nan;
+    const parts = /^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d{1,3}))?$/iu.exec(text);
+    if (!parts || !parts[2] && !parts[3]) return undefined;
+    let whole = parts[2], rest = parts[3] ?? '';
+    const shift = Number(parts[4] ?? 0) + format.shift;
+    if (shift > 0) { rest = rest.padEnd(shift, '0'); whole += rest.slice(0, shift); rest = rest.slice(shift); }
+    if (shift < 0) { whole = whole.padStart(-shift, '0'); rest = whole.slice(shift) + rest; whole = whole.slice(0, shift); }
+    whole = whole.replace(/^0+/u, '').padStart(format.least, '0');
+    if (!whole && !rest) whole = '0';
+    if (format.group) whole = whole.replace(new RegExp('\\B(?=(?:\\d{' + format.size + '})+$)', 'gu'), () => format.group);
+    const [before, after] = parts[1] === '-' ? format.negative : format.positive;
+    return before + whole + (rest ? format.decimal + rest : '') + after;
+  }
+  function formattedTime(format, value) {
+    const parts = /^(?:(\d{4})-(\d\d)-(\d\d)(?:[ T]|$))?(?:(\d\d):(\d\d)(?::(\d\d)(?:\.(\d{1,9}))?)?)?(?: ?(Z|UTC|[+-]\d\d(?::?\d\d)?))?$/u.exec(value);
+    if (!parts || !parts[1] && !parts[4]) return undefined;
+    const [year, month, day, hour, minute, second] = parts.slice(1, 7).map(part => part === undefined ? undefined : Number(part));
+    const date = parts[1] && new Date(Date.UTC(2000, 0, 1));
+    if (date) {
+      date.setUTCFullYear(year, month - 1, day);
+      if (year === 0 || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return undefined;
+    }
+    if (hour > 23 || minute > 59 || second > 59) return undefined;
+    const zone = parts[8] === undefined ? undefined : /^[+-]/u.test(parts[8]) ? parts[8].replace(':', '').padEnd(5, '0') : '+0000';
+    const pad = (number, count) => number === undefined ? undefined : String(number).padStart(count, '0');
+    const named = (names, at, count) => count > 3 ? names[at] : names[at].slice(0, 3);
+    const offset = (count, zero) => zone === undefined ? undefined : zero && zone.slice(1) === '0000' ? 'Z'
+      : count === 1 && zone.endsWith('00') ? zone.slice(0, 3) : count === 3 ? zone.slice(0, 3) + ':' + zone.slice(3) : zone;
+    const field = {
+      y: count => year === undefined ? undefined : count === 2 ? pad(year % 100, 2) : pad(year, count),
+      M: count => month === undefined ? undefined : count < 3 ? pad(month, count) : named(format.months, month - 1, count),
+      d: count => pad(day, count), D: count => date && pad(Math.round((date - new Date(date).setUTCMonth(0, 1)) / 86400000) + 1, count),
+      E: count => date && named(format.days, date.getUTCDay(), count), G: () => date && 'AD',
+      H: count => pad(hour, count), k: count => pad(hour === 0 ? 24 : hour, count), K: count => hour === undefined ? undefined : pad(hour % 12, count),
+      h: count => hour === undefined ? undefined : pad(hour % 12 || 12, count), a: () => hour === undefined ? undefined : hour < 12 ? 'AM' : 'PM',
+      m: count => pad(minute, count), s: count => hour === undefined ? undefined : pad(second ?? 0, count),
+      S: count => hour === undefined ? undefined : (parts[7] ?? '').padEnd(9, '0').slice(0, count),
+      Z: () => offset(2, false), X: count => offset(count, true), x: count => offset(count, false),
+      z: () => zone === undefined ? undefined : zone.slice(1) === '0000' ? 'UTC' : 'GMT' + offset(3, false)
+    };
+    let result = '';
+    for (const part of format.parts) {
+      const shown = typeof part === 'string' ? part : field[part[0]](part[1]);
+      if (shown === undefined) return undefined;
+      result += shown;
+    }
+    return result;
+  }
+  /** A value as Data Editor and Viewer asks for it; undefined where it stays as it comes. What is edited, copied and exported is always the value itself. */
+  function formattedText(record, index, value) {
+    const { formats } = dataEditorPreferences, chart = record.chart;
+    if (!formats || !chart || typeof value !== 'number' && typeof value !== 'string') return undefined;
+    if (chart.numeric?.includes(index) || typeof value === 'number') return formats.number && formattedNumber(formats.number, value);
+    const kind = chart.temporal?.[index];
+    // A DATE of Oracle has a time.
+    const format = kind === 'date' && value.length > 11 ? formats.datetime : formats[kind];
+    return kind && format && typeof value === 'string' ? formattedTime(format, value) : undefined;
   }
 
   // The column header menu of DataGrip's result grid: the same rows in the same order, shown or enabled by the same
@@ -6886,7 +6966,7 @@
     }
     return most;
   }
-  function renderSnapshot(result, layout) {
+  function renderSnapshot(record, result, layout) {
     // A pinned column goes to the front of the table only.
     const grid = $('grid'), columns = layout.order.filter(index => !layout.hidden.has(index));
     // These views have an element for everything they show, so they take only so many rows, and say so.
@@ -6935,7 +7015,11 @@
         name.scope = 'row';
         name.textContent = result.columns[index];
         row.append(name);
-        for (const values of rows) presentValue(row.insertCell(), values[index]);
+        for (const values of rows) {
+          const cell = row.insertCell();
+          presentValue(cell, values[index]);
+          presentFormatted(cell, record, index, values[index]);
+        }
       }
       grid.append(table);
     }
@@ -7878,6 +7962,7 @@
     }
     // Output has the count and the time of a finished statement, so only trouble is said below the grid.
     $('status').dataset.finished = String(!active.result.state?.needsReconnect && !active.sessionState?.needsReconnect && !active.sessionState?.outcomeUnknown);
+    openTransposed(active);
     const result = active.result, enabled = renderTools(active, result), layout = resultLayout(active);
     const item = draft(active), cellOpen = editingCell?.id === active.id;
     const busy = Boolean(cellOpen || item.pendingRequestId || active.editBusy || active.sessionState?.outcomeUnknown || bulkForms.get(active.id)?.open);
@@ -7910,7 +7995,7 @@
         $('edit-tools').hidden = $('edit-status').hidden = $('review-panel').hidden = $('bulk-panel').hidden = true;
         if (layout.mode === 'chart') renderChart(active, busy);
         else if (layout.mode === 'map') renderMap(active, layout, busy);
-        else renderSnapshot(result, layout);
+        else renderSnapshot(active, result, layout);
       }
     }
     const mode = active.readOnly ? 'read only' : result.state?.autocommit ? 'writes · auto commit' : 'writes · manual commit';
@@ -8113,6 +8198,8 @@
           requestedPreferences.lineHeight <= 3 ? requestedPreferences.lineHeight : 1.2,
         alternateRowColors: requestedPreferences.alternateRowColors === true,
         booleanDisplay: requestedPreferences.booleanDisplay === 'checkboxes' ? 'checkboxes' : 'text',
+        formats: requestedPreferences.formats && typeof requestedPreferences.formats === 'object' ? requestedPreferences.formats : undefined,
+        transposeTables: ['oneRow', 'always'].includes(requestedPreferences.transposeTables) ? requestedPreferences.transposeTables : 'never',
         paginationPosition: ['gridBottom', 'gridBottomLeft', 'gridBottomRight', 'toolbar']
           .includes(requestedPreferences.paginationPosition) ? requestedPreferences.paginationPosition : 'gridBottom'
       };
