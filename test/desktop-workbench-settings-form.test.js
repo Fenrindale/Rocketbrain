@@ -354,11 +354,12 @@ test('Editor Tabs has every row of the original page, and the Database group onl
     const defaults = new Map([['workbench.editor.showIcons', true], ['workbench.editor.wrapTabs', false],
       ['workbench.editor.tabSizing', 'fit'], ['workbench.editor.pinnedTabsOnSeparateRow', false],
       ['workbench.editor.tabActionLocation', 'right'], ['workbench.editor.openPositioning', 'right'],
-      ['workbench.editor.enablePreview', false], ['workbench.editor.limit.value', 10]]);
-    const configurationService = {
+      ['workbench.editor.enablePreview', false], ['workbench.editor.limit.value', 10],
+      ...Object.entries(require('../package.json').contributes.configuration.properties).filter(([key]) => /^rocketbrain\.(?:workbench\.editorTab|database\.editorTabs\.)/u.test(key)).map(([key, item]) => [key, item.default])]);
+    const writes = [], configurationService = {
       keys: () => ({ default: [...defaults.keys()] }),
       inspect: key => ({ defaultValue: defaults.get(key) }),
-      async updateValue() {},
+      async updateValue(key, value) { writes.push([key, value]); },
     };
     const workbench = createWorkbench(mode, false, 1, [], { configurationService });
     await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-tabs' });
@@ -374,10 +375,14 @@ test('Editor Tabs has every row of the original page, and the Database group onl
       'Open new tabs at the end', 'Enable preview tab', ...mode === 'datagrip'
         ? ['Always show qualified names for database objects in tab titles', 'Shorten datasource and object names in tab titles'] : []], mode);
     assert.deepEqual(['Show file extension', 'Mark modified', 'Sort tabs alphabetically'].map(label =>
-      [control(label).checked, control(label).disabled]), [[true, true], [false, true], [false, true]]);
+      [control(label).checked, Boolean(control(label).disabled)]), [[true, false], [false, false], [false, false]]);
     if (mode === 'datagrip') assert.deepEqual([control('Shorten datasource and object names in tab titles').checked,
       control('Always show qualified names for database objects in tab titles').checked], [true, false]);
     assert.equal(all().some(element => element.className === 'rb-settings-note'), false);
+    const set = (label, checked) => { control(label).checked = checked; control(label).listeners.get('change')(); };
+    set('Show file extension', false); set('Mark modified', true); if (mode === 'datagrip') set('Shorten datasource and object names in tab titles', false);
+    all().find(element => element.tag === 'button' && element.textContent === 'Apply').click(); await new Promise(resolve => setImmediate(resolve)); await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(writes, [['rocketbrain.workbench.editorTabExtension', false], ['rocketbrain.workbench.editorTabMarkModified', true], ...mode === 'datagrip' ? [['rocketbrain.database.editorTabs.shortenNames', false]] : []]);
   }
 });
 

@@ -3120,6 +3120,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     onEditorFilesChange(listener) { editorFilesChanged = listener; },
     /** The name the editor tab of a console shows, as Output and the transaction lines say it. */
     nameConsoles(name) { nameConsole = name; },
+    /** The open tables for the names of their tabs. `name` answers that of one table. */
+    tableTabs: { list: () => results.tableObjects(), title: (id, text) => results.titleTable(id, text), use: name => { results.nameTableTab = name; } },
     setProjectImportedProjects(provider) { project.setImportedProjects(provider); },
     setProjectSpecialFilesProvider(provider) { project.setSpecialFilesProvider(provider); },
     projectTree: () => projectTree,

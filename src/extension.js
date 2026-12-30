@@ -220,7 +220,7 @@ async function activate(context) {
   // A query console knows its data source before it is connected.
   const sourceNameOf = id => { const own = id && dataSourceRows().find(row => row.id === id); return own ? own.profile?.name ?? own.name : undefined; };
   // Database | Query Files and Consoles: editor tab names of query consoles and query files.
-  const editorTabNames = require('./db/editor-tab-names').registerEditorTabNames(vscode, { desktop,
+  const editorTabNames = require('./db/editor-tab-names').registerEditorTabNames(vscode, { desktop, tables: database.tableTabs, sourceCount: () => dbConnections?.savedSourceCount(),
     describe: uri => {
       const file = database.describeEditorFile?.(uri);
       if (!file) return undefined;
@@ -229,7 +229,9 @@ async function activate(context) {
     } });
   database.onEditorFilesChange?.(editorTabNames.refresh);
   database.nameConsoles?.(editorTabNames.nameOf);
+  database.tableTabs?.use(editorTabNames.titleOf);
   context.subscriptions.push(editorTabNames);
+  if (dbConnections?.onDidChange) context.subscriptions.push(dbConnections.onDidChange(editorTabNames.refresh));
   dataGripTodo = require('./db/todo-vscode').registerDataGripTodo(context, vscode,
     { defaultProject: defaultDataGripProject, fileScopes: fileScopes(), specialRoots: dataGripFiles.specialRoots,
       dataSourceNames: () => dataSourceRows().map(row => row?.profile?.name), getMode: () => workspaceMode, desktop });

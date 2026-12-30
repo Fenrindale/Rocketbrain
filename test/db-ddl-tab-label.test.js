@@ -4,17 +4,24 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { patchSource, patchedMethod, queryPrefix } = require('../desktop/db-ddl-tab-label.cjs');
 
-function titleFor(resource, name) {
+function titleFor(resource, name, given) {
   const method = patchedMethod.replace('override getName(): string', 'getName()');
-  return new Function('resource', 'name', `
+  return new Function('resource', 'name', 'given', `
     class NativeInput { getName() { return 'base label'; } }
     class ObjectInput extends NativeInput {
-      constructor() { super(); this.resource = resource; this.name = name; }
+      constructor() { super(); this.resource = resource; this.name = name; this.customEditorLabelService = { getName: asked => asked === resource ? given : undefined }; }
       ${method}
     }
     return new ObjectInput().getName();
-  `)(resource, name);
+  `)(resource, name, given);
 }
+
+test('the name that the extension works out comes first, but for a tab that was given one of its own', () => {
+  const resource = { scheme: 'rocketbrain-object-source', path: '/Database/Local/main/tables/crate', query: queryPrefix + 'Local', fragment: 'one' };
+  assert.equal(titleFor(resource, undefined, 'main.crate (DDL)'), 'main.crate (DDL)');
+  assert.equal(titleFor(resource, 'crate', 'main.crate (DDL)'), 'main.crate (DDL)');
+  assert.equal(titleFor(resource, 'Custom', 'main.crate (DDL)'), 'Custom');
+});
 
 test('DDL source tab title uses the raw profile query and plain object path leaf', () => {
   for (const profile of ['RB Maria Page 01566', 'R&B #25%', '서울 %&#']) {

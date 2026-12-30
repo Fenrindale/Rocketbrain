@@ -1121,6 +1121,13 @@ class ResultsView {
     const record = this.history.find(item => item.id === id);
     if (record) Object.assign(record, { tableSchema: schema, tableKind: kind });
   }
+  /** The open tables of data sources, for the names of their tabs (db/editor-tab-names.js). */
+  tableObjects() {
+    return [...this.tablePanels.keys()].map(id => this.history.find(item => item.id === id && item.live)).filter(Boolean)
+      .map(record => ({ id: record.id, source: record.sourceLabel, schema: record.tableSchema, name: record.tableName }));
+  }
+  tableTitle(record) { return this.nameTableTab?.({ id: record.id, source: record.sourceLabel, schema: record.tableSchema, name: record.tableName }) ?? `${record.tableName} [${record.sourceLabel}]`; }
+  titleTable(id, title) { const panel = this.tablePanels.get(id)?.panel; if (panel && panel.title !== title) panel.title = title; }
   /** `given`: the tab a table had in the window before. */
   openTablePanel(id, given) {
     const record = this.history.find(item => item.id === id && item.surface === 'table' && !item.closing);
@@ -1129,8 +1136,8 @@ class ResultsView {
     if (previous) { previous.panel.reveal?.(undefined, false); return previous.panel; }
     const v = this.vscode;
     if (typeof v.window?.createWebviewPanel !== 'function') throw Error('The central table data editor is unavailable.');
-    // DataGrip 2026.3 names the tab of table data by the table and its data source alone: `crate [second.sqlite]` (docs/desktop-04660-search-everywhere-column.md).
-    const title = record.live ? `${record.tableName} [${record.sourceLabel}]` : record.tableName || record.clientLabel;
+    // The table alone, or with its data source behind it when the project has more than one: `crate [second.sqlite]` (db/object-tab-names.js).
+    const title = record.live ? this.tableTitle(record) : record.tableName || record.clientLabel;
     // Only a table that can be found again after a restart has the type of the tabs that come back (db/restored-tables.js).
     const panel = given ?? v.window.createWebviewPanel(record.address ? SAVED_TABLE : 'rocketbrain.tableData', title,
       { viewColumn: v.ViewColumn?.Active, preserveFocus: false },
@@ -1434,7 +1441,7 @@ class ResultsView {
     if (!record || record.sourceLabel === label || !record.clientLabel.endsWith(before)) return;
     Object.assign(record, { source: label, sourceLabel: label, clientLabel: `${record.clientLabel.slice(0, -before.length)} [${label}]` });
     const panel = this.tablePanels.get(id)?.panel;
-    if (panel) panel.title = `${record.tableName} [${label}]`;
+    if (panel) panel.title = this.tableTitle(record);
     if (panel && this.locatedTable?.id === id) void this.vscode.commands?.executeCommand?.('setContext', 'rocketbrain.navigationPath', JSON.stringify(tablePath(record)));
     this.send();
   }

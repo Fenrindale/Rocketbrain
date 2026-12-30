@@ -5207,13 +5207,16 @@
 .monaco-workbench.rb-workbench .part.editor > .content .editor-group-container:is(.tabs-left, .tabs-right) > .title .tabs-container > .tab.drop-target-right::before {
 	top: 0;
 }
-/* Mark modified is off, as in the originals: an unsaved tab looks like every other tab. */
-.monaco-workbench.rb-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab.dirty > .tab-actions .action-label:not(:hover)::before { content: var(--vscode-icon-close-content); font-family: var(--vscode-icon-close-font-family); }
-.monaco-workbench.rb-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab.sticky.dirty > .tab-actions .action-label:not(:hover)::before { content: var(--vscode-icon-pinned-content); font-family: var(--vscode-icon-pinned-font-family); }
-.monaco-workbench.rb-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab.dirty:not(.active, .sticky, :hover) > .tab-actions .action-label:not(:focus) { opacity: 0; }
-.monaco-workbench.rb-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab.dirty.tab-actions-right:is(.sizing-shrink, .sizing-fixed):not(.sticky, :hover) > .tab-actions:not(:focus-within) { overflow: hidden; }
-.monaco-workbench.rb-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab.dirty.close-action-off > .tab-actions { display: none; }
-.monaco-workbench.rb-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab.dirty.close-action-off:not(.dirty-border-top, .sticky-compact) { padding-right: 10px; }
+/* Mark modified is off at first, as in the originals: an unsaved tab looks like every other tab. */
+.monaco-workbench.rb-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab.dirty:not(.rb-mark-modified) > .tab-actions .action-label:not(:hover)::before { content: var(--vscode-icon-close-content); font-family: var(--vscode-icon-close-font-family); }
+.monaco-workbench.rb-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab.sticky.dirty:not(.rb-mark-modified) > .tab-actions .action-label:not(:hover)::before { content: var(--vscode-icon-pinned-content); font-family: var(--vscode-icon-pinned-font-family); }
+.monaco-workbench.rb-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab.dirty:not(.active, .sticky, :hover, .rb-mark-modified) > .tab-actions .action-label:not(:focus) { opacity: 0; }
+.monaco-workbench.rb-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab.dirty.tab-actions-right:is(.sizing-shrink, .sizing-fixed):not(.sticky, :hover, .rb-mark-modified) > .tab-actions:not(:focus-within) { overflow: hidden; }
+.monaco-workbench.rb-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab.dirty.close-action-off:not(.rb-mark-modified) > .tab-actions { display: none; }
+.monaco-workbench.rb-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab.dirty.close-action-off:not(.dirty-border-top, .sticky-compact, .rb-mark-modified) { padding-right: 10px; }
+/* With it on the dot stands in the place of the close button until the pointer is there. */
+.monaco-workbench.rb-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab.dirty.rb-mark-modified > .tab-actions .action-label:not(:hover)::before { color: var(--vscode-charts-blue, #548af7); }
+.monaco-workbench.rb-workbench .part.editor > .content .editor-group-container > .title .tabs-container > .tab.dirty.rb-mark-modified > .tab-actions .action-label { opacity: 1; }
 .monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host { position: relative; min-width: 0; }
 /* The console toolbar takes the whole row; the breadcrumbs control under it would add a second line the header height does not count. */
 .monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host .breadcrumbs-control { display: none !important; }

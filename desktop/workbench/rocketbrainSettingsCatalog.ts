@@ -1719,15 +1719,14 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			section: 'Appearance', description: 'Keep pinned editor tabs above other tabs.' },
 		{ key: 'workbench.editor.showIcons', label: 'Show file icon', kind: 'checkbox',
 			section: 'Appearance', description: 'Display file type icons in editor tabs.' },
-		// Code OSS tabs show the extension, the folder of files with the same name, and the path in the tab tooltip.
-		{ key: 'fixed:editorTabs.showExtension', label: 'Show file extension', kind: 'checkbox', description: '', section: 'Appearance', fixed: true },
-		{ key: 'fixed:editorTabs.directoryForNonUnique', label: 'Show directory for non-unique file names', kind: 'checkbox', description: '', section: 'Appearance', fixed: true },
-		{ key: 'fixed:editorTabs.markModified', label: 'Mark modified', kind: 'checkbox', description: '', section: 'Appearance', fixed: false },
-		{ key: 'fixed:editorTabs.fullPathOnHover', label: 'Show full path on mouse hover', kind: 'checkbox', description: '', section: 'Appearance', fixed: true },
+		{ key: 'rocketbrain.workbench.editorTabExtension', label: 'Show file extension', kind: 'checkbox', source: 'application', description: '', section: 'Appearance' },
+		{ key: 'rocketbrain.workbench.editorTabFolder', label: 'Show directory for non-unique file names', kind: 'checkbox', source: 'application', description: '', section: 'Appearance' },
+		{ key: 'rocketbrain.workbench.editorTabMarkModified', label: 'Mark modified', kind: 'checkbox', source: 'application', description: '', section: 'Appearance' },
+		{ key: 'rocketbrain.workbench.editorTabPathOnHover', label: 'Show full path on mouse hover', kind: 'checkbox', source: 'application', description: '', section: 'Appearance' },
 		{ key: 'workbench.editor.tabActionLocation', label: 'Close button position', kind: 'select',
 			section: 'Appearance', description: 'Show the close button on the left or right of each tab.',
 			options: [{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }] },
-		{ key: 'fixed:editorTabs.sortAlphabetically', label: 'Sort tabs alphabetically', kind: 'checkbox', description: '', section: 'Tab Order', fixed: false },
+		{ key: 'rocketbrain.workbench.editorTabSort', label: 'Sort tabs alphabetically', kind: 'checkbox', source: 'application', description: '', section: 'Tab Order' },
 		{ key: 'workbench.editor.openPositioning', label: 'Open new tabs at the end', kind: 'checkbox',
 			section: 'Tab Order', toggleValues: { enabled: 'last', disabled: 'right' },
 			description: 'Open new tabs after all other tabs instead of next to the current tab.' },
@@ -1748,8 +1747,8 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 				{ value: 'right', label: 'The tab on the right' },
 				{ value: 'recent', label: 'Most recently opened tab' }] },
 		// DataGrip only.
-		{ key: 'fixed:editorTabs.qualifiedNames', label: 'Always show qualified names for database objects in tab titles', kind: 'checkbox', description: '', section: 'Database', fixed: false, mode: 'database' },
-		{ key: 'fixed:editorTabs.shortenNames', label: 'Shorten datasource and object names in tab titles', kind: 'checkbox', description: '', section: 'Database', fixed: true, mode: 'database' },
+		{ key: 'rocketbrain.database.editorTabs.qualifiedNames', label: 'Always show qualified names for database objects in tab titles', kind: 'checkbox', source: 'application', description: '', section: 'Database', mode: 'database' },
+		{ key: 'rocketbrain.database.editorTabs.shortenNames', label: 'Shorten datasource and object names in tab titles', kind: 'checkbox', source: 'application', description: '', section: 'Database', mode: 'database' },
 	] },
 	// Editor > Code Style and its Other File Types page (rocketbrainCodeStylePage.ts draws both) with the editor settings
 	// that do what their rows do.
