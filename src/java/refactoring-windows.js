@@ -237,6 +237,7 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
   /** spot: the code that something is introduced for, as { text, start, end, isJoined }, where it is not the selected one. Answers true when it was introduced. */
   /** For a rename that begins in a tree of files: words that are no code, the scopes, and the preview of { code, what, words } with its heading. */
   const files = {
+    nesting: moves.nesting,
     words: (title, word, uri, options) => patiently(title, token => usages.words(word, uri, options, token)), scopes: () => usages.scopes(), filesOf: (...given) => usages.filesOf(...given),
     preview: async ({ code, what, words, ...shape }, apply) => preview({ ...shape, places: [...await shown(code, what), ...words.map(item => pointOf(item, undefined, true))] }, apply)
   };

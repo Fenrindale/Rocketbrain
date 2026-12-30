@@ -85,12 +85,12 @@ function safeDeleteForm(targets, kept) {
   return { kind: 'form', title: 'Safe Delete', width: 449, ok: 'OK', label: `Search for usages and delete ${namedTargets(targets)}?`, ...targets.some(target => target.directory) && { caption: 'Undo may not bring all of it back.' }, checks: searches(targets, isText, kept), columns: 2 };
 }
 
-function moveForm(targets, { packages, roots, folder, project }) {
+function moveForm(targets, { packages, roots, folder, project, inner = false }) {
   const [first] = targets;
   if (targets.every(target => target.kind === 'type')) {
     const choices = roots.map(shownPath), root = shownPath(first.sourceRoot ?? folder);
     return { kind: 'form', title: 'Move', ok: 'Refactor', width: 440, heading: targets.length === 1 ? `Move ${first.word} ${qualified(first)}` : 'Move specified classes', package: { value: first.packageName, names: packages },
-      checks: [COMMENTS, OCCURRENCES], columns: 2, folder: { value: root, choices, caption: 'Target destination directory:', under: true }, open: false, preview: 'off' };
+      ...inner && { inner: true }, checks: [COMMENTS, OCCURRENCES], columns: 2, folder: { value: root, choices, caption: 'Target destination directory:', under: true }, open: false, preview: 'off' };
   }
   if (targets.length === 1 && first.kind === 'package') return { kind: 'form', title: 'Move', ok: 'Refactor', width: 516, label: `Move:   ${shortPath(project, first.file)}`,
     folder: { value: shownPath(first.file), choices: [], caption: 'To directory:', hint: true }, checks: [COMMENTS, OCCURRENCES], preview: 'off' };

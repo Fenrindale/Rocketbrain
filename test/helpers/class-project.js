@@ -253,7 +253,8 @@ function classProject(t, { file = 'shop/Crate.java', caret, from = 0, select = '
   const plain = vscode.workspace.findFiles; vscode.workspace.findFiles = async (glob, ...more) => typeof glob === 'string' && (glob.includes('{') || glob.startsWith('**/*') && glob.lastIndexOf('*') > 4) || /^\*\*\/\w+\.java$/u.test(glob) ? all().filter(item => finding(glob).test(item.uri.path)).map(item => item.uri) : plain(glob, ...more);
   vscode.window.withProgress = async (options, run) => { seen.said.push(options.title); return run({}, {}); };
   const windows = registerRefactoringWindows(vscode, { java, request, usages: { scopes: async () => [{ id: 'project', label: 'Project Files' }], filesOf: async () => () => true, describe, words }, state: { get: () => seen.settings, update: (_, value) => { seen.settings = value; } } });
-  return { seen, editor, handlers, vscode, java,
+  return { seen, editor, handlers, vscode, java, files: windows.files,
+    currentFiles: () => written,
     /** A row of the project tree. */
     row: name => ({ resourceUri: Uri.file(path.join(base, name)) }),
     async run(kind, ...replies) { if (editor.selection instanceof Selection) editor.selection = begin(); answers.splice(0, answers.length, ...replies); written = undefined; await windows.run(kind); return written; },

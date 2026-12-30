@@ -166,6 +166,45 @@ test('Move of a class gives it the package it goes to', async t => {
   assert.deepEqual(view.opened, ['Calc.java']);
 });
 
+test('F6 from Project prepares the selected class once and sends only the nested destination to Java', async t => {
+  const v = await host(t), source = 'src/demo/Calc.java', calls = [];
+  v.java.refactoringWindows = { files: { async nesting(uri, text, root, current, refresh) {
+    assert.equal(uri.fsPath, v.at(source)); assert.equal(text, CALC); assert.equal(root, v.at('src'));
+    return async answer => { calls.push(answer); assert.ok(await current()); refresh(); };
+  } } };
+  v.steps.push({ action: 'preview', inner: 'demo.Owner', open: true, checks: ['comments'], folder: v.at('test'), package: 'ignored' });
+  await v.run('moveSelected', v.row(source));
+  assert.equal(v.asked[0].inner, true);
+  assert.deepEqual(calls, [{ action: 'preview', values: { inner: 'demo.Owner', comments: true, texts: false, open: true } }]);
+  assert.equal(v.refreshed(), 1); assert.deepEqual(v.requests, []);
+  assert.equal(await v.read(source), CALC);
+});
+
+test('nested destination is unavailable for generated classes, multiple selections, drag and Database files', async t => {
+  for (const mode of ['java', 'database']) {
+    const v = await host(t, { mode }), calc = v.row('src/demo/Calc.java');
+    await v.addGenerated('generated', { 'demo/Calc.java': CALC });
+    let count = 0;
+    v.java.refactoringWindows = { files: { nesting() { count++; } } };
+    const inputs = mode === 'java' ? [[v.row('generated/demo/Calc.java')], [calc, [calc, v.row('src/app/Main.java')]], [calc, undefined, v.at('test')]] : [[calc]];
+    for (const args of inputs) {
+      v.steps.push(undefined); await v.run('moveSelected', ...args);
+      assert.ok(!v.asked.at(-1).inner);
+    }
+    assert.equal(count, 0);
+  }
+});
+
+test('revoking trust in Move prevents a nested answer from becoming a file operation', async t => {
+  const v = await host(t);
+  let writes = 0;
+  v.java.refactoringWindows = { files: { nesting: () => () => { writes++; } } };
+  v.steps.push(() => { v.vscode.workspace.isTrusted = false; return { action: 'ok', inner: 'demo.Container', checks: [] }; });
+  await v.run('moveSelected', v.row('src/demo/Calc.java'));
+  assert.equal(v.asked[0].inner, true); assert.equal(writes, 0); assert.equal(v.refusals.length, 1);
+  assert.equal(await v.read('src/demo/Calc.java'), CALC);
+});
+
 test('Move of a package first asks where to, and lists the other source roots', async t => {
   const view = await host(t);
   await fs.rm(view.at('test/demo'), { recursive: true });

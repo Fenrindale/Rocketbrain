@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
 const { test } = require('node:test');
 const { classProject } = require('./helpers/class-project');
 
@@ -30,6 +31,51 @@ public final class Parcel {
 };
 const project = (t, files) => classProject(t, { file: source, own: { ...sample, ...files }, caret: 'class Parcel', from: 8 });
 const move = changes => values => ({ ...values, target: 'inner', inner: 'shop.Order', ...changes });
+
+const fromRow = (p, { current = () => true, refresh = () => {} } = {}) => {
+  const uri = p.row(source).resourceUri;
+  return p.files.nesting(uri, sample[source], path.dirname(path.dirname(uri.fsPath)), current, refresh);
+};
+const answer = (action = 'preview') => ({ action, values: { inner: 'shop.Order', comments: true, texts: true, open: true } });
+
+test('a Project row opens the same preview with six uses in three files even with another editor active', async t => {
+  const p = classProject(t, { file: counter, own: sample, caret: 'class Counter', from: 8 });
+  let refreshes = 0;
+  const run = await fromRow(p, { refresh: () => { refreshes++; } });
+  assert.equal(typeof run, 'function');
+  await run(answer());
+  const [tab] = p.seen.tabs;
+  assert.equal(tab.caption, 'Class to be moved to shop.Order');
+  assert.match(tab.heading, /6 references in 3 files/u); assert.equal(refreshes, 0);
+  const result = await p.go();
+  assert.deepEqual(result, await project(t).run('move', move({ open: true })));
+  assert.deepEqual(p.seen.shown, [order]); assert.equal(refreshes, 1);
+});
+
+test('the nested move from Project also works without an editor or a preview', async t => {
+  const p = project(t); p.vscode.window.activeTextEditor = undefined;
+  const run = await fromRow(p); await run(answer('refactor'));
+  assert.deepEqual(p.currentFiles(), await project(t).run('move', move()));
+  assert.deepEqual(p.seen.windows, []);
+});
+
+test('a stale source or a replaced file while choosing a destination cancels the Project move', async t => {
+  for (const replace of [false, true]) {
+    const p = project(t), run = await fromRow(p), file = p.row(source).resourceUri.fsPath;
+    if (replace) fs.renameSync(file, file + '.old');
+    fs.writeFileSync(file, sample[source] + (replace ? '' : '\n'));
+    await run(answer('refactor'));
+    assert.ok(p.seen.hints.length); assert.equal(p.currentFiles(), undefined);
+  }
+});
+
+test('the project source root must still belong to the selection when accepting the preview', async t => {
+  const p = project(t);
+  let current = true;
+  const run = await fromRow(p, { current: () => current });
+  await run(answer()); current = false;
+  assert.equal(await p.go(), undefined); assert.ok(p.seen.hints.length);
+});
 
 test('F6 Move: Make inner class of puts a static nested class at the end and qualifies external uses', async t => {
   const p = project(t);

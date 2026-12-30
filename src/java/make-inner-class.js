@@ -165,7 +165,7 @@ function insert(source, destination, options) {
   return M.changed(target.file.text, [...M.importEdits(target.file, add), ...M.insertions(target, [{ kind: 'class', text: body }], options)]);
 }
 
-async function makeInnerClass(tools, session, destination, answer, { usages, shown }) {
+async function makeInnerClass(tools, session, destination, answer, { usages, shown, selection }) {
   const { at, own, file } = session, { uri, type: target } = destination, { values } = answer;
   const { workspace } = tools.vscode, root = workspace.getWorkspaceFolder(at.uri)?.uri.fsPath;
   const fresh = () => {
@@ -183,6 +183,7 @@ async function makeInnerClass(tools, session, destination, answer, { usages, sho
     return files.get(id);
   };
   const from = await get(at.uri, file), to = await get(uri, target.file);
+  if (selection && from.stamp !== selection.stamp) throw new Hint(CHANGED);
   const places = [], seen = new Set();
   const follow = async item => {
     if (item.uri.scheme !== 'file' || !/\.java$/iu.test(item.uri.path)) throw new Hint('Some references are outside Java source files.');
@@ -210,6 +211,7 @@ async function makeInnerClass(tools, session, destination, answer, { usages, sho
   const beforeApply = async () => {
     fresh();
     if (answer.action === 'preview' || words.length) await checkCallers(tools, root, files, session, seen);
+    if (selection && !await selection.current()) throw new Hint(CHANGED);
     for (const row of files.values()) {
       if (await identity(workspace, root, row.uri, row.before) !== row.stamp) throw new Hint(CHANGED);
     }
@@ -238,6 +240,7 @@ async function makeInnerClass(tools, session, destination, answer, { usages, sho
       changed.push({ uri: row.uri, before: row.before, after: text, edits });
     }
     await tools.write({ files: changed, deleted: [at.uri], resources: [], beforeApply }, { label: 'Move' });
+    selection?.refresh();
     if (values.open) await tools.vscode.window.showTextDocument(uri, { preview: false });
   };
   if (answer.action !== 'preview' && !words.length) return apply([]);
@@ -245,4 +248,4 @@ async function makeInnerClass(tools, session, destination, answer, { usages, sho
     heading: 'References to be changed', places: [...await shown(places, 'type'), ...words] }, apply);
 }
 
-module.exports = { canNest, makeInnerClass, targetProblem };
+module.exports = { canNest, identity, makeInnerClass, targetProblem };

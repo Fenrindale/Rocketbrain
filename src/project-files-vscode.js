@@ -409,12 +409,27 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
       if (answer.action === 'root') return moveToRoot(first, roots);
     }
     const packages = types && first.sourceRoot ? await javaPackages(first.sourceRoot, first.packageName) : [first.packageName ?? ''];
-    const request = moveForm(targets, { packages, roots: ownRoots(roots), folder: to ?? path.dirname(first.file), project: folder });
+    const available = ownRoots(roots);
+    const current = async () => {
+      if (disposed || !vscode.workspace.isTrusted || getMode() === 'database' || folderOf(first.file) !== folder) return false;
+      const now = await sourceRoots(), root = rootOf(first.file, now);
+      return root === first.sourceRoot && ownRoots(now).includes(root);
+    };
+    // Drag, paste and multi-selection already have a different destination.
+    const nest = !to && types && targets.length === 1 && first.word === 'class' && first.sourceRoot && available.includes(first.sourceRoot)
+      ? await java.refactoringWindows?.files?.nesting?.(vscode.Uri.file(first.file), first.text, first.sourceRoot, current, () => project.refresh()) : undefined;
+    const request = moveForm(targets, { packages, roots: available, folder: to ?? path.dirname(first.file), project: folder, inner: !!nest });
     if (to && types) { const root = roots.filter(place => contained(place, to)).sort((a, b) => b.length - a.length)[0]; if (root) { request.folder.value = shownPath(root); request.package.value = path.relative(root, to).split(path.sep).filter(Boolean).join('.'); } }
     if (to && !types) request.folder.value = shownPath(to);
     for (;;) {
       const answer = await ask(request);
       if (!answer) return;
+      if (answer.inner !== undefined) {
+        if (!nest || !['ok', 'preview'].includes(answer.action) || !await current()) throw Error('Choose the class in the project again.');
+        const { inner, checks, open } = answer;
+        return nest({ action: answer.action === 'preview' ? 'preview' : 'refactor',
+          values: { inner, comments: checks.includes('comments'), texts: checks.includes('occurrences'), open: open === true } });
+      }
       request.folder.value = answer.folder; if (request.package) request.package.value = answer.package ?? '';
       const problem = await moveProblem(targets, answer, folder);
       if (problem) { await refuse('Cannot Move', problem); continue; }

@@ -34,6 +34,7 @@ export interface ProjectDialogRequest {
 	name?: { value: string; stem?: number; caption?: string };
 	// caption: a field of its own, as in Copy Class; without it the two targets of Move.
 	package?: { value: string; names: string[]; caption?: string };
+	inner?: boolean;
 	// under: a list below its caption; pick: a list beside it.
 	folder?: { value: string; choices: string[]; caption: string; under?: boolean; pick?: boolean; hint?: boolean };
 	checks?: ProjectCheck[]; columns?: number; scope?: boolean; preview?: 'on' | 'off'; open?: boolean;
@@ -44,7 +45,7 @@ export interface ProjectDialogRequest {
 	find?: boolean;
 	paths?: { id: string; label: string; shortcut?: string; detail: string; separator?: boolean }[];
 }
-export interface ProjectDialogAnswer { action: string; name?: string; package?: string; folder?: string; checks: string[]; open?: boolean; scope?: string; tab?: boolean; mask?: string }
+export interface ProjectDialogAnswer { action: string; name?: string; package?: string; inner?: string; folder?: string; checks: string[]; open?: boolean; scope?: string; tab?: boolean; mask?: string }
 
 const projectText = (value: unknown, limit = 8192): value is string => typeof value === 'string' && value.length <= limit;
 const projectTexts = (value: unknown, count: number): value is string[] => Array.isArray(value) && value.length <= count && value.every(item => projectText(item));
@@ -53,6 +54,7 @@ export function validProjectDialog(request: ProjectDialogRequest): boolean {
 		(request.help === undefined || typeof request.help === 'boolean') && (request.kind !== 'reformat' || Boolean(request.mask) && projectText(request.mask!.value, 400)) &&
 		[request.heading, request.label, request.text, request.ok, request.caption].every(value => value === undefined || projectText(value)) &&
 		(!request.name || projectText(request.name.value, 1024)) && (!request.package || projectText(request.package.value, 1024) && projectTexts(request.package.names, 2000) && (request.package.caption === undefined || projectText(request.package.caption, 120))) &&
+		(request.inner === undefined || request.inner === true && request.kind === 'form' && !!request.package && !request.package.caption && request.folder?.under === true) &&
 		(!request.folder || projectText(request.folder.value) && projectText(request.folder.caption, 120) && projectTexts(request.folder.choices, 200)) &&
 		(!request.checks || Array.isArray(request.checks) && request.checks.length <= 12 && request.checks.every(item => item && projectText(item.id, 40) && projectText(item.label, 120) && (item.hint === undefined || projectText(item.hint, 400)))) &&
 		(!request.subject || projectText(request.subject.kind, 120) && projectText(request.subject.name)) &&
@@ -353,7 +355,8 @@ export function destinationField(host: GitDialogHost, input: HTMLInputElement, n
 function projectForm(host: GitDialogHost, request: ProjectDialogRequest, run: Destination): Promise<ProjectDialogAnswer | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog<ProjectDialogAnswer>(host, { title: request.title, width: request.width ?? 427, ok: request.ok ?? 'OK', help: request.help !== false }, (body, frame) => {
-		const made: { name?: HTMLInputElement; pack?: HTMLInputElement; folder?: HTMLInputElement | HTMLSelectElement; open?: HTMLInputElement } = {};
+		const made: { name?: HTMLInputElement; pack?: HTMLInputElement; folder?: HTMLInputElement | HTMLSelectElement; open?: HTMLInputElement; preview?: HTMLButtonElement } = {};
+		let nested: HTMLInputElement | undefined;
 		const words = (id: string, values: readonly string[]) => {
 			const list = gitPart(document, 'datalist'); list.id = `rb-pd-${id}`;
 			list.append(...values.map(value => { const option = gitPart(document, 'option'); option.value = value; return option; }));
@@ -363,7 +366,7 @@ function projectForm(host: GitDialogHost, request: ProjectDialogRequest, run: De
 			const box = gitPart(document, 'div', 'rb-pd-browse'), button = gitPart(document, 'button', 'rb-dialog-button rb-pd-more', '…');
 			button.type = 'button'; button.disabled = off; button.setAttribute('aria-label', 'Browse');
 			button.addEventListener('click', () => { void host.pickFolder(input.value).then(value => {
-				if (!value) return;
+				if (!value || input.disabled || !input.isConnected) return;
 				if (input instanceof document.defaultView!.HTMLSelectElement && ![...input.options].some(option => option.value === value)) { const option = gitPart(document, 'option', '', value); option.value = value; input.append(option); }
 				input.value = value; input.focus(); check();
 			}); });
@@ -371,7 +374,10 @@ function projectForm(host: GitDialogHost, request: ProjectDialogRequest, run: De
 			(input as HTMLElement).addEventListener('keydown', event => { if (event.key === 'Enter' && event.shiftKey && !off) { event.preventDefault(); event.stopPropagation(); button.click(); } });
 			box.append(input, button); return box;
 		};
-		const check = () => { frame.accept.disabled = Boolean(made.name && !made.name.value.trim() || made.folder && !made.folder.value.trim()); };
+		const check = () => {
+			frame.accept.disabled = nested ? !nested.value.trim() : Boolean(made.name && !made.name.value.trim() || made.folder && !made.folder.value.trim());
+			if (made.preview && request.inner) made.preview.disabled = !nested || frame.accept.disabled;
+		};
 		frame.dialog.style.minWidth = `${request.width ?? 427}px`; frame.dialog.style.width = 'max-content'; body.classList.add('rb-pd-form');
 		if (request.heading) body.append(gitPart(document, 'div', 'rb-pd-heading', request.heading));
 		if (request.label) body.append(gitPart(document, 'div', 'rb-pd-label', request.label));
@@ -383,18 +389,36 @@ function projectForm(host: GitDialogHost, request: ProjectDialogRequest, run: De
 		if (request.package) {
 			made.pack = gitInput(document, request.package.value, request.package.caption ?? 'To package'); made.pack.setAttribute('list', words('packages', request.package.names));
 		}
-		const packages = made.pack && destinationField(host, made.pack, request.package!.names, run, { root: () => made.folder?.value }).box;
-		if (request.package?.caption) body.append(gitField(document, request.package.caption, packages!));
+		const packages = made.pack && destinationField(host, made.pack, request.package!.names, run, { root: () => made.folder?.value });
+		if (request.package?.caption) body.append(gitField(document, request.package.caption, packages!.box));
 		else if (packages) {
 			const to = gitChoice(document, 'radio', 'To package', true, 'rb-pd-target'), inner = gitChoice(document, 'radio', 'Make inner class of', false, 'rb-pd-target');
-			inner.input.disabled = true;
+			inner.input.disabled = !request.inner;
 			const line = gitPart(document, 'div', 'rb-pd-target'), other = gitPart(document, 'div', 'rb-pd-target');
-			const pick = gitPart(document, 'button', 'rb-dialog-button rb-pd-more', '…'); pick.type = 'button'; pick.disabled = true; pick.setAttribute('aria-label', 'Choose Class');
-			line.append(to.row, packages); other.append(inner.row, pick); body.append(line, other);
+			const owner = gitInput(document, '', 'Destination class'); owner.disabled = true; owner.maxLength = 1024;
+			const pick = destinationField(host, owner, [], run, { classes: true, inner: true });
+			line.append(to.row, packages.box); other.append(inner.row, pick.box); body.append(line, other);
+			if (request.inner) {
+				const select = () => {
+					const active = inner.input.checked;
+					nested = active ? owner : undefined;
+					owner.disabled = pick.button.disabled = !active;
+					made.pack!.disabled = packages.button.disabled = active;
+					if (made.folder) {
+						made.folder.disabled = active;
+						const browse = made.folder.parentElement?.querySelector('button');
+						if (browse) browse.disabled = active;
+					}
+					for (const item of checks) item.input.disabled = !active;
+					check(); (nested ?? made.pack!).focus();
+				};
+				to.input.addEventListener('change', select); inner.input.addEventListener('change', select);
+				owner.addEventListener('input', check);
+			}
 		}
 		if (request.package?.caption) body.classList.add('rb-pd-fields');
 		const checks = (request.checks ?? []).map(item => {
-			const made = gitChoice(document, 'checkbox', item.label, item.checked === true, '', item.hint ?? ''); made.input.disabled = item.off === true; if (item.wide) made.row.classList.add('rb-pd-wide'); return { ...made, id: item.id };
+			const made = gitChoice(document, 'checkbox', item.label, request.inner || item.checked === true, '', item.hint ?? ''); made.input.disabled = item.off === true; if (item.wide) made.row.classList.add('rb-pd-wide'); return { ...made, id: item.id };
 		});
 		for (const [index, { off, under }] of (request.checks ?? []).entries()) {
 			const above = under === undefined ? undefined : checks.find(item => item.id === under)?.input; if (!above) continue;
@@ -434,9 +458,12 @@ function projectForm(host: GitDialogHost, request: ProjectDialogRequest, run: De
 		if (tab) { tab.input.disabled = request.tab === 'off'; body.append(tab.row); }
 		if (request.subject) body.classList.add('rb-pd-usages');
 		const answer = (action: string): ProjectDialogAnswer => ({ action, checks: checks.filter(item => item.input.checked && !item.input.disabled).map(item => item.id),
-			...made.name ? { name: made.name.value.trim() } : {}, ...made.pack ? { package: made.pack.value.trim() } : {}, ...made.folder ? { folder: made.folder.value.trim() } : {}, ...made.open ? { open: made.open.checked } : {}, ...scopes ? { scope: scopes.value } : {}, ...tab ? { tab: tab.input.checked } : {} });
+			...made.name ? { name: made.name.value.trim() } : {}, ...nested ? { inner: nested.value.trim() } : {
+				...made.pack ? { package: made.pack.value.trim() } : {}, ...made.folder ? { folder: made.folder.value.trim() } : {}
+			}, ...made.open ? { open: made.open.checked } : {}, ...scopes ? { scope: scopes.value } : {}, ...tab ? { tab: tab.input.checked } : {} });
 		if (request.preview) {
 			const preview = gitPart(document, 'button', 'rb-dialog-button', 'Preview'); preview.type = 'button'; preview.disabled = request.preview === 'off';
+			made.preview = preview;
 			preview.addEventListener('click', () => { if (!frame.accept.disabled) frame.finish(answer('preview')); });
 			frame.accept.after(preview);
 		}

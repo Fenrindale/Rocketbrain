@@ -143,6 +143,40 @@ test('Move of a type has a package and a destination, of a file a directory', { 
   assert.deepEqual(await view.buttons(), ['To Directory', 'To Source Root', 'Cancel']);
 });
 
+test('Project Move switches between the package and Choose Class, then previews the nested move', { skip: runtime.skip }, async t => {
+  const view = await open(t), { page } = view;
+  page.setDefaultTimeout(4200);
+  await page.evaluate(() => { window.destination = ({ action }) => action === 'classes' ? { names: ['demo.Owner', 'demo.Level'] } : undefined; });
+  const model = moveForm([target(at('Level.java'), classText('class'))], { packages: ['demo'], roots: [source, path.join(project, 'test')], folder: at(), project, inner: true });
+  await view.ask(model);
+  const move = page.getByRole('dialog', { name: 'Move', exact: true }), nested = move.getByRole('radio', { name: 'Make inner class of' });
+  const owner = move.getByRole('textbox', { name: 'Destination class' }), folder = move.getByLabel('Target destination directory:');
+  const preview = move.getByRole('button', { name: 'Preview' }), button = move.getByRole('button', { name: 'Choose Class' });
+  const choose = page.getByRole('dialog', { name: 'Choose Class' });
+  assert.equal(await nested.isEnabled(), true);
+  assert.ok(await owner.isDisabled() && await button.isDisabled() && await preview.isDisabled());
+  await folder.selectOption({ index: 1 });
+  await nested.check();
+  assert.ok(await folder.isDisabled() && await move.getByRole('button', { name: 'Browse' }).isDisabled());
+  assert.ok(await move.getByRole('button', { name: 'Choose Destination Package' }).isDisabled());
+  assert.ok(await owner.evaluate(n => n === document.activeElement));
+  assert.ok(await preview.isDisabled() && await move.getByRole('button', { name: 'Refactor' }).isDisabled());
+  await page.keyboard.press('Shift+Enter'); await choose.waitFor();
+  await page.keyboard.press('Escape'); assert.equal(await owner.inputValue(), '');
+  await button.click(); await choose.getByRole('textbox').fill('owner'); await choose.getByRole('button', { name: 'OK' }).click();
+  assert.equal(await owner.inputValue(), 'demo.Owner');
+  const comments = move.getByRole('checkbox', { name: 'Search in comments and strings' });
+  assert.ok(await comments.isChecked() && await move.getByRole('checkbox', { name: 'Search for text occurrences' }).isChecked());
+  await comments.uncheck();
+  await move.getByRole('radio', { name: 'To package' }).check();
+  assert.ok(await owner.isDisabled() && await folder.isEnabled() && await preview.isDisabled() && await comments.isDisabled());
+  assert.equal(path.basename(await folder.inputValue()), 'test');
+  await nested.check(); assert.equal(await owner.inputValue(), 'demo.Owner'); assert.ok(!await comments.isChecked());
+  await move.getByRole('checkbox', { name: 'Open in editor' }).check();
+  await preview.click();
+  assert.deepEqual(await view.results(), [{ action: 'preview', checks: ['occurrences'], inner: 'demo.Owner', open: true }]);
+});
+
 test('Shift+Enter in Move follows the selected package and New Package creates a child before Move is accepted', { skip: runtime.skip }, async t => {
   const view = await open(t), { page } = view;
   page.setDefaultTimeout(3500);

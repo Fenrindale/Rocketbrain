@@ -11,8 +11,8 @@ const { deletionOf, placeAt } = require('./command-completion');
 const { javaPackageName, javaPackages, javaSourceRoot } = require('./copy-class');
 const { changed, declarationAt } = require('./introduce');
 const { partsAround } = require('./java-syntax');
-const { canNest, makeInnerClass, targetProblem } = require('./make-inner-class');
-const { Hint } = require('./refactoring-flows');
+const { canNest, identity, makeInnerClass, targetProblem } = require('./make-inner-class');
+const { CHANGED, Hint } = require('./refactoring-flows');
 const { offsetAt, pointAt } = require('./usage-target');
 
 const VISIBILITY = [{ id: 'escalate', label: 'Escalate' }, { id: 'as-is', label: 'As is' }, { id: 'private', label: 'Private' }, { id: 'package', label: 'Package local' }, { id: 'protected', label: 'Protected' }, { id: 'public', label: 'Public' }];
@@ -100,22 +100,47 @@ function createMoveWindows(tools, shown, classes, { usages, withoutParameter }) 
     if (values.open && answer.action !== 'preview') await vscode.window.showTextDocument(target.uri, { preview: false });
   }
 
+  async function destination(session, value) {
+    const name = value.trim(), found = name && name !== session.own.fullName ? await classByName(session, name) : undefined;
+    return { found, error: targetProblem(session, found) };
+  }
+
+  // Project F6 keeps its existing directory list and package move. Bind the
+  // nested alternative to the selected file before showing that dialog.
+  async function nesting(uri, text, sourceRoot, current, refresh) {
+    const { workspace } = vscode, root = workspace.getWorkspaceFolder(uri)?.uri.fsPath;
+    if (!root || !workspace.isTrusted) return;
+    const before = text.replace(/^\uFEFF/u, ''), name = path.basename(uri.fsPath, '.java');
+    const own = M.classNamed(before, name), file = own?.file;
+    const open = workspace.textDocuments.find(document => !document.isClosed && document.uri.toString() === uri.toString());
+    if (!own || javaSourceRoot(uri.fsPath, file.package) !== sourceRoot || !canNest({ at: { uri, document: open ?? {} }, own, file })) return;
+    const stamp = await identity(workspace, root, uri, before).catch(() => undefined);
+    if (!stamp) return;
+    return tools.command('move', async answer => {
+      if (!await current() || await identity(workspace, root, uri, before) !== stamp) throw new Hint(CHANGED);
+      const document = await workspace.openTextDocument(uri);
+      if (document.languageId !== 'java' || document.getText() !== before || document.isDirty || document.uri.toString() !== uri.toString()) throw new Hint(CHANGED);
+      const options = vscode.window.visibleTextEditors?.find(editor => editor.document === document)?.options ?? {};
+      const session = { at: { document, uri, version: document.version, text: before, options }, file, own };
+      const { found, error } = await destination(session, answer.values.inner);
+      if (error) throw new Hint(error);
+      return makeInnerClass(tools, session, found, answer, { usages, shown, selection: { current, refresh, stamp } });
+    });
+  }
+
   async function moveClass(session) {
     const { at, own, file } = session, root = javaSourceRoot(at.uri.fsPath, file.package), name = path.basename(at.uri.fsPath), folder = path.dirname(at.uri.fsPath), workspace = vscode.workspace.getWorkspaceFolder(at.uri);
     if (!root) throw new Hint('This file doesn\'t stand in the folder of its package.');
     if (`${own.name}.java` !== name) throw new Hint(`'${own.name}' has no file of its own and can't be moved.`);
     const packages = (await javaPackages(root, file.package)).filter(Boolean), shownFolder = target => `[${workspace?.name ?? ''}] …${path.sep}${path.relative(workspace?.uri.fsPath ?? root, target)}`;
-    const inner = canNest(session), destination = async value => {
-      const name = value.trim(), found = inner && name && name !== own.fullName ? await classByName(session, name) : undefined;
-      const error = targetProblem(session, found);
-      return { found, error };
-    };
+    const inner = canNest(session);
     const answer = await ask({ title: 'Move', width: 440, preview: true, focus: 'package', foot: { id: 'open', label: 'Open in editor' }, items: [{ kind: 'label', strong: true, text: `Move ${own.kind === 'class' ? 'class' : own.kind} ${own.fullName}` },
       { kind: 'radio', id: 'target', value: 'package', options: [{ id: 'package', label: 'To package', beside: { kind: 'field', id: 'package', value: file.package, names: packages, more: true, packageRoot: root } }, { id: 'inner', label: 'Make inner class of', off: !inner, beside: { kind: 'field', id: 'inner', value: '', off: !inner, chooseClass: true, more: true } }] },
       { kind: 'row', gap: 10, items: [{ kind: 'check', id: 'comments', label: 'Search in comments and strings', on: true }, { kind: 'check', id: 'texts', label: 'Search for text occurrences', on: true }] },
       { kind: 'list', id: 'folder', label: 'Target destination directory:', value: 'same', options: [{ id: 'same', label: shownFolder(root) }], more: true }] }, async values => {
       if (values.target === 'inner') {
-        const { error } = await destination(values.inner);
+        if (!inner) return { block: true, error: 'Choose a saved top-level class in a file of its own.' };
+        const { error } = await destination(session, values.inner);
         return { off: ['package', 'folder'], block: !!error, error: values.inner.trim() ? error : undefined };
       }
       const next = values.package.trim(), target = path.join(root, ...next.split('.').filter(Boolean)), wrong = next && !javaPackageName(next) ? `'${next}' can't be a package.` : next !== file.package && (await typesIn(target)).has(own.name) ? `'${next}' already has a class '${own.name}'.` : undefined;
@@ -124,7 +149,8 @@ function createMoveWindows(tools, shown, classes, { usages, withoutParameter }) 
     if (!answer) return;
     const { values } = answer, next = values.package.trim();
     if (values.target === 'inner') {
-      const { found, error } = await destination(values.inner);
+      if (!inner) throw new Hint(CHANGED);
+      const { found, error } = await destination(session, values.inner);
       if (error) throw new Hint(error);
       return makeInnerClass(tools, session, found, answer, { usages, shown });
     }
@@ -224,7 +250,7 @@ function createMoveWindows(tools, shown, classes, { usages, withoutParameter }) 
     await preview({ caption: `${capital(item.kind)} to be deleted`, name: item.name, detail: item.target.detail, icon: item.member ? `symbol-${item.member.kind === 'constructor' ? 'method' : item.member.kind}` : 'symbol-class', heading: 'Usages that are not safe to delete', button: 'Delete Anyway', places: [...await shown(all, item.member?.kind === 'field' ? 'field' : item.member ? 'method' : 'type'), ...words.map(one => pointOf(one, undefined, true))] }, apply);
   }
 
-  return { classByName, move, safeDelete };
+  return { classByName, move, nesting, safeDelete };
 }
 
 module.exports = { createMoveWindows, staticsInto };
