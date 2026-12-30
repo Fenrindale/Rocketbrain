@@ -64,10 +64,58 @@ for (const engine of ['mariadb', 'mysql']) {
       assert.deepEqual((await query('select id, price, taken, hour, hex(data), flag + 0, kind, double_price from tr_again order by box_id')).rows, (await query('select id, price, taken, hour, hex(data), flag + 0, kind, double_price from tr_item order by box_id')).rows);
       assert.deepEqual(await copy(server('tr_box'), { source: 'server', schema, table: 'tr_box' }), { state: 'failed' }); assert.match(told.at(-1), /Duplicate entry/u);
       assert.deepEqual((await query('select count(*) from tr_box')).rows, [['2']]);
-      assert.deepEqual(await transfer.carry([{ from: server('tr_item'), to: { source: 'server', schema, table: 'tr_broken', columns: [{ name: 'n', type: 'tinyint not null', from: 'price' }] } }]), { state: 'failed' });
-      assert.deepEqual((await query("select count(*) from information_schema.TABLES where TABLE_NAME = 'tr_broken'")).rows, [['0']]);
+      const broken = table => transfer.carry([{ from: server('tr_item'), to: { source: 'server', schema, table, columns: [{ name: 'n', type: 'tinyint not null', from: 'price' }] } }]);
+      assert.deepEqual(await broken('tr_broken'), { state: 'failed' });
+      assert.match(told.at(-1), /CREATE TABLE separately.*tr_broken.*before retrying/u);
+      assert.deepEqual((await query('select * from tr_broken')).rows, []);
+
+      // Another connection can write immediately after the rollback, or replace the table entirely.
+      const rollback = service.rollback, commit = service.commit;
+      try {
+        for (const name of ['tr_other_write', 'tr_replaced']) {
+          service.rollback = async options => {
+            await rollback.call(service, options);
+            if (name === 'tr_replaced') await connection.query('drop table tr_replaced; create table tr_replaced(n int)');
+            await connection.query(`insert into ${name} values (73)`);
+          };
+          assert.deepEqual(await broken(name), { state: 'failed' });
+          assert.deepEqual((await query(`select n from ${name}`)).rows, [[73]]);
+        }
+        service.rollback = rollback;
+        // Simulate only the missing reply. The server really committed both rows.
+        service.commit = async options => {
+          await commit.call(service, options);
+          throw Error('Lost the COMMIT reply.');
+        };
+        assert.deepEqual(await copy(server('tr_box'), { source: 'server', schema, table: 'tr_ack' }), { state: 'failed' });
+        assert.match(told.at(-1), /could not confirm.*tr_ack.*before retrying/iu);
+        assert.deepEqual((await query('select id from tr_ack order by id')).rows, [[1], [2]]);
+        service.commit = options => commit.call(service, { ...options, beforeCommit: () => { throw Error('Changed just before commit.'); } });
+        assert.deepEqual(await copy(server('tr_box'), { source: 'server', schema, table: 'tr_guard' }), { state: 'failed' });
+        assert.deepEqual((await query('select * from tr_guard')).rows, []);
+      } finally { service.rollback = rollback; service.commit = commit; }
       const refused = path.join(folder, 'refused.txt');
       assert.deepEqual(await copy(server('tr_box'), { source: 'server', schema, table: 'tr_box' }, { errors: refused }), { state: 'applied', rows: 0, failed: 1 }); assert.equal(fs.readFileSync(refused, 'utf8').match(/insert into/gu).length, 2);
+      // Trigger a statement error on the actual engine. It must not be reported as two bad rows.
+      await connection.query("create table tr_stop(id int, name text); create trigger refuse_all before insert on tr_stop for each row signal sqlstate '45000' set message_text='stop import'");
+      const notRows = path.join(folder, 'statement.txt');
+      assert.deepEqual(await copy(server('tr_box'), { source: 'server', schema, table: 'tr_stop' }, { errors: notRows }), { state: 'failed' });
+      assert.match(told.at(-1), /stop import/u);
+      assert.equal(fs.existsSync(notRows), false);
+      assert.deepEqual((await query('select * from tr_stop')).rows, []);
+      // A valid mapping can go stale while the user is looking at the source rows.
+      await connection.query('create table tr_shape(id int, name varchar(80))');
+      window = async ask => {
+        const from = server('tr_box'), to = { source: 'server', schema, table: 'tr_shape' };
+        await ask('read', { from });
+        const target = await ask('target', { from, to, name: from.name });
+        assert.equal(target.existing, true);
+        await connection.query('alter table tr_shape modify name varchar(100)');
+        return { list: [{ from, to: { ...to, existing: true, columns: target.columns.map(column => ({ ...column, from: column.name })) } }] };
+      };
+      assert.deepEqual(await transfer.importData({ from: [server('tr_box')] }), { state: 'failed' });
+      assert.match(told.at(-1), /destination columns changed/iu);
+      assert.deepEqual((await query('select * from tr_shape')).rows, []);
 
       // A large table goes through in parts, and its file is as long as the table.
       await connection.query("create table tr_big (id int primary key, text varchar(60)); insert into tr_big with recursive n(i) as (select 1 union all select i + 1 from n where i < 900) select a.i * 1000 + b.i, concat('row ', a.i, ' ', b.i) from n a, n b where a.i <= 60");

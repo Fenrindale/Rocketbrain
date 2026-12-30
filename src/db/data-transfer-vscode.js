@@ -41,7 +41,13 @@ const stemOf = file => path.basename(file).replace(/\.[^.]+$/u, '') || 'data';
 /** Work with a session of its own on a service a data source lends. `run(sql, rows)` gives the result of one statement, `known(table)` what a JDBC driver tells of the columns of a table. */
 async function inSession(service, { readOnly, pin = false }, work) {
   const id = 'transfer-' + randomUUID();
-  const opened = await service.openSession(id, { readOnly });
+  let opened;
+  try { opened = await service.openSession(id, { readOnly }); }
+  catch (error) {
+    // A failed login can leave the newly allocated session in the service's session list.
+    try { await service.closeSession(id); } catch { /* Keep the login failure. */ }
+    throw error;
+  }
   const session = { sessionId: id, ...(pin && { expectedConnectionId: opened.connectionId }) };
   const run = (sql, rows = 1000) => service.query(sql, { ...service.consoleQueryLimits, ...session, maxRows: rows, allowUnboundedDml: !readOnly, direct: true });
   const known = async ({ schema, name }) => (await Promise.resolve(service.gridTable?.({ table: name, schema }, id)).catch(() => undefined))?.columns ?? [];
@@ -58,7 +64,9 @@ async function columnsOf(source, { run, known }, { schema, name }) {
   const { dialect } = source.names, text = value => literal(value, { kind: 'text' }, dialect);
   let found;
   if (source.family === 'mysql') {
-    found = (await run(`select COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_KEY, EXTRA from information_schema.COLUMNS where TABLE_SCHEMA = ${text(schema)} and TABLE_NAME = ${text(name)} order by ORDINAL_POSITION`, 5000)).rows
+    const result = await run(`select COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_KEY, EXTRA from information_schema.COLUMNS where TABLE_SCHEMA = ${text(schema)} and TABLE_NAME = ${text(name)} order by ORDINAL_POSITION`, 5000);
+    if (result.truncated) throw Error('The server returned an incomplete column list.');
+    found = result.rows
       // The width of a number says nothing about its values.
       .map(([column, type, nullable, key, extra]) => ({ name: column, type: String(type).replace(/^((?:tiny|small|medium|big)?int)\((?!1\)(?! unsigned))\d+\)/iu, '$1').replace(/^((?:small|medium|big)?int)\(1\)/iu, '$1').replace(/^year\(4\)/iu, 'year'),
         notNull: nullable === 'NO', key: key === 'PRI', generated: /GENERATED|VIRTUAL|PERSISTENT/iu.test(extra) && !/DEFAULT_GENERATED/iu.test(extra) }));
@@ -120,6 +128,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   let number = 0;
   const say = (text, ...buttons) => vscode.window.showInformationMessage(text, ...buttons), warn = (text, ...buttons) => vscode.window.showWarningMessage(text, ...buttons);
   const label = (source, { schema, name }, qualify) => source.names.prefix({ schema }, qualify ?? (jdbc.supported(source.item) ? 'always' : 'auto')) + source.names.label(name);
+  const destinationName = (target, to) => label(target, { schema: to.schema, name: to.table }, target.family === 'mysql' ? 'always' : undefined);
   async function show(command, entry, request) {
     const id = `transfer-${++number}`;
     windows.set(id, entry);
@@ -253,6 +262,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
 
   // Import Data from File(s)… and Copy Table to….
   const targetKey = to => JSON.stringify([to.source, to.schema, to.table]);
+  const changedColumns = () => Error('The destination columns changed. Open Import again.');
   function destination(source, schema) {
     if (source.isReadOnly) throw Error('The destination is read-only.');
     if (source.family !== 'jdbc') return;
@@ -311,7 +321,16 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
     const same = place ? name => name : fold, all = model.tables.map(table => table.name), taken = new Set([...all, ...model.names ?? []].map(same));
     if (to.table !== undefined) {
       const there = all.find(table => same(table) === same(wanted));
-      if (there !== undefined) return { tables: all, table: there, existing: true, columns: model.columns ?? (await source.lend(service => inSession(service, { readOnly: true }, on => columnsOf(source, on, { schema: to.schema, name: there })))).map(({ name: column, type, generated }) => ({ name: column, type, ...(generated && { generated }) })) };
+      if (there !== undefined) {
+        if (model.columns) return { tables: all, table: there, existing: true, columns: model.columns };
+        const columns = await source.lend(service => inSession(service, { readOnly: true }, on => columnsOf(source, on, { schema: to.schema, name: there })));
+        if (source.family === 'mysql') {
+          const key = targetKey({ ...to, table: there }), shape = JSON.stringify(columns);
+          if (entry.targets.has(key) && entry.targets.get(key) !== shape) throw changedColumns();
+          entry.targets.set(key, shape);
+        }
+        return { tables: all, table: there, existing: true, columns: columns.map(({ name: column, type, generated }) => ({ name: column, type, ...(generated && { generated }) })) };
+      }
       if (wanted && taken.has(same(wanted))) throw Error(`The schema has another object called ${wanted}.`);
     }
     let table = wanted || name;
@@ -336,7 +355,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   }
   /** The statement for a new table. A copy with more than the data brings the keys and the references of its source along. */
   async function statementOf(entry, { from, to }) {
-    const target = sourceIn(entry, to.source), { dialect, naming } = target.names, about = { table: label(target, { schema: to.schema, name: to.table }), dialect, naming, columns: to.columns.map(({ name, type }) => ({ name, type: String(type).trim() })) };
+    const target = sourceIn(entry, to.source), { dialect, naming } = target.names, about = { table: destinationName(target, to), dialect, naming, columns: to.columns.map(({ name, type }) => ({ name, type: String(type).trim() })) };
     const place = destination(target, to.schema);
     if (!about.columns.length) throw Error('The table has no columns.');
     for (const { name, type } of about.columns) {
@@ -408,7 +427,8 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
       });
     } catch (error) {
       const { to } = list[at] ?? list.at(-1);
-      void vscode.window.showErrorMessage(`The rows for ${to.table} were not copied: ${error.message}${done.length ? ` ${count(done.length)} of ${count(list.length)} tables are complete.` : ''}`);
+      const message = error.importUnconfirmed ? `Could not confirm the import into ${to.table}` : `The rows for ${to.table} were not copied`;
+      void vscode.window.showErrorMessage(`${message}: ${error.message}${done.length ? ` ${count(done.length)} of ${count(list.length)} tables are complete.` : ''}`);
       return { state: 'failed' };
     }
     const rows = done.reduce((sum, item) => sum + item.rows, 0), refused = done.filter(item => item.failed), text = `${rowsWere(rows)} copied to ${done.length === 1 ? done[0].to.table : `${done.length} tables`}.`;
@@ -420,17 +440,18 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   }
   async function carryOne(entry, { from, to }, signal, progress, preview) {
     const target = sourceIn(entry, to.source), source = from.kind === 'table' ? sourceIn(entry, from.source) : undefined, { dialect, naming } = target.names;
-    const place = destination(target, to.schema), table = label(target, { schema: to.schema, name: to.table });
+    const place = destination(target, to.schema), table = destinationName(target, to), mysql = target.family === 'mysql';
     const guard = () => {
       if (signal?.aborted) throw Error('Import cancelled.');
       target.assertCurrent?.(); source?.assertCurrent?.();
+      if (mysql && target.isReadOnly) throw Error('The destination is read-only.');
       target.destination?.current?.(); source?.destination?.current?.();
     };
     guard();
     if (place && source?.id === target.id && from.schema === to.schema && from.name === to.table) throw Error('Choose a different destination table.');
     const read = await described(entry, from, !!(place || source?.destination));
     const shape = value => JSON.stringify([value.columns, value.key]);
-    if (preview && (place || source?.destination) && shape(preview) !== shape(read)) throw Error('The source columns changed. Open Import again.');
+    if (preview && (place || source?.destination || mysql) && shape(preview) !== shape(read)) throw Error('The source columns changed. Open Import again.');
     const used = to.columns.filter(column => column.from != null).map(column => ({ ...column, at: -1, from: read.columns.find(item => item.name === column.from) ?? (() => { throw Error(`The source has no column ${column.from}.`); })() }));
     if (!used.length) throw Error('No column of the table has a source.');
     const structure = !to.existing && copyStructure(from, source, target);
@@ -440,18 +461,27 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
     const create = to.existing || structure ? undefined : await statementOf(entry, { from, to });
     if (to.errors && !path.isAbsolute(to.errors)) throw Error('Enter the full path of the file for errors.');
     let errors;
-    const write = async text => { errors ??= await fs.promises.open(to.errors, place || dialect === 'sqlite' ? 'wx' : 'w'); await errors.writeFile(text); };
+    const write = async text => { errors ??= await fs.promises.open(to.errors, 'wx'); await errors.writeFile(text); };
     try {
       guard();
       if (place) destination(target, to.schema);
-      return await target.lend(writer => inSession(writer, { readOnly: false, pin: !!place || structure }, async ({ id, run, session }) => {
+      const pin = !!place || structure || mysql;
+      return await target.lend(writer => inSession(writer, { readOnly: false, pin }, async ({ id, run, session }) => {
         guard();
+        if (mysql) {
+          const context = await writer.observeSqlExecutionContext(id);
+          if (!to.schema || !Number.isSafeInteger(session.expectedConnectionId) || context.connectionId !== session.expectedConnectionId ||
+              context.serverConnectionId !== String(session.expectedConnectionId) || !Array.isArray(context.sqlMode) ||
+              context.sqlMode.includes('NO_BACKSLASH_ESCAPES')) throw Error('Import requires a stable MySQL or MariaDB connection with standard backslash escapes.');
+          session.expectedSqlMode = context.sqlMode;
+          guard();
+        }
         // Writing a part of the rows early would have to wait for whoever reads the same file.
         if (dialect === 'sqlite' && source) await run('pragma cache_spill = off');
         await writer.setAutocommit(false, session);
         const stop = () => { void Promise.resolve(writer.cancel?.(id)).catch(() => {}); };
-        if (place || structure) signal?.addEventListener('abort', stop, { once: true });
-        let made = false;
+        if (pin) signal?.addEventListener('abort', stop, { once: true });
+        let made = false, creating = false, committing = false;
         try {
           guard();
           if (place) {
@@ -471,11 +501,27 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
           const createOnce = async () => {
             if (!create || made) return;
             guard();
+            creating = true;
             await run(create);
             made = true;
           };
           if (!place || !source) await createOnce();
-          const about = { target: { service: writer, session: id, dialect, naming, table, guard, expectedConnectionId: session.expectedConnectionId }, asNull: to.asNull === true, signal, progress, ...(to.errors && { errors: { write } }) };
+          if (mysql) {
+            // CREATE commits on its own. Acquire a metadata lock on the receiving table before checking its engine.
+            guard();
+            await run(`select 1 from ${table} limit 0`, 1);
+            guard();
+            const text = value => literal(value, { kind: 'text' }, dialect);
+            const info = await run(`select ENGINE, TABLE_TYPE from information_schema.TABLES where TABLE_SCHEMA = ${text(to.schema)} and TABLE_NAME = ${text(to.table)}`, 2);
+            if (info.truncated || info.rows.length !== 1 || info.rows[0][0] !== 'InnoDB' || info.rows[0][1] !== 'BASE TABLE') {
+              throw Error('Import needs a transactional InnoDB table.');
+            }
+            if (to.existing && entry.targets) {
+              const columns = await columnsOf(target, { run }, { schema: to.schema, name: to.table });
+              if (entry.targets.get(targetKey(to)) !== JSON.stringify(columns)) throw changedColumns();
+            }
+          }
+          const about = { target: { service: writer, session: id, dialect, naming, table, guard, expectedConnectionId: session.expectedConnectionId, expectedSqlMode: session.expectedSqlMode }, asNull: to.asNull === true, signal, progress, ...(to.errors && { errors: { write } }) };
           let moved;
           if (source) {
             moved = await source.lend(reader => inSession(reader, { readOnly: true, pin: !!source.destination || structure }, async on => {
@@ -510,15 +556,23 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
           if (place) destination(target, to.schema);
           source?.destination?.(from.schema);
           if (structure) await copyFiles(source, target, files);
-          await writer.commit(place || structure ? { ...session, beforeCommit: guard } : session);
+          await writer.commit(pin ? { ...session, beforeCommit: () => { guard(); committing = true; } } : session);
           return moved;
         } catch (error) {
-          await Promise.resolve(writer.rollback(session)).catch(() => {});
+          let rolledBack = false;
+          try { await writer.rollback(session); rolledBack = true; } catch { /* The connection may already be gone. */ }
           if (made && ['h2', 'hsqldb'].includes(dialect)) throw Error(`${error.message} The database commits CREATE TABLE separately. Check ${table} before retrying.`);
-          // MySQL keeps a new table when its rows are taken back.
-          if (made && familyOf(dialect) === 'mysql') await inSession(writer, { readOnly: false }, session => session.run(`drop table ${label(target, { schema: to.schema, name: to.table })}`)).catch(() => {});
+          // Another session can write to or replace a newly created table. A lost COMMIT reply can also mean success.
+          // There is no safe compensating DROP by name, even when ROLLBACK was acknowledged.
+          if (mysql) {
+            const importUnconfirmed = committing || !rolledBack || error.state?.outcomeUnknown === true;
+            if (creating || importUnconfirmed) {
+              const ddl = creating ? ' The database commits CREATE TABLE separately.' : '';
+              throw Object.assign(Error(`${error.message}${ddl} Check ${table} before retrying.`), { importUnconfirmed });
+            }
+          }
           throw error;
-        } finally { if (place || structure) signal?.removeEventListener('abort', stop); }
+        } finally { if (pin) signal?.removeEventListener('abort', stop); }
       }), { writes: true, ...(place && { afterTransfer: () => { void warn('Refresh Database Explorer to see the latest tables.'); } }) });
     } finally { await errors?.close().catch(() => {}); }
   }

@@ -1607,6 +1607,7 @@ class MysqlService {
         throw new Error('This console reconnected after the transaction action was selected. Refresh Services and choose the session again.');
       }
       if (requireIdle && session.inTransaction) throw new Error('Commit or roll back the active transaction first.');
+      if (commitRisk) options.beforeCommit?.();
       let result;
       try { result = await this._control(session, typeof sql === 'function' ? sql(session) : sql); }
       catch (error) {

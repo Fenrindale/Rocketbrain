@@ -190,10 +190,12 @@ async function transferRows({ read, target, columns, errors, asNull = false, sig
     if (signal?.aborted) throw Object.assign(Error('The rows were not copied.'), { code: 'ROCKETBRAIN_CANCELLED' });
     guard?.();
   };
-  const send = sql => service.query(sql, { ...service.consoleQueryLimits, sessionId: session, expectedConnectionId, maxRows: 1, allowUnboundedDml: true, direct: true });
+  const send = sql => service.query(sql, { ...service.consoleQueryLimits, sessionId: session, expectedConnectionId,
+    ...(target.expectedSqlMode && { expectedSqlMode: target.expectedSqlMode }), maxRows: 1, allowUnboundedDml: true, direct: true });
   // A failed INSERT leaves PostgreSQL unable to run any other statements.
   // Undo the entire batch before splitting it, even on a driver that applied a prefix.
   const recover = errors && Object.hasOwn(TEXT_TYPE, dialect);
+  const mysql = familyOf(dialect) === 'mysql';
   const mark = 'savepoint rb_import' + (dialect === 'derby' ? ' on rollback retain cursors' : '');
   let done = 0, failed = 0;
   const refuse = async (row, error) => {
@@ -202,7 +204,11 @@ async function transferRows({ read, target, columns, errors, asNull = false, sig
     await errors.write(`-- ${oneLine(error)}\n${insert([row])};\n`);
   };
   // After a lost connection or a transaction the server has ended, the rows before this one are gone as well.
-  const ended = () => { const state = service.getSessionState(session); return signal?.aborted || state.needsReconnect === true || state.connected === false || done > 0 && state.inTransaction === false; };
+  const ended = () => {
+    const state = service.getSessionState(session);
+    return signal?.aborted || state.needsReconnect === true || state.connected === false || state.outcomeUnknown === true ||
+      (mysql || done > 0) && state.inTransaction === false;
+  };
   const put = async rows => {
     if (!rows.length) return;
     check();
@@ -210,7 +216,8 @@ async function transferRows({ read, target, columns, errors, asNull = false, sig
     let refused;
     try { check(); await send(insert(rows)); }
     catch (error) {
-      if (!errors || ended() || recover && !/^(?:22|23)/u.test(error.sqlState ?? '')) throw error;
+      // Never retry a failed permission, session or lock check as a series of individual inserts.
+      if (!errors || error.fatal || ended() || (mysql || recover) && !/^(?:22|23)/u.test(error.sqlState ?? '')) throw error;
       if (recover) await send('rollback to savepoint rb_import');
       refused = error;
     }
