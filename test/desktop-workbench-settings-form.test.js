@@ -688,25 +688,16 @@ test('Output and Results has the Output, Results and Sessions groups of the orig
     ['', true]);
 });
 
-test('User Parameters keeps the rows and parameter patterns of the original DataGrip page', async () => {
-  // orig-dg/settings-user-parameters-0232.png.
+test('User Parameters has the boxes of the original DataGrip page', async () => {
+  // docs/desktop-05570-user-parameters.md; the list is drawn in test/desktop-user-parameters.test.js.
   const workbench = createWorkbench('datagrip', false, 1, [], { configurationService: {
-    keys: () => ({ default: [] }), inspect: () => ({}), async updateValue() {} } });
+    keys: () => ({ default: ['inConsoles', 'inLiterals', 'inStrings', 'patterns'].map(name => `rocketbrain.database.userParameters.${name}`) }), inspect: key => ({ defaultValue: key.endsWith('.patterns') ? null : !key.endsWith('.inStrings') }), async updateValue() {} } });
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'database-user-parameters' });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
   const control = label => all().find(element => element.attributes.get('aria-label') === label);
   assert.deepEqual(['Enable in query consoles and SQL files', 'Enable in string literals with SQL injection',
     'Substitute inside SQL strings'].map(label => [control(label).checked, control(label).disabled]),
-  [[true, true], [true, true], [false, true]]);
-  const list = control('Parameter patterns:');
-  assert.equal(list.attributes.get('aria-disabled'), 'true');
-  assert.deepEqual(list.children.map(item => [item.textContent, item.children[0].textContent, item.attributes.get('aria-selected')]), [
-    ['"#name#"', 'everywhere   XML', undefined], ['"$a.b.c$?"', 'everywhere   All excl. SQL', undefined],
-    ['"#a.b.c#?"', 'everywhere   All excl. SQL', undefined], ['"%(name)s"', 'everywhere   Python', undefined],
-    ['"%name"', 'everywhere   JAVA, PHP, Pyth', undefined], ['":\'name\'"', 'everywhere   PostgreSQL', undefined],
-    ['"${name}"', 'everywhere', undefined], ['"$(name)"', 'everywhere', undefined]]);
-  assert.deepEqual(all().filter(element => element.tag === 'button' && element.className.includes('rb-file-colors-tool'))
-    .map(button => [button.attributes.get('aria-label'), button.disabled]),
-  [['Add', true], ['Remove', true], ['Up', true], ['Down', true]]);
+  [[true, false], [true, false], [false, false]]);
+  assert.equal(control('Parameter patterns:').children.length, 8);
 });

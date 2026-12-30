@@ -141,7 +141,8 @@ function scan(text, lexed, editing) {
       report('java-sql-dynamic', 'The SQL argument is not one bounded literal or an all-literal concatenation.', start, end);
       return;
     }
-    if (/(?:#|\$|:)\{/.test(decoded.text)) {
+    // An editor still colors and completes the SQL around a placeholder.
+    if (!editing && /(?:#|\$|:)\{/.test(decoded.text)) {
       report('java-sql-interpolation', 'The SQL contains an expression or template placeholder.', start, end);
       return;
     }

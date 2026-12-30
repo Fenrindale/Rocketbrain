@@ -53,6 +53,14 @@ test('Spring JDBC, text blocks, literal joins and native repositories use the ex
   assert.ok(shown.every(([text]) => !text.includes('\r')));
 });
 
+test('the user parameters of a query are shown as such, over the lines and strings it is made of', () => {
+  const { patternsFor, readUserParameters } = require('../src/db/parameter-patterns'), usual = more => patternsFor({ ...readUserParameters(() => undefined), ...more }, { place: 'literals', language: 'java' });
+  const parameters = (source, patterns = usual()) => active(source).flatMap(fragment => [...colors(fragment, undefined, patterns)]).filter(({ kind }) => kind === 'parameter').map(({ start, end }) => source.slice(start, end));
+  assert.deepEqual(parameters(jdbc('"SELECT title FROM books WHERE id = ${id} AND n = #n# AND x = $x.y AND z = %name"')), ['${id}', '#n#', '$x.y', '%name']);
+  assert.deepEqual(parameters(jdbc('"SELECT title FROM books WHERE id = $" + "{id} AND n = \'${no}\'"')), ['$', '{id}'], 'not in a text of SQL');
+  assert.deepEqual(parameters(jdbc('"SELECT title FROM books WHERE id = ${id}"'), usual({ inLiterals: false }) ?? null), []); assert.deepEqual(parameters(jdbc('"SELECT title FROM books WHERE id = ${id}"'), null), []);
+});
+
 test('query completion can start with an empty argument or prefix, without broadening Rename', () => {
   assert.ok(offers(jdbc('"|"')).some(item => item.label === 'SELECT'));
   const prefix = jdbc('"se|"'), source = prefix.replace('|', '');

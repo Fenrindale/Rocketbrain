@@ -3,6 +3,11 @@
 // The words and signs of a SQL text for the reader of this folder. Quotes and comments follow the rules of the dialect (sql-lexis.js).
 
 const { lexemeAt } = require('../sql-lexis');
+const { createFinder } = require('../parameter-patterns');
+
+/** What else than ?, :x and ${x} is a parameter in a dialect (the user parameters of the settings). Whoever knows the settings says it. */
+let patternsOf;
+const setUserPatterns = read => { patternsOf = read; };
 
 // The names a dialect goes by in this program and in .idea/sqldialects.xml, and the one its grammar is read by. Every other one is read as generic SQL.
 const DIALECTS = Object.freeze({
@@ -95,9 +100,11 @@ function tokenize(text, dialect, { from = 0, to = text.length, ansiQuotes = fals
     if (!/[-|&#]/u.test(text[at + 1] ?? '') || text.startsWith('?--', at) || text.startsWith('?#{', at)) return false; const last = tokens.at(-1);
     if (last && (last.kind === 'word' ? !BEFORE_VALUE.has(last.upper) : last.kind === 'symbol' ? last.value === ')' || last.value === ']' : last.kind !== 'end')) return true; return /^\?(?:\|(?!\|)|&)/u.test(text.slice(at, at + 3));
   };
+  const patterns = patternsOf?.(dialect), find = patterns && createFinder(text, patterns);
   for (let at = from; at < to;) {
     const c = text.charCodeAt(at), start = at; let length = 0;
     if (c === 32 || c === 10 || c === 13 || c === 9) { at++; continue; }
+    const own = find?.(at); if (own && own.end <= to) { at = own.end; const value = text.slice(start, at); add('parameter', start, at, value, value.toUpperCase()); continue; }
     if (delimiter && text.startsWith(delimiter, at)) { at += delimiter.length; add('end', start, at); continue; }
     const kind = c < 128 ? LETTERS[c] : LETTER.test(String.fromCodePoint(text.codePointAt(at))) ? 3 : 0;
     if (kind === 3 || c === 35 && server && text[at + 1] !== '{') {
@@ -180,4 +187,4 @@ function tokenize(text, dialect, { from = 0, to = text.length, ansiQuotes = fals
   return { tokens, comments, open };
 }
 
-module.exports = { DIALECTS, Token, dialectOf, startsLine, tokenize };
+module.exports = { DIALECTS, Token, dialectOf, setUserPatterns, startsLine, tokenize };

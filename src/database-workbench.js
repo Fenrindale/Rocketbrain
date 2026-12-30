@@ -26,7 +26,7 @@ const { hasRetainedObjects } = require('./db/catalog-origin');
 const { runCatalogOperation } = require('./db/catalog-refresh');
 const { sqlEditorForAction } = require('./db/sql-editor-target');
 const { isSqlUri } = require('./inspections/sql-files');
-const { scanSqlConsoleParameters, createSqlConsoleParameterReview } = require('./db/sql-console-parameters');
+const { scanSqlConsoleParameters, createSqlConsoleParameterReview, fillStatements, textOf } = require('./db/sql-console-parameters');
 const { createConsoleRunMarks } = require('./db/console-run-marks');
 const { createDataCompare } = require('./data-compare-vscode');
 const { qualifiedSqlName } = require('./db/object-reference');
@@ -1814,9 +1814,15 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   /** A check box of Settings > Database > Query Execution: reviewParameters, showExecutionTime or warnUnsafeQueries. All are on at first. */
   const executionSwitch = (document, name) => require('./db/query-execution-settings').executionSwitch((key, fallback) => vscode.workspace.getConfiguration('rocketbrain.database', document?.uri).get(key, fallback), name);
-  /** A statement with the values its user gives for its parameters, undefined when the window was cancelled. */
+  /** The user parameters of the settings, as a console or a SQL file of a dialect uses them. The reader of SQL knows them too. */
+  const { SECTION: parameterSection, patternsFor, readUserParameters, unusualPatterns } = require('./db/parameter-patterns');
+  let parameterSettings, unusual = new Map();
+  const readParameterSettings = () => parameterSettings ??= readUserParameters((section => key => section.get(key))(vscode.workspace.getConfiguration(parameterSection)));
+  const userParameters = dialect => patternsFor(readParameterSettings(), { dialect });
+  require('./db/syntax/tokens').setUserPatterns(dialect => { if (!unusual.has(dialect)) unusual.set(dialect, unusualPatterns(readParameterSettings(), dialect)); return unusual.get(dialect); });
+  /** A statement, or the list of statements of one run, with the values its user gives for its parameters. Undefined when the window was cancelled. */
   async function withValues(sql, document, dialect) {
-    const asked = /[:?]/.test(sql) ? scanSqlConsoleParameters(sql, { dialect }).rows : [];
+    const patterns = userParameters(dialect), asked = scanSqlConsoleParameters(sql, { dialect, patterns }).rows;
     if (!asked.length) return sql;
     const from = captureExplainTarget(document), { version } = document, known = parameterValues.get(document.uri.toString());
     // Without "Review parameters before execution" the window opens only for a parameter that has no value yet.
@@ -1827,7 +1833,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (document.isClosed || document.version !== version || !sameExplainTarget(from, captureExplainTarget(document))) {
       throw Error('The SQL document or connection changed while its parameters were open. Run it again.');
     }
-    return require('./db/sql-lexis').withParameters(sql, dialect, item => values.get(item.key));
+    const filled = fillStatements([sql].flat(), values, { dialect, patterns });
+    return Array.isArray(sql) ? filled : filled[0];
   }
   // Evaluate in the session of a console (docs/desktop-04780-evaluate-expression.md). `work` gets `read`, which runs a statement and writes
   // it to Output with what `told` makes of its answer.
@@ -1859,7 +1866,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     } });
   }
   async function runSql(sql, document = currentDocument(), { connectionEpoch, connectionKey, saved = false,
-    userQuery = false, beforeRun, reviewedSchema, stopOnExecutionError = false, range, run, newTab } = {}) {
+    userQuery = false, beforeRun, reviewedSchema, stopOnExecutionError = false, range, run, newTab, filled } = {}) {
     if (!sql.trim()) return;
     assertRunnable(document);
     const dedicated = isProfileConsole(document);
@@ -1886,7 +1893,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const session = state.mysql || dedicated ? db.getSessionState(binding.id) : null;
     const historyTarget = userQuery && !saved && !dedicated && (session?.readOnly ?? true) ? savedQueryTarget() : null;
     if (saved && session && !session.readOnly) throw new Error('Run the saved query in a read-only console.');
-    const executionSql = dedicated && userQuery ? await withValues(sql, document, dialect) : sql;
+    const executionSql = filled ?? (dedicated && userQuery ? await withValues(sql, document, dialect) : sql);
     if (executionSql === undefined) return;
     state.running.add(binding.id); updateStatus();
     const source = session ? `${consoleLabel(binding.id)} · ${binding.id} · ${session.readOnly ? 'read only' : session.autocommit ? 'writes · auto commit' : 'writes · manual commit'}` : 'Offline demo · SQLite · sample data';
@@ -2092,12 +2099,14 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.sql.inspectParameters', async request => {
     const resource = request?.resource ?? request;
     const editor = sqlEditorForAction(vscode, resource);
-    const sql = typeof request?.sql === 'string' ? request.sql : selectedSql(editor, { allowProfile: true });
+    // Execute asks for all statements of its run at once.
+    const statements = Array.isArray(request?.sql) && request.sql.every(one => typeof one === 'string') ? request.sql : undefined;
+    const sql = statements ? textOf(statements) : typeof request?.sql === 'string' ? request.sql : selectedSql(editor, { allowProfile: true });
     if (!sql.trim()) return null;
     if (editor && !await connectConsole(editor.document)) return null;
     const source = parameterSource(editor, sql);
     const binding = existingBinding(editor.document);
-    const review = createSqlConsoleParameterReview(source, { dialect: profileSessions.get(binding.id)?.dialect, known: parameterValues.get(source.uri) });
+    const dialect = profileSessions.get(binding.id)?.dialect, review = createSqlConsoleParameterReview(source, { dialect, known: parameterValues.get(source.uri), patterns: userParameters(dialect ?? 'mysql'), statements });
     if (!review) return null;
     while (parameterReviews.size >= 8) {
       const oldest = parameterReviews.keys().next().value;
@@ -2353,6 +2362,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         if (statements.length > 1) throw Error('Select one statement to write its rows to a file.');
         return exportStatement(statements[0], document);
       }
+      // The parameters of all of them are asked for in one window, before the first one runs.
+      const filled = statements.length > 1 ? await withValues(statements, document, consoleDialect(document)) : [];
+      if (!filled) return;
       const marks = [...decision.marks];
       // What is typed while the statements run moves those that are still to come. One that was changed itself gets no mark.
       const following = vscode.workspace.onDidChangeTextDocument?.(event => {
@@ -2370,7 +2382,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
             throw Error('The SQL editor or its connection changed. Stop the remaining statements.');
           }
           let result;
-          try { result = await runSql(statement, document, { userQuery: true, stopOnExecutionError: true, range: marks[at], run, newTab,
+          try { result = await runSql(statement, document, { userQuery: true, stopOnExecutionError: true, range: marks[at], run, newTab, filled: filled[at],
             // The chosen schema is confirmed for the first statement. That one may change the SQL mode for those after it, as in any run.
             ...(at === 0 && { beforeRun: started, reviewedSchema }) }); }
           catch (error) { if (!error?.shownInConsole) throw error; }
@@ -2940,6 +2952,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (event.affectsConfiguration('rocketbrain.database.showResultsIn')) updateStatus();
     // Editor | File Types | Ignored Files and Folders hides names in the Project view.
     if (event.affectsConfiguration('files.exclude')) project.refresh();
+    if (event.affectsConfiguration(parameterSection)) { parameterSettings = undefined; unusual = new Map(); }
   });
   if (outputLocationListener) context.subscriptions.push(outputLocationListener);
   if (explorerOptions.read().boldSources) void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseBoldSources', true);

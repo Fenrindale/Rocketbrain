@@ -111,6 +111,8 @@ export interface SettingField {
 	// The groups and tools of External Tools, drawn by rocketbrainExternalTools.ts.
 	externalTools?: boolean;
 	csvFormats?: boolean;
+	// The patterns of User Parameters, drawn by rocketbrainUserParameters.ts.
+	userParameters?: boolean;
 	// The original's name has no colon after it (Postfix Completion: Expand templates with).
 	unpunctuated?: boolean;
 	// A Reset link after the value puts this value back (Query Files and Consoles: Default file name, Template).
@@ -1876,21 +1878,15 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			kind: 'checkbox', source: 'application', section: 'Sessions',
 			description: 'Include the introspection connection in Services when it has its own session.' },
 	] },
-	// User Parameters as recorded in DataGrip 2026.3 (orig-dg/settings-user-parameters-0232.png). Rocketbrain does not substitute
-	// parameters, so the page keeps the recorded values.
-	{ id: 'database-user-parameters', path: ['Database', 'Query Execution', 'User Parameters'], mode: 'database', fields: [
-		{ key: 'fixed:database.parametersInConsoles', label: 'Enable in query consoles and SQL files', kind: 'checkbox',
-			description: '', fixed: true },
-		{ key: 'fixed:database.parametersInLiterals', label: 'Enable in string literals with SQL injection', kind: 'checkbox',
-			description: '', fixed: true },
-		{ key: 'fixed:database.parametersInStrings', label: 'Substitute inside SQL strings', kind: 'checkbox', description: '',
-			fixed: false },
-		{ key: 'fixed:database.parameterPatterns', label: 'Parameter patterns:', kind: 'list', description: '', fixed: '',
-			tools: [{ label: 'Add', icon: 'add' }, { label: 'Remove', icon: 'remove' }, { label: 'Up', icon: 'arrow-up' },
-				{ label: 'Down', icon: 'arrow-down' }],
-			items: ([['"#name#"', 'XML'], ['"$a.b.c$?"', 'All excl. SQL'], ['"#a.b.c#?"', 'All excl. SQL'], ['"%(name)s"', 'Python'],
-				['"%name"', 'JAVA, PHP, Pyth'], ['":\'name\'"', 'PostgreSQL'], ['"${name}"', ''], ['"$(name)"', '']] as const)
-				.map(([label, languages]) => ({ label, hint: languages ? 'everywhere   ' + languages : 'everywhere' })) },
+	// User Parameters as recorded in DataGrip 2026.3 (docs/desktop-05570-user-parameters.md); rocketbrainUserParameters.ts draws the list.
+	{ id: 'database-user-parameters', path: ['Database', 'Query Execution', 'User Parameters'], mode: 'database', searchText: () => 'Parameter patterns:\nPattern:\nIn scripts\nIn literals', fields: [
+		{ key: 'rocketbrain.database.userParameters.inConsoles', label: 'Enable in query consoles and SQL files', kind: 'checkbox', source: 'application',
+			description: 'Ask for the values of the patterns below when SQL runs.' },
+		{ key: 'rocketbrain.database.userParameters.inLiterals', label: 'Enable in string literals with SQL injection', kind: 'checkbox', source: 'application',
+			description: 'Show the patterns below as parameters in the SQL of a Java string.' },
+		{ key: 'rocketbrain.database.userParameters.inStrings', label: 'Substitute inside SQL strings', kind: 'checkbox', source: 'application',
+			description: 'Look for the patterns below between single quotes too.' },
+		{ key: 'rocketbrain.database.userParameters.patterns', label: 'Parameter patterns:', kind: 'list', userParameters: true, bare: true, source: 'application', description: '' },
 	] },
 	// Query Files and Consoles as recorded in DataGrip 2026.3 (orig-dg/settings-query-files-0258.png and .json; -chip-0258 and
 	// -chips-0258 after pressing $SCHEMA$, $DATABASE$ and $SEARCH_PATH$, which went in at the caret and changed the preview at once;

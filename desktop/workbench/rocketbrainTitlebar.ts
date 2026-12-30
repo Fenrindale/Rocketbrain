@@ -127,6 +127,7 @@ import { connectLiveTemplates } from './rocketbrainLiveTemplates.js';
 import { connectMacros } from './rocketbrainMacros.js';
 import { connectExternalTools } from './rocketbrainExternalTools.js';
 import { connectCsvFormats } from './rocketbrainCsvFormats.js';
+import { createUserParameters } from './rocketbrainUserParameters.js';
 import { connectStatusWidgets } from './rocketbrainStatusWidgets.js';
 import { backgroundJobs, connectMenuCommands } from './rocketbrainMenuCommands.js';
 import { asksPrograms, connectExitQuestion, exitProgramsKey, keepAsksPrograms } from './rocketbrainExitQuestion.js';
@@ -14271,7 +14272,7 @@ class RocketbrainWorkbench {
 		// Postfix Completion keeps its selected row, folded groups and tree scroll while the dialog is open.
 		const postfixState: { selected?: string; folded: Set<string>; scroll: number } = { folded: new Set(), scroll: 0 };
 		// Live Templates keeps its selected row, open groups and tree scroll the same way.
-		const liveTemplatesState: LiveTemplatesState = { open: new Set(), scroll: 0 };
+		const liveTemplatesState: LiveTemplatesState = { open: new Set(), scroll: 0 }, userParametersState: { at?: number } = {};
 		let liveTemplatesPage: ReturnType<typeof createLiveTemplates> | undefined;
 		// Query Files and Consoles: the preview follows the template as it is typed (rocketbrainTemplateField.ts).
 		const previews = new Map<string, (template: string) => void>();
@@ -16090,8 +16091,8 @@ class RocketbrainWorkbench {
 					if (field.lift && !fields[index + 1]?.inline) row.style.marginTop = `-${field.lift}px`;
 					continue;
 				}
-				if (field.liveTemplates || field.externalTools || field.csvFormats) {
-					// Lists that stage the whole setting (rocketbrainLiveTemplatesPage.ts, rocketbrainExternalTools.ts, rocketbrainCsvFormats.ts).
+				if (field.liveTemplates || field.externalTools || field.csvFormats || field.userParameters) {
+					// Lists that stage the whole setting (rocketbrainLiveTemplatesPage.ts, rocketbrainExternalTools.ts, rocketbrainCsvFormats.ts, rocketbrainUserParameters.ts).
 					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'templates';
 					const draftKey = `${ConfigurationTarget.USER}:${field.key}`, saved = () => configuration.inspect<unknown>(field.key)?.userValue;
 					const whole = {
@@ -16101,6 +16102,7 @@ class RocketbrainWorkbench {
 							else drafts.set(draftKey, { field, value: next as string, target: ConfigurationTarget.USER });
 							message = ''; updateFooter();
 						} };
+					if (field.userParameters) { row.append(createUserParameters(this.root.ownerDocument, userParametersState, { ...whole, usable: configuration.inspect<unknown>(field.key)?.policyValue === undefined })); container().append(row); continue; }
 					if (field.externalTools || field.csvFormats) { row.append((field.csvFormats ? this.csv : this.tools).page(whole)); container().append(row); continue; }
 					const templates = createLiveTemplates(this, { ...this.liveTemplatesHost(), state: liveTemplatesState, ...whole });
 					liveTemplatesPage?.dispose(); liveTemplatesPage = templates;

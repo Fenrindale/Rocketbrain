@@ -2,12 +2,13 @@
 
 const { javaLanguages, atLiteral, directiveEdit, languages } = require('./java-languages');
 const { colors, completions } = require('./fragment-tokens');
+const { SECTION, patternsFor, readUserParameters } = require('../db/parameter-patterns');
 
 const command = 'rocketbrain.java.injectLanguage';
 const palette = {
   keyword: ['#8b3582', '#d9976d'], name: ['#164e77', '#a7cdec'], property: ['#164e77', '#90cafa'],
   comment: ['#687457', '#92998d'], string: ['#177041', '#91bc83'], number: ['#215bb0', '#89b5ef'],
-  operator: ['#854023', '#e0a86b'], escape: ['#7841a1', '#daa1fb']
+  operator: ['#854023', '#e0a86b'], escape: ['#7841a1', '#daa1fb'], parameter: ['#7841a1', '#daa1fb']
 };
 
 function registerJavaLanguages(vscode, { embeddedLanguage, catalogSnapshot }) {
@@ -36,7 +37,7 @@ function registerJavaLanguages(vscode, { embeddedLanguage, catalogSnapshot }) {
     let count = 0;
     for (const fragment of fragments(doc)) {
       if (!fragment.language) continue;
-      for (const span of colors(fragment)) {
+      for (const span of colors(fragment, undefined, patterns)) {
         if (!byKind.has(span.kind)) byKind.set(span.kind, []);
         byKind.get(span.kind).push(range(doc, span));
         if (++count >= 5000) break;
@@ -47,6 +48,10 @@ function registerJavaLanguages(vscode, { embeddedLanguage, catalogSnapshot }) {
     for (const [key, style] of looks) editor.setDecorations(style, byKind.get(key) ?? []);
     if (count) painted.add(editor); else painted.delete(editor);
   }
+  // Settings > Database > Query Execution > User Parameters: the patterns for the literals of Java.
+  let patterns;
+  const readPatterns = () => { const section = workspace.getConfiguration?.(SECTION); patterns = patternsFor(readUserParameters(key => section?.get(key)), { place: 'literals', language: 'java' }); };
+  readPatterns();
   const drawVisible = () => window.visibleTextEditors.forEach(draw);
   function changed({ document, contentChanges }) {
     if (!contentChanges.length || document.languageId !== 'java') return;
@@ -119,7 +124,8 @@ function registerJavaLanguages(vscode, { embeddedLanguage, catalogSnapshot }) {
     vscode.languages.registerCodeActionsProvider(selector, actions, { providedCodeActionKinds: [kind] }),
     vscode.languages.registerCompletionItemProvider(selector, suggestions, '.', '\\', ':'),
     window.onDidChangeVisibleTextEditors(drawVisible), workspace.onDidChangeTextDocument(changed),
-    workspace.onDidGrantWorkspaceTrust(drawVisible)];
+    workspace.onDidGrantWorkspaceTrust(drawVisible),
+    ...workspace.onDidChangeConfiguration ? [workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration(SECTION)) { readPatterns(); drawVisible(); } })] : []];
   drawVisible();
   return { dispose() {
     closed = true;

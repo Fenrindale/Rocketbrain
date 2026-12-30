@@ -141,10 +141,10 @@ test('without the review a `?` is asked for in each statement, and a name only o
   typed = { 1: '5' };
   await execute(select, 'select');
   await execute(select, 'select');
-  assert.deepEqual([opened, sent().slice(-2)], [['1=<null>'], ['select * from orders where id = 5;', 'select * from orders where id = 5;']], 'the same statement keeps its value');
+  assert.deepEqual([opened, sent().slice(-2)], [['#1=<null>'], ['select * from orders where id = 5;', 'select * from orders where id = 5;']], 'the same statement keeps its value');
   cancels = true;
   await execute(remove, 'delete');
-  assert.deepEqual([opened.slice(1), await read('select count(*) from orders')], [['1=5'], ['3']], 'the window opens with the last value, and nothing ran');
+  assert.deepEqual([opened.slice(1), await read('select count(*) from orders')], [['#1=5'], ['3']], 'the window opens with the last value, and nothing ran');
   cancels = false; typed = { 1: '6' };
   await execute(remove, 'delete');
   assert.deepEqual([opened.length, sent().at(-1), await read('select id from orders order by 1')], [3, 'delete from orders where id = 6;', ['5', '7']]);
@@ -158,10 +158,13 @@ test('without the review a `?` is asked for in each statement, and a name only o
   await execute('delete from orders where label <> :label;', 'delete');
   assert.deepEqual([opened.slice(4), sent().at(-1)], [['label=<null>'], "delete from orders where label <> 'kept';"]);
   await execute(named, 'select');
-  assert.deepEqual([opened.at(-1), sent().at(-1)], ["label='kept', 1=7", "select 'kept', 1 from orders;"]);
-  // Several statements of a selection: each brings its own.
-  typed = { 1: '5' };
-  await execute(`${select}\n${remove}`);
-  assert.deepEqual([opened.length, sent().slice(-2)], [8, ['select * from orders where id = 5;', 'delete from orders where id = 5;']]);
+  assert.deepEqual([opened.at(-1), sent().at(-1)], ["label='kept', #1=7", "select 'kept', 1 from orders;"]);
+  // Several statements of a selection: one window asks for all of them, and a ? of each is one of its own.
+  typed = { 1: '5', 2: '7' };
+  const both = `${select}\n${remove}`, ran = ['select * from orders where id = 5;', 'delete from orders where id = 7;'];
+  await execute(both);
+  assert.deepEqual([opened.length, opened.at(-1), sent().slice(-2)], [7, '#1=1, #2=<null>', ran]);
+  await execute(both); assert.deepEqual([opened.length, sent().slice(-4)], [7, [...ran, ...ran]], 'the same run keeps its values');
+  cancels = true; await execute(`${remove}\n${select}`); assert.deepEqual([opened.length, sent().slice(-2)], [8, ran], 'nothing of a run that was cancelled is sent');
   assert.deepEqual([errors, warnings], [[], []]);
 });

@@ -1,5 +1,7 @@
 'use strict';
 
+const { createFinder } = require('./parameter-patterns');
+
 // What differs between the SQL dialects before any grammar: quotes, comments, and where a statement with a body ends.
 // `events`: an event has a body. `declares`: a routine may have declarations with semicolons of their own before its BEGIN. `packages`:
 // a package ends at an END that has no BEGIN. `ends`: the words that go with an END whose block has no BEGIN, where they are not END IF,
@@ -258,13 +260,22 @@ function unfilteredChange(sql, dialect) {
   return { command: command.word, start: command.start, end: command.end, hasWhere: after.some(item => item.word === 'WHERE'), hasLimit: after.some(item => item.word === 'LIMIT') };
 }
 
-/** The placeholders of a statement: `?`, `:name` and `${name}` are asked for, as DataGrip does. */
-function parameters(sql, dialect) {
-  const found = [];
+/** The placeholders of a statement: `?`, `:name`, and what the user parameters of the settings are (`patterns`, db/parameter-patterns.js). */
+function parameters(sql, dialect, patterns) {
+  const found = [], find = patterns && createFinder(sql, patterns);
   let positional = 0;
+  const take = ({ start, end, name }, within) => { found.push({ kind: name ? 'named' : 'positional', key: name ?? String(++positional), start, end, ...(within && { within }) }); return end - 1; };
   for (let i = 0; i < sql.length; i++) {
+    const own = find?.(i);
+    if (own) { i = take(own); continue; }
     const skip = lexemeAt(sql, i, dialect);
-    if (skip) { i = skip.end - 1; continue; }
+    if (skip) {
+      // Substitute inside SQL strings: the texts in single quotes. ? and :name are no parameters there.
+      if (patterns?.inStrings && skip.kind === 'quote' && sql[i] === "'") for (let at = i + 1; at < skip.end; at++) {
+        const inside = find(at); if (inside && inside.end < skip.end + (skip.closed ? 0 : 1)) at = take(inside, { start: i, end: skip.end });
+      }
+      i = skip.end - 1; continue;
+    }
     const c = sql[i], next = sql[i + 1] ?? '';
     if (c === ':' && next === ':') { i++; continue; }
     if (c === ':' && /[A-Za-z_]/u.test(next) && !wordPart.test(sql[i - 1] ?? '')) {
@@ -277,20 +288,25 @@ function parameters(sql, dialect) {
 
 const EDGES = new Set(['SELECT', 'DISTINCT', 'FROM', 'WHERE', 'AND', 'OR', 'ON', 'USING', 'HAVING', 'BY', 'ORDER', 'GROUP', 'LIMIT', 'OFFSET', 'FETCH', 'SET', 'VALUES', 'WHEN', 'THEN', 'ELSE', 'END',
   'JOIN', 'INNER', 'LEFT', 'RIGHT', 'FULL', 'CROSS', 'UNION', 'INTERSECT', 'EXCEPT', 'RETURNING', 'INTO', 'CALL', 'WITH', 'AS']);
-/** The expression a placeholder stands in, with _ in its place, as in `label = _`. Empty where it stands alone. */
+/** The expression a placeholder stands in, with _ in its place, as in `label = _`. Empty where it stands alone. For one inside a text, that text. */
 function parameterContext(sql, at, dialect) {
+  if (at.within) return (sql.slice(at.within.start, at.start) + '_' + sql.slice(at.end, at.within.end)).replace(/\s+/gu, ' ').slice(0, 80);
   let from = 0, to = sql.length;
+  // The parentheses right around it, and whether a comma stands in them: one of several values is shown among the others.
+  const open = []; let around;
   for (let i = 0; i < sql.length; i++) {
     const skip = lexemeAt(sql, i, dialect);
     if (skip) { if (skip.kind === 'comment') { if (skip.end <= at.start) from = skip.end; else if (i >= at.end) to = Math.min(to, i); } i = skip.end - 1; continue; }
     if (!'(),;'.includes(sql[i])) continue;
+    if (sql[i] === '(') open.push({ start: i, isList: false }); else if (sql[i] === ',') { if (open.length) open.at(-1).isList = true; }
+    else if (sql[i] === ')') { const last = open.pop(); if (last && !around && last.start < at.start && i >= at.end) around = { ...last, end: i + 1 }; }
     if (i < at.start) from = i + 1; else if (i >= at.end) to = Math.min(to, i);
   }
-  for (const item of words(sql, dialect)) if (EDGES.has(item.word)) {
+  for (const item of words(sql, dialect)) if (EDGES.has(item.word) && !(item.word === 'AS' && item.start >= at.end && !sql.slice(at.end, item.start).trim())) {
     if (item.end <= at.start) from = Math.max(from, item.end); else if (item.start >= at.end) to = Math.min(to, item.start);
   }
-  const context = (sql.slice(from, at.start) + '_' + sql.slice(at.end, to)).replace(/\s+/gu, ' ').trim();
-  return context === '_' ? '' : context.slice(0, 80);
+  const shown = (start, end) => (sql.slice(start, at.start) + '_' + sql.slice(at.end, end)).replace(/\s+/gu, ' ').trim().slice(0, 80), context = shown(from, to);
+  return context !== '_' ? context : around?.isList ? shown(around.start, around.end) : '';
 }
 
 /** What a console has to know of a statement that it sends as its user wrote it. Its server alone judges it. */
@@ -309,9 +325,9 @@ function readsRows(sql, dialect) {
 }
 
 /** Puts the text given for each placeholder in its place as it is; one without a text becomes NULL. */
-function withParameters(sql, dialect, value) {
+function withParameters(sql, dialect, value, patterns) {
   let out = '', from = 0;
-  for (const item of parameters(sql, dialect)) {
+  for (const item of parameters(sql, dialect, patterns)) {
     out += sql.slice(from, item.start) + (value(item) ?? 'NULL'); from = item.end;
   }
   return out + sql.slice(from);

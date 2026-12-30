@@ -3,6 +3,7 @@
 const { lexemeAt } = require('../db/sql-lexis');
 const { KEYWORDS, liveCompletions } = require('../db/live/console-completion');
 const { javaSourceSpan } = require('../db/java-sql-usages');
+const { createFinder } = require('../db/parameter-patterns');
 
 const keywords = new Set([...KEYWORDS.flatMap(words => words.split(' ')), 'TRUE', 'FALSE', 'LIMIT', 'OFFSET', 'RETURNING']);
 const word = /[\p{L}_][\p{L}\p{N}_$]*/uy;
@@ -22,9 +23,12 @@ function match(pattern, text, at) {
 
 // Lex the decoded value, never the Java spelling. The expression under the
 // caret is text; it is not compiled or executed while typing.
-function* tokens({ text, language }, dialect) {
+function* tokens({ text, language }, dialect, patterns) {
+  const find = language === 'sql' && patterns ? createFinder(text, patterns) : undefined;
   for (let at = 0; at < text.length;) {
     let value, kind;
+    const own = find?.(at);
+    if (own) { yield { start: at, end: own.end, kind: 'parameter' }; at = own.end; continue; }
     if (language === 'regex') {
       value = match(regexPart, text, at);
       kind = value?.startsWith('\\') ? 'escape' : 'operator';
@@ -51,9 +55,9 @@ function* tokens({ text, language }, dialect) {
 
 // One decoded token may span several Java strings or lines. Leave quotation
 // marks, concatenation operators, stripped indentation and comments untouched.
-function* colors(fragment, dialect = 'generic') {
+function* colors(fragment, dialect = 'generic', patterns = undefined) {
   const { map, ends, text } = fragment;
-  for (const { start, end, kind } of tokens(fragment, dialect)) {
+  for (const { start, end, kind } of tokens(fragment, dialect, patterns)) {
     let from = start;
     for (let i = start; i < end; i++) {
       if (i > from && map[i] !== ends[i - 1] || text[i] === '\n') {

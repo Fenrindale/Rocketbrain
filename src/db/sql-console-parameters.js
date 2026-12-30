@@ -1,7 +1,8 @@
 'use strict';
 
 const { createHash } = require('node:crypto');
-const { parameters, parameterContext } = require('./sql-lexis');
+const { parameters, parameterContext, withParameters } = require('./sql-lexis');
+const { mentions } = require('./parameter-patterns');
 const { MAX_SQL_LENGTH, POSITIONAL_SOURCE } = require('./query-execution-settings');
 
 // A statement is as long as a console can run one; the values are typed into a window and stay short.
@@ -9,20 +10,43 @@ const LIMITS = Object.freeze({ sqlLength: MAX_SQL_LENGTH, names: 1000, valueByte
 const error = (code, message) => Object.assign(Error(message), { code });
 const size = value => Buffer.byteLength(value ?? '', 'utf8');
 
-/** The placeholders of a statement, each once, with the expression the first one stands in; a `?` also with its statement. Runs nothing. */
-function scanSqlConsoleParameters(text, { dialect = 'mysql' } = {}) {
-  if (typeof text !== 'string' || text.length > LIMITS.sqlLength || text.includes('\0')) {
+/** The text of the statements of one run, by which their `?` are known again. */
+const textOf = statements => [statements].flat().join('\n');
+/** `of`: the placeholder at its place in one statement; the numbers of `?` go on from one statement to the next. */
+function numbering() {
+  let before = 0, last = 0;
+  return { key: item => item.kind === 'positional' ? String(last = before + Number(item.key)) : item.key, next() { before = last; } };
+}
+/**
+ * The placeholders of a statement, or of the statements of one run (a list), each once, with the expression the first one stands in; a `?`
+ * also with the text it was asked for. Runs nothing.
+ */
+function scanSqlConsoleParameters(statements, { dialect = 'mysql', patterns } = {}) {
+  const text = textOf(statements);
+  if ([statements].flat().some(one => typeof one !== 'string') || text.length > LIMITS.sqlLength || text.includes('\0')) {
     throw error('ROCKETBRAIN_PARAMETERS_INPUT', 'Use a SQL draft of at most 20 MB without NUL.');
   }
   const found = new Map();
-  for (const item of parameters(text, dialect)) {
-    const known = found.get(item.key);
-    if (known) { known.occurrences++; continue; }
-    if (found.size >= LIMITS.names) throw error('ROCKETBRAIN_PARAMETERS_LIMIT', 'The draft has too many distinct parameters.');
-    found.set(item.key, { key: item.key, name: item.key, kind: item.kind, context: parameterContext(text, item, dialect), occurrences: 1, start: item.start, end: item.end,
-      ...(item.kind === 'positional' && { statement: text.trim() }) });
+  const { key: keyOf, next } = numbering();
+  for (const sql of [statements].flat()) {
+    if (!mentions(sql, patterns)) continue;
+    for (const item of parameters(sql, dialect, patterns)) {
+      const key = keyOf(item), known = found.get(key);
+      if (known) { known.occurrences++; continue; }
+      if (found.size >= LIMITS.names) throw error('ROCKETBRAIN_PARAMETERS_LIMIT', 'The draft has too many distinct parameters.');
+      const isNumbered = item.kind === 'positional';
+      found.set(key, { key, name: isNumbered ? `#${key}` : key, kind: item.kind, context: parameterContext(sql, item, dialect), occurrences: 1, start: item.start, end: item.end,
+        ...(isNumbered && { statement: text.trim() }) });
+    }
+    next();
   }
   return { rows: [...found.values()] };
+}
+
+/** The statements with the texts of `values` in the places of their parameters. */
+function fillStatements(statements, values, { dialect = 'mysql', patterns } = {}) {
+  const { key, next } = numbering();
+  return statements.map(sql => { if (!mentions(sql, patterns)) return sql; const text = withParameters(sql, dialect, item => values.get(key(item)), patterns); next(); return text; });
 }
 
 function sourceIdentity({ uri, version, text, target = {} }) {
@@ -33,9 +57,9 @@ function sourceIdentity({ uri, version, text, target = {} }) {
   return JSON.stringify([uri, version, createHash('sha256').update(text).digest('hex'), fields.map(field => target?.[field] ?? null)]);
 }
 
-/** What the Parameters window edits. `known` holds the values its console used last; only confirm returns values. */
-function createSqlConsoleParameterReview(source, { dialect, known } = {}) {
-  const identity = sourceIdentity(source), { rows } = scanSqlConsoleParameters(source.text, { dialect });
+/** What the Parameters window edits. `statements`: those of the run, where source.text is more than one. `known` holds the values its console used last; only confirm returns values. */
+function createSqlConsoleParameterReview(source, { dialect, known, patterns, statements = source.text } = {}) {
+  const identity = sourceIdentity(source), { rows } = scanSqlConsoleParameters(statements, { dialect, patterns });
   if (!rows.length) return null;
   const values = new Map(rows.map(row => [row.key, known?.get(row.key) ?? null]));
   let closed = false;
@@ -66,4 +90,4 @@ function createSqlConsoleParameterReview(source, { dialect, known } = {}) {
   };
 }
 
-module.exports = { scanSqlConsoleParameters, createSqlConsoleParameterReview, LIMITS };
+module.exports = { scanSqlConsoleParameters, createSqlConsoleParameterReview, fillStatements, textOf, LIMITS };

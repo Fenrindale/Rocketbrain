@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.557.163",
+  "version": "0.558.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -5577,6 +5577,35 @@
             "quotes": { "type": "array", "description": "The first pair is written, all of them are read. Without escape a quote inside of quotes is doubled.", "items": { "type": "object", "required": ["left", "right"], "properties": { "left": { "type": "string" }, "right": { "type": "string" }, "escape": { "type": "string" } } } },
             "quoteValues": { "type": "string", "enum": ["needed", "always", "never"] }, "trim": { "type": "boolean" },
             "header": { "type": "object", "description": "The first row is a header, written with these values." }, "rowHeader": { "type": "boolean", "description": "The first column is a header." }
+          } }
+        },
+        "rocketbrain.database.userParameters.inConsoles": {
+          "type": "boolean",
+          "scope": "application",
+          "default": true,
+          "description": "Database | Query Execution | User Parameters: ask for the values of the patterns when a console or a SQL file runs."
+        },
+        "rocketbrain.database.userParameters.inLiterals": {
+          "type": "boolean",
+          "scope": "application",
+          "default": true,
+          "description": "Database | Query Execution | User Parameters: show the patterns as parameters in the SQL of a Java string."
+        },
+        "rocketbrain.database.userParameters.inStrings": {
+          "type": "boolean",
+          "scope": "application",
+          "default": false,
+          "description": "Database | Query Execution | User Parameters: look for the patterns between single quotes too."
+        },
+        "rocketbrain.database.userParameters.patterns": {
+          "type": ["array", "null"],
+          "scope": "application",
+          "default": null,
+          "description": "Database | Query Execution | User Parameters: the patterns that a run asks a value for, from the first to the last. Null stands for the eight that are there at first; an empty list has none.",
+          "items": { "type": "object", "required": ["pattern"], "properties": {
+            "pattern": { "type": "string", "maxLength": 500, "description": "A regular expression. Its first group is the name of the parameter; without a group each place is asked for." },
+            "scripts": { "type": "boolean", "default": true, "description": "Used in consoles and SQL files." }, "literals": { "type": "boolean", "default": true, "description": "Used in the strings of another language." },
+            "languages": { "type": "array", "description": "Where it is used; without a list everywhere. sql is every dialect.", "items": { "type": "string", "enum": ["sql","go","groovy","java","javascript","kotlin","php","python","ruby","scala","typescript","xml","derby","clickhouse","cockroach","duckdb","firebird","generic","h2","hsqldb","mariadb","sqlserver","mysql","oracle","postgresql","sqlite"] } }
           } }
         },
         "rocketbrain.externalTools": {
