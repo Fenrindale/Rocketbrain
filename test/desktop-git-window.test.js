@@ -10,6 +10,10 @@ const { buildSync } = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
 const { repository } = require('./helpers/git-repository');
 const { openGitWindow } = require('./helpers/git-window-page');
+const { createActions } = require('../src/vcs/git-log-actions');
+const shelf = require('../src/vcs/git-shelf');
+
+const shelfActions = createActions(), shelfGit = root => (args, options) => shelfActions.git(root, args, options);
 
 const runtime = browserRuntime();
 const module_ = { exports: {} };
@@ -785,9 +789,9 @@ test('the Stash tab of the Commit tool window is there while the repository has 
   // The older stash took the file Git did not know along; those files are closed under a row of their own.
   await page.click('.rb-gitc-stash-list .rb-gitw-row:last-child');
   await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitc-stash-files .rb-gitw-text')].map(node => node.textContent).join() === 'work,src,App.java,Untracked files on main');
-  // The menu of a stash: Pop and Apply on, Unstash…, Drop and Clear off, then Show Diff.
+  // The menu of a stash.
   await page.click('.rb-gitc-stash-list .rb-gitw-row:last-child', { button: 'right' });
-  assert.deepEqual(await menu(), ['Pop', 'Apply', '-Unstash…', '-Drop', '-Clear', 'Show Diff', 'Show Diff in a New Tab']);
+  assert.deepEqual(await menu(), ['Pop', 'Apply', 'Unstash…', 'Drop', 'Clear', 'Show Diff', 'Show Diff in a New Tab']);
   await page.keyboard.press('Escape');
   // Apply keeps the stash; Pop takes it out of the list.
   const settled = async done => { for (let tries = 0; tries < 150 && !done(); tries++) await new Promise(resolve => setTimeout(resolve, 100)); };
@@ -844,13 +848,13 @@ test('Shelve Changes… puts changes on a shelf of the Commit tool window, and U
   assert.deepEqual([await texts('.rb-gitc-shelf .rb-gitw-text'), await texts('.rb-gitc-shelf .rb-gitw-detail')], [['Later work', 'App.java', 'Recently Deleted'], ['1 file, Moments ago', 'src']]);
   // The menu of a shelf; Show Diff puts the file of the commit beside the one kept on the shelf.
   await page.click('.rb-gitc-shelf .rb-gitw-row[aria-selected=true]', { button: 'right' });
-  assert.deepEqual(await menu(), ['Unshelve…', '-Restore', 'Show Diff', 'Show Diff in a New Tab', 'Compare with Local', 'Create Patch…', 'Copy as Patch to Clipboard', 'Import Patches…', '-Rename…', '-Delete…']);
+  assert.deepEqual(await menu(), ['Unshelve…', '-Restore', 'Show Diff', 'Show Diff in a New Tab', 'Compare with Local', 'Create Patch…', 'Copy as Patch to Clipboard', 'Import Patches…', 'Rename…', 'Delete…']);
   await entry('Show Diff').click();
   await page.waitForFunction(() => true); for (let wait = 0; wait < 50 && !calls.some(call => call[0] === 'vscode.diff'); wait++) await new Promise(done => setTimeout(done, 100));
   const shown = calls.find(call => call[0] === 'vscode.diff');
   assert.deepEqual([shown[2], shown[3], shown[4]], ['rocketbrain-shelf:/src/App.java', 'Shelf: App.java', { preview: true }]);
   await page.click('.rb-gitc-shelf-tools [aria-label="View Options"]');
-  assert.deepEqual(await menu(), ['Directory', 'Module', '-Already Unshelved']);
+  assert.deepEqual(await menu(), ['Directory', 'Module', 'Already Unshelved']);
   await page.keyboard.press('Escape');
   // Ctrl+Shift+U: Unshelve Changes with the files of the shelf, the one changelist and the message of the shelf.
   await page.click('.rb-gitc-shelf .rb-gitw-row[data-key^="shelf:"]'); await page.keyboard.press('Control+Shift+U');
@@ -859,11 +863,120 @@ test('Shelve Changes… puts changes on a shelf of the Commit tool window, and U
     await page.$eval('.rb-gitd-unshelve input.rb-dialog-input, .rb-gitd-unshelve input[type=text]', node => [node.value, node.disabled]), await page.$eval('.rb-gitd-unshelve-comment', node => node.value),
     await page.$eval('.rb-gitd-unshelve-remove input', node => node.checked), await primary()],
   [['Unshelve Changes'], ['work', 'src', 'App.java'], 'Modified', ['Changes', false], 'Later work', false, ['Unshelve Changes', false]]);
-  // With the files taken off the shelf, a shelf without files goes to Recently Deleted; the box is kept in the settings.
+  // With the files taken off the shelf, a shelf without files shows only with Already Unshelved; the box is kept in the settings.
   await page.click('.rb-gitd-unshelve-remove input'); await page.click('.rb-gitd .rb-dialog-primary');
-  await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitc-shelf .rb-gitw-text')].map(node => node.textContent).join() === 'Recently Deleted,Later work,App.java');
+  await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitc-shelf .rb-gitw-text')].map(node => node.textContent).join() === 'Recently Deleted');
   assert.deepEqual([fs.readFileSync(path.join(item.root, 'src', 'App.java'), 'utf8'), settings.removeApplied, await page.$eval('.rb-gitc-shelf-tools [aria-label="Unshelve Silently"]', node => node.disabled)],
     ['class App { int kept; }\n', true, true]);
+  await page.click('.rb-gitc-shelf-tools [aria-label="View Options"]'); await entry('Already Unshelved').click();
+  await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitc-shelf .rb-gitw-text')].map(node => node.textContent).join() === 'Later work,App.java,Recently Deleted');
+  assert.equal(await page.$eval('.rb-gitc-shelf .rb-gitc-shelf-applied > .rb-gitw-text', node => getComputedStyle(node).fontWeight), '600');
+  // Group By stays as well; until 0.545.0 the tab lost its options as soon as it read them.
+  await entry('Directory').click(); await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitc-shelf .rb-gitw-text')].map(node => node.textContent).join() === 'Later work,src,App.java,Recently Deleted');
+  assert.deepEqual(await page.evaluate(() => ['shelfApplied', 'shelfDirectory'].map(name => JSON.parse(window.stored)[name])), [true, true]);
+});
+
+test('Delete… of the Shelf tab keeps shelves in Recently Deleted with Undo and Restore, and Rename… works in the row', { skip: runtime.skip, timeout: 420000 }, async t => {
+  const item = await project(t), { git } = item;
+  for (const [message, files] of [['Oldest', { 'src/App.java': 'class App { int one; }\n' }], ['Pair', { 'src/App.java': 'class App { int two; }\n', 'web/index.html': '<p>pair</p>\n' }], ['Newest', { 'web/index.html': '<p>new</p>\n' }]]) {
+    for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(item.root, file), text);
+    await shelf.shelve(shelfGit(item.root), item.root, { files: Object.keys(files).map(file => ({ status: 'M', path: file })), message }); await new Promise(done => setTimeout(done, 5));
+  }
+  assert.equal(git('status', '--porcelain'), '');
+  const { page, texts, menu, entry } = await open(t, item);
+  await page.evaluate(() => {
+    const body = document.querySelector('.pane-body'), title = document.querySelector('.rb-tool-header-options');
+    window.told = []; window.host.notify = (kind, text, more, links) => window.told.push({ kind, text, links });
+    window.shown.header(title, false); for (const child of [...body.children]) child.remove();
+    window.committing = gitw.createGitCommitWindow(window.host, window.shown); window.committing.header(title, true); window.committing.attach(body);
+  });
+  await page.waitForFunction(() => document.querySelectorAll('.rb-gitw-tabs [role=tab]').length === 2); await page.evaluate(() => window.committing.open({ shelf: true }));
+  const rows = () => page.$$eval('.rb-gitc-shelf .rb-gitw-row', list => list.map(row => `${'  '.repeat(row.getAttribute('aria-level') - 1)}${row.querySelector('.rb-gitw-text').textContent}${row.getAttribute('aria-selected') === 'true' ? ' *' : ''}`));
+  const until = want => page.waitForFunction(want => [...document.querySelectorAll('.rb-gitc-shelf .rb-gitw-row')].map(row => row.querySelector('.rb-gitw-text').textContent).join() === want, want).catch(async () => assert.equal((await rows()).join(), want));
+  const click = (name, options) => page.click(`.rb-gitc-shelf .rb-gitw-row:has-text("${name}")`, options), told = () => page.evaluate(() => window.told.splice(0).map(item => { window.undo = item.links?.[0]?.run; return [item.kind, item.text, ...(item.links ?? []).map(link => link.title)]; }));
+  await until('Newest,Pair,Oldest,Recently Deleted'); assert.deepEqual(await rows(), ['Newest *', 'Pair', 'Oldest', 'Recently Deleted']);
+  // Rename…: a field in the row with the whole name chosen. Escape and an empty name change nothing; rows that come meanwhile wait.
+  await click('Pair'); await page.keyboard.press('F2'); await page.waitForSelector('.rb-gitw-edit');
+  assert.deepEqual(await page.$eval('.rb-gitw-edit', node => [node.value, node.selectionStart, node.selectionEnd, document.activeElement === node]), ['Pair', 0, 4, true]);
+  await page.keyboard.type('Other'); await page.keyboard.press('Escape'); await until('Newest,Pair,Oldest,Recently Deleted');
+  await page.keyboard.press('F2'); await page.keyboard.press('Delete'); await page.keyboard.press('Enter'); await until('Newest,Pair,Oldest,Recently Deleted');
+  await click('Pair', { button: 'right' }); await entry('Rename…').click(); await page.waitForSelector('.rb-gitw-edit'); await page.keyboard.type('Two files');
+  await page.evaluate(() => window.committing.reload()); assert.equal(await page.$eval('.rb-gitw-edit', node => node.value), 'Two files');
+  await page.keyboard.press('Enter'); await until('Newest,Two files,Oldest,Recently Deleted');
+  assert.deepEqual([(await rows())[1], await page.evaluate(() => document.activeElement.getAttribute('aria-label')), await told()], ['Two files *', 'Shelves', []]);
+  // Leaving the field keeps the name as well.
+  await page.keyboard.press('F2'); await page.keyboard.type('Pair'); await click('Oldest'); await until('Newest,Pair,Oldest,Recently Deleted');
+  // A file of a shelf goes to a deleted shelf of the same name, and the next file is chosen.
+  await click('Pair'); await page.keyboard.press('ArrowRight'); await click('App.java'); await page.keyboard.press('Delete');
+  await until('Newest,Pair,index.html,Oldest,Recently Deleted'); assert.deepEqual([(await rows())[2], await told()], ['  index.html *', [['info', 'One file deleted from the Shelf tab', 'Undo']]]);
+  assert.deepEqual(await texts('.rb-gitc-shelf-recycled .rb-gitw-detail'), ['1 file']);
+  await page.evaluate(() => window.undo()); await until('Newest,Pair,App.java,index.html,Oldest,Recently Deleted');
+  // Two shelves at once, and back.
+  await click('Newest'); await click('Oldest', { modifiers: ['Control'] }); await page.keyboard.press('Delete');
+  await until('Pair,App.java,index.html,Recently Deleted'); assert.deepEqual([(await rows())[0], await told()], ['Pair *', [['info', '2 shelves deleted from the Shelf tab', 'Undo']]]);
+  await page.evaluate(() => window.undo()); await until('Newest,Pair,App.java,index.html,Oldest,Recently Deleted');
+  // A shelf, by its menu; Restore is on below Recently Deleted only and puts the shelf at the top.
+  await click('Oldest', { button: 'right' }); assert.ok((await menu()).includes('-Restore')); await entry('Delete…').click();
+  await until('Newest,Pair,App.java,index.html,Recently Deleted'); assert.deepEqual([(await rows())[1], await told()], ['Pair *', [['info', "Shelf 'Oldest' deleted from the Shelf tab", 'Undo']]]);
+  await click('Recently Deleted'); await page.keyboard.press('ArrowRight'); await until('Newest,Pair,App.java,index.html,Recently Deleted,Oldest');
+  await click('Oldest', { button: 'right' }); assert.deepEqual((await menu()).filter(name => name.startsWith('-')), []); await entry('Restore').click();
+  await until('Oldest,Newest,Pair,App.java,index.html,Recently Deleted'); assert.deepEqual([(await rows())[0], await told()], ['Oldest *', []]);
+  // With Recently Deleted open the shelf shows there, but it isn't chosen: one more Delete takes the next one, not this one for good.
+  await page.keyboard.press('Delete'); await until('Newest,Pair,App.java,index.html,Recently Deleted,Oldest'); assert.equal((await rows())[0], 'Newest *'); await told();
+  // Below Recently Deleted it is gone for good, without a word.
+  await click('Oldest'); await page.keyboard.press('Delete'); await until('Newest,Pair,App.java,index.html,Recently Deleted');
+  assert.deepEqual([(await rows()).at(-1), await told(), (await shelf.list(shelfGit(item.root), item.root)).map(item => item.message)], ['Recently Deleted *', [], ['Newest', 'Pair']]);
+});
+
+test('Unstash…, Drop and Clear of the Stash tab', { skip: runtime.skip, timeout: 420000 }, async t => {
+  const item = await project(t), { git } = item, write = (file, text) => fs.writeFileSync(path.join(item.root, file), text);
+  for (const [name, isStaged] of [['One'], ['Two', true], ['Three'], ['Four']]) { write('src/App.java', `class App { int ${name.toLowerCase()}; }\n`); if (isStaged) { git('add', '.'); write('web/index.html', '<p>two</p>\n'); } git('stash', 'push', '-m', name); }
+  const { page, texts, menu, entry, calls } = await open(t, item);
+  await page.evaluate(() => {
+    const body = document.querySelector('.pane-body'), title = document.querySelector('.rb-tool-header-options');
+    window.told = []; window.host.notify = (kind, text, more) => window.told.push([kind, text, more]);
+    window.shown.header(title, false); for (const child of [...body.children]) child.remove();
+    window.committing = gitw.createGitCommitWindow(window.host, window.shown); window.committing.header(title, true); window.committing.attach(body);
+  });
+  await page.waitForFunction(() => document.querySelectorAll('.rb-gitw-tabs [role=tab]').length === 2); await page.evaluate(() => window.committing.open({ stash: true }));
+  const list = '.rb-gitc-stash-list .rb-gitw-row', files = '.rb-gitc-stash-files .rb-gitw-row', dialog = '.rb-gitd .rb-gitd-unstash', told = () => page.evaluate(() => window.told.splice(0));
+  const rows = () => page.$$eval(list, list => list.map(row => row.querySelector('.rb-gitw-text').textContent + (row.getAttribute('aria-selected') === 'true' ? ' *' : '')));
+  const until = want => page.waitForFunction(want => [...document.querySelectorAll('.rb-gitc-stash-list .rb-gitw-text')].map(node => node.textContent).join() === want, want).catch(async () => assert.equal((await rows()).join(), want));
+  const click = (name, options) => page.click(`${list}:has-text("${name}")`, options), primary = () => page.$eval('.rb-gitd .rb-dialog-primary', node => node.textContent + (node.disabled ? ' (off)' : ''));
+  const boxes = () => page.$$eval(`${dialog} input[type=checkbox]`, list => list.map(box => [box.checked, box.disabled]));
+  await until('Four,Three,Two,One');
+  // Several stashes: nothing to apply, and Delete does nothing.
+  await click('Four'); await click('Three', { modifiers: ['Control'] });
+  assert.deepEqual(await page.$$eval('.rb-gitc-stash-buttons button', list => list.map(button => button.disabled)), [true, true]);
+  await page.keyboard.press('Delete'); assert.equal(await page.$('.rb-gitd'), null);
+  await click('Three', { button: 'right' }); assert.deepEqual((await menu()).slice(0, 5), ['-Pop', '-Apply', '-Unstash…', '-Drop', 'Clear']); await page.keyboard.press('Escape');
+  // Drop asks first; the next stash is chosen.
+  await click('Four'); await page.keyboard.press('Delete'); await page.waitForSelector('.rb-gitd');
+  assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await texts('.rb-gitd .rb-gitd-text'), await texts('.rb-gitd .rb-dialog-actions button'), await page.evaluate(() => document.activeElement.textContent)], [['Remove Stash'], ['Take stash@{0} out of the list?\nFour'], ['Yes', 'No'], 'Yes']);
+  await page.click('.rb-gitd .rb-dialog-actions button:last-child'); assert.equal((await rows()).length, 4);
+  await click('Four', { button: 'right' }); await entry('Drop').click(); await page.waitForSelector('.rb-gitd'); await page.keyboard.press('Enter'); await until('Three,Two,One'); assert.deepEqual([(await rows())[0], await told()], ['Three *', []]);
+  // What was staged stands closed under a row of its own; its Show Diff compares the index.
+  await click('Two'); await page.waitForFunction(files => document.querySelectorAll(files).length === 6, files);
+  assert.deepEqual([(await texts('.rb-gitc-stash-files .rb-gitw-text')).at(-1), (await texts('.rb-gitc-stash-files .rb-gitw-detail')).at(-1)], ['Index on main', '1 file']);
+  await page.click(`${files}:last-child .rb-gitw-twisty`); await page.dblclick(`${files}:last-child`);
+  for (let wait = 0; wait < 50 && !calls.some(call => call[0] === 'vscode.diff'); wait++) await new Promise(done => setTimeout(done, 100));
+  const [, , compared] = calls.find(call => call[0] === 'vscode.diff'), index = git('rev-parse', 'stash@{1}^2'); assert.ok([`@${git('rev-parse', 'stash@{1}')}^2`, `@${index}`].some(ref => compared.endsWith(ref)), compared);
+  // Unstash…: a branch name turns the boxes off, the button says what happens, a name that exists isn't taken.
+  await click('Two', { button: 'right' }); await entry('Unstash…').click(); await page.waitForSelector(dialog);
+  assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await texts(`${dialog} .rb-gitd-label`), await texts(`${dialog} .rb-gitd-value`), await texts(`${dialog} .rb-dialog-choice-label`), await primary(), await page.evaluate(() => document.activeElement.type)],
+    [['Unstash Changes in work'], ['Current branch:', 'As new branch:'], ['main'], ['Pop stash', 'Reinstate index'], 'Apply Stash', 'text']);
+  await page.click(`${dialog} .rb-dialog-choice >> nth=0`); assert.equal(await primary(), 'Pop Stash');
+  await page.fill(`${dialog} input[type=text]`, 'main'); assert.deepEqual([await primary(), await boxes(), await texts('.rb-gitd .rb-gitd-error')], ['Branch (off)', [[true, true], [false, true]], ['There is a branch main already']]);
+  await page.fill(`${dialog} input[type=text]`, ''); assert.deepEqual([await primary(), await boxes()], ['Pop Stash', [[true, false], [false, false]]]);
+  await page.click(`${dialog} .rb-dialog-choice >> nth=0`); await page.click(`${dialog} .rb-dialog-choice >> nth=1`); await page.click('.rb-gitd .rb-dialog-primary');
+  await page.waitForFunction(() => window.told.length); assert.deepEqual([await told(), git('status', '--porcelain'), (await rows()).length], [[['info', 'Stash applied', 'Two']], 'M  src/App.java\n M web/index.html', 3]);
+  git('reset', '-q', '--hard');
+  await click('One'); await click('One', { button: 'right' }); await entry('Unstash…').click(); await page.waitForSelector(dialog); await page.fill(`${dialog} input[type=text]`, 'from-stash'); assert.equal(await primary(), 'Branch'); await page.keyboard.press('Enter');
+  await until('Three,Two'); assert.deepEqual([await told(), git('branch', '--show-current'), git('status', '--porcelain'), (await rows())[1]], [[['info', 'Stash applied to from-stash', 'One']], 'from-stash', 'M src/App.java', 'Two *']);
+  // Clear asks once for all of them; the window goes back to its name.
+  git('reset', '-q', '--hard'); await click('Two', { button: 'right' }); await entry('Clear').click(); await page.waitForSelector('.rb-gitd');
+  assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await texts('.rb-gitd .rb-gitd-text')], [['Remove All Stashes'], ["Remove all 2 stashes? They can't be brought back."]]);
+  await page.keyboard.press('Enter'); await page.waitForFunction(() => !document.querySelector('.rb-gitw-tabs [role=tab]')); assert.deepEqual([git('stash', 'list'), await told()], ['', []]);
 });
 
 test('Git > Patch: Create Patch from Local Changes writes the chosen changes, and Apply Patch puts them back or on a shelf', { skip: runtime.skip, timeout: 420000 }, async t => {

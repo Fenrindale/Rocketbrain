@@ -9,8 +9,10 @@ import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 // BEGIN ROCKETBRAIN GIT SHELF
 // The shelf of IntelliJ IDEA 2026.3 (docs/desktop-03800-git-shelf.md): the Shelve Changes window, the Shelf tab of the Commit tool
 // window and the Unshelve Changes window. The extension keeps the shelves in the Git folder of the repository (src/vcs/git-shelf.js).
+// Delete…, Restore, Rename… and Already Unshelved: docs/desktop-05450-stash-shelf.md.
 
-export interface GitShelf { id: string; message: string; date: number; files: GitFile[]; recycled: boolean }
+/** recycled: its files went back and left the shelf (Already Unshelved). deleted: it waits in Recently Deleted. */
+export interface GitShelf { id: string; message: string; date: number; files: GitFile[]; recycled: boolean; deleted?: boolean }
 type GitShelfAsk = <T>(op: string, details?: object) => Promise<T>;
 const shelfName = (file: string) => file.split('/').at(-1)!;
 const shelfStatus: Record<string, string> = { M: 'Modified', T: 'Modified', A: 'Added', C: 'Added', D: 'Deleted', R: 'Renamed' };
@@ -192,25 +194,26 @@ export function showGitApplyPatch(host: GitWindowHost, first: GitPatchRead, requ
 	});
 }
 
-// The Shelf tab: the shelves, newest first, with their files, and Recently Deleted for the ones all of whose files went back.
+// The Shelf tab: the shelves, newest first, with their files, and Recently Deleted. Those whose files went back show with Already Unshelved.
 // The options of the Shelf tab stay with the options of the Git tool window; remove is the box of Unshelve Changes and of
 // Settings | Version Control | Shelf, which are one setting.
 export function createGitShelfPane(host: GitWindowHost, request: GitShelfAsk, settings: { lists(): readonly GitChangelist[]; module(): string | undefined; root(): string; option(name: string, value?: unknown): unknown;
 	when(date: number): string; remove(value?: boolean): Promise<boolean>; done(): Promise<void> }) {
 	const document = host.root.ownerDocument, node = gitPart(document, 'div', 'rb-gitc-shelf'), tools = gitPart(document, 'div', 'rb-gitw-tools rb-gitc-shelf-tools');
 	let shelves: GitShelf[] = [];
-	const closed = new Set<string>(), seen = new Set<string>();
+	const closed = new Set<string>(['recycled']), seen = new Set<string>();
 	const ask: GitShelfAsk = (op, details) => Promise.resolve().then(() => request(op, details));
 	const saved = (name: string) => settings.option(name) === true;
-	const shelfRow = (shelf: GitShelf): GitTreeRow => ({ key: `shelf:${shelf.id}`, text: shelf.message, detail: `${gitCount(shelf.files.length, 'file')}, ${settings.when(shelf.date)}`, icon: 'archive', data: shelf, className: 'rb-gitc-shelf-row',
+	const shelfRow = (shelf: GitShelf): GitTreeRow => ({ key: `shelf:${shelf.id}`, text: shelf.message, detail: `${gitCount(shelf.files.length, 'file')}, ${settings.when(shelf.date)}`, icon: 'archive', data: shelf, className: `rb-gitc-shelf-row${shelf.recycled ? ' rb-gitc-shelf-applied' : ''}`,
 		rows: gitFileRows(shelf.files, { id: `shelf:${shelf.id}:`, directory: saved('shelfDirectory'), module: saved('shelfModule') && host.mode() === 'java' ? settings.module() : undefined })
 			.map(function own(row): GitTreeRow { return { ...row, ...row.rows ? { rows: row.rows.map(own) } : { data: { shelf, file: row.data } } }; }) });
 	const top = (): GitTreeRow[] => {
-		const live = shelves.filter(shelf => !shelf.recycled), gone = shelves.filter(shelf => shelf.recycled);
+		const live = shelves.filter(isListed), gone = shelves.filter(shelf => shelf.deleted), count = gone.reduce((sum, shelf) => sum + shelf.files.length, 0);
 		// A shelf starts closed, as the original's does.
 		for (const shelf of shelves) if (!seen.has(shelf.id)) { seen.add(shelf.id); closed.add(`shelf:${shelf.id}`); }
-		return [...live.map(shelfRow), { key: 'recycled', text: 'Recently Deleted', className: 'rb-gitc-shelf-recycled', ...gone.length ? { rows: gone.map(shelfRow) } : {} }];
+		return [...live.map(shelfRow), { key: 'recycled', text: 'Recently Deleted', className: 'rb-gitc-shelf-recycled', ...gone.length ? { detail: gitCount(count, 'file'), rows: gone.map(shelfRow) } : {} }];
 	};
+	const isListed = (shelf: GitShelf) => !shelf.deleted && (!shelf.recycled || saved('shelfApplied'));
 	// What the rows chosen point at: one shelf and its files; a shelf row, or rows of no file, stand for all of its files.
 	const target = (): { shelf: GitShelf; files: GitFile[] } | undefined => {
 		let shelf: GitShelf | undefined, whole = false; const files = new Set<GitFile>();
@@ -222,11 +225,50 @@ export function createGitShelfPane(host: GitWindowHost, request: GitShelfAsk, se
 		}
 		return shelf && { shelf, files: whole || !files.size ? shelf.files : [...files] };
 	};
+	// The same for several shelves: Delete… and Restore take all of them.
+	const targets = (): { shelf: GitShelf; files: GitFile[] }[] => {
+		const found = new Map<GitShelf, Set<GitFile>>(), add = (shelf: GitShelf, files: readonly GitFile[]) => { const own = found.get(shelf) ?? new Set(); found.set(shelf, own); for (const file of files) own.add(file); };
+		for (const row of tree.picked()) if (row.key !== 'recycled') for (const item of shelfAll(row)) { const data = item.data as GitShelf | { shelf: GitShelf; file: GitFile } | undefined; if (data && 'file' in data) add(data.shelf, [data.file]); else if (data) add(data, data.files); }
+		return [...found].map(([shelf, files]) => ({ shelf, files: [...files] }));
+	};
+	const change = async (op: string, details: object, title: string): Promise<{ back?: object[] } | undefined> => {
+		let result: { back?: object[] } | undefined; try { result = await ask<{ back?: object[] } | undefined>(op, details) ?? {}; } catch (failure) { fail(title)(failure); }
+		await settings.done(); return result;
+	};
+	type Chosen = ReturnType<typeof targets>[number];
+	const isWhole = (item: Chosen) => item.files.length === item.shelf.files.length;
+	// What to choose when these are gone: the next file of the shelf, or the next shelf of the same part of the tree, then the one before.
+	const neighbour = (chosen: readonly Chosen[]): string => {
+		const whole = chosen.find(isWhole), [{ shelf, files }] = chosen, own = (row: GitTreeRow) => row.data as Partial<GitShelf & { shelf: GitShelf; file: GitFile }> | undefined;
+		const rows = tree.rows().filter(row => whole ? own(row)?.files && !!own(row)!.deleted === !!whole.shelf.deleted : own(row)?.shelf === shelf);
+		const isGone = (row: GitTreeRow) => whole ? chosen.some(item => item.shelf === row.data && isWhole(item)) : files.includes(own(row)!.file!), at = Math.max(0, rows.findIndex(isGone)), isLeft = (row: GitTreeRow) => !isGone(row);
+		return (rows.slice(at).find(isLeft) ?? rows.slice(0, at).reverse().find(isLeft))?.key ?? 'recycled';
+	};
+	// Delete…: a shelf, or some files of one, goes to Recently Deleted, from where Undo brings it back; what is there already goes for good.
+	const remove = async () => {
+		const chosen = targets(); if (!chosen.length) return;
+		const next = neighbour(chosen), moved = chosen.filter(item => !item.shelf.deleted);
+		const result = await change('shelfDelete', { items: chosen.map(item => ({ id: item.shelf.id, ...isWhole(item) ? {} : { paths: item.files.map(file => file.path) } })) }, 'The shelf could not be deleted');
+		// The deleted shelf may still be there, below Recently Deleted; one more Delete must not take it for good.
+		if (!result) return; tree.select(next); draw();
+		if (!moved.length || !result.back?.length) return;
+		const whole = moved.filter(isWhole), files = moved.filter(item => !isWhole(item)).reduce((sum, item) => sum + item.files.length, 0), { back } = result;
+		const text = [...files ? [files === 1 ? 'One file' : `${files} files`] : [], ...whole.length === 1 ? [`Shelf '${whole[0].shelf.message}'`] : whole.length ? [`${whole.length} shelves`] : []].join(' and ');
+		host.notify('info', `${text} deleted from the Shelf tab`, undefined, [{ title: 'Undo', run: () => void change('shelfUndo', { back }, 'Undo failed') }]);
+	};
+	const restore = async () => {
+		const ids = targets().filter(item => item.shelf.deleted).map(item => item.shelf.id); if (!ids.length || !await change('shelfRestore', { ids }, 'The shelf could not be restored')) return;
+		tree.select(`shelf:${ids[0]}`); draw();
+	};
+	const rename = async () => {
+		const [found, other] = targets(); if (!found || other) return;
+		const key = `shelf:${found.shelf.id}`; tree.select(key); const message = await tree.edit(key); if (message) await change('shelfRename', { id: found.shelf.id, message }, 'The shelf could not be renamed');
+	};
 	const fail = (title: string) => (failure: unknown) => host.notify('error', title, (failure as Error).message);
 	// The first chosen file, with the others behind it: Compare Next File goes on through them.
 	const showDiff = (tab = false, local = false) => { const found = target(), request = found && gitThrough(found.files, found.shelf.files, file => ({ id: found.shelf.id, path: file.path, local })); if (request) void ask('shelfDiff', { ...request, tab }).catch(fail('The file could not be compared')); };
 	const unshelve = async (silently: boolean) => {
-		const found = target(); if (!found || found.shelf.recycled) return;
+		const found = target(); if (!found) return;
 		const remove = await settings.remove().catch(() => false);
 		const choice = silently ? { paths: found.files.map(file => file.path), remove, list: undefined } : await showGitUnshelve(host, found.shelf, { lists: settings.lists(), module: settings.module(), picked: found.files.length === found.shelf.files.length ? [] : found.files.map(file => file.path), remove,
 			diff: file => void ask('shelfDiff', { id: found.shelf.id, path: file.path }).catch(fail('The file could not be compared')) });
@@ -255,12 +297,12 @@ export function createGitShelfPane(host: GitWindowHost, request: GitShelfAsk, se
 	};
 	const menu = (point: { x: number; y: number }) => {
 		const found = target(); if (!found) return;
-		const row = (title: string, run?: () => void, key?: string): RecordedMenuEntry => ({ title, ...run ? { run } : {}, ...key ? { key } : {} }), live = !found.shelf.recycled;
-		host.menu(point, 'Shelf', [row('Unshelve…', live ? () => void unshelve(false) : undefined, 'Ctrl+Shift+U'), row('Restore'), row('Show Diff', () => showDiff(), 'Ctrl+D'), row('Show Diff in a New Tab', () => showDiff(true)),
-			row('Compare with Local', () => showDiff(false, true)), row('Create Patch…', () => void createPatch()), row('Copy as Patch to Clipboard', () => void copyPatch()), row('Import Patches…', () => void importPatches()), '-', row('Rename…', undefined, 'F2'), row('Delete…', undefined, 'Delete')]);
+		const row = (title: string, run?: () => void, key?: string): RecordedMenuEntry => ({ title, ...run ? { run } : {}, ...key ? { key } : {} }), chosen = targets();
+		host.menu(point, 'Shelf', [row('Unshelve…', () => void unshelve(false), 'Ctrl+Shift+U'), row('Restore', chosen.every(item => item.shelf.deleted) ? () => void restore() : undefined), row('Show Diff', () => showDiff(), 'Ctrl+D'), row('Show Diff in a New Tab', () => showDiff(true)),
+			row('Compare with Local', () => showDiff(false, true)), row('Create Patch…', () => void createPatch()), row('Copy as Patch to Clipboard', () => void copyPatch()), row('Import Patches…', () => void importPatches()), '-', row('Rename…', chosen.length === 1 ? () => void rename() : undefined, 'F2'), row('Delete…', () => void remove(), 'Delete')]);
 	};
-	const group = (name: 'shelfDirectory' | 'shelfModule') => { settings.option(name, !saved(name)); draw(); };
-	const ready = () => { const found = target(); silent.disabled = !found || found.shelf.recycled; };
+	const group = (name: 'shelfDirectory' | 'shelfModule' | 'shelfApplied') => { settings.option(name, !saved(name)); draw(); };
+	const ready = () => { silent.disabled = !target(); };
 	const tree = createGitTree(document, { label: 'Shelves', many: true, closed, menu: (_rows, point) => menu(point), select: () => ready(),
 		open: row => { if ((row.data as { file?: GitFile } | undefined)?.file) showDiff(); },
 		key: event => {
@@ -268,19 +310,20 @@ export function createGitShelfPane(host: GitWindowHost, request: GitShelfAsk, se
 			if (key === 'u' && event.ctrlKey && event.shiftKey && plain) { void unshelve(false); return true; }
 			if (event.code === 'KeyU' && event.ctrlKey && event.altKey && !event.shiftKey && !event.metaKey) { void unshelve(true); return true; }
 			if (key === 'd' && event.ctrlKey && !event.shiftKey && plain) { showDiff(); return true; }
+			if ((event.key === 'Delete' || event.key === 'F2') && !event.ctrlKey && !event.shiftKey && plain) { if (event.key === 'F2') void rename(); else void remove(); return true; }
 			if (event.ctrlKey && event.altKey && !event.shiftKey && (event.code === 'KeyP' || event.code === 'KeyM' && host.mode() === 'java')) { group(event.code === 'KeyP' ? 'shelfDirectory' : 'shelfModule'); return true; }
 			return false;
 		} });
 	const silent = gitButton(document, 'export', 'Unshelve Silently', () => void unshelve(true));
 	tools.append(silent, gitButton(document, 'eye', 'View Options', button => {
-		const box = button.getBoundingClientRect(), flag = (title: string, name: 'shelfDirectory' | 'shelfModule', key: string) => ({ title, key, checked: saved(name), stay: true, run: () => group(name) });
-		host.menu({ x: box.left, y: box.bottom + 2 }, 'View Options', [{ caption: 'Group By' }, flag('Directory', 'shelfDirectory', 'Ctrl+Alt+P'), ...host.mode() === 'java' ? [flag('Module', 'shelfModule', 'Ctrl+Alt+M')] : [], { caption: 'Show' }, { title: 'Already Unshelved', checked: false }]);
+		const box = button.getBoundingClientRect(), flag = (title: string, name: 'shelfDirectory' | 'shelfModule' | 'shelfApplied', key?: string) => ({ title, ...key ? { key } : {}, checked: saved(name), stay: true, run: () => group(name) });
+		host.menu({ x: box.left, y: box.bottom + 2 }, 'View Options', [{ caption: 'Group By' }, flag('Directory', 'shelfDirectory', 'Ctrl+Alt+P'), ...host.mode() === 'java' ? [flag('Module', 'shelfModule', 'Ctrl+Alt+M')] : [], { caption: 'Show' }, flag('Already Unshelved', 'shelfApplied')]);
 	}), gitButton(document, 'expand-all', 'Expand All', () => tree.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => tree.setAll(false)));
 	const draw = () => { tree.show(top()); ready(); };
 	const list = gitPart(document, 'div', 'rb-gitc-shelf-list'); list.append(tree.node); node.append(tools, list);
 	return {
 		node,
-		show(found: GitShelf[]) { const first = !shelves.length; shelves = found; draw(); if (first && found.length && !tree.picked().length) tree.select(`shelf:${found.find(shelf => !shelf.recycled)?.id ?? found[0].id}`); draw(); },
+		show(found: GitShelf[]) { const first = !shelves.length; shelves = found; draw(); if (first && found.length && !tree.picked().length) tree.select(`shelf:${found.find(isListed)?.id}`); draw(); },
 		// After Shelve Changes the new shelf is the chosen row.
 		choose(id: string) { tree.select(`shelf:${id}`); draw(); },
 		focus() { tree.node.focus(); },

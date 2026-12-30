@@ -322,7 +322,9 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       const files = data.parseFiles(await data.git(repo.root, ['diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', commit + '^1', commit, '--']));
       const third = (await actions.git(repo.root, ['rev-parse', '-q', '--verify', commit + '^3'], { allow: [1, 128], quiet: true })).out.trim();
       const untracked = third ? (await data.git(repo.root, ['ls-tree', '-r', '-z', '--name-only', third])).split('\0').filter(Boolean).slice(0, UNVERSIONED_LIMIT) : [];
-      return { id: commit, files, untracked, untrackedId: third || null };
+      // What was staged: the second parent holds the index.
+      const index = data.parseFiles(await data.git(repo.root, ['diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', commit + '^1', commit + '^2', '--']));
+      return { id: commit, files, index, untracked, untrackedId: third || null };
     },
     // The Shelf tab of the Commit tool window and the Shelve Changes and Unshelve Changes windows (docs/desktop-03800-git-shelf.md).
     async shelves({ key }) { const repo = await repository(key); return shelf.list((args, options) => actions.git(repo.root, args, options), repo.root); },
@@ -344,6 +346,11 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       }
       finally { notify('changes', { key }); notify('repository', { key }); }
     },
+    // Delete… and its Undo, Restore and Rename… of the Shelf tab.
+    async shelfDelete({ key, items }) { const repo = await repository(key); return shelf.remove(runner(repo.root), repo.root, { items }); },
+    async shelfUndo({ key, back }) { const repo = await repository(key); await shelf.takeBack(runner(repo.root), repo.root, { back }); },
+    async shelfRestore({ key, ids }) { const repo = await repository(key); await shelf.restore(runner(repo.root), repo.root, { ids }); },
+    async shelfRename({ key, id, message }) { const repo = await repository(key); await shelf.rename(runner(repo.root), repo.root, { id, message }); },
     // Show Diff: the file of the commit the shelf was made on beside the file kept on the shelf. Compare with Local: the kept file
     // beside the file as it is now.
     async shelfDiff(request) {
@@ -467,7 +474,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       if (!Object.hasOwn(actions, name) || ['git', 'unmerged', 'currentBranch', 'commitOf'].includes(name)) throw Error(`Unknown action ${name}`);
       if (TAKES_FILES.actions.has(name)) await save(repo.root, name === 'commitFiles' && Array.isArray(args.paths) ? args.paths.filter(file => typeof file === 'string') : [], args.how === 'force' || args.how === 'reset' || /^(?:rollback|reset|abort)$/.test(name));
       try { return await actions[name](repo.root, args) ?? {}; }
-      finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision|worktrees|conflicts|mergeVersions)$/.test(name)) notify('repository', { key }); if (/^(?:add|ignore|rollback|commitFiles|stash|unstash|acceptConflict|saveMerge|writeMerge|resolveSimple|abort)$/.test(name)) notify('changes', { key }); }
+      finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision|worktrees|conflicts|mergeVersions)$/.test(name)) notify('repository', { key }); if (/^(?:add|ignore|rollback|commitFiles|stash|unstash|dropStash|clearStashes|acceptConflict|saveMerge|writeMerge|resolveSimple|abort)$/.test(name)) notify('changes', { key }); }
     },
   };
 

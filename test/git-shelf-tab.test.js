@@ -31,7 +31,7 @@ test('Shelve Changes keeps the chosen changes apart and gives the files of HEAD 
   assert.deepEqual(status(repo), ['w M Keep.txt']);
   assert.equal(await repo.read('Plan.txt'), 'one\ntwo\n');
   const [one] = await shelf.list(git, repo.root);
-  assert.deepEqual({ ...one, id: typeof one.id }, { id: 'string', message: 'Plans for later', date: Date.UTC(2026, 0, 3), files, recycled: false });
+  assert.deepEqual({ ...one, id: typeof one.id }, { id: 'string', message: 'Plans for later', date: Date.UTC(2026, 0, 3), files, recycled: false, deleted: false });
   // The shelf is in the Git folder, out of the working tree.
   assert.ok((await fs.stat(path.join(repo.root, '.git', shelf.FOLDER, one.id, 'changes.patch'))).size > 0);
   // The kept copy of a file and the commit it stands beside.
@@ -42,19 +42,21 @@ test('Shelve Changes keeps the chosen changes apart and gives the files of HEAD 
   // The patch of one file of the shelf.
   const part = await shelf.patchOf(git, repo.root, { id: one.id, paths: ['Plan.txt'] });
   assert.match(part, /^diff --git a\/Plan.txt b\/Plan.txt/); assert.doesNotMatch(part, /New\.txt/);
-  // Unshelve of some files keeps the shelf as it is; the rest comes back later and the shelf is recycled.
+  // Unshelve of some files keeps the shelf as it is; the rest comes back later and the shelf is already unshelved.
   assert.deepEqual(await shelf.unshelve(git, repo.root, { id: one.id, paths: ['Plan.txt', 'New.txt'] }), { count: 2 });
   assert.deepEqual(status(repo), ['i A New.txt', 'w M Keep.txt', 'w M Plan.txt']);
   assert.equal((await shelf.list(git, repo.root))[0].files.length, 4);
   await shelf.unshelve(git, repo.root, { id: one.id, paths: ['bin/blob.dat', 'Old.txt'], remove: true });
   assert.deepEqual(status(repo), ['i A New.txt', 'w D Old.txt', 'w M Keep.txt', 'w M Plan.txt', 'w M bin/blob.dat']);
   assert.deepEqual([...await fs.readFile(path.join(repo.root, 'bin/blob.dat'))], [0, 1, 2, 254, 7]);
-  const [after] = await shelf.list(git, repo.root);
-  assert.deepEqual([after.recycled, after.files.map(file => file.path)], [false, ['Plan.txt', 'New.txt']]);
-  // With those two given back to HEAD, the rest comes back too and the shelf goes to Recently Deleted.
+  // The two files that went back are in a shelf of their own now, already unshelved; the first one keeps its time.
+  const both = await shelf.list(git, repo.root);
+  assert.deepEqual(both.map(item => [item.message, item.recycled, item.deleted, item.files.map(file => file.path)]), [['Plans for later', true, false, ['bin/blob.dat', 'Old.txt']], ['Plans for later', false, false, ['Plan.txt', 'New.txt']]]);
+  assert.deepEqual([both[1].id, both[1].date], [one.id, Date.UTC(2026, 0, 3)]);
+  // With those two given back to HEAD, the rest comes back too and the shelf is already unshelved as a whole.
   repo.git('rm', '-q', '-f', '--', 'New.txt'); repo.git('checkout', 'HEAD', '--', 'Plan.txt');
   await shelf.unshelve(git, repo.root, { id: one.id, remove: true });
-  assert.deepEqual([(await shelf.list(git, repo.root))[0].recycled, await repo.read('New.txt')], [true, 'new\n']);
+  assert.deepEqual([(await shelf.list(git, repo.root)).map(item => item.recycled), await repo.read('New.txt')], [[true, true], 'new\n']);
 });
 
 test('a shelf comes back on a file that changed since, and refuses what conflicts', async t => {

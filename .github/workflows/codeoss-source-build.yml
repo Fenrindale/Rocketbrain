@@ -150,6 +150,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Number or date formats of the data editor failed.' }
           node --test --test-concurrency=2 test/bundled-font.test.js test/webview-frame.test.js test/java-inspector-requests.test.js
           if ($LASTEXITCODE -ne 0) { throw 'The editor font or the Lombok of the app failed.' }
+          node --test --test-concurrency=2 test/git-shelf-delete.test.js test/git-shelf-tab.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'Deleting and bringing back in Stash or Shelf failed.' }
           node --test --test-concurrency=3 test/outline-contents.test.js test/schema-erd.test.js test/row-commands.test.js test/sqlite-profile-tree.test.js test/search-everywhere-popup.test.js test/source-passwords-commands.test.js test/breakpoint-look.test.js
           if ($LASTEXITCODE -ne 0) { throw 'Saved database structure, search or Java breakpoint checks failed.' }
           node --test --test-concurrency=3 test/connection-attempts.test.js test/h2-provider.test.js test/source-password-places.test.js test/postgresql-password-store.test.js test/postgresql-grid.test.js test/postgresql-names.test.js test/mysql-console-changes.test.js test/catalog-refresh.test.js test/catalog-origin.test.js test/chosen-row.test.js test/equal-schemas.test.js test/sql-console-reads-workbench.test.js test/several-sources-window.test.js test/source-contents-two-windows.test.js

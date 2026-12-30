@@ -9,6 +9,7 @@ const path = require('node:path');
 const FOLDER = 'rocketbrain-shelf', SHELF_LIMIT = 500;
 const unique = list => [...new Set(list)];
 const namesOf = files => unique(files.flatMap(file => file.previous ? [file.previous, file.path] : [file.path]));
+const newId = now => `${now.toString(36)}-${Math.floor(Math.random() * 36 ** 6).toString(36)}`;
 const safeId = id => typeof id === 'string' && /^[0-9a-z]+-[0-9a-z]+$/.test(id);
 
 // git: (args, options) => Promise<{ out }> for what changes the repository; root: the folder of the repository.
@@ -24,12 +25,25 @@ async function readShelf(folder, id) {
 }
 const writeShelf = (folder, meta) => fs.writeFile(path.join(folder, meta.id, 'shelf.json'), JSON.stringify(meta, null, 1));
 
-// The shelves, newest first; the ones all of whose files were brought back and taken off the shelf are recycled (Recently Deleted).
+// Some files of a shelf in a shelf of their own with the same message, because they went back or were deleted. The first one keeps the others and its time.
+async function splitShelf(folder, meta, chosen, state) {
+  const { date } = state, id = newId(date), place = path.join(folder, id), from = path.join(folder, meta.id);
+  await fs.mkdir(path.join(place, 'after'), { recursive: true });
+  try {
+    await fs.copyFile(path.join(from, 'changes.patch'), path.join(place, 'changes.patch'));
+    for (const { after } of chosen) if (after !== null && after !== undefined) await fs.copyFile(path.join(from, 'after', after), path.join(place, 'after', after));
+    await writeShelf(folder, { ...meta, id, files: chosen, part: true, ...state });
+    await writeShelf(folder, { ...meta, files: meta.files.filter(file => !chosen.includes(file)), part: true });
+  } catch (error) { await fs.rm(place, { recursive: true, force: true }); throw error; }
+  return id;
+}
+
+// The shelves, newest first. recycled: all of its files went back and left the shelf (Already Unshelved). deleted: it waits in Recently Deleted.
 async function list(git, root) {
   const folder = await folderOf(git, root), shelves = [];
   for (const name of (await fs.readdir(folder).catch(() => [])).filter(safeId).slice(0, SHELF_LIMIT)) {
     const meta = await readShelf(folder, name).catch(() => null);
-    if (meta) shelves.push({ id: meta.id, message: meta.message, date: meta.date, files: meta.files.map(({ status, path: file, previous }) => ({ status, path: file, ...previous ? { previous } : {} })), recycled: !!meta.recycled });
+    if (meta) shelves.push({ id: meta.id, message: meta.message, date: meta.date, files: meta.files.map(({ status, path: file, previous }) => ({ status, path: file, ...previous ? { previous } : {} })), recycled: !!meta.recycled, deleted: !!meta.deleted });
   }
   return shelves.sort((a, b) => b.date - a.date);
 }
@@ -40,7 +54,7 @@ async function shelve(git, root, { files, message, now = Date.now() }) {
   const text = String(message ?? '').trim(); if (!text) throw Error('Specify the name of the shelf.');
   const base = (await git(['rev-parse', '-q', '--verify', 'HEAD^{commit}'], { allow: [1, 128], quiet: true })).out.trim();
   if (!base) throw Error('Shelve needs a commit to start from.');
-  const folder = await folderOf(git, root), id = `${now.toString(36)}-${Math.floor(Math.random() * 36 ** 6).toString(36)}`, place = path.join(folder, id), names = namesOf(files);
+  const folder = await folderOf(git, root), id = newId(now), place = path.join(folder, id), names = namesOf(files);
   await fs.mkdir(path.join(place, 'after'), { recursive: true });
   try {
     // The patch goes straight to its file, so the bytes of the files stay as they are.
@@ -63,8 +77,8 @@ async function shelve(git, root, { files, message, now = Date.now() }) {
 }
 
 // Unshelve: the patch of the chosen files goes on the working tree; a file the shelf added is added to Git again. With remove, the
-// files brought back leave the shelf, and a shelf left without files is recycled.
-async function unshelve(git, root, { id, paths, remove = false }) {
+// files brought back leave the shelf for one that is recycled; when all of them do, the shelf itself is. A deleted shelf stays where it is.
+async function unshelve(git, root, { id, paths, remove = false, now = Date.now() }) {
   const folder = await folderOf(git, root), meta = await readShelf(folder, id);
   const chosen = meta.files.filter(file => !Array.isArray(paths) || paths.includes(file.path));
   if (!chosen.length) throw Error('Select the changes to unshelve.');
@@ -80,12 +94,55 @@ async function unshelve(git, root, { id, paths, remove = false }) {
   }
   const added = namesOf(chosen.filter(file => file.status === 'A' || file.previous));
   if (added.length) await git(['add', '--', ...added]);
-  if (remove) {
-    const left = meta.files.filter(file => !chosen.includes(file));
-    if (left.length) meta.files = left; else meta.recycled = true;
-    await writeShelf(folder, meta);
+  if (remove && !meta.recycled && !meta.deleted) {
+    if (chosen.length < meta.files.length) await splitShelf(folder, meta, chosen, { recycled: true, date: now }); else await writeShelf(folder, { ...meta, recycled: true, date: now });
   }
   return { count: chosen.length };
+}
+
+// Delete… of the Shelf tab: items are shelves, with paths only some of their files. They go to Recently Deleted, and what is there already goes for good. back is
+// what Undo needs.
+async function remove(git, root, { items, now = Date.now() }) {
+  const folder = await folderOf(git, root), found = [], back = [];
+  if (!Array.isArray(items) || !items.length) throw Error('Select a shelf.');
+  for (const { id, paths } of items) {
+    const meta = await readShelf(folder, id), chosen = meta.files.filter(file => !Array.isArray(paths) || paths.includes(file.path));
+    if (!chosen.length) throw Error('Select the files to delete.');
+    found.push({ meta, chosen, isWhole: chosen.length === meta.files.length });
+  }
+  for (const { meta, chosen, isWhole } of found) {
+    if (meta.deleted) {
+      if (isWhole) { await fs.rm(path.join(folder, meta.id), { recursive: true, force: true }); continue; }
+      await writeShelf(folder, { ...meta, files: meta.files.filter(file => !chosen.includes(file)), part: true });
+      for (const { after } of chosen) if (after !== null && after !== undefined) await fs.rm(path.join(folder, meta.id, 'after', after), { force: true });
+    } else if (isWhole) { await writeShelf(folder, { ...meta, deleted: true, date: now }); back.push({ id: meta.id, date: meta.date }); }
+    else back.push({ id: await splitShelf(folder, meta, chosen, { deleted: true, date: now }), date: meta.date, from: meta.id, order: meta.files.map(file => file.path) });
+  }
+  return { back };
+}
+// Undo of it: the shelves with the time they had. Files go back into the shelf they came from, while that is there.
+async function takeBack(git, root, { back }) {
+  const folder = await folderOf(git, root);
+  for (const { id, date, from, order = [] } of Array.isArray(back) ? back : []) {
+    const meta = await readShelf(folder, id).catch(() => undefined); if (!meta?.deleted) continue;
+    const home = from === undefined ? undefined : await readShelf(folder, from).catch(() => undefined);
+    if (home && !home.deleted && !home.recycled === !meta.recycled) {
+      const files = [...home.files, ...meta.files].sort((a, b) => order.indexOf(a.path) - order.indexOf(b.path));
+      await writeShelf(folder, { ...home, files }); await fs.rm(path.join(folder, id), { recursive: true, force: true });
+    } else await writeShelf(folder, { ...meta, deleted: false, date: Number.isFinite(date) ? date : meta.date });
+  }
+}
+// Restore: out of Recently Deleted, as the newest of the shelves.
+async function restore(git, root, { ids, now = Date.now() }) {
+  const folder = await folderOf(git, root), found = [];
+  for (const id of Array.isArray(ids) ? ids : []) found.push(await readShelf(folder, id));
+  if (!found.length || found.some(meta => !meta.deleted)) throw Error('Select a deleted shelf.');
+  for (const meta of found) await writeShelf(folder, { ...meta, deleted: false, date: now });
+}
+async function rename(git, root, { id, message }) {
+  const folder = await folderOf(git, root), meta = await readShelf(folder, id), text = String(message ?? '').trim();
+  if (!text) throw Error('Specify the name of the shelf.');
+  await writeShelf(folder, { ...meta, message: text });
 }
 
 // A patch put on a commit in an index of its own, so that the working tree and the index of the repository stay as they are.
@@ -116,7 +173,7 @@ async function importPatch(git, root, { file, paths, message, now = Date.now() }
   const text = String(message ?? '').trim() || path.basename(file).replace(/\.[^.]*$/, '') || 'Patch';
   const base = (await git(['rev-parse', '-q', '--verify', 'HEAD^{commit}'], { allow: [1, 128], quiet: true })).out.trim();
   if (!base) throw Error('Import to Shelf needs a commit to start from.');
-  const folder = await folderOf(git, root), id = `${now.toString(36)}-${Math.floor(Math.random() * 36 ** 6).toString(36)}`, place = path.join(folder, id);
+  const folder = await folderOf(git, root), id = newId(now), place = path.join(folder, id);
   const only = Array.isArray(paths) ? paths.map(name => `--include=${name.replace(/([*?[\\])/g, '\\$1')}`) : [];
   await fs.mkdir(path.join(place, 'after'), { recursive: true });
   try {
@@ -148,7 +205,7 @@ async function shelfPatch(git, root, { id, paths, file, reverse = false }) {
   if (to !== undefined && !path.isAbsolute(to)) throw Error('Enter the file of the patch.');
   const chosen = meta.files.filter(item => !Array.isArray(paths) || paths.includes(item.path));
   if (!chosen.length) throw Error('Select the changes to put in the patch.');
-  const only = Array.isArray(paths) ? namesOf(chosen).map(name => `--include=${name.replace(/([*?[\\])/g, '\\$1')}`) : [];
+  const only = Array.isArray(paths) || meta.part ? namesOf(chosen).map(name => `--include=${name.replace(/([*?[\\])/g, '\\$1')}`) : [];
   return withIndex(git, folder, { base: meta.base, patch: path.join(folder, id, 'changes.patch'), only, what: 'The patch of the shelf could not be read.' }, async extra => {
     const { out } = await git(['diff', '--cached', '--binary', '--find-renames', '--no-ext-diff', '--no-color', ...reverse ? ['-R'] : [], ...to ? [`--output=${to}`] : [], meta.base], { extra, quiet: true });
     return to ? { file: to } : { text: out };
@@ -165,7 +222,8 @@ async function fileOf(git, root, { id, path: file }) {
 // The patch of a shelf, or of some of its files: the parts of the stored patch for those files.
 async function patchOf(git, root, { id, paths }) {
   const folder = await folderOf(git, root), meta = await readShelf(folder, id), text = await fs.readFile(path.join(folder, id, 'changes.patch'), 'utf8');
-  if (!Array.isArray(paths)) return text;
+  // Files left this shelf, but its patch still has them.
+  if (!Array.isArray(paths)) return meta.part ? (await shelfPatch(git, root, { id })).text : text;
   const wanted = new Set(namesOf(meta.files.filter(file => paths.includes(file.path))));
   return text.split(/(?=^diff --git )/m).filter(part => { const head = /^diff --git a\/(.+?) b\/(.+?)$/m.exec(part); return head && (wanted.has(head[1]) || wanted.has(head[2])); }).join('');
 }
@@ -177,4 +235,4 @@ async function readKept(file) {
   return fs.readFile(file, 'utf8');
 }
 
-module.exports = { FOLDER, list, shelve, unshelve, importPatch, shelfPatch, fileOf, patchOf, readKept, namesOf };
+module.exports = { FOLDER, list, shelve, unshelve, remove, takeBack, restore, rename, importPatch, shelfPatch, fileOf, patchOf, readKept, namesOf };

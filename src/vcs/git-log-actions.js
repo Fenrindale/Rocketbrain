@@ -10,6 +10,7 @@ const { spawn } = require('node:child_process');
 const conflicts = require('./git-conflicts');
 
 const ID = /^[0-9a-f]{40,64}$/;
+const STASHES_CHANGED = 'The stashes changed. Look at the list again.';
 const LIMIT = 4 * 1024 * 1024;
 // The options of the Git menu's Pull… and Merge… dialogs and the pairs that do not go together (desktop/workbench/rocketbrainGitMenus.ts).
 const PULL = Object.freeze({ options: ['--rebase', '--ff-only', '--no-ff', '--squash', '--no-commit', '--no-verify'],
@@ -109,6 +110,12 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
     const { code } = await git(root, ['check-ref-format', 'refs/tags/' + name], { allow: [1, 128], quiet: true });
     if (code) throw new GitFailure(`Invalid tag name: ${name}`);
     return name;
+  }
+  // A stash is named by its place and its commit, so that a list that changed meanwhile is noticed.
+  async function stashAt(root, ref, id) {
+    if (typeof ref !== 'string' || !/^stash@\{\d{1,6}\}$/.test(ref) || typeof id !== 'string' || !ID.test(id)) throw new GitFailure('Select a stash');
+    const { out } = await git(root, ['rev-parse', '-q', '--verify', ref], { allow: [1, 128], quiet: true });
+    if (out.trim() !== id) throw new GitFailure(STASHES_CHANGED);
   }
   // A branch, a tag, HEAD or a commit that exists. Returns its commit.
   async function commitOf(root, revision) {
@@ -345,13 +352,19 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       return { stashed: before !== await top() };
     },
     // Apply and Pop of the Stash tab of the Commit tool window: the changes of the stash go back to the working tree, and Pop
-    // drops the stash afterwards. The stash is named by its place and its commit, so that a list that changed meanwhile is noticed.
-    async unstash(root, { ref, id, pop = false }) {
-      if (typeof ref !== 'string' || !/^stash@\{\d{1,6}\}$/.test(ref) || typeof id !== 'string' || !ID.test(id)) throw new GitFailure('Select a stash');
-      const { out } = await git(root, ['rev-parse', '-q', '--verify', ref], { allow: [1, 128], quiet: true });
-      if (out.trim() !== id) throw new GitFailure('The stashes changed. Look at the list again.');
-      await git(root, ['stash', pop === true ? 'pop' : 'apply', ref]);
+    // drops the stash afterwards. Unstash… also brings the index back, or checks a new branch out where the stash was made; Git drops the stash then.
+    async unstash(root, { ref, id, pop = false, index = false, branch }) {
+      await stashAt(root, ref, id);
+      if (branch !== undefined) await git(root, ['stash', 'branch', await branchName(root, branch), ref]);
+      else await git(root, ['stash', pop === true ? 'pop' : 'apply', ...index === true ? ['--index'] : [], ref]);
       return {};
+    },
+    async dropStash(root, { ref, id }) { await stashAt(root, ref, id); await git(root, ['stash', 'drop', ref]); return {}; },
+    // Clear drops the stashes that were shown, not one that was made since.
+    async clearStashes(root, { ids }) {
+      const now = (await git(root, ['stash', 'list', '--format=%H'], { quiet: true })).out.split('\n').filter(Boolean);
+      if (!Array.isArray(ids) || !ids.length || ids.length > now.length || ids.some((id, at) => id !== now[at])) throw new GitFailure(STASHES_CHANGED);
+      await git(root, ['stash', 'clear']); return {};
     },
     // Git ▸ Add and Add to .gitignore of a file (docs/desktop-03720-git-add-ignore.md). Paths are the files' from the root.
     // Add of a folder (under: the folder from the root, '' for the root) takes the files below it that Git does not know yet.

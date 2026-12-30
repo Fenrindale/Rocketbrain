@@ -187,7 +187,10 @@ export function createGitTree(document: Document, options: {
 	const picked = () => shown.filter(item => chosen.has(item.row.key)).map(item => item.row);
 	const tell = (user: boolean) => options.select?.(picked(), user);
 	const search = createTreeSearch(node, () => shown.map(item => item.row), () => lead, key => pick(key));
+	let editing: HTMLInputElement | undefined;
 	const draw = () => {
+		// Rows that come while a name is edited are drawn when it is done.
+		if (editing) return;
 		shown = [];
 		const walk = (list: GitTreeRow[], level: number, parent?: GitTreeRow) => {
 			for (const row of list) { shown.push({ row, level, parent }); if (row.rows && !closed.has(row.key)) walk(row.rows, level + 1, row); }
@@ -259,6 +262,23 @@ export function createGitTree(document: Document, options: {
 		if (open) { closed.delete(row.key); if (!known && options.load) row.rows = await options.load(row); } else { closed.add(row.key); drawClosed(); return; }
 		draw(); if (known) options.opened?.(row);
 	};
+	// The name of a row in a field of its own: Enter, or a press elsewhere, takes the new name, Escape the old one. Undefined when nothing changed.
+	const edit = (key: string) => new Promise<string | undefined>(resolve => {
+		const row = shown[indexOf(key)]?.row, text = [...node.querySelectorAll<HTMLElement>('.rb-gitw-row')].find(line => line.dataset.key === key)?.querySelector<HTMLElement>('.rb-gitw-text');
+		if (!row || !text || editing) { resolve(undefined); return; }
+		const input = editing = gitPart(document, 'input', 'rb-dialog-input rb-gitw-edit');
+		input.type = 'text'; input.value = row.text; input.spellcheck = false; input.setAttribute('aria-label', 'Name');
+		const end = (isKept: boolean) => {
+			if (editing !== input) return; editing = undefined;
+			const value = input.value.trim(), isHere = document.activeElement === input;
+			draw(); if (isHere) node.focus({ preventScroll: true }); resolve(isKept && value && value !== row.text ? value : undefined);
+		};
+		for (const type of ['mousedown', 'dblclick', 'contextmenu', 'keyup']) input.addEventListener(type, event => event.stopPropagation());
+		input.addEventListener('keydown', event => { event.stopPropagation(); if (event.isComposing || event.key !== 'Enter' && event.key !== 'Escape') return; event.preventDefault(); end(event.key === 'Enter'); });
+		// Another window in front leaves the field as it is.
+		input.addEventListener('blur', () => { if (document.activeElement !== input) end(true); });
+		text.replaceChildren(input); input.focus(); input.select();
+	});
 	const at = (event: Event) => (event.target as HTMLElement).closest<HTMLElement>('.rb-gitw-row');
 	const found = (line: HTMLElement | null) => shown[line ? indexOf(line.dataset.key!) : -1]?.row;
 	// The rows go with the mouse from a few pixels on, until the button is let go; Escape leaves them where they were. A press on one of
@@ -323,7 +343,7 @@ export function createGitTree(document: Document, options: {
 		event.preventDefault(); event.stopPropagation();
 	});
 	return {
-		node, picked, checked, closed, toggle,
+		node, picked, checked, closed, toggle, edit,
 		show(list: GitTreeRow[]) { rows = list; draw(); },
 		select(key: string) { if (indexOf(key) >= 0) pick(key, undefined, false); },
 		clear() { chosen = new Set(); draw(); },
@@ -1114,6 +1134,23 @@ export function showGitStash(host: GitDialogHost, request: { roots: readonly str
 		const line = gitPart(document, 'div', 'rb-gitd-line'); line.append(keep.row, untracked.row);
 		body.classList.add('rb-gitd-wide'); body.append(gitField(document, 'Git Root:', root), gitField(document, 'Current Branch:', gitPart(document, 'span', 'rb-gitd-value', request.branch)), caption, message, line);
 		return { focus: message, read: () => ({ root: root.value, message: message.value.trim(), keepIndex: keep.input.checked, untracked: untracked.input.checked }) };
+	});
+}
+// Unstash… of a stash. A new branch starts where the stash was made, with its index, and Git drops the stash then: the boxes don't count.
+export interface GitUnstash { branch?: string; pop: boolean; index: boolean }
+export function showGitUnstash(host: GitDialogHost, request: { project: string; branch: string; existing: readonly string[] }): Promise<GitUnstash | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog<GitUnstash>(host, { title: `Unstash Changes in ${request.project}`, width: 335, ok: 'Apply Stash' }, (body, frame) => {
+		const name = gitInput(document), pop = gitChoice(document, 'checkbox', 'Pop stash', false), index = gitChoice(document, 'checkbox', 'Reinstate index', false);
+		pop.row.title = 'Takes the stash out of the list when its changes are back'; index.row.title = 'Stages again what was staged when the stash was made';
+		const draw = () => {
+			const branch = name.value.trim(), isTaken = request.existing.includes(branch);
+			pop.input.disabled = index.input.disabled = !!branch; frame.accept.textContent = branch ? 'Branch' : pop.input.checked ? 'Pop Stash' : 'Apply Stash';
+			frame.accept.disabled = isTaken; frame.say(isTaken ? `There is a branch ${branch} already` : undefined);
+		};
+		name.addEventListener('input', draw); pop.input.addEventListener('change', draw);
+		body.classList.add('rb-gitd-unstash'); body.append(gitField(document, 'Current branch:', gitPart(document, 'span', 'rb-gitd-value', request.branch)), gitField(document, 'As new branch:', name), pop.row, index.row);
+		return { focus: name, read: () => { const branch = name.value.trim(); return { ...branch ? { branch } : {}, pop: pop.input.checked, index: index.input.checked }; } };
 	});
 }
 const gitRoots = (document: Document, roots: readonly string[], value: string) => {

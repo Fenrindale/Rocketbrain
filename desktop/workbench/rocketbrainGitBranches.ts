@@ -2,11 +2,11 @@ import { URI } from '../../base/common/uri.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import { IFileDialogService } from '../../platform/dialogs/common/dialogs.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
-import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitRollbackCount, gitShortId, gitStatusColor, gitThrough, gitTreeLeaves, showGitPatch } from './rocketbrainGitDialogs.js';
+import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitRollbackCount, gitShortId, gitStatusColor, gitThrough, gitTreeLeaves, showGitConfirm, showGitPatch, showGitUnstash } from './rocketbrainGitDialogs.js';
 import { createGitChangesWindow } from './rocketbrainGitChanges.js';
 import { askGitListDelete, gitChangesMenu, gitListKey, gitListsOf, showGitChangelistForm } from './rocketbrainGitChangelists.js';
 import type { GitChangelist, GitChangelistChoice, GitChangesActions, GitChangesTarget } from './rocketbrainGitChangelists.js';
-import type { GitFile, GitTreeRow } from './rocketbrainGitDialogs.js';
+import type { GitFile, GitTreeRow, GitUnstash } from './rocketbrainGitDialogs.js';
 import type { GitLink, GitMark, GitRepo, GitWindowHost } from './rocketbrainGitMenus.js';
 import type { GitSelectionRequest, GitSelectionRow } from './rocketbrainGitSelectionHistory.js';
 import { createGitShelfPane, gitListTarget, gitPatchName, showGitApplyPatch, showGitShelve } from './rocketbrainGitShelf.js';
@@ -230,40 +230,58 @@ export function gitWrapAt(text: string, caret: number, margin: number): number |
 // What to check when the window is opened by a command: every change (Commit…), the given files (Commit File…) or the files under a
 // folder (Commit Directory…). A message given stands in the editor (Undo Commit, Fixup and Squash Into of the Git window).
 export interface GitStash { ref: string; id: string; parent: string; date: number; message: string; branch: string | null }
-interface GitStashFiles { id: string; files: GitFile[]; untracked: string[]; untrackedId: string | null }
+interface GitStashFiles { id: string; files: GitFile[]; index?: GitFile[]; untracked: string[]; untrackedId: string | null }
 // The Stash tab of the Commit tool window, there while the repository has stashes (IntelliJ IDEA 2026.3 with a stash;
-// docs/desktop-03750-git-stash-tab.md): the stashes with their date and branch, the files of the selected one, Apply and Pop.
-function createGitStashPane(host: GitWindowHost, ask: <T>(op: string, details?: object) => Promise<T>, module: () => string | undefined, done: () => Promise<void>) {
+// docs/desktop-03750-git-stash-tab.md): the stashes with their date and branch, the files of the selected one, Apply and Pop. Unstash…,
+// Drop and Clear are of docs/desktop-05450-stash-shelf.md. With several stashes chosen there is nothing to do but Clear.
+function createGitStashPane(host: GitWindowHost, ask: <T>(op: string, details?: object) => Promise<T>, repo: () => GitRepo | undefined, done: () => Promise<void>) {
 	const document = host.root.ownerDocument;
 	const node = gitPart(document, 'div', 'rb-gitc-stash'), tools = gitPart(document, 'div', 'rb-gitw-tools rb-gitc-stash-tools'), buttons = gitPart(document, 'div', 'rb-gitc-buttons rb-gitc-stash-buttons');
 	const apply = gitPart(document, 'button', 'rb-dialog-button rb-dialog-primary', 'Apply'), pop = gitPart(document, 'button', 'rb-dialog-button', 'Pop');
 	const help = gitPart(document, 'span', 'codicon codicon-question rb-gitc-help');
 	let stashes: GitStash[] = [], shown: GitStashFiles | undefined, ticket = 0;
 	const name = (file: string) => file.split('/').at(-1)!;
-	const current = () => { const [row] = list.picked(); return stashes.find(stash => stash.ref === row?.key); };
-	const fileRows = (): GitTreeRow[] => !shown ? [] : [...gitFileRows(shown.files, { module: module(), directory: true }),
+	const current = () => { const rows = list.picked(); return rows.length === 1 ? stashes.find(stash => stash.ref === rows[0].key) : undefined; };
+	const fileRows = (): GitTreeRow[] => !shown ? [] : [...gitFileRows(shown.files, { module: host.mode() === 'java' ? repo()?.name : undefined, directory: true }),
+		// What was staged when the stash was made.
+		...shown.index?.length ? [{ key: 'index', text: `Index on ${current()?.branch ?? 'HEAD'}`, detail: gitCount(shown.index.length, 'file'), rows: gitFileRows(shown.index, { directory: true, id: 'index:' }) }] : [],
 		...shown.untracked.length ? [{ key: 'untracked', text: `Untracked files on ${current()?.branch ?? 'HEAD'}`, detail: gitCount(shown.untracked.length, 'file'),
 			rows: gitFileRows(shown.untracked.map(path => ({ status: '?', path })), { directory: true, id: 'new:' }) }] : []];
 	// A file of the stash beside the commit the stash was made on; a file Git did not know beside nothing.
 	const diff = (chosen: readonly GitFile[], tab = false) => {
-		if (!shown) return; const { id, untrackedId } = shown;
-		const request = gitThrough(chosen, firstFiles(), file => { const untracked = file.status === '?'; return { file: untracked ? { status: 'A', path: file.path } : file, left: `${id}^1`, right: untracked ? untrackedId : id, title: name(file.path) }; });
+		if (!shown) return; const { id, index, untrackedId } = shown;
+		const request = gitThrough(chosen, firstFiles(), file => { const untracked = file.status === '?'; return { file: untracked ? { status: 'A', path: file.path } : file, left: `${id}^1`, right: untracked ? untrackedId : index?.includes(file) ? `${id}^2` : id, title: name(file.path) }; });
 		if (request) void ask('diff', { ...request, tab })
 			.catch(failure => host.notify('error', 'The file could not be compared', (failure as Error).message));
 	};
 	const pickedFiles = () => files.picked().filter(row => row.data).map(row => row.data as GitFile);
 	const firstFiles = () => gitTreeLeaves(fileRows()).flatMap(row => row.data ? [row.data as GitFile] : []);
 	const showDiff = (tab = false) => diff(pickedFiles(), tab);
-	const unstash = async (pop: boolean) => {
+	const act = async (action: string, args: object, title: string) => {
+		try { await ask('action', { name: action, args }); } catch (failure) { host.notify('error', title, (failure as Error).message); return false; }
+		return true;
+	};
+	const unstash = async ({ branch, pop, index }: GitUnstash) => {
 		const stash = current(); if (!stash) return;
-		try { await ask('action', { name: 'unstash', args: { ref: stash.ref, id: stash.id, pop } }); }
-		catch (failure) { host.notify('error', pop ? 'Pop failed' : 'Apply failed', (failure as Error).message); return; }
-		await done();
+		if (!await act('unstash', { ref: stash.ref, id: stash.id, pop, index, ...branch ? { branch } : {} }, branch ? 'The branch could not be made from the stash' : pop ? 'Pop failed' : 'Apply failed')) return;
+		host.notify('info', branch ? `Stash applied to ${branch}` : 'Stash applied', stash.message); await done();
+	};
+	const askUnstash = async () => {
+		const at = repo(); if (!current() || !at) return;
+		const choice = await showGitUnstash(host, { project: at.name, branch: at.refs.branch ?? 'HEAD', existing: at.refs.local.map(branch => branch.name) }); if (choice) await unstash(choice);
+	};
+	const sure = async (title: string, text: string) => !!await showGitConfirm(host, { title, text, ok: 'Yes', cancel: 'No' });
+	const drop = async () => {
+		const stash = current(); if (!stash || !await sure('Remove Stash', `Take ${stash.ref} out of the list?\n${stash.message}`)) return;
+		if (await act('dropStash', { ref: stash.ref, id: stash.id }, 'Drop failed')) await done();
+	};
+	const clear = async () => {
+		const ids = stashes.map(stash => stash.id); if (!ids.length || !await sure('Remove All Stashes', `Remove ${ids.length === 1 ? 'the only stash' : `all ${ids.length} stashes`}? They can't be brought back.`)) return;
+		if (await act('clearStashes', { ids }, 'Clear failed')) await done();
 	};
 	const menu = (point: { x: number; y: number }) => {
-		const one = current(); if (!one) return;
-		const row = (title: string, run?: () => void, key?: string): RecordedMenuEntry => ({ title, run, ...key ? { key } : {} });
-		host.menu(point, 'Stash', [row('Pop', () => void unstash(true)), row('Apply', () => void unstash(false)), row('Unstash…'), row('Drop', undefined, 'Delete'), row('Clear'), '-',
+		const row = (title: string, run: () => void, key?: string, isOn = !!current()): RecordedMenuEntry => ({ title, ...isOn ? { run } : {}, ...key ? { key } : {} });
+		host.menu(point, 'Stash', [row('Pop', () => void unstash({ pop: true, index: false })), row('Apply', () => void unstash({ pop: false, index: false })), row('Unstash…', () => void askUnstash()), row('Drop', () => void drop(), 'Delete'), row('Clear', () => void clear(), undefined, true), '-',
 			row('Show Diff', () => showDiff(), 'Ctrl+D'), row('Show Diff in a New Tab', () => showDiff(true))]);
 	};
 	const read = async () => {
@@ -271,9 +289,12 @@ function createGitStashPane(host: GitWindowHost, ask: <T>(op: string, details?: 
 		try { const found = await ask<GitStashFiles>('stashFiles', { id: stash.id }); if (now === ticket) { shown = found; draw(); } }
 		catch (failure) { if (now === ticket) { shown = undefined; draw(); host.notify('error', 'The stash could not be read', (failure as Error).message); } }
 	};
-	const list = createGitTree(document, { label: 'Stashes', select: () => void read(), menu: (_rows, point) => menu(point),
-		key: event => { if (event.key.toLowerCase() === 'd' && event.ctrlKey && !event.shiftKey && !event.altKey) { showDiff(); return true; } return false; } });
-	const files = createGitTree(document, { label: 'Changes', many: true, closed: new Set(['untracked']), open: row => { if (row.data) diff([row.data as GitFile]); },
+	const list = createGitTree(document, { label: 'Stashes', many: true, select: () => void read(), menu: (_rows, point) => menu(point),
+		key: event => {
+			if (event.key.toLowerCase() === 'd' && event.ctrlKey && !event.shiftKey && !event.altKey) { showDiff(); return true; }
+			if (event.key === 'Delete' && !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey) { void drop(); return true; } return false;
+		} });
+	const files = createGitTree(document, { label: 'Changes', many: true, closed: new Set(['index', 'untracked']), open: row => { if (row.data) diff([row.data as GitFile]); },
 		menu: (_rows, point) => host.menu(point, 'Changes', [{ title: 'Show Diff', key: 'Ctrl+D', run: () => showDiff() }, { title: 'Show Diff in a New Tab', run: () => showDiff(true) }]) });
 	const draw = () => {
 		files.show(fileRows()); showButton.disabled = !shown || !firstFiles().length;
@@ -281,7 +302,7 @@ function createGitStashPane(host: GitWindowHost, ask: <T>(op: string, details?: 
 	};
 	const showButton = gitButton(document, 'diff', 'Show Diff', () => showDiff()), group = gitButton(document, 'list-tree', 'Group By', () => {}); group.disabled = true;
 	tools.append(showButton, group, gitPart(document, 'span', 'rb-gitw-fill'), gitButton(document, 'expand-all', 'Expand All', () => files.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => files.setAll(false)));
-	apply.type = pop.type = 'button'; apply.addEventListener('click', () => void unstash(false)); pop.addEventListener('click', () => void unstash(true));
+	apply.type = pop.type = 'button'; apply.addEventListener('click', () => void unstash({ pop: false, index: false })); pop.addEventListener('click', () => void unstash({ pop: true, index: false }));
 	help.title = 'Apply brings the changes back and keeps the stash. Pop brings them back and takes the stash out of the list.';
 	buttons.append(apply, pop, help);
 	const upper = gitPart(document, 'div', 'rb-gitc-stash-list'), lower = gitPart(document, 'div', 'rb-gitc-stash-files');
@@ -289,9 +310,11 @@ function createGitStashPane(host: GitWindowHost, ask: <T>(op: string, details?: 
 	return {
 		node,
 		show(found: GitStash[]) {
-			const before = current()?.ref; stashes = found;
+			const before = list.picked().map(row => row.key); stashes = found;
 			list.show(found.map(stash => ({ key: stash.ref, text: stash.message, detail: gitRevisionTime(stash.date), right: stash.branch ?? undefined, className: 'rb-gitc-stash-row' })));
-			const keep = found.find(stash => stash.ref === before) ?? found[0]; if (keep) list.select(keep.ref); else { shown = undefined; draw(); }
+			// The names of the stashes are their places, so the one behind a dropped stash is chosen next, and the last one behind the last.
+			const kept = list.picked(); if (kept.length > 1) { void read(); return; }
+			const next = kept[0]?.key ?? (before.length ? found.at(-1) : found[0])?.ref; if (next) list.select(next); else { shown = undefined; draw(); }
 		},
 		focus() { list.node.focus(); },
 	};
@@ -623,8 +646,8 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		if (keys === 'A KeyM') { if (!amend.disabled) amend.click(); } else if (keys === 'CA KeyK') void run(true); else if (keys === 'C KeyM') { if (!history.disabled) showHistory(); } else if (keys === 'C KeyO') showOptions(); else return;
 		event.preventDefault(); event.stopPropagation();
 	});
-	const stash = createGitStashPane(host, ask, () => host.mode() === 'java' ? window.repo()?.name : undefined, () => reload());
-	const shelf = createGitShelfPane(host, ask, { lists, module: () => window.repo()?.name, root: () => window.repo()?.root ?? '', option: (name, value) => window.option(name, value), when: date => gitWhen(new Date(date).toISOString()),
+	const stash = createGitStashPane(host, ask, () => window.repo(), () => reload());
+	const shelf = createGitShelfPane(host, ask, { lists, module: () => window.repo()?.name, root: () => window.repo()?.root ?? '', option: window.option, when: date => gitWhen(new Date(date).toISOString()),
 		remove: value => ask<boolean>('shelfRemove', { value }), done: () => reload() });
 	node.append(page, shelf.node, stash.node); stash.node.hidden = shelf.node.hidden = true; say(); press(); ready();
 	// The message is chosen as a whole, so that typing starts a new one; one that was given stays.
