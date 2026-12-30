@@ -110,6 +110,7 @@ export interface SettingField {
 	liveTemplates?: boolean;
 	// The groups and tools of External Tools, drawn by rocketbrainExternalTools.ts.
 	externalTools?: boolean;
+	csvFormats?: boolean;
 	// The original's name has no colon after it (Postfix Completion: Expand templates with).
 	unpunctuated?: boolean;
 	// A Reset link after the value puts this value back (Query Files and Consoles: Default file name, Template).
@@ -1598,7 +1599,9 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		fields: (recordedPageSettings[page.path] ?? []).map(({ key, label }) => ({ key, label, kind: 'text' as const, description: '' })),
 	})),
 	// Tools > CSV Formats of IntelliJ IDEA is the page DataGrip has under Database.
-	{ id: 'csv-formats-java', path: ['Tools', 'CSV Formats'], mode: 'java', fields: [], searchText: () => 'Formats:\nValue separator:\nRow separator:\nNull value text:\nQuotation:\nQuote values:' },
+	{ id: 'csv-formats-java', path: ['Tools', 'CSV Formats'], mode: 'java', searchText: () => 'Formats:\nValue separator:\nRow separator:\nNull value text:\nAdd row prefix/suffix\nQuotation:\nQuote values:\nTrim whitespaces\nFirst row is header\nFirst column is header', fields: [
+		{ key: 'rocketbrain.database.csvFormats', label: 'CSV Formats', kind: 'list', csvFormats: true, bare: true, spaceBefore: 0, source: 'application', description: '' },
+	] },
 	// Editor > File Encodings (rocketbrainFileEncodingsPage.ts draws it): files.encoding for the user (Global Encoding), for the
 	// workspace (Project Encoding) and for the workspace's properties files.
 	{ id: 'file-encodings', path: ['Editor', 'File Encodings'], fields: [
@@ -1972,14 +1975,8 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'rocketbrain.database.colors.editorToolbars', label: 'Editor toolbars', kind: 'checkbox', description: '' },
 	] },
 	// Database > AI Tools, SQL Dialects and SQL Resolution Scopes, drawn by rocketbrainDatabaseMiscPages.ts like the two pages around them.
-	{ id: 'database-csv-formats', path: ['Database', 'CSV Formats'], mode: 'database', fields: [
-		{ key: 'fixed:databaseCsv.valueSeparator', label: 'Value separator:', kind: 'caption', fixed: true, description: '' },
-		{ key: 'fixed:databaseCsv.rowSeparator', label: 'Row separator:', kind: 'caption', fixed: true, description: '' },
-		{ key: 'fixed:databaseCsv.nullText', label: 'Null value text:', kind: 'caption', fixed: true, description: '' },
-		{ key: 'fixed:databaseCsv.quoteValues', label: 'Quote values:', kind: 'caption', fixed: true, description: '' },
-		{ key: 'fixed:databaseCsv.trim', label: 'Trim whitespaces', kind: 'checkbox', fixed: true, description: '' },
-		{ key: 'fixed:databaseCsv.firstRow', label: 'First row is header', kind: 'checkbox', fixed: true, description: '' },
-		{ key: 'fixed:databaseCsv.firstColumn', label: 'First column is header', kind: 'checkbox', fixed: true, description: '' },
+	{ id: 'database-csv-formats', path: ['Database', 'CSV Formats'], mode: 'database', searchText: () => 'Formats:\nValue separator:\nRow separator:\nNull value text:\nAdd row prefix/suffix\nQuotation:\nQuote values:\nTrim whitespaces\nFirst row is header\nFirst column is header', fields: [
+		{ key: 'rocketbrain.database.csvFormats', label: 'CSV Formats', kind: 'list', csvFormats: true, bare: true, spaceBefore: 0, source: 'application', description: '' },
 	] },
 	{ id: 'database-ai-tools', path: ['Database', 'AI Tools'], mode: 'database', fields: [
 		{ key: 'fixed:databaseAiTools.readSchemas', label: 'Read database schemas', kind: 'caption', fixed: true, description: '' },

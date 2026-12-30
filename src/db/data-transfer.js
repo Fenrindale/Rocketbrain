@@ -6,6 +6,7 @@
 
 const { kindOf, literal, newLiteral, quoteName } = require('./grid-statements');
 const { constraint, createTable } = require('./table-ddl');
+const { STANDARD, formatReader, isUsual } = require('./csv-formats');
 
 const familyOf = dialect => dialect === 'mysql' || dialect === 'mariadb' ? 'mysql' : dialect;
 const baseOf = type => /^[\p{L}_][\p{L}\p{N}_]*(?: (?:precision|varying)\b)?/u.exec(String(type ?? '').trim().toLowerCase())?.[0] ?? '';
@@ -124,6 +125,14 @@ function delimitedReader({ format = 'csv', trim = true } = {}) {
     },
     end() { if (begun || row.length) close(); const made = rows; rows = []; return made; }
   };
+}
+
+/** The reader of a format of Settings | Database | CSV Formats. `header`: whether the first row is one; `trim` goes before what the format says. */
+function readerOf({ format: id = 'csv', trim, header, formats = STANDARD }) {
+  const format = formats.find(one => one.id === id);
+  if (!format || isUsual(format)) return delimitedReader({ format: id, trim: trim ?? true });
+  const { header: head, ...body } = format, isTrimmed = trim ?? format.trim;
+  return formatReader({ ...body, trim: isTrimmed, ...(head && header !== false && { header: { ...head, trim: isTrimmed } }) });
 }
 
 const TYPE_OF = values => !values.length ? 'TEXT' : values.every(value => INTEGER.test(value)) ? 'INTEGER' : values.every(value => NUMBER.test(value) && !LEADING.test(value)) ? 'DOUBLE PRECISION' : 'TEXT';
@@ -259,4 +268,4 @@ async function transferRows({ read, target, columns, errors, asNull = false, sig
   return { rows: done, failed };
 }
 
-module.exports = { FORMATS, createStatement, delimitedReader, detectFormat, familyOf, fileColumns, fits, newType, transferRows };
+module.exports = { FORMATS, createStatement, delimitedReader, detectFormat, familyOf, fileColumns, fits, newType, readerOf, transferRows };

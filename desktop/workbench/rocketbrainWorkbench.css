@@ -7311,49 +7311,75 @@
 .monaco-workbench.rb-workbench .rb-dbmisc-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 1px; }
 .monaco-workbench.rb-workbench .rb-dbmisc-cell + .rb-dbmisc-cell { padding-left: 8px; }
 /* Database > CSV Formats (orig-dg/settings-csv-formats-0271.json, page at 251): the Formats list, the selected format's settings scrolling
-   under it, and the preview as text and as a grid on the right, each placed from the top left of the page under its title. */
+   under it, and the preview as text and as a grid on the right, each placed from the top left of the page under its title. The window of
+   Configure CSV Formats… has the same without the grid. */
+.monaco-workbench.rb-workbench .rb-settings-field.rb-settings-field.rb-settings-field[data-kind="templates"]:has(> .rb-csv-page) { display: block; margin: 0; padding: 0; }
 .monaco-workbench.rb-workbench .rb-csv-page { position: relative; height: 540px; }
 .monaco-workbench.rb-workbench .rb-csv-page > *,
 .monaco-workbench.rb-workbench .rb-csv-settings-inner > * { position: absolute; box-sizing: border-box; margin: 0; }
 .monaco-workbench.rb-workbench .rb-csv-frame { display: flex; flex-direction: column; border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border)); }
+.monaco-workbench.rb-workbench .rb-csv-frame:focus-within { border-color: var(--vscode-focusBorder); }
 .monaco-workbench.rb-workbench .rb-csv-band { display: flex; align-items: center; flex: none; height: 25px; padding-left: 0; }
 .monaco-workbench.rb-workbench .rb-csv-band-label { height: 24px; line-height: 24px; white-space: nowrap; }
 .monaco-workbench.rb-workbench .rb-csv-tools { display: flex; margin-left: auto; }
-.monaco-workbench.rb-workbench .rb-csv-tool { width: 26px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--vscode-icon-foreground); }
+.monaco-workbench.rb-workbench .rb-csv-tool { width: 26px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--vscode-icon-foreground); }
+.monaco-workbench.rb-workbench .rb-csv-tool:not(:disabled):hover { background: var(--vscode-toolbar-hoverBackground); }
 .monaco-workbench.rb-workbench .rb-csv-tool:disabled { opacity: .5; }
-.monaco-workbench.rb-workbench .rb-csv-list { flex: 1; overflow: hidden; font-family: var(--vscode-editor-font-family); opacity: .7; }
+.monaco-workbench.rb-workbench .rb-csv-list { flex: 1; min-height: 0; overflow: hidden auto; outline: none; font-family: var(--vscode-editor-font-family); }
 .monaco-workbench.rb-workbench .rb-csv-list-row { display: flex; height: 21px; line-height: 21px; white-space: nowrap; }
-.monaco-workbench.rb-workbench .rb-csv-list-row[aria-selected="true"] { background: var(--vscode-list-inactiveSelectionBackground); }
+.monaco-workbench.rb-workbench .rb-csv-list-row[aria-selected="true"]:not(.rb-csv-quote-fields) { background: var(--vscode-list-inactiveSelectionBackground); }
+.monaco-workbench.rb-workbench .rb-csv-list:focus > .rb-csv-list-row[aria-selected="true"]:not(.rb-csv-quote-fields) { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.monaco-workbench.rb-workbench .rb-csv-formats .rb-csv-list-cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.monaco-workbench.rb-workbench .rb-csv-rename { box-sizing: border-box; width: 100%; height: 21px; padding: 0; border: 1px solid var(--vscode-focusBorder); outline: none; background: var(--vscode-input-background); color: var(--vscode-input-foreground); font: inherit; }
 .monaco-workbench.rb-workbench .rb-csv-quotation .rb-csv-list-cell { width: 16px; padding-left: 3px; }
 .monaco-workbench.rb-workbench .rb-csv-quotation .rb-csv-list-cell:last-child { width: auto; padding-left: 8px; }
+.monaco-workbench.rb-workbench .rb-csv-list-row.rb-csv-quote-fields { gap: 14px; height: 63px; padding: 0 8px; font-family: var(--vscode-font-family); }
+.monaco-workbench.rb-workbench .rb-csv-quote-field { display: flex; flex-direction: column; flex: none; width: 46px; line-height: 24px; }
+.monaco-workbench.rb-workbench .rb-csv-quote-field:last-child { width: 108px; }
+.monaco-workbench.rb-workbench .rb-csv-quote-field > .rb-csv-field { height: 28px; }
 .monaco-workbench.rb-workbench .rb-csv-settings { overflow: hidden auto; }
-.monaco-workbench.rb-workbench .rb-csv-settings-inner { position: relative; height: 412px; }
-.monaco-workbench.rb-workbench .rb-csv-name { height: 17px; line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .6; }
+.monaco-workbench.rb-workbench .rb-csv-settings-inner { position: relative; }
+.monaco-workbench.rb-workbench .rb-csv-name { height: 17px; line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.monaco-workbench.rb-workbench .rb-csv-part { height: 17px; line-height: 17px; font-weight: 600; }
 .monaco-workbench.rb-workbench .rb-csv-settings-inner > .rb-csv-combo { min-height: 0; min-width: 0; }
 .monaco-workbench.rb-workbench .rb-csv-settings-inner > .rb-csv-combo:disabled { opacity: .6; }
-.monaco-workbench.rb-workbench .rb-csv-link { height: 21px; padding: 0; border: 0; background: transparent; color: var(--vscode-textLink-foreground); font: inherit; opacity: .6; }
+.monaco-workbench.rb-workbench .rb-csv-field { box-sizing: border-box; border: 1px solid var(--vscode-input-border, var(--vscode-settings-textInputBorder, var(--vscode-panel-border))); border-radius: 4px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); }
+.monaco-workbench.rb-workbench .rb-csv-field:focus-within,
+.monaco-workbench.rb-workbench input.rb-csv-field:focus { border-color: var(--vscode-focusBorder); outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.monaco-workbench.rb-workbench .rb-csv-field.rb-csv-wrong { border-color: var(--vscode-inputValidation-errorBorder); outline-color: var(--vscode-inputValidation-errorBorder); }
+.monaco-workbench.rb-workbench input.rb-csv-field { min-width: 0; padding: 0 8px; font: inherit; }
+.monaco-workbench.rb-workbench div.rb-csv-field { display: flex; }
+.monaco-workbench.rb-workbench div.rb-csv-field > .rb-csv-input { flex: 1; min-width: 0; padding: 0 0 0 8px; border: 0; outline: none; background: transparent; color: inherit; font: inherit; }
+.monaco-workbench.rb-workbench .rb-csv-arrow { flex: none; width: 27px; padding: 0; border: 0; border-left: 1px solid var(--vscode-input-border, var(--vscode-settings-textInputBorder, var(--vscode-panel-border))); background: transparent; color: var(--vscode-icon-foreground); }
+.monaco-workbench.rb-workbench .rb-csv-quote-field .rb-csv-arrow { width: 22px; }
+.monaco-workbench.rb-workbench .rb-csv-settings-inner > .rb-csv-link { height: 21px; padding: 0; border: 0; background: transparent; color: var(--vscode-textLink-foreground); font: inherit; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-csv-link:disabled { opacity: .6; cursor: default; }
 .monaco-workbench.rb-workbench .rb-csv-box { height: 25px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .monaco-workbench.rb-workbench .rb-csv-box > .rb-csv-check { flex: none; margin: 0; }
-.monaco-workbench.rb-workbench .rb-csv-box > .rb-csv-box-label { opacity: .6; }
 .monaco-workbench.rb-workbench .rb-csv-preview-text,
 .monaco-workbench.rb-workbench .rb-csv-preview-grid {
-	overflow: hidden;
+	overflow: auto;
 	border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border));
 	background: var(--vscode-editor-background);
 	font-family: var(--vscode-editor-font-family);
 	font-size: 13px;
+	scrollbar-width: thin;
 }
-.monaco-workbench.rb-workbench .rb-csv-line { display: flex; height: 22px; line-height: 22px; white-space: pre; }
+.monaco-workbench.rb-workbench .rb-csv-preview-text:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.monaco-workbench.rb-workbench .rb-csv-line { display: flex; height: 22px; line-height: 22px; white-space: pre; tab-size: 4; }
 .monaco-workbench.rb-workbench .rb-csv-line-number { flex: none; box-sizing: border-box; width: 41px; padding-right: 20px; text-align: right; color: var(--vscode-editorLineNumber-foreground); }
-.monaco-workbench.rb-workbench .rb-csv-grid-row { display: flex; height: 27px; line-height: 27px; white-space: nowrap; border-bottom: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border)); box-sizing: border-box; }
+.monaco-workbench.rb-workbench .rb-csv-grid-row { display: flex; width: max-content; min-width: 100%; height: 27px; line-height: 27px; white-space: nowrap; border-bottom: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border)); box-sizing: border-box; }
 .monaco-workbench.rb-workbench .rb-csv-grid-head { color: var(--vscode-descriptionForeground); }
 /* DataGrip writes the format names, the Quotation rows and the preview text and cells in the fixed-width editor font, and the band
    labels and the grid's column names in the dialog font (the installed 0.273.0 used the dialog font for all of them). */
-.monaco-workbench.rb-workbench .rb-csv-page :is(.rb-csv-list-row, .rb-csv-line, .rb-csv-grid-row:not(.rb-csv-grid-head)) {
+.monaco-workbench.rb-workbench .rb-csv-page :is(.rb-csv-list-row:not(.rb-csv-quote-fields), .rb-csv-line, .rb-csv-grid-row:not(.rb-csv-grid-head)) {
 	font-family: var(--vscode-editor-font-family, Consolas, monospace);
 }
 .monaco-workbench.rb-workbench .rb-csv-grid-number { flex: none; width: 33px; text-align: center; color: var(--vscode-editorLineNumber-foreground); }
 .monaco-workbench.rb-workbench .rb-csv-grid-cell { flex: none; box-sizing: border-box; width: 96px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; border-left: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border)); }
+.monaco-workbench.rb-workbench .rb-csv-page.rb-csv-window { flex: 1 1 auto; height: auto; min-height: 0; }
+.monaco-workbench.rb-workbench .rb-csv-window > .rb-csv-settings { bottom: 0; }
+.monaco-workbench.rb-workbench .rb-csv-window > .rb-csv-preview-text { right: 0; bottom: 0; }
 /* Appearance & Behavior > Required Plugins, Trusted Locations and Path Variables (orig-idea/settings-*-0274.json, page at 265 and 611
    wide; orig-dg at 251 and 625 wide): placed from the top left of the page under its title. */
 .monaco-workbench.rb-workbench .rb-appearance-page { position: relative; height: 540px; }

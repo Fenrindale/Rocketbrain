@@ -116,15 +116,23 @@
   const tableFields = {};
   // DataGrip's extractors in the order of its Export Data window, each with the extension of its file and its choices (db/result-extract.js).
   // HTML (js) stays disabled: the original showed nothing for it either, without the engine its script needs.
-  const exportDataChoices = [['insert', 'SQL Inserts', 'sql'], ['sql-updates', 'SQL Updates', 'sql'], ['where-clause', 'Where Clause', 'sql'],
+  const usualExtractors = [['insert', 'SQL Inserts', 'sql'], ['sql-updates', 'SQL Updates', 'sql'], ['where-clause', 'Where Clause', 'sql'],
     ['xlsx', 'Excel (xlsx)', 'xlsx'], ['csv', 'CSV', 'csv'], ['tsv', 'TSV', 'tsv'],
     ['pipe', 'Pipe-separated', 'txt'], ['semicolon', 'Semicolon-separated', 'txt'],
     ['csv-groovy', 'CSV', 'csv'], ['html-groovy', 'HTML (groovy)', 'html'], ['html-js', 'HTML (js)'], ['json', 'JSON', 'json'],
     ['markdown', 'Markdown', 'md'], ['one-row', 'One-row', 'sql'], ['pretty', 'Pretty', 'txt'], ['python-dataframe', 'Python-DataFrame', 'py'],
     ['sql-insert-multirow', 'SQL-Insert-Multirow', 'sql'], ['sql-insert-statements', 'SQL-Insert-Statements', 'sql'], ['xml', 'XML', 'xml']];
-  const exportChoice = extractor => exportDataChoices.find(([id, , extension]) => id === extractor && extension);
-  const dataExtractorNames = new Map(exportDataChoices.filter(([id, , extension]) => extension && id !== 'xlsx'));
-  let dataExtractor = dataExtractorNames.has(document.body.dataset.dataExtractor) ? document.body.dataset.dataExtractor : 'csv';
+  const usualCsvFormats = usualExtractors.filter(([id]) => ['csv', 'tsv', 'pipe', 'semicolon'].includes(id)).map(([id, label]) => [id, label]);
+  // The formats of Settings | Database | CSV Formats, in their order.
+  let csvFormats = usualCsvFormats;
+  const exportDataChoices = () => usualExtractors.flatMap(choice => choice[0] === 'csv' ? csvFormats.map(([id, label]) => [id, label, 'csv']) : usualCsvFormats.some(([id]) => id === choice[0]) ? [] : [choice]);
+  const extractorName = id => exportDataChoices().find(([known, , extension]) => known === id && extension && id !== 'xlsx')?.[1];
+  let dataExtractor = document.body.dataset.dataExtractor || 'csv';
+  function takeCsvFormats(formats) {
+    const next = (Array.isArray(formats) ? formats : []).filter(item => Array.isArray(item) && typeof item[0] === 'string' && typeof item[1] === 'string' && item[0] && item[1]).map(([id, label]) => [id, label.slice(0, 100)]);
+    csvFormats = next.length ? next : usualCsvFormats;
+    if (!extractorName(dataExtractor)) dataExtractor = csvFormats[0][0];
+  }
   let sqlPreviewResultId;
   let querySqlPopupResultId;
   let rowCountButton, rowCountMenu;
@@ -1102,7 +1110,7 @@
     set('output-compare', ready);
     set('output-view-as', ready);
     set('output-options', Boolean(record));
-    const extractorButton = $('output-extractor'), label = exportDataChoices.find(([id]) => id === dataExtractor)?.[1] || 'CSV';
+    const extractorButton = $('output-extractor'), label = extractorName(dataExtractor) || 'CSV';
     extractorButton.textContent = label + ' ▾';
     extractorButton.title = 'Data Extractor: ' + label;
     extractorButton.setAttribute('aria-label', label);
@@ -2300,7 +2308,7 @@
     const record = current(); if (!record) return;
     if (['copy', 'export', 'closeResult', 'openResultInEditor', 'openRelatedRows', 'returnToRelatedSource', 'documentResultCell', 'setResultPin', 'renameResult',
       'openScriptStatement', 'saveFilterPreset', 'removeFilterPreset', 'saveSortPreset', 'removeSortPreset',
-      'setDataExtractor', 'copyAggregate', 'searchRows', 'exportData'].includes(type)) {
+      'setDataExtractor', 'configureCsvFormats', 'copyAggregate', 'searchRows', 'exportData'].includes(type)) {
       vscode.postMessage({ type, id: record.id, ...payload }); return;
     }
     const item = draft(record);
@@ -6733,7 +6741,7 @@
     add('Load File…', false, () => {});
     separator();
     add('Copy', !$('copy-cell').disabled, run(() => copyCell(cell, true)), 'Ctrl+C');
-    add(`Change Data Extractor (${dataExtractorNames.get(dataExtractor)})`, true, () => {
+    add(`Change Data Extractor (${extractorName(dataExtractor) || 'CSV'})`, true, () => {
       const at = menu.getBoundingClientRect();
       closeCellMenu();
       openDataExtractors(cell, at.left, at.top);
@@ -7031,7 +7039,7 @@
       line.textContent = label;
       popup.append(line);
     };
-    const item = (label, id, { checked = id === dataExtractor, role = 'menuitemradio', enabled = Boolean(id) } = {}) => {
+    const item = (label, id, { checked = id === dataExtractor, role = 'menuitemradio', enabled = Boolean(id), run } = {}) => {
       const button = document.createElement('button'), check = document.createElement('span'), text = document.createElement('span');
       button.type = 'button'; button.tabIndex = -1;
       button.setAttribute('role', role);
@@ -7042,6 +7050,7 @@
       text.textContent = label;
       button.append(check, text);
       button.onclick = () => {
+        if (run) { closeDataExtractors(true); run(); return; }
         dataExtractor = id;
         send('setDataExtractor', { extractor: id });
         closeDataExtractors(true);
@@ -7054,10 +7063,10 @@
     item('Skip Computed Columns', undefined, { checked: true, role: 'menuitemcheckbox' });
     item('Skip Generated Columns', undefined, { checked: false, role: 'menuitemcheckbox' });
     group('CSV');
-    item('CSV', 'csv'); item('TSV', 'tsv'); item('Pipe-separated', 'pipe'); item('Semicolon-separated', 'semicolon');
-    item('Configure CSV Formats…', undefined, { role: 'menuitem' });
+    for (const [id, label] of csvFormats) item(label, id);
+    item('Configure CSV Formats…', 'configure', { role: 'menuitem', checked: false, run: () => send('configureCsvFormats') });
     group('Scripted');
-    for (const [id, label, extension] of exportDataChoices.slice(exportDataChoices.findIndex(([id]) => id === 'csv-groovy'))) item(label, extension && id);
+    for (const [id, label, extension] of usualExtractors.slice(usualExtractors.findIndex(([id]) => id === 'csv-groovy'))) item(label, extension && id);
     rule();
     item('Go to Scripts Directory', undefined, { role: 'menuitem' });
     const note = document.createElement('div');
@@ -8521,6 +8530,7 @@
     groupTabs = event.data.groupTabs === true;
     const requestedPreferences = event.data.dataEditorPreferences;
     takeDocumentationOptions(requestedPreferences?.documentation);
+    takeCsvFormats(requestedPreferences?.csvFormats);
     if (requestedPreferences && typeof requestedPreferences === 'object') {
       const requestedSize = requestedPreferences.filterHistorySize;
       const nextPreferences = {

@@ -584,7 +584,7 @@ test('DataGrip query result setting reuses an unpinned tab per SQL editor and se
     return { get(key, fallback) {
       if (key === 'activateOutputOnlyForSelectedFile') return true;
       if (key === 'showResultsIn') return 'databaseOutput';
-      if (key.startsWith('dataEditor.') || key.startsWith('documentation')) return fallback;
+      if (key.startsWith('dataEditor.') || key.startsWith('documentation') || key === 'csvFormats') return fallback;
       assert.equal(key, 'openResultsInNewTab'); return newTabs ?? fallback;
     } };
   } } };
@@ -3014,7 +3014,7 @@ test('actual result Webview renders database values as text and routes history/c
       ? (child.getAttribute('role') === 'separator' ? (child.textContent ? '# ' + child.textContent : '-') : '* ' + child.textContent)
       : `${child.disabled ? '(' : ''}${child.children[0].textContent}${child.children[1].textContent}${child.disabled ? ')' : ''}`)), [
       '* Data Extractors', '# Built-in', 'SQL Inserts', 'SQL Updates', 'Where Clause', '-', '(✓Skip Computed Columns)',
-      '(Skip Generated Columns)', '# CSV', '✓CSV', 'TSV', 'Pipe-separated', 'Semicolon-separated', '(Configure CSV Formats…)',
+      '(Skip Generated Columns)', '# CSV', '✓CSV', 'TSV', 'Pipe-separated', 'Semicolon-separated', 'Configure CSV Formats…',
       '# Scripted', 'CSV', 'HTML (groovy)', '(HTML (js))', 'JSON', 'Markdown', 'One-row', 'Pretty', 'Python-DataFrame',
       'SQL-Insert-Multirow', 'SQL-Insert-Statements', 'XML', '-', '(Go to Scripts Directory)',
       '* Binary extractors (like Excel XLSX) are available in "Export Data" action']);

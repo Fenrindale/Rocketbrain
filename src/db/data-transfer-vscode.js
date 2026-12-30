@@ -8,9 +8,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { kindOf, literal, quoteName } = require('./grid-statements');
-const { createExtractor, extractors, fieldKind, isNumber, keptColumns, resultColumns } = require('./result-extract');
+const { createExtractor, fieldKind, isNumber, keptColumns, listExtractors, resultColumns } = require('./result-extract');
+const { formatsOf, isUsual } = require('./csv-formats');
 const { workbookWriter } = require('./result-xlsx');
-const { FORMATS, createStatement, delimitedReader, detectFormat, familyOf, fileColumns, newType, transferRows } = require('./data-transfer');
+const { createStatement, detectFormat, familyOf, fileColumns, newType, readerOf, transferRows } = require('./data-transfer');
 const jdbc = require('./jdbc-transfer');
 const { sqliteCopy } = require('./sqlite-copy');
 const { mysqlCopy, changed: mysqlCopyChanged } = require('./mysql-copy');
@@ -98,8 +99,8 @@ function whole({ fields, rows }) {
 const toldOf = (columns, { fields }) => columns.map((column, at) => column.type || !fields?.[at]?.numeric ? column : { ...column, kind: fieldKind(fields[at]), ...(fields[at].jdbcType !== undefined && { jdbcType: fields[at].jdbcType }) });
 
 /** Reads a text file in parts of rows, each as wide as its columns. */
-async function readFileRows(file, { charset, format, trim, header, rowHeader, width }, each, signal) {
-  const decoder = new TextDecoder(charset), reader = delimitedReader({ format, trim });
+async function readFileRows(file, { charset, format, trim, header, rowHeader, width, formats }, each, signal) {
+  const decoder = new TextDecoder(charset), reader = readerOf({ format, trim, header, formats });
   let first = header, waiting = [];
   const take = async (rows, last) => {
     if (first && rows.length) { rows = rows.slice(1); first = false; }
@@ -149,9 +150,9 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   const found = id => windows.get(String(id)) ?? (() => { throw Error('The window was closed.'); })();
 
   // Export Data to File.
-  const choices = () => { const list = [...extractors]; list.splice(3, 0, ['xlsx', XLSX]); list.splice(list.findIndex(([id]) => id === 'json'), 0, ['html-js', { label: 'HTML (js)', off: true }]);
-    return list.map(([id, { label: name, extension, options, off }]) => ({ id, label: name, extension, options, ...(off && { off }) })); };
-  const extractorOf = id => id === 'xlsx' ? XLSX : extractors.get(id) ?? (() => { throw Error('Choose a supported extractor.'); })();
+  const choices = () => { const list = [...listExtractors(formatsOf(vscode))]; list.splice(3, 0, ['xlsx', XLSX]); list.splice(list.findIndex(([id]) => id === 'json'), 0, ['html-js', { label: 'HTML (js)', off: true }]);
+    return list.map(([id, { label: name, extension, options, off, on }]) => ({ id, label: name, extension, options, ...(off && { off }), ...(on && Object.keys(on).length && { on }) })); };
+  const extractorOf = id => id === 'xlsx' ? XLSX : listExtractors(formatsOf(vscode)).get(id) ?? (() => { throw Error('Choose a supported extractor.'); })();
   // What can be exported, an item: { name (of its file), shown, dialect, table (its written name), ddl(), first(), rows(service, kept, signal, each) }.
   // `first` gives { columns, rows } for the preview; `each({ columns, rows })` is awaited for every part and is called at least once.
   function selectOf(source, target, columns, qualify) {
@@ -181,12 +182,12 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   // Computed columns stay out of the statements unless they are asked for.
   const keptOf = (extractor, options) => columns => keptColumns(extractor, columns, options);
   const writerOf = async ({ dialect, naming, table, ddl }, columns, extractor, options) => createExtractor(extractor, { columns: columns.map(({ name, type, kind, key, jdbcType, identity }) => ({ name, type, kind, key, ...(jdbcType !== undefined && { jdbcType }), ...(identity && { identity }) })), table, dialect, naming,
-    ...(options.ddl && extractor === 'insert' && ddl && { ddl: await ddl() }) }, options);
+    ...(options.ddl && extractor === 'insert' && ddl && { ddl: await ddl() }) }, { ...options, formats: formatsOf(vscode) });
 
   async function showExport(entry, files) {
     const remembered = memory?.get('rocketbrain.database.dataExtractor', 'csv'), list = choices(), { items } = entry;
     const answer = await show('rocketbrain.desktop.exportData', entry, { sources: items.map(({ shown }) => shown).filter(Boolean), names: files ?? items.map(({ name }) => name), directory: os.homedir(), ...(items.some(({ ddl }) => !ddl) && { ddl: false }),
-      extractors: list, extractor: list.some(({ id, off }) => id === remembered && !off) ? remembered : 'csv' });
+      extractors: list, extractor: list.some(({ id, off }) => id === remembered && !off) ? remembered : formatsOf(vscode)[0].id });
     return answer ?? { state: 'cancelled' };
   }
   async function exportData(source, targets) {
@@ -275,17 +276,19 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   async function importData({ from, to }) {
     const entry = { read: new Map(), sources: new Map(), targets: new Map(), copies: new Map() };
     for (const id of [to?.source, ...from.map(({ source }) => source)]) if (id !== undefined) sourceIn(entry, id);
-    const answer = await show('rocketbrain.desktop.importData', entry, { from, to, temporary: os.tmpdir(), charsets: CHARSETS });
+    const answer = await show('rocketbrain.desktop.importData', entry, { from, to, temporary: os.tmpdir(), charsets: CHARSETS, formats: formatsOf(vscode).map(({ id, name }) => [id, name]) });
     if (!answer?.list?.length) return { state: 'cancelled' };
     return carry(answer.list, entry.sources, entry);
   }
   /** The columns and the first rows of a source: { columns, rows, note, dialect, format, header, trim }. */
   async function readSource(entry, from) {
     if (from.kind === 'file') {
-      const text = await sampleOf(from.path, from.charset), guess = detectFormat(text), format = Object.hasOwn(FORMATS, from.format ?? '') ? from.format : guess.format;
-      const header = from.header ?? guess.header, trim = from.trim ?? guess.trim, reader = delimitedReader({ format, trim }), rows = [...reader.push(text), ...reader.end()].slice(0, 2000);
-      const columns = fileColumns(rows, { header, rowHeader: from.rowHeader }), skip = from.rowHeader ? 1 : 0;
-      return { columns, format, header, trim, detected: guess.format, rows: rows.slice(header ? 1 : 0, (header ? 1 : 0) + PREVIEW).map(row => columns.map((_column, at) => row[at + skip] ?? null)), note: `file: ${path.basename(from.path)}  format: ${{ csv: 'CSV', tsv: 'TSV', pipe: 'Pipe-separated', semicolon: 'Semicolon-separated' }[format]}` };
+      const text = await sampleOf(from.path, from.charset), guess = detectFormat(text), formats = formatsOf(vscode), chosen = formats.find(({ id }) => id === from.format), format = chosen?.id ?? guess.format;
+      // A format that was changed or added tells of its header and its blanks itself. The four as they are at first are looked up in the text.
+      const own = chosen && !isUsual(chosen) ? { header: !!chosen.header, trim: chosen.trim, rowHeader: chosen.rowHeader === true } : { ...guess, rowHeader: false };
+      const header = from.header ?? own.header, trim = from.trim ?? own.trim, rowHeader = from.rowHeader ?? own.rowHeader, reader = readerOf({ format, trim, header, formats: chosen ? formats : undefined }), rows = [...reader.push(text), ...reader.end()].slice(0, 2000);
+      const columns = fileColumns(rows, { header, rowHeader }), skip = rowHeader ? 1 : 0;
+      return { columns, format, header, trim, rowHeader, detected: guess.format, rows: rows.slice(header ? 1 : 0, (header ? 1 : 0) + PREVIEW).map(row => columns.map((_column, at) => row[at + skip] ?? null)), note: `file: ${path.basename(from.path)}  format: ${chosen?.name ?? { csv: 'CSV', tsv: 'TSV', pipe: 'Pipe-separated', semicolon: 'Semicolon-separated' }[format]}` };
     }
     const source = sourceIn(entry, from.source), target = { schema: from.schema, name: from.name };
     const place = source.destination?.(from.schema);
@@ -635,7 +638,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
             }));
             await createOnce();
           } else moved = await transferRows({ ...about, columns: used.map(column => ({ ...column, at: read.columns.indexOf(column.from) })),
-            read: each => readFileRows(from.path, { charset: from.charset, format: read.format, trim: read.trim, header: read.header, rowHeader: from.rowHeader, width: read.columns.length }, each, signal) });
+            read: each => readFileRows(from.path, { charset: from.charset, format: read.format, trim: read.trim, header: read.header, rowHeader: read.rowHeader, width: read.columns.length, formats: from.format && from.format === read.format ? formatsOf(vscode) : undefined }, each, signal) });
           guard();
           if (place) destination(target, to.schema);
           source?.destination?.(from.schema);

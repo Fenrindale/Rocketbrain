@@ -10,10 +10,10 @@ import type { TableEditorWorkbench } from './rocketbrainTableEditor.js';
 
 export interface TransferFrom { kind: 'table' | 'file'; source?: string; schema?: string; name?: string; place?: string; dataOnly?: boolean; view?: boolean; path?: string; charset?: string; format?: string; header?: boolean; rowHeader?: boolean; trim?: boolean }
 export interface TransferTo { source: string; schema: string; table: string; existing: boolean; columns: { name: string; type: string; from: string | null }[]; errors?: string; asNull: boolean; edits?: StructureEdit[] }
-export interface ImportRequest { from: TransferFrom[]; to?: { source: string; schema: string; table?: string }; temporary: string; charsets: readonly string[] }
-export interface ExportRequest { sources: readonly string[]; names: readonly string[]; ddl?: boolean; directory: string; extractors: readonly { id: string; label: string; extension?: string; options?: readonly string[]; off?: boolean }[]; extractor: string }
+export interface ImportRequest { from: TransferFrom[]; to?: { source: string; schema: string; table?: string }; temporary: string; charsets: readonly string[]; formats?: readonly (readonly [string, string])[] }
+export interface ExportRequest { sources: readonly string[]; names: readonly string[]; ddl?: boolean; directory: string; extractors: readonly { id: string; label: string; extension?: string; options?: readonly string[]; off?: boolean; on?: Record<string, boolean> }[]; extractor: string }
 interface SourceColumn { name: string; type: string; kind?: string }
-interface SourceRead { columns: SourceColumn[]; rows: (string | null)[][]; note: string; dialect?: string; format?: string; header?: boolean; trim?: boolean; detected?: string; keys?: boolean }
+interface SourceRead { columns: SourceColumn[]; rows: (string | null)[][]; note: string; dialect?: string; format?: string; header?: boolean; trim?: boolean; rowHeader?: boolean; detected?: string; keys?: boolean }
 interface TargetRead { tables: string[]; table: string; existing: boolean; columns: { name: string; type: string; generated?: boolean }[] }
 export interface TransferAsk { <T = Record<string, unknown>>(action: string, request?: Record<string, unknown>): Promise<T & { error?: string }> }
 
@@ -54,7 +54,7 @@ export function showExportData(host: GitDialogHost, request: ExportRequest, ask:
 			const made = answer.text ?? ''; text.textContent = made; lines.textContent = made ? Array.from({ length: made.split('\n').length }, (_none, at) => at + 1).join('\n') : ''; note.textContent = answer.note ?? ''; preview.scrollTop = 0;
 			frame.say(answer.error);
 		};
-		const tick = (name: string, label: string, off = false) => { const choice = gitChoice(document, 'checkbox', label, chosen[name] === true); choice.input.disabled = off; choice.input.addEventListener('change', () => { chosen[name] = choice.input.checked; void show(); }); return choice.row; };
+		const tick = (name: string, label: string, off = false) => { const choice = gitChoice(document, 'checkbox', label, (chosen[name] ?? about().on?.[name]) === true); choice.input.disabled = off; choice.input.addEventListener('change', () => { chosen[name] = choice.input.checked; void show(); }); return choice.row; };
 		const turn = () => {
 			const rows: HTMLElement[] = (about().options ?? []).map(name => tick(name, optionNames[name] ?? name, name === 'separateSheet'));
 			if (extractor.value === 'insert') { const columns = gitPart(document, 'div', 'rb-dt-columns', 'Add columns:'); columns.append(tick('computed', 'Computed'), tick('generated', 'Generated')); rows.push(columns, tick('ddl', 'Add table definition (DDL)', request.ddl === false)); }
@@ -337,9 +337,9 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 			path.addEventListener('input', () => { from.path = path.value.trim(); from.header = from.trim = undefined; turn(from.id); loading.add(from.id); clearTimeout(timer); draw(); timer = setTimeout(() => void readFrom(from), 250); });
 			const browse = browsing(document, path, 'Browse… (Shift+Enter)', async where => (await ask<{ path?: string }>('browse', { what: 'open', title: 'Import Data from File', at: where })).path);
 			charset.append(...request.charsets.map(name => option(document, name, name))); charset.value = from.charset ?? 'UTF-8'; charset.addEventListener('change', () => { from.charset = charset.value; void readFrom(from); });
-			format.append(option(document, '', '<Detect>'), ...formatNames.map(([id, name]) => option(document, id, name))); format.value = from.format ?? ''; format.setAttribute('aria-label', 'Format'); charset.setAttribute('aria-label', 'Charset');
-			format.addEventListener('change', () => { from.format = format.value || undefined; from.header = from.trim = undefined; void readFrom(from); }); edit.disabled = true; holder.append(format, edit);
-			const tick = (caption: string, name: 'header' | 'rowHeader' | 'trim') => { const choice = gitChoice(document, 'checkbox', caption, false); choice.input.addEventListener('change', () => { from[name] = choice.input.checked; void readFrom(from); }); return { row: choice.row, write: () => { choice.input.checked = (from[name] ?? (name === 'rowHeader' ? false : name === 'header' ? from.read?.header : from.read?.trim ?? true)) === true; } }; };
+			format.append(option(document, '', '<Detect>'), ...(request.formats ?? formatNames).map(([id, name]) => option(document, id, name))); format.value = from.format ?? ''; format.setAttribute('aria-label', 'Format'); charset.setAttribute('aria-label', 'Charset');
+			format.addEventListener('change', () => { from.format = format.value || undefined; from.header = from.trim = from.rowHeader = undefined; void readFrom(from); }); edit.disabled = true; holder.append(format, edit);
+			const tick = (caption: string, name: 'header' | 'rowHeader' | 'trim') => { const choice = gitChoice(document, 'checkbox', caption, false); choice.input.addEventListener('change', () => { from[name] = choice.input.checked; void readFrom(from); }); return { row: choice.row, write: () => { choice.input.checked = (from[name] ?? (name === 'trim' ? from.read?.trim ?? true : from.read?.[name])) === true; } }; };
 			const ticks = [tick('First row is header', 'header'), tick('First column is header', 'rowHeader'), tick('Trim whitespaces', 'trim')];
 			filePart = () => {
 				for (const item of ticks) item.write();

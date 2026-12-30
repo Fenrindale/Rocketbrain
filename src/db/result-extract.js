@@ -4,6 +4,7 @@
 // window, and they write what its preview shows for the same rows. The rows may arrive in parts, so a table of any size can be written.
 const { conditions, kindOf, literal, quoteName, sqliteNumber } = require('./grid-statements');
 const { columnKind } = require('./result-export');
+const { STANDARD, extensionOf, rowText } = require('./csv-formats');
 
 const DELIMITED = ['transpose', 'columnHeader', 'rowHeader'], TRANSPOSE = ['transpose'];
 // Each with its name, the extension of its file and its choices. `about: true`: it names the table the rows come from.
@@ -18,7 +19,13 @@ const extractors = new Map(Object.entries({
   'python-dataframe': { label: 'Python-DataFrame', extension: 'py', options: [] }, 'sql-insert-multirow': { label: 'SQL-Insert-Multirow', extension: 'sql', options: [], about: true },
   'sql-insert-statements': { label: 'SQL-Insert-Statements', extension: 'sql', options: [], about: true }, xml: { label: 'XML', extension: 'xml', options: TRANSPOSE }
 }));
-const DELIMITERS = { csv: ',', tsv: '\t', pipe: '|', semicolon: ';', 'csv-groovy': ',' };
+const usualFormats = new Set(STANDARD.map(({ id }) => id));
+/** The extractors with the formats of Settings | Database | CSV Formats in the place of the four that are there at first. `on`: the choices that a format turns on. */
+const listExtractors = (formats = STANDARD) => {
+  const list = [...extractors].filter(([id]) => !usualFormats.has(id)), at = list.findIndex(([id]) => id === 'csv-groovy');
+  list.splice(at, 0, ...formats.map(format => [format.id, { label: format.name, extension: extensionOf(format), options: DELIMITED, on: { ...(format.header && { columnHeader: true }), ...(format.rowHeader && { rowHeader: true }) } }]));
+  return new Map(list);
+};
 const MYSQL_KINDS = { integer: 'integer', decimal: 'decimal', float: 'float', temporal: 'datetime', bit: 'binary', 'binary-hex': 'binary', 'json-text': 'json' };
 
 /** What the values of a result column are: MySQL gives its fields a number, the other engines the name of the type. */
@@ -55,14 +62,18 @@ function uniqueNames(columns) {
 }
 const transposed = (columns, rows) => columns.map((_column, at) => rows.map(row => row[at]));
 
-function delimited(id, { columns }, { columnHeader = false, rowHeader = false, transpose = false }) {
-  const delimiter = DELIMITERS[id], cell = id === 'csv-groovy' ? toldText : textOf, names = columns.map(({ name }) => name);
-  const field = text => /["\r\n]/u.test(text) || text.includes(delimiter) ? '"' + text.replaceAll('"', '""') + '"' : text;
-  const line = values => values.map(value => field(cell(value))).join(delimiter) + '\n';
+/** Rows of a format. What is not chosen goes by the format: its first row and its first column are a header or not. */
+function delimited(format, { columns }, { columnHeader = !!format.header, rowHeader = format.rowHeader === true, transpose = false }) {
+  const names = columns.map(({ name }) => name), head = values => rowText(values, format.header ?? format), line = values => rowText(values.map(value => value == null ? null : textOf(value)), format);
   // A transposed table has one line for each column. Its row header is the name of the column and its column header counts the values.
-  if (transpose) return { all: rows => (columnHeader ? line([...rowHeader ? ['Column'] : [], ...rows.map((_row, at) => `Value (${at + 1})`)]) : '') +
+  if (transpose) return { all: rows => (columnHeader ? head([...rowHeader ? ['Column'] : [], ...rows.map((_row, at) => `Value (${at + 1})`)]) : '') +
     transposed(columns, rows).map((values, at) => line([...rowHeader ? [names[at]] : [], ...values])).join('') };
-  return { head: () => columnHeader ? line([...rowHeader ? ['#'] : [], ...names]) : '', row: (values, at) => line([...rowHeader ? [String(at + 1)] : [], ...values]) };
+  return { head: () => columnHeader ? head([...rowHeader ? ['#'] : [], ...names]) : '', row: (values, at) => line([...rowHeader ? [String(at + 1)] : [], ...values]) };
+}
+/** The script CSV.groovy: null is a word, and there is no format to choose. */
+function scripted({ columns }, { transpose = false }) {
+  const field = text => /[",\r\n]/u.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text, line = values => values.map(value => field(toldText(value))).join(',') + '\n';
+  return transpose ? { all: rows => transposed(columns, rows).map(line).join('') } : { row: line };
 }
 
 function statements(id, { columns, table = 'MY_TABLE', dialect, naming, ddl }) {
@@ -130,16 +141,17 @@ function python({ columns }) {
 const oneRow = ({ columns, dialect }) => ({ row: (row, at) => (at ? ', ' : '') + row.map((value, index) => literal(value ?? null, columns[index], dialect)).join(', ') });
 const where = ({ columns, dialect, naming }) => ({ row: (row, at) => (at ? '\nOR ' : '') + row.map((value, index) => found(quoteName(columns[index].name, dialect, naming), value, columns[index], dialect)).join(' AND ') });
 
-const WRITERS = { json, markdown, pretty, xml, 'html-groovy': html, 'python-dataframe': python, 'one-row': oneRow, 'where-clause': where };
+const WRITERS = { 'csv-groovy': scripted, json, markdown, pretty, xml, 'html-groovy': html, 'python-dataframe': python, 'one-row': oneRow, 'where-clause': where };
 
 /**
  * Writes rows with an extractor. `about`: { columns: [{ name, kind, type, key, identity (numbered by the server) }], table (its written name), dialect, naming (of quoteName), ddl }.
+ * `options`: the choices of the extractor, and `formats`, the formats of delimited text where they are not the usual ones.
  * `push(rows)` and at last `end()` give the text; those that need every row first, such as a transposed table, give it at the end.
  */
 function createExtractor(id, about, options = {}) {
-  const found = extractors.get(id);
-  if (!found) throw Error('Choose a supported data extractor.');
-  const writer = id in DELIMITERS ? delimited(id, about, options) : WRITERS[id] ? WRITERS[id](about, options) : statements(id, about);
+  const format = (options.formats ?? STANDARD).find(one => one.id === id);
+  if (!format && (usualFormats.has(id) || !extractors.has(id))) throw Error('Choose a supported data extractor.');
+  const writer = format ? delimited(format, about, options) : WRITERS[id] ? WRITERS[id](about, options) : statements(id, about);
   let count = 0, kept = [];
   const begin = () => count ? '' : writer.head?.() ?? '';
   return {
@@ -167,11 +179,10 @@ const resultColumns = result => result.columns.map((name, at) => {
 
 /** A captured result as text. `exact` keeps the line break at its end, as a file has it. */
 function createResultExtract(result, extractor, { exact = false, table, dialect = 'mysql', naming, ...options } = {}) {
-  if (!extractors.has(extractor)) throw Error('Choose a supported data extractor.');
   if (!Array.isArray(result?.columns) || !Array.isArray(result.rows)) throw Error('Select a completed result to copy.');
   const all = resultColumns(result), columns = keptColumns(extractor, all, options), places = columns.map(column => all.indexOf(column));
   const writer = createExtractor(extractor, { columns, table, dialect, naming }, options), text = writer.push(columns.length < all.length ? result.rows.map(row => places.map(at => row[at])) : result.rows) + writer.end();
   return exact ? text : text.replace(/\n$/u, '');
 }
 
-module.exports = { createExtractor, createResultExtract, extractors, fieldKind, isNumber, keptColumns, resultColumns };
+module.exports = { createExtractor, createResultExtract, extractors, fieldKind, isNumber, keptColumns, listExtractors, resultColumns };

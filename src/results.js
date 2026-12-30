@@ -5,7 +5,8 @@ const path = require('node:path');
 const { spreadsheetText } = require('./sql');
 const { words } = require('./db/sql-lexis');
 const { createResultExport } = require('./db/result-export');
-const { createResultExtract, extractors: dataExtractors, resultColumns } = require('./db/result-extract');
+const { createResultExtract, listExtractors, resultColumns } = require('./db/result-extract');
+const { SETTING: csvFormatsSetting, formatsOf } = require('./db/csv-formats');
 const { runsAgain } = require('./db/run-again');
 const { quoteName } = require('./db/grid-statements');
 const { documentationSize } = require('./documentation-tabs');
@@ -151,7 +152,7 @@ class ResultsView {
       if (event.affectsConfiguration?.('rocketbrain.database.showTimestampForQueryOutput') ||
         event.affectsConfiguration?.('rocketbrain.editor.consoleSoftWraps')) this.sendDatabaseOutput();
       if (event.affectsConfiguration?.('rocketbrain.database.showResultsIn')) this.onResultsLocationChanged();
-      if (event.affectsConfiguration?.('rocketbrain.database.dataEditor')) this.send();
+      if (event.affectsConfiguration?.('rocketbrain.database.dataEditor') || event.affectsConfiguration?.(csvFormatsSetting)) this.send();
       if (['database.documentationPopupFirst', 'database.documentationFontSize', 'editor.documentationOnHover'].some(name => event.affectsConfiguration?.('rocketbrain.' + name))) this.sendDocumentationOptions();
       if (event.affectsConfiguration?.('rocketbrain.database.resultToolWindowViewMode')) {
         void this.onWindowModeChanged();
@@ -216,6 +217,7 @@ class ResultsView {
       lineHeight: Number.isFinite(requestedLineHeight) && requestedLineHeight >= 0.6 && requestedLineHeight <= 3 ? requestedLineHeight : 1.2,
       alternateRowColors: config?.get?.('dataEditor.alternateRowColors', false) === true,
       booleanDisplay: config?.get?.('dataEditor.booleanDisplay', 'text') === 'checkboxes' ? 'checkboxes' : 'text',
+      csvFormats: formatsOf(this.vscode).map(({ id, name }) => [id, name]),
       formats: gridFormats((name, usual) => config?.get?.('dataEditor.' + name, usual) ?? usual),
       transposeTables: ['oneRow', 'always'].find(value => value === config?.get?.('dataEditor.transposeTables', 'never')) ?? 'never',
       pageSize: isDefaultPageSize(requestedPageSize) ? requestedPageSize : 500,
@@ -1024,8 +1026,13 @@ class ResultsView {
         if (!['right', 'bottom'].includes(msg.place) || !Array.isArray(msg.off) || !msg.off.every(name => aggregators.has(name))) throw Error('Choose a place and aggregators the panel has.');
         await this.context.globalState?.update?.('rocketbrain.database.sidePanel', { place: msg.place, off: [...new Set(msg.off)] });
       } else if (msg.type === 'setDataExtractor') {
-        if (!dataExtractors.has(msg.extractor)) throw Error('Choose a supported data extractor.');
+        if (!listExtractors(formatsOf(v)).has(msg.extractor)) throw Error('Choose a supported data extractor.');
         await this.context.globalState?.update?.('rocketbrain.database.dataExtractor', msg.extractor);
+      } else if (msg.type === 'configureCsvFormats') {
+        // The window shows the first rows of this grid as the chosen format writes them.
+        if (!liveSurface() || activeRecord() !== record) throw Error('Select the current result.');
+        const { result } = record, text = value => value == null ? null : typeof value !== 'object' ? String(value) : typeof value.hex === 'string' ? '0x' + value.hex : JSON.stringify(value);
+        await v.commands.executeCommand('rocketbrain.desktop.csvFormats', { format: this.dataExtractor(), columns: result.columns.slice(0, 50), rows: result.rows.slice(0, 50).map(row => row.slice(0, 50).map(value => text(value)?.slice(0, 1000) ?? null)) });
       } else if (msg.type === 'copyGridError') {
         if (liveSurface() && activeRecord() === record && record.gridError?.details) await v.env.clipboard.writeText(record.gridError.details);
       } else if (msg.type === 'copyAggregate') {
@@ -1674,7 +1681,8 @@ class ResultsView {
   }
   dataExtractor() {
     const chosen = this.context?.globalState?.get?.('rocketbrain.database.dataExtractor', 'csv');
-    return dataExtractors.has(chosen) ? chosen : 'csv';
+    const formats = formatsOf(this.vscode);
+    return listExtractors(formats).has(chosen) ? chosen : formats[0].id;
   }
   aggregator() {
     const chosen = this.context?.globalState?.get?.('rocketbrain.database.aggregator', 'SUM');
@@ -1694,7 +1702,7 @@ class ResultsView {
     if (!this.exportable(record)) throw Error('Select completed result rows and apply or discard drafts before copying.');
     // Export Table to Clipboard writes the whole captured result with the chosen data extractor.
     if (extractor !== undefined) {
-      await this.vscode.env.clipboard.writeText(createResultExtract(record.result, extractor, this.statementTarget(record)));
+      await this.vscode.env.clipboard.writeText(createResultExtract(record.result, extractor, { ...this.statementTarget(record), formats: formatsOf(this.vscode) }));
       this.warnOfCut(record);
       return { resultId: record.id };
     }
@@ -1712,7 +1720,7 @@ class ResultsView {
       const { result } = record, chosen = (list, count) => Array.isArray(list) && list.length && list.length <= count && new Set(list).size === list.length && list.every(index => Number.isSafeInteger(index) && index >= 0 && index < count);
       if (!chosen(rows, result.rows.length) || !chosen(columns, result.columns.length)) throw Error('Choose rows and columns from the captured result.');
       await this.vscode.env.clipboard.writeText(createResultExtract({ columns: columns.map(index => result.columns[index]), rows: rows.map(index => columns.map(at => result.rows[index][at])),
-        fields: result.fields && columns.map(index => result.fields[index]), edit: result.edit }, this.dataExtractor(), this.statementTarget(record)));
+        fields: result.fields && columns.map(index => result.fields[index]), edit: result.edit }, this.dataExtractor(), { ...this.statementTarget(record), formats: formatsOf(this.vscode) }));
       const copied = new Set(rows);
       this.warnOfCut(record, (index, at) => copied.has(index) && columns.includes(at));
       return;

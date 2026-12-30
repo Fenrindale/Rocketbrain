@@ -332,7 +332,7 @@ const measure = page => page.evaluate(() => {
       for (const tool of frame.querySelectorAll('.rb-csv-tool')) rows[`x ${label} ${tool.getAttribute('aria-label')}`] = left(tool);
     }
     for (const select of csv.querySelectorAll('.rb-csv-combo')) {
-      const name = select.getAttribute('aria-label');
+      const name = (select.querySelector('input') ?? select).getAttribute('aria-label');
       Object.assign(rows, { [`combo ${name}`]: middle(select), [`x combo ${name}`]: left(select), [`width combo ${name}`]: select.getBoundingClientRect().width });
     }
     for (const name of csv.querySelectorAll('.rb-csv-name')) { rows[name.textContent] = text(name); rows[`x ${name.textContent}`] = left(name); }

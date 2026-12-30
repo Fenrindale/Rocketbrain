@@ -41,7 +41,7 @@ import { createAppearanceListPage, createTrustedLocationsPage } from './rocketbr
 import { accessibilityRows, dataEditorAppearanceRows, dataSharingRows, editorFontName, fontAvailable, fontChoices, grammarBundles, naturalLanguageRows,
 	readerModeRows, spellingRows, textMateRows, emmetRows, emmetCssRows, emmetHtmlRows, emmetJsxRows, copyrightRows, copyrightFormattingRows, duplicatesRows, grammarStyleRows, injectionGrammars, todoRows,
 	languageInjectionRows, dateFormatRows, dateFormatSample, kerberosRows, languageRegionRows, passwordRows, processElevationRows, serverCertificateRows } from './rocketbrainSystemSettingsPages.js';
-import { createCsvFormatsPage, createDatabaseMiscPage, keepTableFocus, databaseAiToolsRows, presentationAssistantRows, createDialectPage, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
+import { createDatabaseMiscPage, csvSample, keepTableFocus, databaseAiToolsRows, presentationAssistantRows, createDialectPage, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { assignKeymapKeys, createKeymapPage, keymapAbbreviationRows, keymapAbbreviationsKey, keymapCategories, keymapCategory, keymapFinds, KeymapStore, showKeymapFind } from './rocketbrainKeymapPage.js';
@@ -126,6 +126,7 @@ import { connectRefactoring } from './rocketbrainRefactoring.js';
 import { connectLiveTemplates } from './rocketbrainLiveTemplates.js';
 import { connectMacros } from './rocketbrainMacros.js';
 import { connectExternalTools } from './rocketbrainExternalTools.js';
+import { connectCsvFormats } from './rocketbrainCsvFormats.js';
 import { connectStatusWidgets } from './rocketbrainStatusWidgets.js';
 import { backgroundJobs, connectMenuCommands } from './rocketbrainMenuCommands.js';
 import { asksPrograms, connectExitQuestion, exitProgramsKey, keepAsksPrograms } from './rocketbrainExitQuestion.js';
@@ -3199,6 +3200,7 @@ class RocketbrainWorkbench {
 			caret: () => { const at = (this.editors.activeTextEditorControl as ICodeEditor | undefined)?.getSelection?.(); return at?.isEmpty() ? at.getPosition() : undefined; },
 			model: () => { const control = this.editors.activeTextEditorControl as ICodeEditor | undefined, model = typeof control?.getModel === 'function' ? control.getModel() : undefined; return model && typeof model.getLanguageId === 'function' ? model : undefined; } }));
 		this.disposables.add(this.tools = connectExternalTools({ ...shared, dialogs: () => this.liveTemplatesHost().dialogs, configuration: this.configuration, changed: () => notifyMainMenuChanged([mainMenuId(toolsMenu)]) }));
+		this.disposables.add(this.csv = connectCsvFormats({ dialogs: () => this.liveTemplatesHost().dialogs, configuration: this.configuration }, csvSample));
 		const macroSign = { entry: undefined as { dispose(): void } | undefined };
 		this.disposables.add(connectMacros({ ...shared, dialogs: panes(), say: (severity, message) => void this.notifications.notify({ severity, message }),
 			// The sign stands after the encoding. A click stops the recording.
@@ -6885,6 +6887,7 @@ class RocketbrainWorkbench {
 
 	/** What the live templates need of the workbench, over the window and over Settings. */
 	private tools!: ReturnType<typeof connectExternalTools>;
+	private csv!: ReturnType<typeof connectCsvFormats>;
 	private liveTemplatesHost() {
 		const dialogs: GitDialogHost = Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous), pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined),
 			menu: (point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); } });
@@ -15073,7 +15076,6 @@ class RocketbrainWorkbench {
 		const inlayHintsPage = createInlayHintsPage(this, { content, java: this.currentMode() === 'java', layer: () => this.root, value: stagedValue, stage: stageValue });
 		// Database > Database Explorer sets where data source colors show; its filter box and Database > Other keep DataGrip's values.
 		const databaseExplorerPage = createDatabaseMiscPage(this, { content, title: 'Database › Database Explorer', rows: databaseExplorerRows, className: 'rb-dbmisc-explorer', height: 280, value: stagedValue, stage: stageValue });
-		const csvFormatsPage = createCsvFormatsPage(this, { content });
 		const requiredPluginsPage = createAppearanceListPage(this, { content, title: 'Appearance & Behavior › Required Plugins', className: 'rb-required-plugins', java: this.currentMode() === 'java', kind: 'required-plugins' });
 		const pathVariablesPage = createAppearanceListPage(this, { content, title: 'Appearance & Behavior › Path Variables', className: 'rb-path-variables', java: this.currentMode() === 'java', kind: 'path-variables' });
 		const presentationPage = createDatabaseMiscPage(this, { content, title: 'Appearance & Behavior › Presentation Assistant', rows: presentationAssistantRows(this.currentMode() === 'java'), className: 'rb-dbmisc-presentation', height: 280 });
@@ -15135,7 +15137,6 @@ class RocketbrainWorkbench {
 		for (const page of recordedSettingsPages) if (!page.mode || page.mode === this.currentMode()) systemPages[recordedPageId(page)] =
 			createDatabaseMiscPage(this, { content, title: page.path.replaceAll(' > ', ' › '), className: 'rb-dbmisc-recorded', height: page.height, openPage,
 				rows: () => page.rows(this.currentMode() === 'java' ? 611 : 625, recordedPage), value: recordedPage.value, stage: stageValue, saved: savedValue });
-		systemPages['csv-formats-java'] = createCsvFormatsPage(this, { content, title: 'Tools › CSV Formats' });
 		// Trusted Locations: the folders workspace trust trusts, saved on Apply like the other drafts.
 		const trustedLocationsPage = createTrustedLocationsPage(this, { content, java: this.currentMode() === 'java', layer: () => this.root,
 			// Code OSS keeps the drive letter in lower case; the list writes it as Windows does (the installed 0.274.0 showed d:\).
@@ -15858,7 +15859,6 @@ class RocketbrainWorkbench {
 				return;
 			}
 			if (page.id === 'database-explorer') { databaseExplorerPage.render(); return; }
-			if (page.id === 'database-csv-formats') { csvFormatsPage.render(); return; }
 			if (page.id === 'required-plugins') { requiredPluginsPage.render(); return; }
 			if (page.id === 'trusted-locations') { trustedLocationsPage.render(); return; }
 			if (page.id === 'editor-inspections') { inspectionsPage.render(); return; }
@@ -16090,8 +16090,8 @@ class RocketbrainWorkbench {
 					if (field.lift && !fields[index + 1]?.inline) row.style.marginTop = `-${field.lift}px`;
 					continue;
 				}
-				if (field.liveTemplates || field.externalTools) {
-					// Trees that stage the whole setting (rocketbrainLiveTemplatesPage.ts, rocketbrainExternalTools.ts).
+				if (field.liveTemplates || field.externalTools || field.csvFormats) {
+					// Lists that stage the whole setting (rocketbrainLiveTemplatesPage.ts, rocketbrainExternalTools.ts, rocketbrainCsvFormats.ts).
 					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'templates';
 					const draftKey = `${ConfigurationTarget.USER}:${field.key}`, saved = () => configuration.inspect<unknown>(field.key)?.userValue;
 					const whole = {
@@ -16101,7 +16101,7 @@ class RocketbrainWorkbench {
 							else drafts.set(draftKey, { field, value: next as string, target: ConfigurationTarget.USER });
 							message = ''; updateFooter();
 						} };
-					if (field.externalTools) { row.append(this.tools.page(whole)); container().append(row); continue; }
+					if (field.externalTools || field.csvFormats) { row.append((field.csvFormats ? this.csv : this.tools).page(whole)); container().append(row); continue; }
 					const templates = createLiveTemplates(this, { ...this.liveTemplatesHost(), state: liveTemplatesState, ...whole });
 					liveTemplatesPage?.dispose(); liveTemplatesPage = templates;
 					row.append(templates.element); container().append(templates.defaultRow, row); templates.attached();
