@@ -428,6 +428,27 @@ test('a field, its radio groups, and the parameters of an extracted method', opt
 async function asked(t, kind, at) { const project = classProject(t, at); await project.run(kind, ...at.replies ?? []); return project.seen.windows.at(-1); }
 const sized = page => page.locator('.rb-rf').evaluate(dialog => dialog.offsetWidth);
 
+test('F6 on a non-static inner class shows the outer instance and the parameter name', options, async t => {
+  const r = await open(t, text), { page, see } = r;
+  page.setDefaultTimeout(3500);
+  const file = 'shop/Invoice.java', own = { [file]: 'package shop;\npublic class Invoice {\n    int total;\n    public class Line { public Line(int n) { total = n; } }\n}\n' };
+  const request = await asked(t, 'move', { file, own, caret: 'class Line', from: 7 });
+  assert.equal(request.title, 'Move Inner to Upper Level');
+  await r.window(request, {});
+  const dialog = page.getByRole('dialog', { name: request.title }), outer = dialog.getByLabel("Pass outer class' instance as a parameter");
+  const field = dialog.getByLabel('Parameter name:'), preview = dialog.getByRole('button', { name: 'Preview' });
+  assert.equal(await sized(page), 440);
+  assert.ok(await outer.isChecked()); assert.equal(await field.inputValue(), 'invoice'); assert.ok(await field.isEnabled());
+  await see(() => { window.state = { off: ['parameter'], block: true }; });
+  await outer.uncheck(); await r.settle();
+  assert.ok(await field.isDisabled() && await preview.isDisabled());
+  await see(() => { window.state = { off: [] }; });
+  await outer.check(); await r.settle();
+  assert.ok(await field.isEnabled() && await preview.isEnabled());
+  await preview.click(); const answer = await r.done();
+  assert.ok(answer.action === 'preview' && answer.values.outer && answer.values.parameter === 'invoice');
+});
+
 test('Move Inner to Upper Level shows the package picker and disables the outer parameter for a static class', options, async t => {
   const r = await open(t, text), { page } = r;
   page.setDefaultTimeout(3500);

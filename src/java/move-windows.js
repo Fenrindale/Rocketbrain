@@ -190,11 +190,12 @@ function createMoveWindows(tools, shown, classes, { usages, withoutParameter }) 
   async function move() {
     const session = start(), { at, own } = session, here = under(own, at.caret), isNested = own.path.includes('.') && at.caret < own.node.body.start;
     if (isNested) {
+      const outer = M.classNamed(at.text, own.path.slice(0, own.path.lastIndexOf('.')), session.file), item = outer?.members.find(one => one.node === own.node);
+      if (own.kind === 'class' && item && !item.isStatic) return moveInnerUpper(tools, session, { usages, shown, receiver: outer });
       const answer = await ask({ title: 'Select Refactoring', width: 283, ok: 'OK', items: [{ kind: 'radio', id: 'what', label: 'What would you like to do?', value: 'upper', options: [{ id: 'upper', label: `Move inner class ${own.name} to upper level` }, { id: 'other', label: `Move inner class ${own.name} to another class` }] }] });
       if (!answer) return undefined;
       if (answer.values.what === 'upper') return own.modifiers.includes('static') && own.kind === 'class'
         ? moveInnerUpper(tools, session, { usages, shown }) : tools.execute('rocketbrain.java.moveInnerClass');
-      const outer = M.classNamed(at.text, own.path.slice(0, own.path.lastIndexOf('.')), session.file), item = outer.members.find(one => one.node === own.node);
       if (!item?.isStatic) throw new Hint('Only a static inner class can be moved to another class.');
       return moveStatic({ ...session, own: outer }, item);
     }

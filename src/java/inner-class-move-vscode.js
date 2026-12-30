@@ -72,10 +72,27 @@ function contractGuard(vscode,scope,sources,{owner,name}) {
   };
 }
 
+// The compiler already attributed all type uses before the move. A construction
+// contains its type span too; show only that name, once, in the Find window.
+function innerMovePlaces({callers,name},sources) {
+  const places = [];
+  for (const {uri,text} of sources) {
+    for (const span of callers[uri].spans) {
+      if (span.symbol !== '__rbType') continue;
+      const start = span.end - name.length;
+      if (places.length >= 4000 || start < span.start || text.slice(start,span.end) !== name) {
+        throw Error('Cannot show every attributed inner class reference. Check the original sources.');
+      }
+      places.push({uri,range:rangeAt(text,start,span.end)});
+    }
+  }
+  return places;
+}
+
 function createInnerClassMove(vscode,{
   java,assertReady,projects,findProject,classSources,classpaths,compile,snapshot,assertUnchangedSourceSnapshots,operation
 }) {
-  async function prepare({document,position,cancellation}={}) {
+  async function prepare({document,position,cancellation,includeReferences=false}={}) {
     assertReady(cancellation);
     if (document?.languageId !== 'java' || document.isClosed || !position) {
       throw Error('Open and save the Java source containing the inner class to move.');
@@ -120,6 +137,7 @@ function createInnerClassMove(vscode,{
       kind:'innerMove',fqn:selected.owner+'.'+selected.name,other:selected.owner
     },cancellation);
     const before = checkedMove(beforeCompilation.innerMove,true);
+    const places = includeReferences ? innerMovePlaces(before,samples) : undefined;
     if (localKey(parseUri(before.uri)) !== anchorKey || selected.offset <= before.start || selected.offset >= before.end) {
       throw Error('The selected declaration is outside the attributed owner class.');
     }
@@ -181,7 +199,8 @@ function createInnerClassMove(vscode,{
         'The constructor retains its enclosing instance. Qualified callers still check it before evaluating the remaining arguments.'
       ]
     });
-    return {...plan,newUri:proposal.createJavaFile.uri,qualifiedCallers:qualified,constructorCallers:before.calls.length};
+    return {...plan,newUri:proposal.createJavaFile.uri,qualifiedCallers:qualified,constructorCallers:before.calls.length,
+      ...places && {places}};
   }
 
   async function run() {
@@ -196,4 +215,4 @@ function createInnerClassMove(vscode,{
   return {prepare,run};
 }
 
-module.exports = {COMMAND,createInnerClassMove};
+module.exports = {COMMAND,createInnerClassMove,innerMovePlaces};

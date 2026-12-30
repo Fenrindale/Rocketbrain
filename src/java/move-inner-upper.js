@@ -1,7 +1,7 @@
 'use strict';
 
-// F6 on a static member class. The new file is in the enclosing class's
-// package. A non-static class needs a different enclosing-instance contract.
+// F6 on a member class. The new file is in the enclosing class's package.
+// Non-static classes are analyzed and applied by the compiler-backed move.
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { validateCopyName } = require('../db/project-file-copy');
@@ -130,8 +130,46 @@ async function callers(tools, session, outer, full, inputs, again) {
   return places;
 }
 
-async function moveInnerUpper(tools, session, { usages, shown }) {
-  const { at, own, file } = session, { outer } = declaration(session);
+async function withReceiver(tools, session, { shown, outer, parameter, inputs, uri, occupied, answer }) {
+  const { at, own, file } = session, { java, vscode } = tools;
+  if (!java.prepareInnerClassMove || !java.refactoring?.apply) throw new Hint('Start Java source analysis before moving an inner class.');
+  const checked = async run => {
+    try { return await run(); }
+    catch (error) { throw new Hint(error.message); }
+  };
+  const plan = await checked(() => java.prepareInnerClassMove({
+    document: at.document, position: at.document.positionAt(own.node.name[0]), includeReferences: true
+  }));
+  await inputs.verify();
+  if (!plan?.id || plan.newUri !== uri.toString() || !Array.isArray(plan.places)) throw new Hint(CHANGED);
+  const created = plan.documents.find(item => item.created && item.uri === plan.newUri);
+  const result = created && M.classNamed(created.after, own.name);
+  const first = result?.members.find(item => item.kind === 'constructor')?.parameters[0];
+  if (!first?.name || created.after.slice(...first.name) !== parameter) {
+    throw new Hint('The Java engine proposed a different outer parameter. Check the names in the class.');
+  }
+  // Keep the validated plan and its classpath, binding and null-check guards.
+  // Applying a subset of its constructor and type changes would invalidate it.
+  const apply = async left => {
+    if (left.length) throw new Hint('Keep all references when moving an inner class.');
+    if (await occupied()) throw new Hint(CHANGED);
+    await inputs.verify();
+    const applied = await checked(() => java.refactoring.apply(plan.id));
+    if (applied?.state !== 'applied') throw new Hint('The inner class move could not be applied.');
+    if (answer.values.open) await vscode.window.showTextDocument(uri, { preview: false });
+  };
+  if (answer.action !== 'preview') return apply([]);
+  const places = plan.places.map(item => ({ uri: vscode.Uri.parse(item.uri), range: item.range }));
+  return tools.preview({ caption: 'Class to be moved', name: own.name, detail: `in ${outer.name} of ${file.package}`,
+    icon: 'symbol-class', heading: 'References to be changed', places: await shown(places, 'type') }, apply);
+}
+
+async function moveInnerUpper(tools, session, { usages, shown, receiver }) {
+  const { at, own, file } = session, outer = receiver ?? declaration(session).outer;
+  if (receiver && (!single(outer) || !file.package || path.basename(at.uri.fsPath) !== `${outer.name}.java`)) {
+    throw new Hint('Choose an inner class directly inside the primary Java class of a named package.');
+  }
+  const parameter = receiver ? outer.name.charAt(0).toLowerCase() + outer.name.slice(1) : '';
   const root = javaSourceRoot(at.uri.fsPath, file.package), folder = path.dirname(at.uri.fsPath);
   if (!root) throw new Hint('The file must be in the directory of its package.');
   const inputs = moveFiles(tools, at), from = await inputs.get(at.uri, file);
@@ -142,20 +180,23 @@ async function moveInnerUpper(tools, session, { usages, shown }) {
     tools.vscode.workspace.textDocuments.some(doc => !doc.isClosed && doc.uri.toString() === uri.toString());
   const check = async values => {
     const error = values.name !== own.name || values.package !== file.package ? 'Keep the class name and package for this move.' :
+      receiver && (!values.outer || values.parameter !== parameter) ? `Keep the enclosing instance parameter '${parameter}'.` :
+      receiver && (values.comments || values.texts) ? 'Only Java code references are supported for this move.' :
       await occupied() ? `There is already a file '${name}'.` : undefined;
-    return { block: !!error, error };
+    return { block: !!error, error, off: receiver && !values.outer ? ['parameter'] : [] };
   };
   const answer = await tools.ask({ title: 'Move Inner to Upper Level', width: 440, focus: 'name', preview: true, foot: { id: 'open', label: 'Open in editor' }, items: [
     { kind: 'field', id: 'name', label: 'Class name:', value: own.name },
     { kind: 'field', id: 'package', label: 'Package name:', value: file.package, more: true, names: await javaPackages(root, file.package), packageRoot: root },
-    { kind: 'check', id: 'outer', label: "Pass outer class' instance as a parameter", off: true },
-    { kind: 'field', id: 'parameter', label: 'Parameter name:', value: '', off: true },
-    { kind: 'row', gap: 5, items: [{ kind: 'check', id: 'comments', label: 'Search in comments and strings' }, { kind: 'check', id: 'texts', label: 'Search for text occurrences' }] }
+    { kind: 'check', id: 'outer', label: "Pass outer class' instance as a parameter", off: !receiver, on: !!receiver },
+    { kind: 'field', id: 'parameter', label: 'Parameter name:', value: parameter, off: !receiver },
+    { kind: 'row', gap: 5, items: [{ kind: 'check', id: 'comments', label: 'Search in comments and strings', off: !!receiver }, { kind: 'check', id: 'texts', label: 'Search for text occurrences', off: !!receiver }] }
   ] }, check);
   if (!answer) return;
   const { values } = answer;
-  if ((await check(values)).block || values.outer) throw new Hint(CHANGED);
+  if ((await check(values)).block || !receiver && values.outer) throw new Hint(CHANGED);
   await inputs.verify();
+  if (receiver) return withReceiver(tools, session, { shown, outer, parameter, inputs, uri, occupied, answer });
   const places = await callers(tools, session, outer, full, inputs, false);
   await inputs.findWords(usages, own, full, values);
   const preview = answer.action === 'preview' || inputs.words.length > 0;

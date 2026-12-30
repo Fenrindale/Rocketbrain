@@ -53,6 +53,7 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
     .registerJavaInspections(context, vscode, { java }));
   const sourceAnalysis = register('Java source analysis', () => require('./source-analysis-vscode')
     .registerJavaSourceAnalysis(context, vscode, { java }));
+  if (desktop && sourceAnalysis?.prepareInnerClassMove) java.prepareInnerClassMove = sourceAnalysis.prepareInnerClassMove;
   const jvmDiagnostics = register('JVM diagnostics', () => require('./jvm-diagnostics-vscode')
     .registerJvmDiagnostics(context, vscode, { java }));
   const navigation = register('Java navigation', () => require('./navigation-vscode')
