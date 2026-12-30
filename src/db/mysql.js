@@ -543,6 +543,7 @@ class MysqlService {
       await this._ensureConnection(session);
       let result, queryError;
       if (options.onRows) bounded.onRows = options.onRows;
+      if (options.beforeSend) bounded.beforeSend = options.beforeSend;
       try { result = await this._stream(session, sql, values, bounded, policy.mayWrite, { category: 'query', operation: policy.first, ...(options.direct === true && { direct: true }) }); }
       catch (error) { queryError = error; }
       if (session.connected) {
@@ -1438,14 +1439,18 @@ class MysqlService {
       throw error;
     }
   }
-  async _stream(session, sql, values, { maxRows, timeoutMs, skipRows, onRows, mostBytes }, mayWrite, activity) {
+  async _stream(session, sql, values, { maxRows, timeoutMs, skipRows, onRows, mostBytes, beforeSend }, mayWrite, activity) {
     const userSql = activity?.category === 'query' || activity?.category === 'script';
     const target = requireStatementScope(this._writeProtection, sql, session.database,
       { mayWrite, readOnly: session.readOnly, userSql, sqlMode: activity?.sqlMode });
     // A temporary table hides the table of its name, so results and completion of this session can no longer rely on the
     // catalog. A routine or a prepared statement may make one too.
     if (userSql && !session.readOnly && mayWrite && (/\btemporary\b/iu.test(sql) || ['CALL', 'PREPARE', 'EXECUTE'].includes(describeStatement(sql, 'mysql').first))) session.temporaryNames = true;
-    const execute = left => this._executeStream(session, sql, values, { maxRows, skipRows, onRows, mostBytes, timeoutMs: left }, mayWrite, activity);
+    const execute = left => {
+      // A queued query or a protected write may wait after the user's last schema check.
+      beforeSend?.();
+      return this._executeStream(session, sql, values, { maxRows, skipRows, onRows, mostBytes, timeoutMs: left }, mayWrite, activity);
+    };
     return target ? this._pinnedProtectedWrite(session, target, timeoutMs, execute) : execute(timeoutMs);
   }
   _executeStream(session, sql, values, { maxRows, timeoutMs, skipRows = 0, onRows, mostBytes = MAX_RESULT_BYTES }, mayWrite, activity) {

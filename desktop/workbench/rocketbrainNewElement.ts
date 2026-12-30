@@ -10,14 +10,14 @@ export interface NewElementHost {
 	element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K];
 }
 // rows: a row that opens a list of its own beside it, as "All" does in Attach Data Source (docs/desktop-04120-attach-data-source.md).
-export interface NewListRow { id: string; label: string; icon?: string; shortcut?: string; disabled?: boolean; separator?: boolean; rows?: NewListRow[] }
+export interface NewListRow { id: string; label: string; icon?: string; shortcut?: string; disabled?: boolean; separator?: boolean; group?: string; rows?: NewListRow[] }
 // height: the most the list shows before it scrolls, for a long list such as Choose File Type.
 // at: the window point of the popup's top left, under the toolbar button that opened it. untitled: no title line; the title names the
 // list for screen readers. Only speedSearch allows typing in an untitled list, as in Inject language or reference.
 // caret: under the caret of the active editor, as Execute asked for a data source there (docs/desktop-04160-execute-asks-data-source.md).
 export interface NewListRequest {
 	title: string; search?: string; rows: NewListRow[]; width?: number; center?: boolean; scroll?: boolean; height?: number;
-	at?: { x: number; y: number }; untitled?: boolean; caret?: boolean; speedSearch?: boolean;
+	at?: { x: number; y: number }; untitled?: boolean; caret?: boolean; speedSearch?: boolean; plain?: boolean;
 }
 export interface NewNameKind { label: string; icon?: string; value?: string }
 export interface NewNameRequest {
@@ -32,7 +32,8 @@ export function validNewList(request: NewListRequest): boolean {
 		(request.at === undefined || Boolean(request.at) && Number.isFinite(request.at.x) && Number.isFinite(request.at.y)) &&
 		(request.caret === undefined || typeof request.caret === 'boolean') &&
 		(request.speedSearch === undefined || typeof request.speedSearch === 'boolean') &&
-		request.rows.every(row => row && newElementText(row.id) && newElementText(row.label) && (row.rows === undefined || Array.isArray(row.rows) &&
+		(request.plain === undefined || typeof request.plain === 'boolean') &&
+		request.rows.every(row => row && newElementText(row.id) && newElementText(row.label) && (row.group === undefined || newElementText(row.group)) && (row.rows === undefined || Array.isArray(row.rows) &&
 			row.rows.length > 0 && row.rows.length <= 200 && row.rows.every(inner => inner && newElementText(inner.id) && newElementText(inner.label) && inner.rows === undefined)));
 }
 export function validNewName(request: NewNameRequest): boolean {
@@ -78,6 +79,12 @@ export function showNewListPopup(host: NewElementHost, request: NewListRequest):
 	const document = host.root.ownerDocument, previous = document.activeElement as HTMLElement | null;
 	const anchor = request.at ? { x: request.at.x, y: request.at.y } : request.center ? undefined : newListAnchor(host.root);
 	const popup = newPopupFrame(host, request.title, request.width ?? 274);
+	if (request.plain) {
+		popup.style.paddingTop = '4px';
+		popup.style.width = 'max-content';
+		popup.style.minWidth = `${Math.max(146, Math.min(request.width ?? 146, 640))}px`;
+		popup.style.maxWidth = 'min(640px, 95vw)';
+	}
 	popup.classList.toggle('rb-new-scratch', request.scroll === true);
 	const list = host.element('div', 'rb-new-list');
 	list.id = 'rb-new-list'; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', request.title);
@@ -174,12 +181,20 @@ export function showNewListPopup(host: NewElementHost, request: NewListRequest):
 			const shown = request.rows.filter(row => row.label.toLowerCase().includes(wanted));
 			list.replaceChildren();
 			rows = shown.map((row, index) => {
-				if (row.separator && index) list.append(host.element('div', 'rb-new-separator'));
+				const group = row.group && row.group !== shown[index - 1]?.group;
+				if ((row.separator || group) && index) list.append(host.element('div', 'rb-new-separator'));
+				if (group) {
+					const title = host.element('div', 'rb-new-heading');
+					title.textContent = row.group!; title.style.paddingLeft = '8px';
+					list.append(title);
+				}
 				const element = host.element('div', 'rb-new-row');
 				element.id = `rb-new-row-${index}`; element.setAttribute('role', 'option'); element.setAttribute('aria-disabled', String(row.disabled === true));
 				const label = host.element('span', 'rb-new-label');
 				label.textContent = row.label;
-				element.append(newElementIcon(host, row.icon), label);
+				if (!request.plain) element.append(newElementIcon(host, row.icon));
+				else { label.style.whiteSpace = 'pre'; label.title = row.label; }
+				element.append(label);
 				if (row.shortcut) { const shortcut = host.element('span', 'rb-new-shortcut'); shortcut.textContent = row.shortcut; element.append(shortcut); }
 				if (row.rows) { element.setAttribute('aria-haspopup', 'listbox'); const more = newElementIcon(host, 'chevron-right'); more.classList.add('rb-new-more'); element.append(more); }
 				element.addEventListener('mousemove', () => {

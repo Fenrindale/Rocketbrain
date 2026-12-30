@@ -47,13 +47,27 @@ function attachRows(sources, fitting = []) {
 const byName = sources => [...sources].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) ||
   String(a.id).localeCompare(String(b.id)));
 const RUN = 'run:', SCHEMA = 'schema:';
-/** A data source row of the Execute list, with the schema rows of DataGrip 2026.3; choosing a schema is not there yet. */
+const canChoose = source => MYSQL_FAMILY.includes(source.engine) || source.engine === 'sqlite';
 const executeSourceRow = source => ({ ...sourceRow(source), rows: [{ id: RUN + source.id, label: 'Use Default Schema' },
-  { id: SCHEMA + source.id, label: 'Choose Schema', disabled: true }] });
+  { id: SCHEMA + source.id, label: 'Choose Schema', disabled: !canChoose(source) }] });
 /** The rows of the Execute list, by name: the fitting data sources and All; every data source when none fits. */
 function executeRows(sources, fitting) {
   return fitting.length ? [...byName(fitting).map(executeSourceRow), { id: ALL, label: 'All', rows: byName(sources).map(sourceRow), separator: true }] :
     byName(sources).map(executeSourceRow);
+}
+
+// Keep the server's exact spelling. The popup returns an opaque row id, never SQL or a schema name.
+function schemaRows({ available, database, introspected }, read) {
+  if (!Array.isArray(available) || available.length > 200) throw Error('Use the console schema selector for more than 200 schemas.');
+  if (!available.includes(database) || !available.includes(introspected) || new Set(available).size !== available.length ||
+      available.some(name => typeof name !== 'string' || !name.trim() || name.length > 64 || /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name))) {
+    throw Error('The schema list changed or contains an invalid name. Check the connection.');
+  }
+  const known = new Set(read);
+  known.add(introspected);
+  const rest = available.filter(name => name !== database);
+  return [database, ...rest.filter(name => known.has(name)), ...rest.filter(name => !known.has(name))]
+    .map((label, i) => ({ label, id: `item:${i}`, ...i && !known.has(label) ? { group: 'Non-Introspected' } : {} }));
 }
 
 /** The rows of the toolbar list: Detach first above a file with a data source; every data source in one list when none fits. */
@@ -129,23 +143,63 @@ function registerAttachDataSource(vscode, { getMode, database, sources = () => [
     let described;
     try { described = database.describeEditorFile?.(uri); } catch { described = undefined; }
     if (described?.kind === 'query') return vscode.commands.executeCommand('rocketbrain.runQuery', uri);
-    const all = sources();
+    const all = sources().map(source => ({ ...source }));
     if (!all.length) throw Error('Add a data source before running SQL from a file.');
+    const editor = vscode.window.activeTextEditor, { document } = editor, { version } = document;
+    const offsets = () => editor.selection && ['start', 'end', 'active'].map(key => document.offsetAt(editor.selection[key])).join(':');
+    const selection = offsets(), folder = vscode.workspace.getWorkspaceFolder(uri).uri?.toString();
     const rows = executeRows(all, fittingSources(all, enginesOfDialect(dialectOf(uri))));
     const chosen = await vscode.commands.executeCommand('rocketbrain.desktop.newListPopup', { title: 'Data Sources', width: 160, rows, caret: true });
     if (disposed || typeof chosen !== 'string') return undefined;
-    const id = chosen.startsWith(RUN) ? chosen.slice(RUN.length) : chosen.startsWith('source:') ? chosen.slice('source:'.length) : undefined;
-    if (id === undefined) return undefined;
+    const choosing = chosen.startsWith(SCHEMA);
+    const source = all.find(item => chosen === sourceRowId(item.id) || chosen === RUN + item.id || chosen === SCHEMA + item.id);
+    if (!source || choosing && (!canChoose(source) || !rows.some(row => row.id === sourceRowId(source.id)))) return;
+    const { id } = source;
+    // `started`: the statement was taken from the editor. From then on its results may take the focus, and the user may type or move the
+    // caret, as during every other run; the file, its data source and the trust still have to be the same.
+    const check = ({ attached = true, started = false } = {}) => {
+      const current = sources().find(item => item.id === id);
+      const place = vscode.workspace.getWorkspaceFolder(uri);
+      const route = database.describeEditorFile?.(uri);
+      if (disposed || !vscode.workspace.isTrusted || getMode?.() !== 'datagrip' || !place || place.uri?.toString() !== folder ||
+          document.isClosed || !started && (vscode.window.activeTextEditor !== editor || editor.document !== document ||
+            document.version !== version || selection !== offsets()) || !current || current.revision !== source.revision ||
+          current.name !== source.name || current.engine !== source.engine || current.description !== source.description ||
+          (attached ? route?.kind !== 'query' || route.profileId !== id : !!route)) {
+        throw Error('The SQL file, selection or data source changed. Choose the statement again.');
+      }
+    };
+    check({ attached: false });
     await attachChosen(uri, sourceRowId(id));
-    if (disposed) return undefined;
-    return vscode.commands.executeCommand('rocketbrain.runQuery', uri);
+    check();
+    if (!choosing) return vscode.commands.executeCommand('rocketbrain.runQuery', uri);
+    const popup = rows => vscode.commands.executeCommand('rocketbrain.desktop.newListPopup', {
+      title: 'Choose Schema', caret: true, untitled: true, speedSearch: true, plain: true, width: 146, rows
+    });
+    if (source.engine === 'sqlite') {
+      await popup([{ id: 'empty', label: 'Nothing to show', disabled: true }]);
+      return;
+    }
+    return database.executeWithSchema(document, check, async observed => {
+      const read = await vscode.commands.executeCommand('rocketbrain.schemaCatalog.introspectedSchemas', { profileId: id });
+      check();
+      const options = schemaRows(observed, read);
+      const answer = await popup(options);
+      // Closing the list keeps the association, but never consents to executing a statement.
+      return options.find(row => row.id === answer)?.label;
+    });
   }
   const subscriptions = [vscode.commands.registerCommand(COMMAND, async item => {
     try { return await attach(item); } catch (error) { void vscode.window.showErrorMessage(`Attach Data Source: ${error.message}`); return undefined; }
   }), vscode.commands.registerCommand(TOOLBAR_COMMAND, async request => {
     try { return await fromToolbar(request); } catch (error) { void vscode.window.showErrorMessage(`Data Sources: ${error.message}`); return undefined; }
   }), vscode.commands.registerCommand(EXECUTE_COMMAND, async request => {
-    try { return await execute(request); } catch (error) { void vscode.window.showErrorMessage(`Execute: ${error.message}`); return undefined; }
+    const told = database?.toldFailures?.(), before = told?.mark?.();
+    try { return await execute(request); } catch (error) {
+      // A balloon of the data source may have said it, or the user ended it.
+      if (!told?.isTold?.(error, before)) void vscode.window.showErrorMessage(`Execute: ${error.message}`);
+      return undefined;
+    }
   })];
   return { attach, fromToolbar, execute, dispose() { disposed = true; for (const item of subscriptions) item.dispose(); } };
 }

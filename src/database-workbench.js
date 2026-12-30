@@ -1859,7 +1859,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     } });
   }
   async function runSql(sql, document = currentDocument(), { connectionEpoch, connectionKey, saved = false,
-    userQuery = false, beforeRun, stopOnExecutionError = false, range, run, newTab } = {}) {
+    userQuery = false, beforeRun, reviewedSchema, stopOnExecutionError = false, range, run, newTab } = {}) {
     if (!sql.trim()) return;
     assertRunnable(document);
     const dedicated = isProfileConsole(document);
@@ -2002,7 +2002,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       startedAt = performance.now();
       try {
         if (run?.isCancelled) throw Object.assign(Error('The statement was cancelled.'), { code: 'ROCKETBRAIN_CANCELLED' });
-        result = await db.query(executionSql, { sessionId: binding.id, ...consoleLimits, allowUnboundedDml, ...(dedicated && { direct: true }) });
+        result = await db.query(executionSql, { sessionId: binding.id, ...consoleLimits, allowUnboundedDml,
+          ...(dedicated && { direct: true }), ...reviewedSchema });
       } finally {
         backgroundQuery?.dispose();
         results.endQueryCancellation(id);
@@ -2279,13 +2280,16 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   command('rocketbrain.sql.executeToFile', resource => executeAtCaret(resource, { toFile: true }));
   command('rocketbrain.sql.executeSelection', resource => executeAtCaret(resource, { asOne: true }));
   /** `toFile`: the rows go to a file. `asOne`: the selection is sent as it is, whatever delimiters stand in it. `entry`: Execute, Execute (2) or Execute (3), each with its own choices. */
-  async function executeAtCaret(resource, { toFile = false, asOne = false, entry = 1 } = {}) {
+  async function executeAtCaret(resource, { toFile = false, asOne = false, entry = 1, checkSchema } = {}) {
     const editor = sqlEditorForAction(vscode, resource);
     if (toFile && !(desktop && isQueryFile(editor?.document))) throw Error('Open a query console, or choose a data source for this file.');
-    const workspaceResult = await workspaceQueryRunner?.(editor);
-    if (workspaceResult?.handled) return workspaceResult.result;
-    const dynamoDbLocal = await dynamoDbLocalQueryRunner?.(editor);
-    if (dynamoDbLocal?.handled) return dynamoDbLocal.result;
+    if (checkSchema) checkSchema();
+    else {
+      const workspaceResult = await workspaceQueryRunner?.(editor);
+      if (workspaceResult?.handled) return workspaceResult.result;
+      const dynamoDbLocal = await dynamoDbLocalQueryRunner?.(editor);
+      if (dynamoDbLocal?.handled) return dynamoDbLocal.result;
+    }
     if (sqlDrafts.isRecovered(editor?.document)) {
       void vscode.window.showInformationMessage('This is an offline SQL draft. Copy the reviewed text to a console connected to the intended database.');
       return;
@@ -2309,11 +2313,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     if (desktop && isQueryFile(editor?.document)) {
       const document = editor.document, version = document.version;
-      if (!await connectConsole(document)) return;
+      if (!checkSchema && !await connectConsole(document)) return;
       await readyLiveConsole(document);
+      checkSchema?.();
       const target = captureExplainTarget(document);
       const binding = existingBinding(document);
       const observed = await consoleDatabase(binding.id).observeSqlExecutionContext(binding.id);
+      checkSchema?.();
       if (document.isClosed || document.version !== version ||
           !sameExplainTarget(target, captureExplainTarget(document)) ||
           observed.connectionId !== target.connectionId) {
@@ -2338,6 +2344,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         if (decision.kind === 'none') return;
       }
       // The marks of the last run stay while the list is open, and where nothing is chosen in it.
+      checkSchema?.();
+      const started = checkSchema && (() => checkSchema(true));
+      const reviewedSchema = checkSchema && { expectedConnectionId: target.connectionId, expectedSqlMode: observed.sqlMode, beforeSend: started };
       runMarks.clear(document);
       const { statements } = decision;
       if (toFile) {
@@ -2361,7 +2370,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
             throw Error('The SQL editor or its connection changed. Stop the remaining statements.');
           }
           let result;
-          try { result = await runSql(statement, document, { userQuery: true, stopOnExecutionError: true, range: marks[at], run, newTab }); }
+          try { result = await runSql(statement, document, { userQuery: true, stopOnExecutionError: true, range: marks[at], run, newTab,
+            // The chosen schema is confirmed for the first statement. That one may change the SQL mode for those after it, as in any run.
+            ...(at === 0 && { beforeRun: started, reviewedSchema }) }); }
           catch (error) { if (!error?.shownInConsole) throw error; }
           if (result === undefined) return results.length ? results : undefined;
           results.push(result);
@@ -3261,7 +3272,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     captureExplainTarget, connectConsole, chooseStatementToExplain, consoleSourceId,
     /** The dialect of a console whose engine is neither MySQL nor MariaDB. */
     liveConsoleDialect: document => document ? liveDialect(document) : undefined,
-    changeSqlFileProfile, reserveSqlFileMove, onDidChangeSqlFileProfile: sqlFileProfileEvents.event, attachSqlFile,
+    changeSqlFileProfile, reserveSqlFileMove, onDidChangeSqlFileProfile: sqlFileProfileEvents.event, attachSqlFile, executeWithSchema,
     onDidChangeProfileSessions: profileSessionEvents.event,
     onDidChangeManagedSqlSource: managedSqlSourceEvents.event,
     hasProfileConsole: id => [...profileSessions.values()].some(item => item.profile.id === id),
@@ -3908,7 +3919,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     updateStatus();
     return { mode };
   });
-  command('rocketbrain.consoleToolbar.schemaState', async resource => {
+  async function schemaState(resource) {
     const document = managedToolbarDocument(resource);
     if (!await connectConsole(document)) return;
     if (!isProfileConsole(document)) throw Error('Open a dedicated profile SQL console to choose its schema.');
@@ -3923,8 +3934,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       }
       return { ...observed, profileId: record.profile.id, connectionEpoch: binding.epoch };
     }, document.uri);
-  });
-  command('rocketbrain.consoleToolbar.setSchema', ({ resource, observed, schema } = {}) => {
+  }
+  command('rocketbrain.consoleToolbar.schemaState', schemaState);
+  function setSchema({ resource, observed, schema } = {}, check) {
     const document = managedToolbarDocument(resource);
     if (!isProfileConsole(document)) throw Error('Open a dedicated profile SQL console to choose its schema.');
     const binding = existingBinding(document), record = binding && profileSessions.get(binding.id);
@@ -3937,6 +3949,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       sessionId: id, expectedConnectionId: observed.connectionId,
       expectedDatabase: observed.database,
       beforeChange: () => {
+        check?.();
         if (document.isClosed || managedToolbarDocument(document.uri) !== document ||
             existingBinding(document) !== binding || profileSessions.get(id) !== record ||
             !vscode.workspace.isTrusted) {
@@ -3944,7 +3957,46 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         }
       }
     }), document.uri);
-  });
+  }
+  command('rocketbrain.consoleToolbar.setSchema', request => setSchema(request));
+
+  // The file stays attached even when the user dismisses the list. Only a positive choice authorizes a run.
+  async function executeWithSchema(document, checkFile, choose) {
+    checkFile();
+    const resource = document.uri, route = fileProfiles.get(resource);
+    if (!desktop || !route || managedToolbarDocument(resource) !== document) throw Error('Choose a data source for this SQL file.');
+    if (!await connectConsole(document)) return;
+    checkFile();
+    const binding = existingBinding(document), record = binding && profileSessions.get(binding.id);
+    const check = (target, started = false) => {
+      checkFile({ started });
+      if (started) target = { ...target, sourceVersion: document.version };
+      const profile = profileOf(route.id);
+      if (fileProfiles.get(resource) !== route || !record || record.dialect || record.profile.id !== route.id ||
+          !profile || !record.routeKey || record.routeKey !== tableLayoutConnectionKey(undefined, profile) ||
+          profileSessions.get(binding.id) !== record || existingBinding(document) !== binding ||
+          !sameExplainTarget(target, captureExplainTarget(document))) {
+        throw Error('The SQL file or its connection changed. Choose the schema again.');
+      }
+    };
+    const before = captureExplainTarget(document);
+    check(before);
+    const observed = await schemaState(resource);
+    check(before);
+    if (!observed || observed.profileId !== route.id || observed.connectionId !== before.connectionId ||
+        observed.database !== before.database) throw Error('The schema list changed. Open it again.');
+    const schema = await choose(observed);
+    if (schema === undefined) return;
+    check(before);
+    const result = await setSchema({ resource, observed, schema }, () => check(before));
+    const target = { ...before, database: schema, schemaRevision: before.schemaRevision + Number(schema !== before.database) };
+    if (result.connectionId !== before.connectionId || result.database !== schema || result.schemaRevision !== target.schemaRevision) {
+      throw Error('The server did not confirm the selected schema. Check the connection before running SQL.');
+    }
+    check(target);
+    updateStatus();
+    return executeAtCaret(resource, { checkSchema: started => check(target, started) });
+  }
   command('rocketbrain.consoleToolbar.setAutocommit', async ({ resource, observed, enabled } = {}) => {
     if (typeof enabled !== 'boolean') throw Error('Choose Auto or Manual transaction mode.');
     const document = managedToolbarDocument(resource);

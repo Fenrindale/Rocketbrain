@@ -64,7 +64,7 @@ test('Execute on the toolbar of a file without a data source asks the extension,
   assert.deepEqual(await tab.evaluate(() => state.errors), []);
 });
 
-test('the list of a data source row opens Use Default Schema, with Choose Schema off, and a list may ask for the caret', async t => {
+test('a MariaDB row offers both schema actions and opens the second list at the caret', async t => {
   const tab = await page(t, 'rocketbrainNewElement');
   const sources = [{ id: 'c', name: 'maria', engine: 'mariadb' }, { id: 'a', name: 'observe.sqlite', engine: 'sqlite' }];
   await tab.evaluate(rows => {
@@ -87,11 +87,35 @@ test('the list of a data source row opens Use Default Schema, with Choose Schema
   await tab.keyboard.press('ArrowRight');
   const options = await tab.evaluate(() => [...[...document.querySelectorAll('.rb-new-popup')].at(-1).querySelectorAll('[role=option]')]
     .map(item => `${item.textContent}${item.getAttribute('aria-disabled') === 'true' ? ' (off)' : ''}`));
-  assert.deepEqual(options, ['Use Default Schema', 'Choose Schema (off)']);
+  assert.deepEqual(options, ['Use Default Schema', 'Choose Schema']);
   await tab.keyboard.press('ArrowDown');
   await tab.keyboard.press('Enter');
   await tab.waitForFunction(() => results.length === 1);
-  assert.deepEqual(await tab.evaluate(() => results), ['run:c'], 'Choose Schema is passed over');
+  assert.deepEqual(await tab.evaluate(() => results), ['schema:c']);
+  await tab.evaluate(() => {
+    window.schemas = { title: 'Choose Schema', width: 146, plain: true, caret: true, untitled: true, speedSearch: true,
+      rows: [{ id: 's0', label: 'inventory' }, { id: 's1', label: 'information_schema', group: 'Non-Introspected' },
+        { id: 's2', label: 'other', group: 'Non-Introspected' }] };
+    void made.showNewListPopup(host, schemas).then(answer => results.push(answer ?? null));
+  });
+  assert.ok(await tab.evaluate(() => made.validNewList(schemas)));
+  assert.equal(await tab.evaluate(() => made.validNewList({ ...schemas, rows: [{ id: '0', label: 't', group: {} }] })), false);
+  const popup = tab.getByRole('dialog', { name: 'Choose Schema' });
+  assert.equal(await popup.locator('.rb-new-title').isVisible(), false);
+  assert.equal(await popup.locator('.rb-new-icon').count(), 0);
+  assert.deepEqual(await popup.locator('.rb-new-heading').allTextContents(), ['Non-Introspected']);
+  const picked = () => popup.locator('[aria-selected=true]').textContent();
+  assert.equal(await picked(), 'inventory');
+  await tab.keyboard.press('ArrowDown');
+  assert.equal(await picked(), 'information_schema');
+  await tab.keyboard.type('oth');
+  assert.equal(await picked(), 'other');
+  assert.deepEqual(await popup.locator('.rb-new-heading').allTextContents(), ['Non-Introspected']);
+  await tab.keyboard.press('Escape');
+  assert.equal(await picked(), 'inventory');
+  await tab.keyboard.press('ArrowUp');
+  await tab.keyboard.press('Enter');
+  assert.deepEqual(await tab.evaluate(() => results), ['schema:c', 's2']);
   // The workbench puts a list that asks for the caret under the caret of the editor in front.
   const titlebar = fs.readFileSync(path.join(workbenchDir, 'rocketbrainTitlebar.ts'), 'utf8');
   assert.match(titlebar, /const caret = request\.caret \? this\.caretPoint\(\) : undefined;\s+return showNewListPopup\(this\.fileActionsHost\(\), caret \? \{ \.\.\.request, at: \{ x: caret\.x, y: caret\.y \} \} : request\);/u);
@@ -128,7 +152,7 @@ test('Execute lists the data sources of the file\'s dialect by name with All, or
   assert.equal(h.asked[0][1].title, 'Data Sources');
   assert.equal(h.asked[0][1].caret, true, 'under the caret');
   assert.deepEqual(h.shown(h.asked[0][1].rows), ['fixture.maria ›', '| All ›']);
-  assert.deepEqual(h.asked[0][1].rows[0].rows.map(row => `${row.label}${row.disabled ? ' (off)' : ''}`), ['Use Default Schema', 'Choose Schema (off)']);
+  assert.deepEqual(h.asked[0][1].rows[0].rows.map(row => `${row.label}${row.disabled ? ' (off)' : ''}`), ['Use Default Schema', 'Choose Schema']);
   assert.deepEqual(h.asked[0][1].rows.at(-1).rows.map(row => row.label), ['fixture.maria', 'observe.sqlite', 'second.sqlite'], 'All by name');
   assert.equal(h.asked[0][1].rows.at(-1).id, ALL);
   h.window.activeTextEditor = { document: { uri: h.Uri.parse('file:///d:/work/cte.sql') } };
@@ -157,7 +181,9 @@ test('the chosen data source is attached and the statement runs on it; a file th
   h.window.activeTextEditor = { document: { uri: h.Uri.parse('file:///d:/work/a.sql') } };
   h.state.answer = 'schema:S';
   await h.execute('file:///d:/work/a.sql');
-  assert.equal(h.attached.length, 2, 'Choose Schema does nothing yet');
+  assert.equal(h.attached.length, 3, 'SQLite stays attached when its empty schema list closes');
+  assert.equal(h.asked.at(-1)[1].title, 'Choose Schema');
+  assert.deepEqual(h.asked.at(-1)[1].rows.map(row => [row.label, row.disabled]), [['Nothing to show', true]]);
   assert.deepEqual(h.ran, ['file:///d:/work/notes.sql', 'file:///d:/work/notes.sql', 'file:///d:/work/cte.sql']);
   assert.deepEqual(h.errors, []);
 });
