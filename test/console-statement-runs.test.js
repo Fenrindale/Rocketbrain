@@ -165,6 +165,8 @@ test('without the review a `?` is asked for in each statement, and a name only o
   await execute(both);
   assert.deepEqual([opened.length, opened.at(-1), sent().slice(-2)], [7, '#1=1, #2=<null>', ran]);
   await execute(both); assert.deepEqual([opened.length, sent().slice(-4)], [7, [...ran, ...ran]], 'the same run keeps its values');
-  cancels = true; await execute(`${remove}\n${select}`); assert.deepEqual([opened.length, sent().slice(-2)], [8, ran], 'nothing of a run that was cancelled is sent');
+  // The lines of a console may end as Windows ends them, and empty ones may stand between two statements.
+  await execute(`${select}\r\n${remove}`); await execute(`${select}\n\n  ${remove}`); assert.deepEqual([opened.length, sent().slice(-4), errors.length], [7, [...ran, ...ran], 0]);
+  cancels = true; await execute(`${remove}\r\n\r\n${select}`); assert.deepEqual([opened.length, sent().slice(-2)], [8, ran], 'nothing of a run that was cancelled is sent');
   assert.deepEqual([errors, warnings], [[], []]);
 });

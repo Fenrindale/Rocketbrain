@@ -57,6 +57,7 @@ const tracked = [
   'src/vs/workbench/browser/actions/listCommands.ts',
   'src/vs/workbench/browser/actions/workspaceCommands.ts',
   'src/vs/workbench/browser/parts/editor/editor.ts',
+  'src/vs/workbench/services/views/browser/viewDescriptorService.ts',
   'src/vs/workbench/services/views/browser/viewsService.ts',
   'src/vs/editor/contrib/hover/browser/markerHoverParticipant.ts',
   'src/vs/editor/common/services/markerDecorationsService.ts',

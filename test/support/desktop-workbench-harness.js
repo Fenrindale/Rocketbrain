@@ -68,6 +68,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   for (const id of kinds.keys()) if (id.startsWith('rocketbrain.') && !viewContainers.has(id) && !homeOf(id)) registeredViews.set(id, [id]);
   const containerOf = view => viewContainers.get(view) ?? homeOf(view) ?? view;
   const viewsIn = container => [...new Set([...registeredViews.get(container) ?? [], ...viewContainers.keys()])].filter(view => containerOf(view) === container);
+  const usualKinds = new Map(kinds);
   for (const [id, location] of settings.startKinds ?? []) kinds.set(id, location);
   for (const [id, container] of settings.startViewContainers ?? []) viewContainers.set(id, container);
   const viewExpanded = new Map([['workbench.explorer.fileView', true], ['rocketbrain.dbFiles', false],
@@ -818,6 +819,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
           : id === 'rocketbrain.bookmarks.view' ? { id } : homeOf(id) ? { id: homeOf(id) } : null,
       getViewContainerModel: ({ id }) => ({ activeViewDescriptors: viewsIn(id).map(view => ({ id: view })) }),
       getViewContainerLocation: ({ id }) => kinds.get(id),
+      getDefaultViewContainerLocation: ({ id }) => usualKinds.get(id) ?? null,
       moveViewContainerToLocation({ id }, location) {
         moveCalls.push(['container', id, location]);
         const previous = kinds.get(id);

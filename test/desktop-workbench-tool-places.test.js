@@ -60,6 +60,14 @@ test('the buttons stand with the others of their place, after them above and bef
   await move(workbench, 'terminal', 'view', 'Bottom Left'); assert.equal(bars(workbench)['Bottom Left'][0], 'Terminal');
 });
 
+test('the default layout has every window where it was at first', async () => {
+  const workbench = await start(); await workbench.commands.executeCommand(project); await workbench.instance.views.openView('terminal', true); await settle();
+  await move(workbench, 'terminal', 'view', 'Right Top'); await move(workbench, services, 'view', 'Left Bottom'); await move(workbench, bookmarks, 'view', 'Right Bottom'); assert.equal(placeOf(workbench, services), 'Left Bottom');
+  await workbench.commands.executeCommand('rocketbrain.desktop.resetToolWindowLayout'); await settle();
+  assert.deepEqual(['terminal', services, bookmarks, 'outline', project].map(id => placeOf(workbench, id)), ['Bottom Left', 'Bottom Left', 'Left Bottom', 'Left Bottom', 'Left Top']); assert.ok(bars(workbench)['Bottom Left'].includes('Terminal'));
+  assert.deepEqual([0, 1, 2].map(side => workbench.visible.get(side)), [project, undefined, undefined]);
+});
+
 test('Move to lists the six places and has the one of the window switched off', async () => {
   const workbench = await start();
   const popup = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');

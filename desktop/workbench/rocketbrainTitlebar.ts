@@ -11293,6 +11293,7 @@ class RocketbrainWorkbench {
 		if (forceDefault) {
 			this.layout.setPartHidden(true, Parts.PANEL_PART);
 			if (!database) this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
+			this.places.bringBack();
 		}
 		const auxiliaryContainer = this.views.getVisibleViewContainer(ViewContainerLocation.AuxiliaryBar);
 		const panelContainer = this.views.getVisibleViewContainer(ViewContainerLocation.Panel);
@@ -12444,6 +12445,7 @@ class RocketbrainWorkbench {
 			active: id => { const own = container(id); return own ? this.descriptors.getViewContainerModel(own).activeViewDescriptors.map(view => view.id) : []; },
 			containerOf: view => this.descriptors.getViewContainerByViewId(view)?.id, defaultContainerOf: view => this.descriptors.getDefaultContainerById(view)?.id,
 			sideOf: id => { const part = this.toolPartForContainer(id); return part === undefined ? undefined : part === Parts.PANEL_PART ? 'bottom' : part === this.sidePart('left') ? 'left' : 'right'; },
+			usualSideOf: id => { const own = container(id), at = own && this.descriptors.getDefaultViewContainerLocation(own); return at === ViewContainerLocation.Sidebar ? 'left' : at === ViewContainerLocation.Panel ? 'bottom' : at === ViewContainerLocation.AuxiliaryBar ? 'right' : undefined; },
 			shown: side => { const part = partOf(side); return this.layout.isVisible(part) ? this.views.getVisibleViewContainer(toolWindowLocations[part])?.id : undefined; },
 			join: (view, id) => { const descriptor = this.descriptors.getViewDescriptorById(view), to = container(id); if (descriptor && to) this.descriptors.moveViewsToContainer([descriptor], to, undefined, 'rocketbrain-tool-window-place'); },
 			alone: (view, side) => { const descriptor = this.descriptors.getViewDescriptorById(view); if (descriptor) this.descriptors.moveViewToLocation(descriptor, toolWindowLocations[partOf(side)], 'rocketbrain-tool-window-place'); },

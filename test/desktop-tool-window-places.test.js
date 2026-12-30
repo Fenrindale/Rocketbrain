@@ -17,13 +17,13 @@ const extension = 'workbench.view.extension.', PROJECT = `${extension}rocketbrai
 function windowOf({ storage = new Map(), mode = 'java', saved } = {}) {
   const { createToolWindowHalves } = made; if (saved) storage.set('rocketbrain.workbench.toolWindowHalves', saved);
   const registered = { [PROJECT]: ['rocketbrain.project'], [COMMIT]: ['rocketbrain.gitCommit'], [BOOKMARKS]: ['rocketbrain.bookmarks.view'], [EXPLORER]: ['files', 'outline'], [RUN]: ['rocketbrain.java.runTool'], [GIT]: ['rocketbrain.gitLog'], terminal: ['terminal'], [JAVA]: ['analysis', 'projects'], [NOTES]: ['rocketbrain.db.notifications'] };
-  const sides = { [PROJECT]: 'left', [COMMIT]: 'left', [BOOKMARKS]: 'left', [EXPLORER]: 'left', [RUN]: 'bottom', [GIT]: 'bottom', terminal: 'bottom', [JAVA]: 'left', [NOTES]: 'right' }, views = Object.fromEntries(Object.entries(registered).map(([id, own]) => [id, [...own]])), shown = {}, shares = {}, own = [];
+  const sides = { [PROJECT]: 'left', [COMMIT]: 'left', [BOOKMARKS]: 'left', [EXPLORER]: 'left', [RUN]: 'bottom', [GIT]: 'bottom', terminal: 'bottom', [JAVA]: 'left', [NOTES]: 'right' }, usual = { ...sides }, views = Object.fromEntries(Object.entries(registered).map(([id, own]) => [id, [...own]])), shown = {}, shares = {}, own = [];
   const w = { mode, storage, shown, views, sides, shares, containerOf: view => Object.keys(views).find(id => views[id].includes(view)) };
   const take = view => { const from = w.containerOf(view); views[from] = views[from].filter(one => one !== view); if (!registered[from] && !views[from].length) { delete views[from]; delete sides[from]; } if (shown[sides[from]] === from && !views[from]?.length) delete shown[sides[from]]; for (const side of Object.keys(shown)) if (!views[shown[side]]) delete shown[side]; };
   const halves = w.halves = createToolWindowHalves({
     storage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) }, mode: () => w.mode,
     tools: () => [{ id: PROJECT, kind: 'container' }, { id: 'outline', kind: 'view' }, { id: COMMIT, kind: 'container' }, { id: 'rocketbrain.bookmarks.view', kind: 'view' }, { id: RUN, kind: 'container' }, { id: GIT, kind: 'container' }, { id: 'terminal', kind: 'view' }, { id: JAVA, kind: 'container' }, { id: NOTES, kind: 'container' }],
-    registered: id => registered[id] ?? [], active: id => views[id] ?? [], containerOf: w.containerOf, defaultContainerOf: view => Object.keys(registered).find(id => registered[id].includes(view)), sideOf: id => sides[id], shown: side => shown[side],
+    registered: id => registered[id] ?? [], active: id => views[id] ?? [], containerOf: w.containerOf, defaultContainerOf: view => Object.keys(registered).find(id => registered[id].includes(view)), sideOf: id => sides[id], usualSideOf: id => usual[id], shown: side => shown[side],
     join: (view, id) => { take(view); views[id].push(view); }, alone: (view, side) => { take(view); const id = `own-${own.push(view)}`; views[id] = [view]; sides[id] = side; }, moveContainer: (id, side) => { if (shown[sides[id]] === id) delete shown[sides[id]]; sides[id] = side; },
     share: id => shares[id], setShare: (id, share) => { shares[id] = share; }, open: view => w.view(view)
   });
@@ -73,10 +73,30 @@ test('Move to knows the six places', () => {
   assert.equal(w.halves.move('terminal', 'Bottom Left'), true); assert.deepEqual(w.views[NOTES], ['rocketbrain.db.notifications']); assert.equal(w.halves.move('outline', 'Right Bottom'), true); assert.equal(w.halves.place('outline'), 'Right Bottom'); assert.equal(w.halves.move('nothing', 'Left Top'), false);
 });
 
+test('the usual layout brings every window back to its side, also one that stands in the container of another', () => {
+  const w = windowOf(); w.halves.move('terminal', 'Left Bottom'); w.halves.move(COMMIT, 'Right Top'); w.halves.move(GIT, 'Right Bottom'); w.halves.move(JAVA, 'Bottom Right'); w.container(PROJECT); w.view('terminal'); w.container(COMMIT); w.container(GIT);
+  assert.deepEqual([w.at('left'), w.at('right')], [['rocketbrain.project', 'terminal'], ['rocketbrain.gitCommit', 'rocketbrain.gitLog']]); w.halves.bringBack(); w.halves.reset();
+  assert.deepEqual(['terminal', COMMIT, GIT, JAVA, 'rocketbrain.bookmarks.view'].map(w.halves.place), ['Bottom Left', 'Left Top', 'Bottom Left', 'Left Top', 'Left Bottom']); assert.deepEqual([w.views.terminal, w.views[GIT], w.at('left')], [['terminal'], ['rocketbrain.gitLog'], ['rocketbrain.project']]);
+});
+
 test('one with several views opens over the whole side, and others stand below it', () => {
   const w = windowOf(); w.container(PROJECT); w.halves.move(JAVA, 'Left Bottom'); w.container(JAVA); assert.deepEqual(w.at('left'), ['analysis', 'projects']); assert.equal(w.halves.viewOf(JAVA), undefined);
   w.halves.move(JAVA, 'Left Top'); w.view('outline'); assert.deepEqual(w.at('left'), ['analysis', 'projects', 'outline']); w.container(PROJECT); assert.deepEqual(w.at('left'), ['rocketbrain.project', 'outline']); w.container(JAVA); assert.deepEqual(w.at('left'), ['analysis', 'projects', 'outline']);
   w.close('container', JAVA); assert.deepEqual(w.at('left'), ['outline']);
+});
+
+test('what this window wrote comes back late and does not undo what came after it', () => {
+  // The storage of a profile and a window as the patched service of the places has them (desktop/tool-window-places.cjs).
+  let now = 0, stored = 'start'; const writes = made.createOwnWrites(() => now), service = { value: 'start', moved: [] };
+  const store = value => { writes.wrote(value); stored = value; }, save = value => { service.value = value; store(value); };
+  const comes = value => { stored = value; if (service.value === stored) return; if (writes.isLate(stored)) { store(service.value); return; } writes.forget(); service.value = stored; service.moved.push(stored); };
+  save('Documentation below Files'); now = 900; save('Documentation alone'); now = 1900; comes('Documentation below Files'); assert.deepEqual([service.value, stored, service.moved], ['Documentation alone', 'Documentation alone', []]);
+  // Back and forth: the storage must not end with the value in between.
+  save('Documentation below Files'); now = 2400; comes('Documentation alone'); assert.equal(stored, 'Documentation below Files');
+  // Another window counts, also with a value that this one had before it.
+  comes('Files at the left'); comes('Documentation alone'); assert.deepEqual(service.moved, ['Files at the left', 'Documentation alone']);
+  save('Structure below Files'); now = 3000; save('Files alone'); now = 20000; comes('Structure below Files'); assert.equal(service.value, 'Structure below Files');
+  const source = fs.readFileSync(path.join(__dirname, '../desktop/tool-window-places.cjs'), 'utf8'); for (const part of ['this.ownWrites.wrote(value)', 'this.ownWrites.isLate(', 'this.ownWrites.forget()']) assert.ok(source.includes(part), part);
 });
 
 test('the places and the room of the two are kept for each product', () => {

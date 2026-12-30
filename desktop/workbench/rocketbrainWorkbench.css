@@ -7393,7 +7393,6 @@
 	background: var(--vscode-editor-background);
 	font-family: var(--vscode-editor-font-family);
 	font-size: 13px;
-	scrollbar-width: thin;
 }
 .monaco-workbench.rb-workbench .rb-csv-preview-text:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 .monaco-workbench.rb-workbench .rb-csv-line { display: flex; height: 22px; line-height: 22px; white-space: pre; tab-size: 4; }

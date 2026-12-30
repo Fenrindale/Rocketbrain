@@ -2081,12 +2081,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!allowProfile && isProfileConsole(editor.document)) throw Error('This operation requires a console on the active database.');
     return editor.selection.isEmpty ? statementAt(editor.document.getText(), editor.document.offsetAt(editor.selection.active), { dialect: consoleDialect(editor.document) }) : editor.document.getText(editor.selection);
   }
-  function parameterSource(editor, sql = selectedSql(editor, { allowProfile: true })) {
+  // statements: those of a run, each of which still stands in the console. What stands between them, line ends and blanks, is no part of the run.
+  function parameterSource(editor, sql = selectedSql(editor, { allowProfile: true }), statements = [sql]) {
     const document = editor?.document;
     if (!document || !isQueryFile(document) || !vscode.workspace.isTrusted) {
       throw Error('Open a trusted, connected managed SQL console to view parameters.');
     }
-    if (!document.getText().includes(sql)) throw Error('The selected SQL is no longer in this console. Select it again.');
+    const written = document.getText(); if (!statements.every(one => written.includes(one))) throw Error('The selected SQL is no longer in this console. Select it again.');
     const target = captureExplainTarget(document);
     if (target.kind !== 'profile') throw Error('Reconnect the managed SQL console before viewing parameters.');
     return { uri: document.uri.toString(), version: document.version, text: sql, target };
@@ -2094,7 +2095,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   function currentParameterSource(record) {
     const editor = sqlEditorForAction(vscode, record.document.uri);
     if (editor?.document !== record.document) throw Error('The SQL editor changed. Open Parameters again.');
-    return parameterSource(editor, record.sql);
+    return parameterSource(editor, record.sql, record.statements);
   }
   context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.sql.inspectParameters', async request => {
     const resource = request?.resource ?? request;
@@ -2104,7 +2105,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const sql = statements ? textOf(statements) : typeof request?.sql === 'string' ? request.sql : selectedSql(editor, { allowProfile: true });
     if (!sql.trim()) return null;
     if (editor && !await connectConsole(editor.document)) return null;
-    const source = parameterSource(editor, sql);
+    const source = parameterSource(editor, sql, statements);
     const binding = existingBinding(editor.document);
     const dialect = profileSessions.get(binding.id)?.dialect, review = createSqlConsoleParameterReview(source, { dialect, known: parameterValues.get(source.uri), patterns: userParameters(dialect ?? 'mysql'), statements });
     if (!review) return null;
@@ -2113,7 +2114,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       parameterReviews.get(oldest)?.review.cancel(); parameterReviews.delete(oldest);
     }
     const reviewId = randomUUID();
-    parameterReviews.set(reviewId, { review, document: editor.document, sql });
+    parameterReviews.set(reviewId, { review, document: editor.document, sql, statements });
     return { reviewId, rows: review.snapshot().rows.map(({ key, name, context, displayValue }) => ({ key, name, context, displayValue })) };
   }));
   context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.sql.setParameterValue', ({ reviewId, key, value } = {}) => {

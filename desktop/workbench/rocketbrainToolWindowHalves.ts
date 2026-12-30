@@ -34,6 +34,8 @@ export interface HalvesHost {
 	containerOf(view: string): string | undefined;
 	defaultContainerOf(view: string): string | undefined;
 	sideOf(container: string): ToolSide | undefined;
+	/** The side that a container has before anyone moves it. */
+	usualSideOf(container: string): ToolSide | undefined;
 	/** The container that a side shows, or nothing while the side is hidden. */
 	shown(side: ToolSide): string | undefined;
 	join(view: string, container: string): void;
@@ -137,6 +139,14 @@ export function createToolWindowHalves(host: HalvesHost) {
 				if (tool && container && home && container !== home && sideOf(tool) !== side && (joined(tool) || !tools().some(other => other.kind === 'container' && other.id === container))) host.join(id, home);
 			}
 		},
+		/** The usual layout of a mode: every window with a container of its own goes back into it, and with it to the side where that one is at first. */
+		bringBack() {
+			for (const tool of tools()) {
+				if (joined(tool)) leave(tool);
+				const own = ownContainer(tool), side = own && host.usualSideOf(own), view = viewOf(tool); if (!own || !side) continue;
+				if (host.sideOf(own) !== side) host.moveContainer(own, side); if (view && host.containerOf(view) !== own) host.join(view, own);
+			}
+		},
 		/** Before a window closes. True when it is done: the other one of the side stays open. */
 		closing(kind: 'view' | 'container', id: string): boolean {
 			const tool = toolOf(kind, id), at = tool && joined(tool); if (!tool) return false;
@@ -166,6 +176,23 @@ export function createToolWindowHalves(host: HalvesHost) {
 	};
 }
 export type ToolWindowHalves = ReturnType<typeof createToolWindowHalves>;
+
+/**
+ * What this window wrote into the storage of its profile. Code OSS tells every window of a change there, a moment later also the one that made
+ * it. When that one has changed the same value again by then, the old value would come back as if another window had chosen it, and with it the
+ * tool windows would go back to where they were.
+ */
+export function createOwnWrites(now: () => number = () => Date.now()) {
+	const lateFor = 10_000;
+	let written: { value: string; at: number }[] = [];
+	return {
+		wrote(value: string): void { written = [...written.filter(entry => now() - entry.at < lateFor), { value, at: now() }]; },
+		/** Whether a value that comes from outside is only an earlier one of this window. */
+		isLate(value: string): boolean { return written.some(entry => entry.value === value && now() - entry.at < lateFor); },
+		/** Another window has made a change: from here on its values count. */
+		forget(): void { written = []; },
+	};
+}
 // The service of the views asks here (desktop/tool-window-places.cjs). Before the workbench is there, nobody has a place.
 let placesInUse: ToolWindowHalves | undefined;
 export const toolWindowPlaces = () => placesInUse;
