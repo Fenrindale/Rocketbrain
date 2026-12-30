@@ -37,7 +37,7 @@ test('the button of the Changes tool window stands below Commit only while the w
   values['rocketbrain.gitChanges.open'] = true; updateToolWindowBarButtons(actions, new Set(), key => values[key]);
   assert.equal(button.hidden, false);
   const titlebar = read('rocketbrainTitlebar.ts');
-  assert.match(titlebar, /this\.javaTools\.append\(\.\.\.\[javaTool\('Commit'\), changesTool, javaTool\('Project'\), structureTool, bookmarksTool\]/);
+  assert.match(titlebar, /this\.javaTools\.append\(\.\.\.\[javaTool\('Commit'\), changesTool, javaTool\('Project'\)\]/);
   assert.match(titlebar, /const changesTool = this\.toolWindow\('Changes', 'diff', gitChangesContainer, Parts\.SIDEBAR_PART, 'container'\);/);
   assert.match(titlebar, /this\.moveContainer\(gitChangesContainer, ViewContainerLocation\.Sidebar\);/);
   assert.match(titlebar, /this\.git\?\.updateChanges\(button, target\?\.id === gitChangesContainer\);/);

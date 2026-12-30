@@ -143,8 +143,8 @@ test('the rows of the active tool window work on its tabs', options, async t => 
   assert.deepEqual(await page.evaluate(() => [keys['rocketbrain.tool.kind'], keys['rocketbrain.tool.tabs'], keys['rocketbrain.tool.closable'], keys['rocketbrain.tool.viewModes']]), ['run', 3, 3, 'dock-pinned float']);
   await run('nextTab'); assert.deepEqual(await left(), ['App', '*Tests', 'Maven']); await run('previousTab'); await run('previousTab'); assert.deepEqual(await left(), ['App', 'Tests', '*Maven'], 'the tabs go round');
   await run('tabList'); await run('closeOtherTabs'); assert.deepEqual(await left(), ['*Maven']); await run('closeAllTabs'); assert.deepEqual(await left(), []);
-  await run('hideSide'); await run('maximize'); await run('viewMode.float'); await run('move.left');
-  assert.deepEqual(await page.evaluate(() => calls), ['Tabs: App,Tests,*Maven', 'hide left', 'maximize bottom', 'float', 'left']); assert.deepEqual(errors, []);
+  await run('hideSide'); await run('maximize'); await run('viewMode.float'); await run('move.leftTop');
+  assert.deepEqual(await page.evaluate(() => calls), ['Tabs: App,Tests,*Maven', 'hide left', 'maximize bottom', 'float', 'Left Top']); assert.deepEqual(errors, []);
 });
 
 // The Documentation tool window draws its tabs in a web page (docs/desktop-04520-run-menu-by-sql-editor.md).

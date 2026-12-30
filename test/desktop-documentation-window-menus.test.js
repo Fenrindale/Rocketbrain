@@ -13,6 +13,8 @@ const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 test('DataGrip\'s Documentation tool window has the recorded header, Options and tab menus, shown, marked and enabled from its tabs', async () => {
   const workbench = createWorkbench('datagrip');
   await flush();
+  // Alone at its side, it has the header of the side.
+  if (workbench.visible.has(2)) { workbench.button('Files').listeners.get('click')(); await flush(); }
   workbench.button('Documentation').listeners.get('click')();
   await flush(); await flush();
   const menu = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');

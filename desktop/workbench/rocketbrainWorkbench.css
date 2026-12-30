@@ -1108,9 +1108,22 @@
 	display: none;
 }
 
-.monaco-workbench.rb-workbench :is(.rb-java-bottom-tools, .rb-database-bottom-tools) {
+.monaco-workbench.rb-workbench :is(.rb-java-bottom-tools, .rb-database-bottom-tools, .rb-tool-lower) {
 	margin-top: auto;
 }
+
+/* The second place of a side follows the first one after a line, while both have a button (rocketbrainToolWindowHalves.ts). */
+.monaco-workbench.rb-workbench .rb-workbench-tool-group:has(> .rb-workbench-button:not([hidden])) + .rb-tool-second:has(> .rb-workbench-button:not([hidden]))::before,
+.monaco-workbench.rb-workbench .rb-workbench-right-tools:has(> .rb-workbench-button:not([hidden])) > .rb-tool-second:has(> .rb-workbench-button:not([hidden]))::before {
+	content: '';
+	display: block;
+	width: 20px;
+	height: 1px;
+	margin: 5px auto;
+	background: var(--vscode-menu-separatorBackground, rgba(128, 128, 128, .35));
+}
+
+.monaco-workbench.rb-workbench.rb-home-default-layout .rb-tool-second::before { display: none !important; }
 
 .monaco-workbench.rb-workbench .rb-workbench-tool-rail .rb-workbench-button {
 	display: flex;
@@ -1240,6 +1253,7 @@
 .monaco-workbench.rb-workbench .part.auxiliarybar > .composite.title:not(.rb-files-right-header) > :is(.title-label, .rb-project-view-switcher) { flex: 0 1 auto; }
 .monaco-workbench.rb-workbench :is(.part.auxiliarybar, .part.panel) > .composite.title > .title-actions .action-item.disabled:last-child { display: none; }
 .monaco-workbench.rb-workbench .pane-composite-part > .composite.title.rb-project-view-header > .title-label,
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header.rb-project-view-header > .title,
 .rb-project-detached-header.rb-project-view-header > .rb-project-detached-title {
 	display: none;
 }
@@ -1485,25 +1499,19 @@
 	pointer-events: auto;
 }
 
-.monaco-workbench.rb-workbench .rb-tool-drop-left,
-.monaco-workbench.rb-workbench .rb-tool-drop-right {
-	top: 20%;
-	bottom: 20%;
+.monaco-workbench.rb-workbench .rb-tool-drop-target:is(.rb-tool-drop-left-top, .rb-tool-drop-left-bottom, .rb-tool-drop-right-top, .rb-tool-drop-right-bottom) {
 	width: min(130px, 16vw);
 }
-
-.monaco-workbench.rb-workbench .rb-tool-drop-left { left: 8px; }
-.monaco-workbench.rb-workbench .rb-tool-drop-right { right: 8px; }
-
-.monaco-workbench.rb-workbench .rb-tool-drop-top,
-.monaco-workbench.rb-workbench .rb-tool-drop-bottom {
-	left: 25%;
-	right: 25%;
+.monaco-workbench.rb-workbench .rb-tool-drop-target:is(.rb-tool-drop-left-top, .rb-tool-drop-right-top) { top: 48px; bottom: calc(58% + 4px); }
+.monaco-workbench.rb-workbench .rb-tool-drop-target:is(.rb-tool-drop-left-bottom, .rb-tool-drop-right-bottom) { top: calc(42% + 4px); bottom: calc(min(90px, 12vh) + 40px); }
+.monaco-workbench.rb-workbench .rb-tool-drop-target:is(.rb-tool-drop-left-top, .rb-tool-drop-left-bottom) { left: 8px; }
+.monaco-workbench.rb-workbench .rb-tool-drop-target:is(.rb-tool-drop-right-top, .rb-tool-drop-right-bottom) { right: 8px; }
+.monaco-workbench.rb-workbench .rb-tool-drop-target:is(.rb-tool-drop-bottom-left, .rb-tool-drop-bottom-right) {
+	bottom: 32px;
 	height: min(90px, 12vh);
 }
-
-.monaco-workbench.rb-workbench .rb-tool-drop-top { top: 48px; }
-.monaco-workbench.rb-workbench .rb-tool-drop-bottom { bottom: 32px; }
+.monaco-workbench.rb-workbench .rb-tool-drop-target.rb-tool-drop-bottom-left { left: 8px; right: calc(50% + 4px); }
+.monaco-workbench.rb-workbench .rb-tool-drop-target.rb-tool-drop-bottom-right { left: calc(50% + 4px); right: 8px; }
 
 .monaco-workbench.rb-workbench .monaco-editor .glyph-margin-widgets .codicon-rocketbrain-java-main {
 	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%2373c776' d='M4 2v12l10-6z'/%3E%3C/svg%3E") center center / 14px 14px no-repeat;
@@ -5698,9 +5706,12 @@
    with the title, its buttons, then Options and Hide. It keeps the pane header height that the pane body is laid out for. */
 .monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header {
 	cursor: default;
+	text-transform: none;
+	font-size: 13px;
+	font-weight: normal;
 }
 
-.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > .twisty-container {
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > :is(.twisty-container, .icon, .description) {
 	display: none !important;
 }
 
@@ -5717,7 +5728,7 @@
 	margin-left: auto;
 }
 
-.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > :is(.rb-left-bottom-view-options, .rb-left-bottom-options, .rb-left-bottom-hide) {
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > :is(.rb-left-bottom-view-options, .rb-left-bottom-options, .rb-left-bottom-hide, .rb-svc-aim) {
 	flex: 0 0 22px;
 	align-self: center;
 	width: 22px;
@@ -5731,7 +5742,10 @@
 	cursor: default;
 }
 
-.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > :is(.rb-left-bottom-view-options, .rb-left-bottom-options, .rb-left-bottom-hide):hover {
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > :is(.rb-left-bottom-view-options, .rb-left-bottom-options, .rb-left-bottom-hide)[hidden] { display: none; }
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > :is(.rb-terminal-tabs, .rb-problems-tabs) :is(.rb-terminal-tab, .rb-problems-tab) { height: 20px; }
+
+.monaco-workbench.rb-workbench .monaco-pane-view .pane > .pane-header.rb-left-bottom-header > :is(.rb-left-bottom-view-options, .rb-left-bottom-options, .rb-left-bottom-hide, .rb-svc-aim):hover {
 	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
 }
 
@@ -5773,7 +5787,7 @@
 
 /* Code OSS adds a Views and More Actions menu to a left container that shows several views (Bookmarks split below Project
    or Database Explorer, or Schema Catalog); the originals have no such menu in the tool window header. */
-.monaco-workbench.rb-workbench .part.sidebar > .composite.title .action-item:has(> .monaco-dropdown a.codicon-toolbar-more[aria-label="Views and More Actions..."]) {
+.monaco-workbench.rb-workbench .part:is(.sidebar, .auxiliarybar, .panel) > .composite.title .action-item:has(> .monaco-dropdown a.codicon-toolbar-more[aria-label="Views and More Actions..."]) {
 	display: none;
 }
 
@@ -5866,17 +5880,20 @@
 	visibility: hidden;
 }
 
-.monaco-workbench.rb-workbench .monaco-pane-view .pane:not(.rb-tool-window-active):not(:hover) > .pane-header.rb-left-bottom-header > :is(.actions, .rb-left-bottom-view-options, .rb-left-bottom-options, .rb-left-bottom-hide) {
+.monaco-workbench.rb-workbench .part:is(.sidebar, .auxiliarybar) .monaco-pane-view .pane:not(.rb-tool-window-active):not(:hover) > .pane-header.rb-left-bottom-header > :is(.actions, .rb-left-bottom-view-options, .rb-left-bottom-options, .rb-left-bottom-hide, .rb-svc-aim) {
 	visibility: hidden;
 }
 
 /* Terminal: the title, a tab for each session, New Tab and New Predefined Session, then Options and Hide. The Code OSS
    terminal buttons give way to them. */
+.monaco-workbench.rb-workbench .part:is(.rb-terminal-header, .rb-problems-header) > .composite.title > .rb-left-top-actions,
+.monaco-workbench.rb-workbench .monaco-pane-view .pane:is(.rb-terminal-header, .rb-problems-header) > .pane-header.rb-left-bottom-header > .actions,
 .monaco-workbench.rb-workbench .part:is(.rb-terminal-header, .rb-problems-header) > .composite.title > .title-actions {
 	display: none !important;
 }
 
 /* Options and Hide stay at the right end, as the hidden Code OSS buttons kept them. */
+.monaco-workbench.rb-workbench .monaco-pane-view .pane:is(.rb-terminal-header, .rb-problems-header) > .pane-header.rb-left-bottom-header > :is(.rb-left-bottom-options, .rb-svc-aim),
 .monaco-workbench.rb-workbench .part:is(.rb-terminal-header, .rb-problems-header) > .composite.title > .rb-tool-header-options {
 	margin-left: auto;
 }
@@ -11143,9 +11160,10 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-svc-configure-note { color: var(--vscode-descriptionForeground); line-height: 1.5; }
 .monaco-workbench.rb-workbench .rb-run-popup[aria-label="Add Configuration"] > .rb-run-popup-list { max-height: min(368px, calc(100vh - 120px)); }
 .monaco-workbench.rb-workbench .rb-run-popup-row[aria-checked="true"]:not(.rb-chosen) { background: var(--vscode-list-inactiveSelectionBackground); }
-.monaco-workbench.rb-workbench .composite.title > .rb-svc-aim { margin-right: 0; }
-.monaco-workbench.rb-workbench .part:is(.rb-terminal-header) > .composite.title > .rb-svc-aim ~ .rb-tool-header-options { margin-left: 2px; }
-.monaco-workbench.rb-workbench .composite.title > .rb-svc-aim:disabled { color: var(--vscode-disabledForeground); }
+.monaco-workbench.rb-workbench :is(.composite.title, .pane-header) > .rb-svc-aim { margin-right: 0; }
+.monaco-workbench.rb-workbench .part:is(.rb-terminal-header) > .composite.title > .rb-svc-aim ~ .rb-tool-header-options,
+.monaco-workbench.rb-workbench .monaco-pane-view .pane:is(.rb-terminal-header, .rb-problems-header) > .pane-header.rb-left-bottom-header > .rb-svc-aim ~ .rb-left-bottom-options { margin-left: 2px; }
+.monaco-workbench.rb-workbench :is(.composite.title, .pane-header) > .rb-svc-aim:disabled { color: var(--vscode-disabledForeground); }
 /* The Actuator tab of a Spring Boot program. */
 .monaco-workbench.rb-workbench .rb-dbg-actuator { display: flex; flex-direction: column; }
 .monaco-workbench.rb-workbench .rb-dbg-actuator-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
@@ -11201,8 +11219,8 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-ep-tab.rb-selected { border-color: var(--vscode-focusBorder, #3574f0); }
 .monaco-workbench.rb-workbench .rb-ep-tab:disabled { color: var(--vscode-disabledForeground); }
 .monaco-workbench.rb-workbench .rb-ep-lower-blank { flex: 1 1 0; display: flex; align-items: center; justify-content: center; padding: 0 12px; text-align: center; color: var(--vscode-descriptionForeground); }
-.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .rb-ep-configure { flex: 0 0 28px; align-self: center; width: 28px; height: 26px; margin: 0 0 0 2px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--vscode-charts-green, #5fb865); cursor: default; }
-.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > .rb-ep-configure:is(:hover, :focus-visible) { background: var(--vscode-toolbar-hoverBackground, var(--rb-hover)); outline: 1px solid var(--vscode-focusBorder); }
+.monaco-workbench.rb-workbench :is(.pane-composite-part > .composite.title, .pane-header) > .rb-ep-configure { flex: 0 0 28px; align-self: center; width: 28px; height: 26px; margin: 0 0 0 2px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--vscode-charts-green, #5fb865); cursor: default; }
+.monaco-workbench.rb-workbench :is(.pane-composite-part > .composite.title, .pane-header) > .rb-ep-configure:is(:hover, :focus-visible) { background: var(--vscode-toolbar-hoverBackground, var(--rb-hover)); outline: 1px solid var(--vscode-focusBorder); }
 /* The Database Changes tool window (rocketbrainDatabaseChangesWindow.ts): a toolbar down the left side and the list of changes. */
 .monaco-workbench.rb-workbench .rb-dbc { position: absolute; inset: 0; display: flex; min-height: 0; }
 .monaco-workbench.rb-workbench .rb-gitw > .rb-dbc-bar { flex: 0 0 38px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 4px; border-right: 1px solid var(--vscode-panel-border, transparent); }

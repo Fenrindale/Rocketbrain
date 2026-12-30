@@ -91,6 +91,7 @@ test('a right click anywhere in a header opens the menu of its tool window, not 
   const field = workbench.root.ownerDocument.createElement('input'); field.closest = selector => selector.split(', ').includes('input') ? field : null; title.append(field);
   title.listeners.get('contextmenu')({ target: field, clientX: 80, clientY: 59, preventDefault() { assert.fail('taken'); }, stopImmediatePropagation() {} }); assert.equal(menu(), undefined);
   // The header of a tool window below another one.
+  await workbench.commands.executeCommand('rocketbrain.desktop.focusStructureToolWindow'); await flush(); await flush();
   const structure = workbench.part('workbench.parts.sidebar').querySelectorAll('.monaco-pane-view .pane-header')[1], free = add(structure, 'actions');
   for (const place of [structure, free]) assert.deepEqual(await press(structure, place), [true, 'Structure tool window'], place.className);
 });

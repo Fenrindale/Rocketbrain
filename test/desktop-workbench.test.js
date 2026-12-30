@@ -5370,7 +5370,7 @@ test('a custom Java view container stays in place when switching to DataGrip and
 
 test('a custom DataGrip layout can keep Outline in the right dock', async () => {
   const custom = {
-    locations: {}, viewLocations: { outline: 2 }, outlineContainer: 'outline',
+    locations: { 'workbench.view.extension.rocketbrain-database': 0 }, viewLocations: { outline: 2 }, outlineContainer: 'outline',
     visible: { sidebar: 'workbench.view.extension.rocketbrain-database', auxiliary: 'outline' },
     parts: { sidebar: true, auxiliary: true, panel: false }, structureVisible: true,
     panelPosition: 2, sideBarPosition: 0,
@@ -5680,7 +5680,7 @@ test('side tool window bars open the names menu in place and share the header pr
   assert.equal(menu().children[0].attributes.get('aria-checked'), 'true');
   first.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
   assert.equal(menu(), undefined);
-  assert.equal(first.activeElement, first.javaRightTools, 'Escape returns focus to the clicked side bar');
+  assert.equal(first.activeElement, first.root.querySelector('.rb-workbench-right-tools'), 'Escape returns focus to the clicked side bar');
 
   const restored = createWorkbench('datagrip', false, 1, [], { profileStorage: first.profileStorage });
   await flush();
@@ -5859,9 +5859,9 @@ test('IDEA right Database Explorer opens its tree, closes, and restores independ
   const explorer = workbench.javaRightTools.children.find(child =>
     child.attributes.get('aria-label') === 'Database Explorer');
   assert.deepEqual(workbench.javaRightTools.children.map(child => child.attributes.get('aria-label')),
-    ['Notifications', 'Endpoints', 'Hierarchy', 'Evaluate JSONPath', 'Module Dependencies', 'Coverage', 'Documentation', 'Database Explorer', 'Maven', 'Gradle']);
+    ['Notifications', 'Endpoints', 'Hierarchy', 'Evaluate JSONPath', 'Module Dependencies', 'Database Explorer', 'Maven', 'Gradle', 'Coverage', 'Documentation']);
   // Endpoints, Hierarchy, Evaluate JSONPath, Module Dependencies and Coverage have no button before they were opened.
-  assert.deepEqual(workbench.javaRightTools.children.slice(1, 6).map(child => child.hidden), [true, true, true, true, true]);
+  assert.deepEqual([1, 2, 3, 4, 8].map(index => workbench.javaRightTools.children[index].hidden), [true, true, true, true, true]);
   assert.equal(workbench.kinds.get('workbench.view.extension.rocketbrain-database'), 2);
   assert.equal(workbench.visible.has(2), false);
   explorer.click(); await flush();
@@ -6088,7 +6088,7 @@ test('Alt+4 focuses Files at the user-chosen position after moving it to the bot
   const menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
   const move = menu.children.find(child => child.children[0]?.textContent === 'Move to');
   move.children[0].listeners.get('mouseenter')();
-  move.children[1].children.find(child => child.attributes.get('aria-label') === 'Bottom').click();
+  move.children[1].children.find(child => child.attributes.get('aria-label') === 'Bottom Left').click();
   await flush();
   assert.equal(workbench.visible.get(1), id);
   workbench.button('Files').click();
@@ -6224,7 +6224,9 @@ test('a tool button context menu moves only its own container or view and Escape
   choose('Bottom Left');
   await flush();
   assert.deepEqual(moveCalls.at(-1), ['view', 'outline', 1]);
-  assert.ok(events.some(event => event[0] === 'panel-position' && event[1] === 2));
+  // The lower area is at the bottom already, and Structure was closed.
+  assert.ok(!events.some(event => event[0] === 'panel-position'));
+  assert.equal(workbench.visible.has(1), false);
   assert.equal(kinds.get('workbench.view.debug'), 1);
 
   button('Structure').listeners.get('keydown')({ key: 'ContextMenu',
@@ -8006,13 +8008,13 @@ test('dragging a tool button exposes edge targets and moves the selected tool on
   project.listeners.get('dragstart')({ dataTransfer: { setData: (...args) => data.push(args) } });
   const overlay = () => root.children.find(child => child.className === 'rb-tool-drop-overlay');
   assert.deepEqual(data, [['application/x-rocketbrain-tool-window', 'workbench.view.extension.rocketbrain']]);
-  assert.deepEqual(overlay().children.map(child => child.textContent), ['Left', 'Right', 'Top', 'Bottom']);
+  assert.deepEqual(overlay().children.map(child => child.textContent), ['Left Top', 'Left Bottom', 'Bottom Left', 'Bottom Right', 'Right Bottom', 'Right Top']);
   documentListeners.get('keydown')({ key: 'Escape' });
   assert.equal(overlay(), undefined);
   assert.equal(moveCalls.length, initialMoves);
 
   project.listeners.get('dragstart')({ dataTransfer: { setData() {} } });
-  const right = overlay().children.find(child => child.className.includes('rb-tool-drop-right'));
+  const right = overlay().children.find(child => child.className.includes('rb-tool-drop-right-top'));
   let accepted = false;
   right.listeners.get('dragover')({ preventDefault() { accepted = true; }, stopPropagation() {}, dataTransfer: {} });
   assert.equal(accepted, true);
@@ -15335,7 +15337,7 @@ test('Structure rail first click opens Structure below Project for an active Jav
   await flush();
   assert.ok(workbench.events.some(event => event[0] === 'command' && event[1] === 'outline.focus'));
   assert.deepEqual(workbench.moveCalls.filter(call => call[1] === 'outline').at(-1),
-    ['view-container', 'outline', 'workbench.view.extension.rocketbrain', 'rocketbrain-left-bottom']);
+    ['view-container', 'outline', 'workbench.view.extension.rocketbrain', 'rocketbrain-tool-window-place']);
   assert.equal(workbench.visible.get(0), 'workbench.view.extension.rocketbrain');
   assert.equal(workbench.visible.has(2), false, 'the right dock stays closed');
   assert.equal(workbench.button('Structure').attributes.get('aria-pressed'), 'true');
@@ -15521,9 +15523,13 @@ test('the side rail connects each tool button directly to its native view or com
   assert.deepEqual(events.at(-1), ['hidden', true, panel]);
   // DataGrip 2026.3 opened its Documentation tool window on the right (docs/desktop-04490-documentation-on-the-right.md).
   assert.equal(kinds.get('workbench.view.extension.rocketbrain-db-documentation'), 2);
+  // It stands below Files, which is open, and leaves it there (docs/desktop-05550-tool-window-places.md).
   await click('Documentation');
-  assert.deepEqual(events.at(-1), ['open-container', 'workbench.view.extension.rocketbrain-db-documentation']);
+  assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.db.documentation']);
+  assert.deepEqual([pressed('Files'), pressed('Documentation')], ['true', 'true']);
   await click('Documentation');
+  assert.deepEqual([pressed('Files'), pressed('Documentation')], ['true', 'false']);
+  await click('Files');
   assert.deepEqual(events.at(-1), ['hidden', true, 'workbench.parts.auxiliarybar']);
   await click('Files');
   assert.deepEqual(events.at(-1), ['open-view', 'rocketbrain.dbFiles']);

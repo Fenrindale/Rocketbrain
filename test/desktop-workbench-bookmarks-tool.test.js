@@ -35,7 +35,7 @@ async function openBookmarks(mode) {
 for (const mode of ['datagrip', 'intellij']) {
   test(`${mode} Bookmarks splits below ${tops[mode][0]} with its own header and menus`, async () => {
     const { workbench, top, topTitle } = await openBookmarks(mode);
-    assert.deepEqual(workbench.moveCalls.filter(call => call[1] === bookmarks), [['view-container', bookmarks, top, 'rocketbrain-left-bottom']]);
+    assert.deepEqual(workbench.moveCalls.filter(call => call[1] === bookmarks), [['view-container', bookmarks, top, 'rocketbrain-tool-window-place']]);
     assert.equal(workbench.visible.get(0), top, `${topTitle} stays open above Bookmarks`);
     assert.ok(workbench.events.some(([kind, id]) => kind === 'open-view' && id === bookmarks));
     const sidebar = workbench.part('workbench.parts.sidebar');
@@ -59,7 +59,7 @@ for (const mode of ['datagrip', 'intellij']) {
     // Hide closes Bookmarks alone and gives it back to its own container.
     header.listeners.get('click')(event(hide));
     assert.ok(workbench.events.some(([kind, id]) => kind === 'close-view' && id === bookmarks));
-    assert.deepEqual(workbench.moveCalls.filter(call => call[1] === bookmarks).at(-1), ['view-container', bookmarks, bookmarks, 'rocketbrain-left-bottom']);
+    assert.deepEqual(workbench.moveCalls.filter(call => call[1] === bookmarks).at(-1), ['view-container', bookmarks, bookmarks, 'rocketbrain-tool-window-place']);
     assert.ok(!workbench.events.some(([kind, id]) => kind === 'close-container' && id === top), `${topTitle} stays open`);
   });
 }
@@ -90,7 +90,7 @@ test('the Bookmarks tool window command opens it the way its tool window button 
   if (workbench.visible.get(0) !== tops.intellij[1]) await workbench.commands.executeCommand(tops.intellij[1]);
   await workbench.commands.executeCommand('rocketbrain.desktop.focusBookmarksToolWindow');
   await flush();
-  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === bookmarks), [['view-container', bookmarks, tops.intellij[1], 'rocketbrain-left-bottom']]);
+  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === bookmarks), [['view-container', bookmarks, tops.intellij[1], 'rocketbrain-tool-window-place']]);
 });
 
 // Structure splits below Project in IntelliJ IDEA (Left Bottom) and below Files in DataGrip (Right Bottom).
@@ -103,7 +103,7 @@ test('DataGrip Structure opens below Files on the right with its own header', as
   await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');
   workbench.windowListeners.get('keydown')({ key: '7', preventDefault() {}, stopImmediatePropagation() {} });
   await flush(); await flush();
-  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === 'outline').at(-1), ['view-container', 'outline', files, 'rocketbrain-left-bottom']);
+  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === 'outline').at(-1), ['view-container', 'outline', files, 'rocketbrain-tool-window-place']);
   assert.ok(workbench.events.some(event => event[0] === 'command' && event[1] === 'outline.focus'));
   assert.equal(workbench.visible.get(2), files, 'Files stays open above Structure');
   const header = workbench.part('workbench.parts.auxiliarybar').querySelectorAll('.monaco-pane-view .pane-header')
@@ -123,8 +123,8 @@ test('DataGrip Structure opens below Files on the right with its own header', as
   const hide = header.children.find(child => child.className.includes('rb-left-bottom-hide'));
   header.listeners.get('click')(event(hide));
   assert.ok(workbench.events.some(([kind, id]) => kind === 'close-view' && id === 'outline'));
-  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === 'outline').at(-1)[2], 'workbench.view.explorer',
-    'Structure goes back to its Explorer');
+  // It keeps its side, in a container of its own.
+  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === 'outline').at(-1), ['view', 'outline', 2]);
   assert.ok(!workbench.events.some(([kind, id]) => kind === 'close-container' && id === files));
 });
 
@@ -148,6 +148,6 @@ test('Alt+7 opens Structure below Project, as the tool window button does', asyn
   await workbench.commands.executeCommand('rocketbrain.desktop.focusStructureToolWindow');
   await flush();
   assert.deepEqual(workbench.moveCalls.filter(call => call[1] === 'outline').at(-1),
-    ['view-container', 'outline', tops.intellij[1], 'rocketbrain-left-bottom']);
+    ['view-container', 'outline', tops.intellij[1], 'rocketbrain-tool-window-place']);
   assert.equal(workbench.button('Structure').attributes.get('aria-pressed'), 'true');
 });

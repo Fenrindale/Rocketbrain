@@ -1,3 +1,5 @@
+import type { ToolPlaceName } from './rocketbrainToolWindowHalves.js';
+
 // BEGIN ROCKETBRAIN TOOL WINDOW LAYOUTS
 // The saved view state is independent of the fixed Code OSS sidebar/panel grid.
 // Keep the serialized shape small and validate profile data before applying it.
@@ -245,8 +247,7 @@ export function toolWindowMenuFor(mode: 'java' | 'database', place: ToolWindowMe
 }
 // Rocketbrain rows whose action a recorded row uses under another title.
 const toolWindowMenuAliases: Record<string, string> = {
-	'Left Top': 'Left', 'Left Bottom': 'Left', 'Bottom Left': 'Bottom', 'Bottom Right': 'Bottom',
-	'Right Bottom': 'Right', 'Right Top': 'Right', 'Edit Scopes…': 'Edit Scopes',
+	'Edit Scopes…': 'Edit Scopes',
 };
 // Recorded rows that Rocketbrain menus do not build themselves, and the command each one runs, by tool window.
 const terminalCommands = (prefix: string) => ({
@@ -322,7 +323,7 @@ export function toolWindowMenuItems(container: HTMLElement): HTMLElement[] {
 	return [...container.children].map(menuRow).filter((item): item is HTMLButtonElement => !!item && !item.disabled);
 }
 // keep leaves rows the record does not have in place, after the row they followed.
-interface RowContext extends MenuRowKeys { top?: HTMLElement; here?: string; part?: string; run?: (command: string, stay?: boolean) => void; keyed?: boolean; keep?: boolean;
+interface RowContext extends MenuRowKeys { top?: HTMLElement; part?: string; run?: (command: string, stay?: boolean) => void; keyed?: boolean; keep?: boolean;
 	contextValue?: (key: string) => unknown }
 function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: RowContext): void {
 	const document = container.ownerDocument;
@@ -374,7 +375,7 @@ function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: R
 			// The recorded title runs the Rocketbrain row with the same action.
 			const original = menuRow(alias)!;
 			const proxy = item(title, menuRole(original) || 'menuitem');
-			proxy.disabled = original.disabled || title === context.here;
+			proxy.disabled = original.disabled;
 			proxy.addEventListener('click', () => original.click());
 			entry = proxy;
 		} else if (typeof recorded !== 'string' && recorded[1] && context.run && recorded[1].some(row => typeof row === 'string' && !!context.commands?.[row])) {
@@ -449,14 +450,9 @@ function placeRows(container: HTMLElement, list: ToolWindowMenuRow[], context: R
 export function arrangeToolWindowMenu(menu: HTMLElement, rows: ToolWindowMenuRow[] | undefined, part?: string,
 	run?: (command: string, stay?: boolean) => void, label = '', contextValue?: (key: string) => unknown): void {
 	if (!rows) return;
-	const document = menu.ownerDocument;
-	const box = part ? document.getElementById?.(part)?.getBoundingClientRect() : undefined;
-	// The original disables the place the tool window is at.
-	const here = !box ? undefined : part!.includes('panel') ? 'Bottom Left'
-		: box.left + box.width / 2 < (document.defaultView?.innerWidth ?? 0) / 2 ? 'Left Top' : 'Right Top';
 	const keyed = !Object.values(stripeMenus).includes(rows);
 	const own = menuRowKeys.get(rows);
-	placeRows(menu, rows, { top: menu, here, part, run, keyed, commands: keyed ? own?.commands ?? toolWindowMenuCommands[label] : undefined,
+	placeRows(menu, rows, { top: menu, part, run, keyed, commands: keyed ? own?.commands ?? toolWindowMenuCommands[label] : undefined,
 		checks: keyed ? own?.checks ?? toolWindowMenuChecks[label] : undefined, enables: own?.enables, shows: own?.shows, stays: own?.stays, contextValue });
 }
 // DataGrip draws the Database Output title, its tabs and its buttons in one header row, which the results view draws
@@ -894,18 +890,21 @@ export function updateToolWindowBarButtons(actions: readonly BarAction[], used: 
 	}
 	return changed;
 }
-// A button stands on the bar of the side its tool window is on (orig-idea/pages-0310): Move to puts it after the others at the left
-// and at the right, and above the others at the bottom. One that only came back to its own bar takes its recorded place again.
+// A button stands with the others of the place that its tool window has: at the upper left and right, where the second place follows the first
+// one after a line, and at the lower left and right (docs/desktop-05550-tool-window-places.md). Move to puts it after the others above, and
+// above the others below. One that only came back to its own group takes its recorded place again.
 type PlacedAction = { button?: HTMLElement; dragTarget?: { id: string } };
-export function placeToolWindowButtons<T extends PlacedAction>(actions: readonly T[], bars: Record<'left' | 'right' | 'bottom', HTMLElement>,
-	sideOf: (action: T) => 'left' | 'right' | 'bottom' | undefined, moved: ReadonlySet<string>, home: Map<HTMLElement, { bar: HTMLElement; at: number }>): void {
-	if (!home.size) for (const bar of Object.values(bars)) Array.from(bar.children).forEach((button, at) => home.set(button as HTMLElement, { bar, at }));
+export function placeToolWindowButtons<T extends PlacedAction>(actions: readonly T[], bars: Record<ToolPlaceName, HTMLElement>,
+	placeOf: (action: T) => ToolPlaceName | undefined, moved: ReadonlySet<string>, home: Map<HTMLElement, { bar: HTMLElement; at: number }>): void {
+	// The bar at the right has the groups of its other places after its own buttons.
+	const groups = new Set<Element>(Object.values(bars)), own = (bar: HTMLElement) => (Array.from(bar.children) as HTMLElement[]).filter(child => !groups.has(child));
+	if (!home.size) for (const bar of Object.values(bars)) own(bar).forEach((button, at) => home.set(button, { bar, at }));
 	for (const action of actions) {
-		const button = action.button, own = button && home.get(button), side = own && sideOf(action), bar = side && bars[side];
-		if (!button || !own || !bar || button.parentElement === bar) continue;
-		const buttons = Array.from(bar.children) as HTMLElement[], recorded = own.bar === bar && !moved.has(action.dragTarget?.id ?? '');
-		const next = recorded ? buttons.find(other => { const place = home.get(other); return place?.bar === bar && place.at > own.at; }) : side === 'bottom' ? buttons[0] : undefined;
-		bar.insertBefore(button, next ?? null);
+		const button = action.button, known = button && home.get(button), place = known && placeOf(action), bar = place && bars[place];
+		if (!button || !known || !bar || button.parentElement === bar) continue;
+		const buttons = own(bar), recorded = known.bar === bar && !moved.has(action.dragTarget?.id ?? '');
+		const next = recorded ? buttons.find(other => { const at = home.get(other); return at?.bar === bar && at.at > known.at; }) : place.startsWith('Bottom') ? buttons[0] : undefined;
+		bar.insertBefore(button, next ?? (Array.from(bar.children).find(child => groups.has(child)) as HTMLElement | undefined) ?? null);
 	}
 }
 export function readUsedToolWindows(raw: string | null | undefined, workspace: string): Set<string> {

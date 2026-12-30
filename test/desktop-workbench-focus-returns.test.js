@@ -44,7 +44,7 @@ test('Files of DataGrip has the focus when it opens with Structure below it', as
 test('Alt+1 of DataGrip opens Database Explorer with Bookmarks below it again and gives it the focus', async () => {
   const workbench = await start('datagrip', { sidebarPaneTitles: ['Database Explorer', 'Bookmarks'] });
   await run(workbench, 'focusBookmarksToolWindow');
-  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === bookmarks).at(-1), ['view-container', bookmarks, database, 'rocketbrain-left-bottom']);
+  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === bookmarks).at(-1), ['view-container', bookmarks, database, 'rocketbrain-tool-window-place']);
   // Bookmarks had the focus last, and it shares the container of Database Explorer.
   await run(workbench, 'focusDatabaseTool');
   assert.equal(workbench.focusTaken.at(-1), 'rocketbrain.databases');
@@ -52,7 +52,7 @@ test('Alt+1 of DataGrip opens Database Explorer with Bookmarks below it again an
   assert.equal(workbench.visible.get(0), bookmarks, 'Bookmarks alone');
   await run(workbench, 'focusDatabaseTool');
   assert.equal(workbench.visible.get(0), database);
-  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === bookmarks).at(-1), ['view-container', bookmarks, database, 'rocketbrain-left-bottom']);
+  assert.deepEqual(workbench.moveCalls.filter(call => call[1] === bookmarks).at(-1), ['view-container', bookmarks, database, 'rocketbrain-tool-window-place']);
   assert.equal(workbench.focusTaken.at(-1), 'rocketbrain.databases');
 });
 

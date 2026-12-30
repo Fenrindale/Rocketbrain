@@ -46,6 +46,8 @@ import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { assignKeymapKeys, createKeymapPage, keymapAbbreviationRows, keymapAbbreviationsKey, keymapCategories, keymapCategory, keymapFinds, KeymapStore, showKeymapFind } from './rocketbrainKeymapPage.js';
 import type { KeymapHost } from './rocketbrainKeymapPage.js';
+import { createToolWindowHalves, toolPlaces, useToolWindowPlaces } from './rocketbrainToolWindowHalves.js';
+import type { ToolPlaceName, ToolSide, ToolWindowHalves } from './rocketbrainToolWindowHalves.js';
 import { createFileTemplatesPage } from './rocketbrainFileTemplatesPage.js';
 import { attachedFileColorsView, createDataSourceColorPainter, createFileColorPainter, createFileColorsPage, dataSourceColorSettings, dataSourceColorsCommand, dataSourceColorsView, dataSourceStatesCommand, fileColorHook, sourceBalloon, sourceBalloonCommand } from './rocketbrainFileColors.js';
 import { mergeSetting, recordedPageId, recordedSettingsPages, type RecordedPageContext } from './rocketbrainRecordedPages.js';
@@ -214,7 +216,7 @@ type WorkspaceMode = 'java' | 'database';
 type ViewingMode = 'fullscreen' | 'distraction' | 'presentation' | 'zen' | 'compact';
 type ToolWindowPart = Parts.SIDEBAR_PART | Parts.AUXILIARYBAR_PART | Parts.PANEL_PART;
 type StretchDirection = 'left' | 'right' | 'up' | 'down';
-type ToolWindowDestination = 'left' | 'right' | 'top' | 'bottom';
+type ToolWindowDestination = ToolPlaceName;
 type MainMenuPlacement = 'hamburger' | 'merge' | 'above';
 type NavigationBarPlacement = 'top' | 'status' | 'hidden';
 interface NavigationBarSymbol {
@@ -340,6 +342,9 @@ interface RunDetachedHost {
 	options: HTMLButtonElement;
 }
 type LayoutPreference = 'default' | 'custom';
+interface PaneHeader { readonly buttons: readonly HTMLElement[]; readonly options: HTMLButtonElement; tool: { id: string; label: string; kind: 'view' | 'container' } }
+/** A view in a container of Code OSS, as far as the tool windows use it. */
+interface ToolPane { id?: string; element?: HTMLElement; headerVisible?: boolean; collapsible?: boolean; isExpanded?(): boolean; setExpanded?(isExpanded: boolean): unknown }
 interface ModeLayoutSnapshot {
 	locations: Record<string, ViewContainerLocation>;
 	viewLocations: Record<string, ViewContainerLocation>;
@@ -347,6 +352,9 @@ interface ModeLayoutSnapshot {
 	visible: Partial<Record<'sidebar' | 'auxiliary' | 'panel', string>>;
 	parts: Record<'sidebar' | 'auxiliary' | 'panel', boolean>;
 	structureVisible: boolean;
+	/** The windows that share a side with another one, and the place of each window (rocketbrainToolWindowHalves.ts). */
+	joined?: string[];
+	places?: ReturnType<ToolWindowHalves['snapshot']>;
 	projectViewMode?: ProjectToolWindowViewMode;
 	projectDetachedOpen?: boolean;
 	toolWindows?: ToolWindowLayouts;
@@ -646,9 +654,6 @@ const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view
 	'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.gitChanges', 'rocketbrain.java.findResults', buildView, 'workbench.panel.markers.view',
 	servicesView, 'rocketbrain.dbServices',
 	'terminal'];
-// IntelliJ IDEA and DataGrip open these tool windows in the lower half below another one, each with its own header:
-// Bookmarks below Project or Database Explorer (Left Bottom), Structure below Project in IntelliJ IDEA (Left Bottom) and
-// below Files in DataGrip (Right Bottom).
 // Annotate with Git Blame in the gutter menu is checked while the column is shown.
 MenuRegistry.addCommand({ id: 'rocketbrain.desktop.annotate', title: 'Annotate with Git Blame', toggled: ContextKeyExpr.equals(annotatedKey, true) });
 const structureSortStorageKey = 'rocketbrain.workbench.structureSort';
@@ -659,10 +664,6 @@ const renameOutline = (title: HTMLElement | null | undefined) => {
 };
 // What stands in a page of Settings and does something of its own with Escape.
 const settingsOwnEscape = '[role="menu"], .rb-file-types-line-editor, .rb-settings-list-edit, .rb-insp-name';
-const splitViewTops: Record<string, Record<WorkspaceMode, string>> = {
-	'rocketbrain.bookmarks.view': { java: projectContainer, database: databaseContainer },
-	outline: { java: projectContainer, database: filesContainer },
-};
 // The window on top of such a side. The container itself would give the focus to whichever of its two windows had it last.
 const splitTopViews: Record<string, string> = { [projectContainer]: 'rocketbrain.project', [databaseContainer]: 'rocketbrain.databases', [filesContainer]: 'rocketbrain.dbFiles' };
 const navigationPathKeys = new Set(['rocketbrain.navigationPath', 'rocketbrain.dbFiles.managedConsoleActive']);
@@ -1597,6 +1598,7 @@ class RocketbrainWorkbench {
 	private readonly javaTools: HTMLElement;
 	private readonly toolWindowRail: HTMLElement;
 	private readonly javaRightTools: HTMLElement;
+	private readonly javaSecondTools: Record<'Left Bottom' | 'Right Bottom' | 'Bottom Right', HTMLElement>;
 	private readonly homeRightTools: HTMLElement;
 	private readonly javaBottomTools: HTMLElement;
 	private readonly databaseTools: HTMLElement;
@@ -1614,7 +1616,10 @@ class RocketbrainWorkbench {
 	private readonly notificationFeedIds = new WeakMap<object, number>();
 	private nextNotificationFeedId = 0;
 	private readonly toolWindowTargets = new Map<string, { label: string; kind: 'view' | 'container' }>();
-	private readonly leftBottomHeaders = new WeakSet<HTMLElement>();
+	private readonly places: ToolWindowHalves;
+	/** The headers of the windows that share a side: the buttons of each and the window it is about. */
+	private readonly paneHeaders = new Map<HTMLElement, PaneHeader>();
+	private readonly shownPaneHeaders = new Set<HTMLElement>();
 	private readonly watchedTitleLabels = new WeakSet<HTMLElement>();
 	private readonly structureHeaderButtons = new Map<ToolWindowPart, HTMLButtonElement>();
 	private readonly toolWindowHideButtons = new Map<ToolWindowPart, HTMLButtonElement>();
@@ -2199,6 +2204,7 @@ class RocketbrainWorkbench {
 		rail.setAttribute('aria-label', 'Tool windows');
 		rail.tabIndex = -1;
 		rail.classList.toggle('rb-show-tool-window-names', this.showToolWindowNames);
+		this.places = this.makeToolWindowPlaces(); this.disposables.add(useToolWindowPlaces(this.places));
 		this.javaToolActions = [
 			this.toolWindow('Project', 'files', projectContainer, Parts.SIDEBAR_PART, 'container'),
 			this.toolWindow('Structure', 'symbol-method', 'outline', Parts.AUXILIARYBAR_PART),
@@ -2339,16 +2345,18 @@ class RocketbrainWorkbench {
 			...this.databaseSupplementaryActions.filter(action => action !== infrastructure && action !== bookmarksTool &&
 				action !== structureTool && action !== gitTool && action !== hierarchyTool && action !== coverageTool)];
 		this.javaTools = this.group('Java tool windows', 'rb-workbench-tool-group');
-		this.javaTools.append(...[javaTool('Commit'), changesTool, javaTool('Project'), structureTool, bookmarksTool]
-			.map(action => this.button(action)));
+		this.javaTools.append(...[javaTool('Commit'), changesTool, javaTool('Project')].map(action => this.button(action)));
+		const second = (place: ToolPlaceName, className = 'rb-tool-second') => this.group(`Java tool windows: ${place}`, `rb-workbench-tool-group ${className}`);
+		this.javaSecondTools = { 'Left Bottom': second('Left Bottom'), 'Right Bottom': second('Right Bottom'), 'Bottom Right': second('Bottom Right', 'rb-tool-lower') };
+		this.javaSecondTools['Left Bottom'].append(...[structureTool, bookmarksTool].map(action => this.button(action)));
 		this.javaRightTools = this.group('Java right tool windows', 'rb-workbench-tool-rail rb-workbench-right-tools');
 		this.javaRightTools.tabIndex = -1;
 		this.javaRightTools.classList.toggle('rb-show-tool-window-names', this.showToolWindowNames);
 		this.javaRightTools.append(...this.javaSupplementaryActions
-			.filter(action => [notificationsTool, endpointsTool, hierarchyTool, jsonPathTool, moduleTool, coverageTool].includes(action) || action.label === 'Database Explorer' || action.label === 'Maven' || action.label === 'Gradle')
-			// IntelliJ IDEA 2026.3 put Documentation on the right bar after Coverage (docs/desktop-04490-documentation-on-the-right.md).
-			.flatMap(action => action === coverageTool ? [action, this.javaToolActions.find(item => item.label === 'Documentation')!] : [action])
-			.map(action => this.button(action)));
+			.filter(action => [notificationsTool, endpointsTool, hierarchyTool, jsonPathTool, moduleTool].includes(action) || action.label === 'Database Explorer' || action.label === 'Maven' || action.label === 'Gradle')
+			.map(action => this.button(action)), this.javaSecondTools['Right Bottom'], this.javaSecondTools['Bottom Right']);
+		// IntelliJ IDEA 2026.3 put Documentation on the right bar after Coverage (docs/desktop-04490-documentation-on-the-right.md).
+		this.javaSecondTools['Right Bottom'].append(...[coverageTool, this.javaToolActions.find(item => item.label === 'Documentation')!].map(action => this.button(action)));
 		this.homeRightTools = this.group('Home right tool windows',
 			'rb-workbench-tool-rail rb-workbench-right-tools rb-home-right-tools');
 		this.homeRightTools.tabIndex = -1;
@@ -2366,7 +2374,7 @@ class RocketbrainWorkbench {
 		this.databaseBottomTools.append(this.button(this.databaseSupplementaryActions[1]), this.button(this.databaseRunTool),
 			this.button(this.databaseSupplementaryActions[2]));
 		const moreTools: WorkbenchAction = { label: 'More Tools', icon: 'ellipsis', run: () => this.openMoreTools(moreTools.button), compact: true };
-		rail.append(this.javaTools, this.databaseTools,
+		rail.append(this.javaTools, this.javaSecondTools['Left Bottom'], this.databaseTools,
 			this.button(moreTools),
 			this.javaBottomTools, this.databaseBottomTools);
 		for (const bar of [rail, this.javaRightTools]) {
@@ -3126,7 +3134,7 @@ class RocketbrainWorkbench {
 			file: () => { const resource = this.editorFile(); return resource?.scheme === 'file' ? resource.fsPath : undefined; },
 			// A selection that ends at the start of a line leaves that line out; without a selection the caret's line is taken.
 			lines: () => { const control = this.editors.activeTextEditorControl as ICodeEditor | undefined, model = typeof control?.getModel === 'function' ? control.getModel() : undefined, at = control?.getSelection?.(); if (!at || !model || typeof model.getValue !== 'function') return undefined; const end = at.endLineNumber > at.startLineNumber && at.endColumn === 1 ? at.endLineNumber - 1 : at.endLineNumber; return { start: at.startLineNumber - 1, end, text: model.getValue() }; },
-			pane: () => (this.views.getActiveViewPaneContainerWithId?.(gitLogContainer) as unknown as { panes?: readonly { element?: HTMLElement }[] } | null)?.panes?.[0]?.element,
+			pane: () => viewIn(gitLogContainer, 'rocketbrain.gitLog'),
 			commitPane: () => (this.views.getActiveViewPaneContainerWithId?.(gitCommitContainer)?.getView?.('rocketbrain.gitCommit') as unknown as { element?: HTMLElement } | undefined)?.element,
 			changesPane: () => viewIn(gitChangesContainer, 'rocketbrain.gitChanges'),
 			showChanges: async () => { if (this.currentMode() === 'java') await showSideTool('Changes'); else { await this.views.openViewContainer(gitChangesContainer, true); this.updateToolWindowHeaders(); } },
@@ -9080,7 +9088,7 @@ class RocketbrainWorkbench {
 		this.databaseTopTools.hidden = !database || !this.singleToolWindowBar;
 		this.runConfigurationWidget.disabled = !workspaceName || this.context.getContextKeyValue('isWorkspaceTrusted') !== true;
 		this.javaNavigation.hidden = database || !hasProject;
-		for (const element of [this.javaTools, this.javaBottomTools]) element.hidden = database;
+		for (const element of [this.javaTools, this.javaSecondTools['Left Bottom'], this.javaBottomTools]) element.hidden = database;
 		this.javaRightTools.hidden = database || !hasProject ||
 			(this.toolWindowBarsHidden && !this.temporaryToolWindowBarsVisible);
 		this.syncHomeRightToolRail();
@@ -10704,10 +10712,8 @@ class RocketbrainWorkbench {
 	}
 
 	private hideToolAt(part: ToolWindowPart, focused: string | undefined): void {
-		const target = focused && this.leftBottomSplit(focused) ? { id: focused, kind: 'view' as const } : this.activeToolWindowAt(part);
-		if (target?.kind === 'container') {
-			if (!this.hideSplitTop(target.id)) this.views.closeViewContainer(target.id);
-		} else if (target?.kind === 'view') this.closeToolView(target.id);
+		const target = this.secondToolAt(part, focused) ?? this.activeToolWindowAt(part);
+		if (target) void this.closeTool(target.id, target.kind);
 		else this.layout.setPartHidden(true, part);
 		this.keepToolLayout();
 	}
@@ -10753,23 +10759,23 @@ class RocketbrainWorkbench {
 	}
 
 	private toolAt(part: ToolWindowPart, marked: HTMLElement | undefined): ActiveTool | undefined {
-		const view = this.markedView(part, marked), split = view && this.leftBottomSplit(view);
-		const target = split ? { id: view, kind: 'view' as const } : this.activeToolWindowAt(part), element = marked ?? this.layout.getContainer(this.root.ownerDocument.defaultView!, part);
+		const view = this.markedView(part, marked);
+		const target = this.secondToolAt(part, view) ?? this.activeToolWindowAt(part), element = marked ?? this.layout.getContainer(this.root.ownerDocument.defaultView!, part);
 		if (!target || !element) return undefined;
 		const id = target.id, five = projectToolWindowViewModes.map(mode => mode.id as string), side = part === Parts.PANEL_PART ? 'bottom' as const : part === this.sidePart('left') ? 'left' as const : 'right' as const;
 		const modes: Record<string, [string, readonly string[], (mode: any) => Promise<void>] | undefined> = {
 			[projectContainer]: [this.projectToolWindowViewMode, five, mode => this.setProjectToolWindowViewMode(mode)], [databaseContainer]: [this.databaseToolWindowViewMode, five, mode => this.setDatabaseToolWindowViewMode(mode)],
 			[javaRunContainer]: [this.runToolWindowViewMode, five, mode => this.setRunToolWindowViewMode(mode)], [resultsContainer]: [this.resultToolWindowViewMode(), ['dock-pinned', 'window'], mode => this.setResultToolWindowViewMode(mode)] };
 		const [viewMode, viewModes, setViewMode] = modes[id] ?? ['dock-pinned', ['dock-pinned'], async () => undefined];
-		return { id, element, side, kind: id === projectContainer ? 'project' : Object.values(runContainers).includes(id) ? 'run' : 'other', viewMode, viewModes, setViewMode: mode => setViewMode(mode), move: to => this.moveToolWindow(id, target.kind, to),
+		return { id, element, side, kind: id === projectContainer ? 'project' : Object.values(runContainers).includes(id) ? 'run' : 'other', viewMode, viewModes, setViewMode: mode => setViewMode(mode), place: this.places.place(id), move: to => this.moveToolWindow(id, target.kind, to),
 			hide: () => this.hideToolAt(part, view) };
 	}
 
 	// The results view draws the Database Output header row (see setTitleInView), and its Options and Hide buttons come here.
 	private viewToolWindow(id = resultsContainer): { part: ToolWindowPart; target: { id: string; label: string; kind: 'view' | 'container' } } | undefined {
 		for (const part of toolWindowParts) {
-			const target = this.activeToolWindowAt(part);
-			if (target?.id === id) return { part, target };
+			const target = [this.activeToolWindowAt(part), this.secondToolAt(part, undefined, true)].find(tool => tool?.id === id);
+			if (target) return { part, target };
 		}
 		return undefined;
 	}
@@ -10783,8 +10789,8 @@ class RocketbrainWorkbench {
 		const { x, y, tab } = (point ?? {}) as { x?: unknown; y?: unknown; tab?: unknown };
 		const id = tab === true ? this.documentationWindow() : resultsContainer, found = this.viewToolWindow(id);
 		if (!found || typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return false;
-		const box = this.layout.getContainer(this.root.ownerDocument.defaultView!, found.part)
-			?.querySelector<HTMLElement>(':scope > .content')?.getBoundingClientRect();
+		const box = ((this.sharesSide(id, 'container') ? this.paneOf(id)?.element?.querySelector<HTMLElement>(':scope > .pane-body') : undefined) ?? this.layout.getContainer(this.root.ownerDocument.defaultView!, found.part)
+			?.querySelector<HTMLElement>(':scope > .content'))?.getBoundingClientRect();
 		if (!box) return false;
 		// Escape goes back to the view, as it goes back to the Options button in the original.
 		const anchor = this.element('button', 'rb-tool-view-options');
@@ -10934,7 +10940,7 @@ class RocketbrainWorkbench {
 			this.root.classList.toggle('rb-home-default-layout', preference !== 'custom');
 			this.syncHomeRightToolRail();
 		}
-		if (preference === 'default') this.modeLayouts.delete(mode);
+		if (preference === 'default') { this.modeLayouts.delete(mode); this.places.reset(mode); }
 		try {
 			this.layoutStorage?.setItem(`rocketbrain.workbench.layout.${mode}`, preference);
 			if (preference === 'default') this.layoutStorage?.setItem(`rocketbrain.workbench.layoutState.${mode}`, '');
@@ -10982,6 +10988,7 @@ class RocketbrainWorkbench {
 			locations, viewLocations, visible, parts, toolWindows,
 			outlineContainer: this.descriptors.getViewContainerByViewId('outline')?.id,
 			structureVisible: this.views.isViewVisible('outline') && parts.auxiliary,
+			joined: toolWindowParts.flatMap(part => this.secondToolAt(part, undefined, true)?.id ?? []), places: this.places.snapshot(),
 			...(mode === 'java' ? { projectViewMode: this.projectToolWindowViewMode } : {}),
 			...(mode === 'java' ? { projectDetachedOpen: this.projectDetachedOpen } : {}),
 			panelPosition: this.layout.getPanelPosition(),
@@ -11054,6 +11061,9 @@ class RocketbrainWorkbench {
 		if (validPosition(snapshot.panelPosition) && this.layout.getPanelPosition() !== snapshot.panelPosition) {
 			this.layout.setPanelPosition(snapshot.panelPosition);
 		}
+		// Each window goes back into its own container first. A layout of before 0.555.0 had Structure in the container of the window above it.
+		this.places.separate(); this.places.restore(snapshot.places, mode);
+		const joined = snapshot.joined ?? (snapshot.outlineContainer && Object.values(snapshot.visible).includes(snapshot.outlineContainer) && this.toolWindowTargets.has(snapshot.outlineContainer) ? ['outline'] : []);
 		for (const id of layoutContainerIds) {
 			const location = snapshot.locations[id];
 			if (validLocation(location)) this.moveContainer(id, location);
@@ -11065,11 +11075,11 @@ class RocketbrainWorkbench {
 			// The only view of a tool window that moves as a whole stays in it. A layout saved before 0.449.0 pulled the Java
 			// Documentation out of its tool window, to the bottom (installed 0.452.0).
 			const own = this.descriptors.getDefaultContainerById(id);
-			if (own && !splitViewTops[id] && this.toolWindowTargets.get(own.id)?.kind === 'container') {
+			if (own && this.toolWindowTargets.get(own.id)?.kind === 'container') {
 				if (this.descriptors.getViewContainerByViewId(id)?.id !== own.id) this.descriptors.moveViewsToContainer([descriptor], own, undefined, 'rocketbrain-workbench-user');
 				continue;
 			}
-			const exactContainer = id === 'outline' && snapshot.outlineContainer
+			const exactContainer = id === 'outline' && snapshot.outlineContainer && !joined.includes('outline')
 				? this.descriptors.getViewContainerById(snapshot.outlineContainer) : undefined;
 			if (exactContainer && this.descriptors.getViewContainerLocation(exactContainer) === location) {
 				if (this.descriptors.getViewContainerByViewId(id)?.id !== exactContainer.id) {
@@ -11093,7 +11103,8 @@ class RocketbrainWorkbench {
 				}
 			}
 		}
-		if (mode === 'java' && snapshot.structureVisible) await this.views.openView('outline');
+		if (mode === 'java' && snapshot.structureVisible && !joined.includes('outline')) await this.views.openView('outline');
+		for (const id of joined) { const view = this.places.viewOf(id); if (view && this.toolWindowTargets.has(id)) await this.openSplitView(view, false); }
 		const parts = [['sidebar', Parts.SIDEBAR_PART], ['auxiliary', Parts.AUXILIARYBAR_PART], ['panel', Parts.PANEL_PART]] as const;
 		// All hide before one is sized: a side bar as high as the window squeezed a bottom window on its way out, and it came back that low.
 		for (const [slot, part] of parts) if ((snapshot.parts[slot] === false || skipped.has(slot)) && this.layout.isVisible(part)) this.layout.setPartHidden(true, part);
@@ -11312,16 +11323,9 @@ class RocketbrainWorkbench {
 		this.moveContainer(debugContainer, ViewContainerLocation.Panel);
 		this.moveContainer(resultsContainer, ViewContainerLocation.Panel);
 
-		// Structure opens split below Project or Files (splitViewTops) and stays there across mode switches. One that an earlier
-		// version docked alone on the right goes back to the Explorer it came from.
-		const currentOutline = this.descriptors.getViewDescriptorById('outline');
-		const outlineHome = this.descriptors.getViewContainerByViewId('outline')?.id;
-		if (currentOutline && !database && outlineLocation === ViewContainerLocation.AuxiliaryBar && outlineHome !== filesContainer) {
-			const nativeExplorer = this.descriptors.getDefaultContainerById('outline');
-			if (nativeExplorer && outlineHome !== nativeExplorer.id) {
-				this.descriptors.moveViewsToContainer([currentOutline], nativeExplorer, undefined, 'rocketbrain-workbench');
-			}
-		}
+		// Structure opens split below Project or Files (rocketbrainToolWindowHalves.ts). One that stands where the other mode has it, or that an
+		// earlier version docked alone on the right, goes back to the Explorer it came from.
+		this.places.goHome();
 
 		if (database) {
 			this.layout.setPartHidden(true, Parts.PANEL_PART);
@@ -11339,7 +11343,7 @@ class RocketbrainWorkbench {
 				this.layout.setPartHidden(true, Parts.PANEL_PART);
 			}
 			if (this.restoreStructure) {
-				await this.openLeftBottomView('outline', false);
+				await this.openSplitView('outline', false);
 			}
 			if (firstJavaLayout || auxiliaryUnavailable || filesVisible || restoredEmptyStructure || this.restoreStructure) {
 				this.layout.setPartHidden(true, Parts.AUXILIARYBAR_PART);
@@ -11445,7 +11449,7 @@ class RocketbrainWorkbench {
 		const mode = this.currentMode();
 		const tools = mode === 'java' ? [...this.javaToolActions, ...this.javaSupplementaryActions]
 			: [...this.databaseToolActions, ...this.databaseSupplementaryActions];
-		const bars = mode === 'java' ? [this.javaTools, this.javaBottomTools, this.javaRightTools] : [this.databaseTools, this.databaseBottomTools];
+		const bars = mode === 'java' ? [this.javaTools, this.javaSecondTools['Left Bottom'], this.javaBottomTools, this.javaRightTools] : [this.databaseTools, this.databaseBottomTools];
 		const onBar = (label: string) => tools.some(tool => tool.label === label && tool.button && !tool.button.hidden &&
 			bars.some(bar => bar.contains(tool.button!)));
 		// IntelliJ IDEA lists these only while the project has them; Agent Sessions sits on its bar.
@@ -12425,19 +12429,25 @@ class RocketbrainWorkbench {
 		this.captureModeLayout('java');
 	}
 
-	// The tool window a split view opens below in this mode, when that tool window is open.
-	private splitTopContainer(id: string): string | undefined {
-		const top = splitViewTops[id]?.[this.currentMode()];
-		const descriptor = top ? this.descriptors.getViewContainerById(top) : null;
-		const location = descriptor ? this.descriptors.getViewContainerLocation(descriptor) : null;
-		const part = location === ViewContainerLocation.Sidebar ? Parts.SIDEBAR_PART
-			: location === ViewContainerLocation.AuxiliaryBar ? Parts.AUXILIARYBAR_PART : undefined;
-		return top && part && this.layout.isVisible(part) && this.views.isViewContainerVisible(top) ? top : undefined;
-	}
-
-	private leftBottomSplit(id: string): boolean {
-		const container = this.descriptors.getViewContainerByViewId(id)?.id;
-		return !!container && Object.values(splitViewTops[id] ?? {}).includes(container);
+	// Where the tool windows stand (rocketbrainToolWindowHalves.ts), by what the services of Code OSS tell.
+	private makeToolWindowPlaces(): ToolWindowHalves {
+		const registry = Registry.as<IViewsRegistry>('workbench.registry.view'), container = (id: string) => this.descriptors.getViewContainerById(id), partOf = (side: ToolSide) => side === 'bottom' ? Parts.PANEL_PART : this.sidePart(side);
+		type Shared = { panes?: readonly { id: string }[]; getPaneSize?(pane: unknown): number; resizePane?(pane: unknown, size: number): void };
+		const shared = (id: string) => { const own = this.views.getActiveViewPaneContainerWithId?.(id) as unknown as Shared | null, panes = own?.panes ?? []; if (!own?.getPaneSize || !own.resizePane || panes.length < 2) return undefined; const sizes = panes.map(pane => own.getPaneSize!(pane)); return { last: panes.at(-1)!, size: sizes.at(-1)!, total: sizes.reduce((sum, size) => sum + size, 0), resize: (pane: unknown, size: number) => own.resizePane!(pane, size) }; };
+		return createToolWindowHalves({
+			storage: this.layoutStorage, mode: () => this.currentMode(), tools: () => [...this.toolWindowTargets].map(([id, { kind }]) => ({ id, kind })),
+			registered: id => { const own = container(id); return own ? registry.getViews(own).map(view => view.id) : []; },
+			active: id => { const own = container(id); return own ? this.descriptors.getViewContainerModel(own).activeViewDescriptors.map(view => view.id) : []; },
+			containerOf: view => this.descriptors.getViewContainerByViewId(view)?.id, defaultContainerOf: view => this.descriptors.getDefaultContainerById(view)?.id,
+			sideOf: id => { const part = this.toolPartForContainer(id); return part === undefined ? undefined : part === Parts.PANEL_PART ? 'bottom' : part === this.sidePart('left') ? 'left' : 'right'; },
+			shown: side => { const part = partOf(side); return this.layout.isVisible(part) ? this.views.getVisibleViewContainer(toolWindowLocations[part])?.id : undefined; },
+			join: (view, id) => { const descriptor = this.descriptors.getViewDescriptorById(view), to = container(id); if (descriptor && to) this.descriptors.moveViewsToContainer([descriptor], to, undefined, 'rocketbrain-tool-window-place'); },
+			alone: (view, side) => { const descriptor = this.descriptors.getViewDescriptorById(view); if (descriptor) this.descriptors.moveViewToLocation(descriptor, toolWindowLocations[partOf(side)], 'rocketbrain-tool-window-place'); },
+			moveContainer: (id, side) => { const own = container(id); if (own) this.descriptors.moveViewContainerToLocation(own, toolWindowLocations[partOf(side)], undefined, 'rocketbrain-tool-window-place'); },
+			share: id => { const found = shared(id); return found && found.total > 0 ? found.size / found.total : undefined; },
+			setShare: (id, share) => { const found = shared(id); if (found && found.total > 0) found.resize(found.last, Math.round(found.total * share)); },
+			open: view => this.stayingTool = this.openSplitView(view, false).catch(error => { this.notifications.error(error); }),
+		});
 	}
 
 	// The outline view may not open directly before its contribution is ready; its focus command waits for it. That view takes the
@@ -12448,37 +12458,27 @@ class RocketbrainWorkbench {
 		else await this.commands.executeCommand('outline.focus', { preserveFocus: true });
 	}
 
-	// The view joins the tool window above it as a second pane and takes the lower half. With that tool window closed it opens
-	// alone and fills the side, as in the original: Bookmarks in its own container, Structure in one that Code OSS makes for it.
-	private async openLeftBottomView(id: string, focus = true): Promise<void> {
-		const descriptor = this.descriptors.getViewDescriptorById(id);
-		const current = this.descriptors.getViewContainerByViewId(id)?.id;
-		const home = splitViewTops[id][this.currentMode()];
-		const homeContainer = this.descriptors.getViewContainerById(home);
-		const currentContainer = current ? this.descriptors.getViewContainerById(current) : null;
-		// Structure left alone on its side when the tool window above it hid (hideSplitTop) opens there again.
-		const alone = id === 'outline' && !!current && !!currentContainer && !!homeContainer && current !== home &&
-			current !== this.descriptors.getDefaultContainerById(id)?.id && !Object.values(splitViewTops[id]).includes(current) &&
-			this.descriptors.getViewContainerLocation(currentContainer) === this.descriptors.getViewContainerLocation(homeContainer);
-		const top = this.splitTopContainer(id);
-		// One slot holds one tool window: Structure and Bookmarks replace each other below Project.
-		if (top) {
-			for (const other of Object.keys(splitViewTops)) {
-				if (other !== id && this.descriptors.getViewContainerByViewId(other)?.id === top) this.closeToolView(other);
-			}
-		}
-		const target = top ? this.descriptors.getViewContainerById(top) : alone ? currentContainer : this.descriptors.getDefaultContainerById(id);
-		const moved = !!descriptor && !!target && this.descriptors.getViewContainerByViewId(id)?.id !== target.id, side = homeContainer && this.descriptors.getViewContainerLocation(homeContainer);
-		if (id === 'outline' && !top && !alone && descriptor && typeof side === 'number') this.descriptors.moveViewToLocation(descriptor, side, 'rocketbrain-left-bottom');
-		else if (moved) this.descriptors.moveViewsToContainer([descriptor!], target!, undefined, 'rocketbrain-left-bottom');
-		await this.openSplitView(id, focus);
-		if (!moved || !top) return;
-		const panes = this.views.getActiveViewPaneContainerWithId?.(top) as unknown as
-			{ panes?: { id: string }[]; getPaneSize?(pane: unknown): number; resizePane?(pane: unknown, size: number): void } | null;
-		const pane = panes?.panes?.find(candidate => candidate.id === id);
-		if (!pane || !panes?.getPaneSize || !panes.resizePane) return;
-		const total = panes.panes!.reduce((sum, candidate) => sum + panes.getPaneSize!(candidate), 0);
-		if (total > 0) panes.resizePane(pane, Math.round(total / 2));
+	/** The window of the second place that shares a side with a window, or with the one that it joined. */
+	private sharesSide(id: string, kind: 'view' | 'container'): boolean {
+		if (this.places.joined(id)) return true;
+		const container = kind === 'container' ? id : this.descriptors.getViewContainerByViewId(id)?.id;
+		return !!container && this.views.isViewContainerVisible(container) && !!this.places.inside(container).second;
+	}
+
+	/** The other window of a side while it opens alone. */
+	private stayingTool: Promise<void> | undefined;
+	// The window closes and the other one of its side stays, alone. The editor takes the focus, not the one that stays (orig-dg/pages-0494):
+	// Code OSS would leave it in the view, and with the view it would be gone from the page. A lower window without the focus leaves it be.
+	private async closeTool(id: string, kind: 'view' | 'container'): Promise<void> {
+		this.stayingTool = undefined;
+		if (this.sharesSide(id, kind) && (!this.places.joined(id) || this.views.getFocusedView()?.id === this.places.viewOf(id))) this.focusEditorPart();
+		if (kind === 'container') void this.views.closeViewContainer(id); else this.views.closeView(id);
+		// The service of the views tells at once whether another one stays.
+		const staying = this.stayingTool as Promise<void> | undefined;
+		if (!staying) return;
+		await staying;
+		this.focusEditorPart();
+		this.keepToolLayout();
 	}
 
 	// The originals keep Project's and Files' buttons in their header row while a tool window is split below them. Code OSS
@@ -12618,62 +12618,12 @@ class RocketbrainWorkbench {
 		this.closeToolWindowMenu = showRecordedMenu(this.root, { x: box.left, y: box.bottom + 2 }, 'View Options', entries);
 	}
 
-	// IntelliJ IDEA and DataGrip hide only the upper tool window; the one split below it then takes the whole side, alone.
-	// Bookmarks goes to its own container. Structure has none of its own on that side, so Code OSS makes one for it there.
-	private hideSplitTop(id: string): boolean {
-		const top = this.descriptors.getViewContainerById(id);
-		const location = top ? this.descriptors.getViewContainerLocation(top) : null;
-		const below = Object.keys(splitViewTops).filter(view =>
-			this.descriptors.getViewContainerByViewId(view)?.id === id && this.views.isViewVisible(view));
-		if (!top || location === null || !below.length) return false;
-		void (async () => {
-			for (const view of below) {
-				const descriptor = this.descriptors.getViewDescriptorById(view);
-				if (!descriptor) continue;
-				const own = this.descriptors.getDefaultContainerById(view);
-				if (view !== 'outline' && own && this.descriptors.getViewContainerLocation(own) === location) {
-					this.descriptors.moveViewsToContainer([descriptor], own, undefined, 'rocketbrain-left-bottom');
-				} else {
-					this.descriptors.moveViewToLocation(descriptor, location, 'rocketbrain-left-bottom');
-				}
-				await this.openSplitView(view, false);
-			}
-			// The hidden window gives the focus to the editor, not to the one that stays (orig-dg/pages-0494).
-			this.focusEditorPart();
-			this.rememberLayout('custom');
-			this.captureModeLayout(this.currentMode());
-			this.updateToolButtons();
-		})().catch(error => this.notifications.error(error));
-		return true;
-	}
-
-	// The split tool windows open alone on the side of the tool window that is about to open; they join it as its lower half.
-	private splitViewsToRejoin(id: string): string[] {
-		const mode = this.currentMode();
-		return Object.keys(splitViewTops).filter(view => splitViewTops[view][mode] === id &&
-			this.descriptors.getViewContainerByViewId(view)?.id !== id && this.views.isViewVisible(view));
-	}
-
-	// Hiding a split view gives it back to its own container, so Project or Database Explorer fills the left side again.
-	private closeToolView(id: string): void {
-		const split = this.leftBottomSplit(id);
-		// Code OSS folds one of two views and leaves the focus in it, and with the view it would be gone from the page. The editor takes it first.
-		if (split && this.views.getFocusedView()?.id === id) this.focusEditorPart();
-		this.views.closeView(id);
-		if (!split) return;
-		const descriptor = this.descriptors.getViewDescriptorById(id);
-		const own = this.descriptors.getDefaultContainerById(id);
-		if (descriptor && own) this.descriptors.moveViewsToContainer([descriptor], own, undefined, 'rocketbrain-left-bottom');
-	}
-
 	private async focusProjectToolWindow(): Promise<void> {
 		this.setProjectRemovedFromSidebar(false);
 		if (this.isProjectDetachedMode()) await this.openProjectDetachedHost();
 		else {
-			const rejoin = this.splitViewsToRejoin(projectContainer);
 			await this.views.openView('rocketbrain.project', true);
 			this.projectTreeView()?.setVisibility(true);
-			for (const view of rejoin) await this.openLeftBottomView(view, false);
 		}
 	}
 	private restoreToolTreeVisibility(id: string): void {
@@ -17123,6 +17073,8 @@ class RocketbrainWorkbench {
 		if (!this.layout.isVisible(part)) return undefined;
 		const compositeId = this.visibleCompositeId(part) ?? this.views.getVisibleViewContainer(toolWindowLocations[part])?.id;
 		if (!compositeId) return undefined;
+		const first = this.places.inside(compositeId).first, known = first && this.toolWindowTargets.get(first);
+		if (first && known) return { id: first, ...known };
 		const containerTarget = this.toolWindowTargets.get(compositeId);
 		if (containerTarget?.kind === 'container') return { id: compositeId, ...containerTarget };
 		const candidates = [...this.toolWindowTargets].filter(([id, target]) =>
@@ -17131,6 +17083,13 @@ class RocketbrainWorkbench {
 		const focused = this.views.getFocusedView()?.id;
 		const selected = candidates.find(([id]) => id === focused) ?? (candidates.length === 1 ? candidates[0] : undefined);
 		return selected ? { id: selected[0], ...selected[1] } : undefined;
+	}
+
+	/** The window of the second place of a part: the one of a view, or whichever is there. */
+	private secondToolAt(part: ToolWindowPart, view?: string | undefined, isAny = false): { id: string; label: string; kind: 'view' | 'container' } | undefined {
+		if (!this.layout.isVisible(part)) return undefined;
+		const container = this.views.getVisibleViewContainer(toolWindowLocations[part])?.id, id = container && this.places.inside(container).second, target = id && this.toolWindowTargets.get(id);
+		return target && (isAny || view && this.places.viewOf(id!) === view) ? { id: id!, ...target } : undefined;
 	}
 
 	private availableProjectViews(): readonly { id: string; label: string }[] {
@@ -17387,7 +17346,7 @@ class RocketbrainWorkbench {
 		this.closeToolWindowMenu?.();
 		if (!anchor) {
 			const detachedHeader = this.projectDetachedHost?.root.firstElementChild as HTMLElement | null;
-			const nativeHeader = [...this.toolWindowHeaderButtons].find(([part]) =>
+			const nativeHeader = [...this.shownPaneHeaders].find(header => this.paneHeaders.get(header)?.tool.id === projectContainer) ?? [...this.toolWindowHeaderButtons].find(([part]) =>
 				this.activeToolWindowAt(part)?.id === projectContainer)?.[1].parentElement;
 			const switcher = (detachedHeader ?? nativeHeader)?.querySelector<HTMLElement>(':scope > .rb-project-view-switcher');
 			const tabs = switcher?.children[1] as HTMLElement | undefined;
@@ -17493,43 +17452,69 @@ class RocketbrainWorkbench {
 		}
 	}
 
+	/** The pane of a tool window in the container that it stands in. */
+	private paneOf(id: string): ToolPane | undefined {
+		const view = this.places.viewOf(id), container = view && this.descriptors.getViewContainerByViewId(view)?.id;
+		const own = container ? this.views.getActiveViewPaneContainerWithId?.(container) as unknown as { panes?: readonly ToolPane[] } | null : null;
+		return own?.panes?.find(pane => pane.id === view);
+	}
+
+	/** The tabs and the buttons that a window of our own has in its header, wherever that is. */
+	private updateToolWindowTabs(button: HTMLButtonElement, part: ToolWindowPart, target: { id: string; label: string } | undefined): void {
+		button.parentElement?.classList.remove('rb-gitc-title', 'rb-untitled');
+		updateTerminalHeader(button, part === Parts.PANEL_PART && target?.label === 'Terminal'
+			? this.views.getActiveViewWithId?.('terminal') as unknown as TerminalViewLike | null ?? undefined : undefined, {
+			run: (id, ...args) => this.commands.executeCommand(id, ...args), error: e => this.notifications.error(e as Error),
+			defaultName: () => String(this.configuration.getValue?.('rocketbrain.terminal.defaultTabName') ?? '').trim().slice(0, 80) || 'Local',
+			menu: (anchor, items) => { const box = anchor.getBoundingClientRect(); this.showHomeRecentMenu({ x: box.left, y: box.bottom + 2 }, items, anchor); } });
+		updateProblemsHeader(button, part === Parts.PANEL_PART && target?.label === 'Problems'
+			? this.views.getActiveViewWithId?.('workbench.panel.markers.view') as unknown as ProblemsViewLike | null ?? undefined : undefined,
+			{ run: id => this.commands.executeCommand(id), mode: this.currentMode(), ...this.inspecting ? { extra: this.inspecting.extra } : {} });
+		updateTodoHeader(button, part === Parts.PANEL_PART && target?.id === todoContainer, this.context.getContextKeyValue('rocketbrain.todo.tab'),
+			(id, ...args) => this.commands.executeCommand(id, ...args));
+		this.git?.update(button, target?.id === gitLogContainer); this.git?.updateCommit(button, target?.id === gitCommitContainer); this.git?.updateChanges(button, target?.id === gitChangesContainer);
+		this.finding?.update(button, part === Parts.PANEL_PART && target?.label === 'Find');
+		this.building?.update(button, part === Parts.PANEL_PART && target?.label === 'Build');
+		this.services?.update(button, target?.id === servicesView);
+		this.hierarchies?.update(button, target?.id === hierarchyContainer);
+		if (!this.runDetachedHost) this.debugging?.update('run', button, target?.id === javaRunContainer);
+		this.covering?.update(button, target?.id === coverageContainer);
+		this.databaseChanges?.update(part === Parts.PANEL_PART && target?.id === databaseChangesContainer, () => (this.views.getActiveViewPaneContainerWithId?.(databaseChangesContainer)?.getView?.('rocketbrain.databaseChanges') as unknown as { element?: HTMLElement } | undefined)?.element?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined);
+		this.endpoints?.update(button, target?.id === endpointsContainer, () => (this.views.getActiveViewPaneContainerWithId?.(endpointsContainer)?.getView?.('rocketbrain.endpoints') as unknown as { element?: HTMLElement } | undefined)?.element?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined);
+		this.marking?.update(button, target?.id === messagesContainer ? 'messages' : target?.id === jsonPathContainer ? 'jsonPath' : undefined);
+		this.depending?.update(button, target?.id === dependencyContainer ? 'viewer' : target?.id === moduleContainer ? 'modules' : undefined);
+		for (const kind of ['debug', 'cover'] as const) this.debugging?.update(kind, button, target?.id === runContainers[kind]);
+		if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,
+			this.currentMode() === 'java' && target?.id === projectContainer);
+	}
+
 	private updateToolWindowHeaders(): void {
 		this.installToolWindowHeaders();
-		const window = this.root.ownerDocument.defaultView!;
+		const window = this.root.ownerDocument.defaultView!, kept = new Set<HTMLElement>();
 		for (const [part, button] of this.toolWindowHeaderButtons) {
-			const target = this.activeToolWindowAt(part);
+			// Two windows can share a side. The one of the first place has the header of the part and the other one that of its pane. Side by
+			// side in the lower area both have the header of their pane, and the part has none.
+			const shown = this.activeToolWindowAt(part), second = shown && this.secondToolAt(part, undefined, true);
+			const headerOf = (tool: typeof shown) => { const pane = tool && this.paneOf(tool.id), header = pane?.element?.querySelector<HTMLElement>(':scope > .pane-header'); return pane && header ? { pane, header } : undefined; };
+			const first = second && headerOf(shown), other = headerOf(second);
+			const isAcross = !!first && !!other && part === Parts.PANEL_PART && this.layout.getPanelPosition() !== Position.LEFT && this.layout.getPanelPosition() !== Position.RIGHT;
+			const target = isAcross ? undefined : shown;
 			const host = this.layout.getContainer(window, part);
+			const seats: [HTMLButtonElement, typeof shown][] = [[button, target]];
+			for (const [tool, at] of [[isAcross ? shown : undefined, first], [second, other]] as const) {
+				if (!tool || !at) continue;
+				kept.add(at.header); seats.push([this.installPaneHeader(at.header, at.pane, tool), tool]);
+				// Database Output draws its header in its view.
+				if (tool.id === resultsContainer) { at.pane.headerVisible = false; this.watchPaneHeader(at.header); }
+			}
+			for (const [options, tool] of seats) this.updateToolWindowTabs(options, part, tool);
 			updateFilesHeader(button, part === Parts.AUXILIARYBAR_PART && this.layout.getSideBarPosition() === Position.LEFT &&
 				this.currentMode() === 'database' && target?.id === filesContainer && this.views.isViewVisible(databaseFilesView),
 				this.context.getContextKeyValue('isWorkspaceTrusted') === true, this.context.getContextKeyValue('rocketbrain.dbFiles.canSelectOpenedFile') === true,
 				{ tree: () => (this.descriptors.getViewDescriptorById(databaseFilesView) as ITreeViewDescriptor | null)?.treeView,
 					// Hide leaves the tool window split below Files.
 					run: async id => id === 'workbench.action.closeAuxiliaryBar' ? this.hideToolWindow(filesContainer, 'container') : this.commands.executeCommand(id), error: e => this.notifications.error(e) });
-			updateTerminalHeader(button, part === Parts.PANEL_PART && target?.label === 'Terminal'
-				? this.views.getActiveViewWithId?.('terminal') as unknown as TerminalViewLike | null ?? undefined : undefined, {
-				run: (id, ...args) => this.commands.executeCommand(id, ...args), error: e => this.notifications.error(e as Error),
-				defaultName: () => String(this.configuration.getValue?.('rocketbrain.terminal.defaultTabName') ?? '').trim().slice(0, 80) || 'Local',
-				menu: (anchor, items) => { const box = anchor.getBoundingClientRect(); this.showHomeRecentMenu({ x: box.left, y: box.bottom + 2 }, items, anchor); } });
-			updateProblemsHeader(button, part === Parts.PANEL_PART && target?.label === 'Problems'
-				? this.views.getActiveViewWithId?.('workbench.panel.markers.view') as unknown as ProblemsViewLike | null ?? undefined : undefined,
-				{ run: id => this.commands.executeCommand(id), mode: this.currentMode(), ...this.inspecting ? { extra: this.inspecting.extra } : {} });
-			updateTodoHeader(button, part === Parts.PANEL_PART && target?.id === todoContainer, this.context.getContextKeyValue('rocketbrain.todo.tab'),
-				(id, ...args) => this.commands.executeCommand(id, ...args));
-			this.git?.update(button, target?.id === gitLogContainer); this.git?.updateCommit(button, target?.id === gitCommitContainer); this.git?.updateChanges(button, target?.id === gitChangesContainer);
-			this.finding?.update(button, part === Parts.PANEL_PART && target?.label === 'Find');
-			this.building?.update(button, part === Parts.PANEL_PART && target?.label === 'Build');
-			this.services?.update(button, target?.id === servicesView);
-			this.hierarchies?.update(button, target?.id === hierarchyContainer);
-			if (!this.runDetachedHost) this.debugging?.update('run', button, target?.id === javaRunContainer);
-			this.covering?.update(button, target?.id === coverageContainer);
-			this.databaseChanges?.update(part === Parts.PANEL_PART && target?.id === databaseChangesContainer, () => (this.views.getActiveViewPaneContainerWithId?.(databaseChangesContainer)?.getView?.('rocketbrain.databaseChanges') as unknown as { element?: HTMLElement } | undefined)?.element?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined);
-			this.endpoints?.update(button, target?.id === endpointsContainer, () => (this.views.getActiveViewPaneContainerWithId?.(endpointsContainer)?.getView?.('rocketbrain.endpoints') as unknown as { element?: HTMLElement } | undefined)?.element?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined);
-			this.marking?.update(button, target?.id === messagesContainer ? 'messages' : target?.id === jsonPathContainer ? 'jsonPath' : undefined);
-			this.depending?.update(button, target?.id === dependencyContainer ? 'viewer' : target?.id === moduleContainer ? 'modules' : undefined);
-			for (const kind of ['debug', 'cover'] as const) this.debugging?.update(kind, button, target?.id === runContainers[kind]);
-			if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,
-				this.currentMode() === 'java' && target?.id === projectContainer);
-			setTitleInView(this.layout, part, host, target?.id === resultsContainer);
+			setTitleInView(this.layout, part, host, isAcross || target?.id === resultsContainer);
 			const databaseExplorer = target?.id === databaseContainer;
 			host?.classList.toggle('rb-single-database-explorer',
 				this.currentMode() === 'database' && databaseExplorer);
@@ -17554,13 +17539,10 @@ class RocketbrainWorkbench {
 				header.classList.toggle('rb-database-explorer-toolbar-hidden',
 					databaseExplorer && name === 'Database Explorer' && !this.databaseExplorerToolbarVisible);
 				if (name === 'Database Explorer') this.installDatabaseViewOptionsHeader(header);
-				// Project and Files: the upper view while a tool window is split below them (see updateLeftTopHeader).
-				header.classList.toggle('rb-left-top-header', name === 'Project' && this.currentMode() === 'java' ||
-					name === 'Files' && this.currentMode() === 'database');
-				if (name === 'Bookmarks') this.installLeftBottomHeader(header, 'rocketbrain.bookmarks.view', name);
-				if (name === 'Structure') this.installLeftBottomHeader(header, 'outline', 'Structure');
+				// The upper window while another one shares its side (see updateLeftTopHeader). Database Explorer keeps its row of buttons.
+				header.classList.toggle('rb-left-top-header', !!second && !isAcross && header === first?.header && !databaseExplorer);
 			}
-			this.updateLeftTopHeader(part, button, target?.id);
+			this.updateLeftTopHeader(part, button, target && this.views.getVisibleViewContainer(toolWindowLocations[part])?.id);
 			this.updateDatabaseExplorerRow(host, target?.id);
 			button.hidden = !target;
 			const hide = this.toolWindowHideButtons.get(part);
@@ -17571,71 +17553,80 @@ class RocketbrainWorkbench {
 				button.setAttribute('aria-label', `Options for ${target.label}`);
 			}
 		}
+		// A header that no window of a shared side has any more.
+		for (const header of [...this.shownPaneHeaders]) if (!kept.has(header)) this.releasePaneHeader(header);
 		if (this.currentMode() !== 'java' ||
 			(!this.projectDetachedHost && ![...this.toolWindowHeaderButtons].some(([part]) =>
-				this.activeToolWindowAt(part)?.id === projectContainer))) this.closeProjectViewList?.();
+				this.activeToolWindowAt(part)?.id === projectContainer || this.secondToolAt(part, undefined, true)?.id === projectContainer))) this.closeProjectViewList?.();
 		this.updateDatabaseQuickStart();
 	}
 
-	// A split view's pane header is its tool window header: the title, its buttons, then Options and Hide, as in the original.
-	// The header does not fold the pane, as a tool window header never folds its tool window.
-	private installLeftBottomHeader(header: HTMLElement, id: string, label: string): void {
-		header.classList.add('rb-left-bottom-header');
-		if (this.leftBottomHeaders.has(header)) return;
-		this.leftBottomHeaders.add(header);
-		const options = this.element('button', 'rb-left-bottom-options codicon codicon-ellipsis');
-		options.type = 'button';
-		options.title = `Options for ${label}`;
-		options.setAttribute('aria-label', options.title);
-		options.setAttribute('aria-haspopup', 'menu');
-		const hide = this.element('button', 'rb-left-bottom-hide codicon codicon-remove');
-		hide.type = 'button';
-		hide.title = 'Hide';
-		hide.setAttribute('aria-label', 'Hide');
+	// The header of a pane is the header of its tool window while two of them share a side: the title, its tabs and buttons, then Options
+	// and Hide, as in the originals. It does not fold the pane, as the header of a tool window never folds it.
+	private installPaneHeader(header: HTMLElement, pane: ToolPane, tool: PaneHeader['tool']): HTMLButtonElement {
+		header.classList.add('rb-left-bottom-header'); this.shownPaneHeaders.add(header);
+		pane.collapsible = false; if (pane.isExpanded?.() === false) pane.setExpanded?.(true);
+		const label = tool.label, title = header.querySelector<HTMLElement>(':scope > .title'), known = this.paneHeaders.get(header);
+		title?.classList.add('title-label');
+		if (title && title.textContent !== label) title.textContent = label;
+		if (known) { known.tool = tool; for (const button of known.buttons) button.hidden = false; return known.options; }
+		const make = (className: string, name: string, hasMenu: boolean) => {
+			const button = this.element('button', className);
+			button.type = 'button'; button.title = name; button.setAttribute('aria-label', name);
+			if (hasMenu) button.setAttribute('aria-haspopup', 'menu');
+			return button;
+		};
+		const options = make('rb-left-bottom-options codicon codicon-ellipsis', `Options for ${label}`, true), hide = make('rb-left-bottom-hide codicon codicon-remove', 'Hide', false);
 		// Structure's header has View Options before Options; Code OSS's outline buttons give way to it.
-		const viewOptions = id === 'outline' ? this.element('button', 'rb-left-bottom-view-options codicon codicon-eye') : undefined;
-		if (viewOptions) {
-			viewOptions.type = 'button';
-			viewOptions.title = 'View Options';
-			viewOptions.setAttribute('aria-label', 'View Options');
-			viewOptions.setAttribute('aria-haspopup', 'menu');
-			header.classList.add('rb-structure-header');
-		}
+		const viewOptions = tool.id === 'outline' ? make('rb-left-bottom-view-options codicon codicon-eye', 'View Options', true) : undefined;
+		if (viewOptions) header.classList.add('rb-structure-header');
+		const own: PaneHeader = { buttons: [...viewOptions ? [viewOptions] : [], options, hide], options, tool };
+		this.paneHeaders.set(header, own);
 		const inside = (target: EventTarget | null, element: HTMLElement) => target === element || element.contains(target as Node);
 		const click = (event: MouseEvent) => {
-			if ((event.target as HTMLElement | null)?.closest?.('.actions')) return;
+			const target = event.target as HTMLElement | null, mine = own.buttons.some(button => inside(target, button));
+			if (!this.shownPaneHeaders.has(header) || target?.closest?.('.actions') || !mine && target?.closest?.('button, input, .rb-terminal-tabs, .rb-problems-tabs')) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
-			if (viewOptions && inside(event.target, viewOptions)) this.showStructureViewOptions(viewOptions);
-			else if (inside(event.target, options)) this.showToolWindowContextMenu(options, label, id, 'view', undefined, undefined, 'options');
-			else if (inside(event.target, hide)) {
-				this.closeToolView(id);
-				this.rememberLayout('custom');
-				this.captureModeLayout(this.currentMode());
-				this.updateToolButtons();
-			}
+			if (viewOptions && inside(target, viewOptions)) this.showStructureViewOptions(viewOptions);
+			else if (inside(target, options)) this.showToolWindowContextMenu(options, own.tool.label, own.tool.id, own.tool.kind, undefined, undefined, 'options');
+			else if (inside(target, hide)) { void this.closeTool(own.tool.id, own.tool.kind); this.keepToolLayout(); }
 		};
 		const context = (event: MouseEvent) => {
+			const target = event.target as HTMLElement | null, tab = target?.closest?.('.rb-terminal-tab, .rb-problems-tab');
+			if (!this.shownPaneHeaders.has(header) || target?.closest?.('input, textarea')) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
-			this.showToolWindowContextMenu(options, label, id, 'view', { x: event.clientX, y: event.clientY }, undefined, 'header');
+			this.showToolWindowContextMenu(options, own.tool.label, own.tool.id, own.tool.kind, { x: event.clientX, y: event.clientY }, undefined, !tab ? 'header' : tab.querySelector('button') ? 'tab' : 'fixedTab');
 		};
+		// Code OSS moves a view that is dragged by its header; the originals move a window by its button on the bar.
+		const drag = (event: DragEvent) => { if (event.target === header) { event.preventDefault(); event.stopImmediatePropagation(); } };
 		header.addEventListener('click', click, true);
 		header.addEventListener('contextmenu', context, true);
-		header.append(...viewOptions ? [viewOptions] : [], options, hide);
+		header.addEventListener('dragstart', drag, true);
+		header.append(...own.buttons);
 		this.disposables.add({ dispose: () => {
 			header.removeEventListener('click', click, true);
 			header.removeEventListener('contextmenu', context, true);
-			options.remove();
-			hide.remove();
+			header.removeEventListener('dragstart', drag, true);
+			for (const button of own.buttons) button.remove();
 		} });
+		return options;
+	}
+
+	private releasePaneHeader(header: HTMLElement): void {
+		const own = this.paneHeaders.get(header); this.shownPaneHeaders.delete(header); header.classList.remove('rb-left-bottom-header');
+		if (!own) return;
+		this.updateToolWindowTabs(own.options, Parts.PANEL_PART, undefined);
+		for (const button of own.buttons) button.hidden = true;
+		if (!header.isConnected) this.paneHeaders.delete(header);
 	}
 
 	private installDatabaseViewOptionsHeader(header: HTMLElement): void {
 		if (this.databaseViewOptionHeaders.has(header)) return;
 		this.databaseViewOptionHeaders.add(header);
 		const click = (event: MouseEvent) => {
-			if (!header.classList.contains('rb-database-explorer-header')) return;
+			if (!header.classList.contains('rb-database-explorer-header') && !header.classList.contains('rb-left-bottom-header')) return;
 			// The row is DataGrip's toolbar: a click between its buttons does not fold Database Explorer.
 			let inActions = false;
 			for (let node = event.target as HTMLElement | null; node && node !== header; node = node.parentElement) {
@@ -17700,9 +17691,9 @@ class RocketbrainWorkbench {
 				closeOverlay = undefined;
 			};
 			this.closeToolWindowDrag = closeOverlay;
-			for (const destination of ['left', 'right', 'top', 'bottom'] as const) {
-				const zone = this.element('div', `rb-tool-drop-target rb-tool-drop-${destination}`);
-				zone.textContent = destination[0].toUpperCase() + destination.slice(1);
+			for (const destination of Object.keys(toolPlaces) as ToolPlaceName[]) {
+				const zone = this.element('div', `rb-tool-drop-target rb-tool-drop-${destination.toLowerCase().replace(' ', '-')}`);
+				zone.textContent = destination;
 				zone.addEventListener('dragover', drag => {
 					drag.preventDefault();
 					drag.stopPropagation();
@@ -17744,9 +17735,7 @@ class RocketbrainWorkbench {
 			void this.hideRunDetachedHost().catch(error => this.notifications.error(error));
 			return;
 		}
-		if (kind === 'container') {
-			if (!this.hideSplitTop(id)) this.views.closeViewContainer(id);
-		} else this.closeToolView(id);
+		void this.closeTool(id, kind);
 		this.rememberLayout('custom');
 		this.captureModeLayout(this.currentMode());
 		this.updateToolButtons();
@@ -17808,7 +17797,7 @@ class RocketbrainWorkbench {
 		const giveFocus = () => {
 			if (document !== this.root.ownerDocument || document.activeElement && document.activeElement !== document.body) return;
 			if (kind === 'container' ? !this.views.isViewContainerVisible(id) : !this.views.isViewVisible(id)) return this.focusEditorPart();
-			const view = kind === 'container' ? splitTopViews[id] : id, tool = view && this.views.getActiveViewWithId?.(view) ||
+			const view = kind === 'container' ? this.places.viewOf(id) ?? splitTopViews[id] : id, tool = view && this.views.getActiveViewWithId?.(view) ||
 				kind === 'container' && this.views.getActiveViewPaneContainerWithId?.(id) as unknown as { focus?(): void } | null;
 			if (tool) tool.focus?.();
 			if (toolPart) keepToolWindowFocus(this.layout.getContainer(window, toolPart)!);
@@ -18080,13 +18069,11 @@ class RocketbrainWorkbench {
 			row.append(viewMode, viewModeSubmenu);
 			menu.append(row);
 		}
-		for (const destination of ['left', 'right', 'top', 'bottom'] as const) {
-			const item = this.element('button', 'rb-tool-window-context-item');
-			const destinationLabel = destination[0].toUpperCase() + destination.slice(1);
-			item.type = 'button';
-			item.textContent = destinationLabel;
-			item.setAttribute('role', 'menuitem');
-			item.setAttribute('aria-label', destinationLabel);
+		for (const destination of Object.keys(toolPlaces) as ToolPlaceName[]) {
+			const item = this.contextItem(destination);
+			item.setAttribute('aria-label', destination);
+			// The originals disable the place that the window is at.
+			item.disabled = this.places.place(id) === destination;
 			item.addEventListener('click', () => act(() => this.moveToolWindow(id, kind, destination)));
 			submenu.append(item);
 		}
@@ -18188,41 +18175,21 @@ class RocketbrainWorkbench {
 
 	private readonly movedToolWindows = new Set<string>();
 	private readonly toolButtonHomes = new Map<HTMLElement, { bar: HTMLElement; at: number }>();
-	private toolSide({ id, kind }: { id: string; kind: 'view' | 'container' }): 'left' | 'right' | 'bottom' | undefined {
-		const container = kind === 'container' ? this.descriptors.getViewContainerById(id) : undefined;
-		const location = kind === 'container' ? container ? this.descriptors.getViewContainerLocation(container) : undefined : this.descriptors.getViewLocationById(id);
-		if (location === ViewContainerLocation.Panel) return 'bottom';
-		return location === ViewContainerLocation.Sidebar ? this.sidePart('left') === Parts.SIDEBAR_PART ? 'left' : 'right'
-			: location === ViewContainerLocation.AuxiliaryBar ? this.sidePart('left') === Parts.SIDEBAR_PART ? 'right' : 'left' : undefined;
-	}
-
 	private async moveToolWindow(id: string, kind: 'view' | 'container', destination: ToolWindowDestination): Promise<void> {
+		if (this.places.place(id) === destination) return;
 		this.movedToolWindows.add(id);
 		const mode = this.currentMode();
-		const leftIsPrimary = this.layout.getSideBarPosition() === Position.LEFT;
-		const location = destination === 'top' || destination === 'bottom' ? ViewContainerLocation.Panel
-			: destination === 'left' ? (leftIsPrimary ? ViewContainerLocation.Sidebar : ViewContainerLocation.AuxiliaryBar)
-				: (leftIsPrimary ? ViewContainerLocation.AuxiliaryBar : ViewContainerLocation.Sidebar);
-		// Code OSS opens another container where this one was; the originals leave the place empty.
-		const left = toolWindowParts.find(part => this.layout.isVisible(part) && this.activeToolWindowAt(part)?.id === id);
-		if (kind === 'container') {
-			const descriptor = this.descriptors.getViewContainerById(id);
-			if (!descriptor) return;
-			if (this.descriptors.getViewContainerLocation(descriptor) !== location) {
-				this.descriptors.moveViewContainerToLocation(descriptor, location, undefined, 'rocketbrain-workbench-user');
-			}
-		} else {
-			const descriptor = this.descriptors.getViewDescriptorById(id);
-			if (!descriptor) return;
-			if (this.descriptors.getViewLocationById(id) !== location) {
-				this.descriptors.moveViewToLocation(descriptor, location, 'rocketbrain-workbench-user');
-			}
+		// One that is open stays open and takes the place of whichever was there; one that is closed stays closed (docs/desktop-05550-tool-window-places.md).
+		const isOpen = toolWindowParts.some(part => this.activeToolWindowAt(part)?.id === id || this.secondToolAt(part, undefined, true)?.id === id);
+		if (isOpen) await this.closeTool(id, kind);
+		this.places.move(id, destination);
+		if (toolPlaces[destination][0] === 'bottom' && this.layout.getPanelPosition() !== Position.BOTTOM) {
+			// Code OSS opens the lower area as it moves it.
+			const isHidden = !isOpen && !this.layout.isVisible(Parts.PANEL_PART);
+			this.layout.setPanelPosition(Position.BOTTOM);
+			if (isHidden) this.layout.setPartHidden(true, Parts.PANEL_PART);
 		}
-		if (destination === 'top' || destination === 'bottom') {
-			this.layout.setPanelPosition(destination === 'top' ? Position.TOP : Position.BOTTOM);
-		}
-		await (kind === 'container' ? this.views.openViewContainer(id, true) : this.views.openView(id, true));
-		if (left && this.layout.isVisible(left) && this.activeToolWindowAt(left)?.id !== id) this.layout.setPartHidden(true, left);
+		if (isOpen) await (kind === 'container' ? this.views.openViewContainer(id, true) : this.openSplitView(id, true));
 		if (id === projectContainer && this.projectDetachedHost?.mode === 'undock') {
 			this.positionUndockProjectHost(this.projectDetachedHost.root);
 			this.rehostProjectTree();
@@ -18328,18 +18295,16 @@ class RocketbrainWorkbench {
 			if (part() === Parts.PANEL_PART && this.layoutPreferences.get(this.currentMode()) !== 'custom') {
 				this.dockPanelAtBottom();
 			}
-			const rejoin = container ? this.splitViewsToRejoin(id) : [];
 			if (id === filesContainer && this.currentMode() === 'database') {
 				await openDatabaseFiles(this.views);
-			} else if (splitViewTops[id]) {
-				await this.openLeftBottomView(id);
+			} else if (!container) {
+				await this.openSplitView(id, true);
 			} else {
-				const split = Object.keys(splitViewTops).some(view => splitViewTops[view][this.currentMode()] === id &&
-					this.descriptors.getViewContainerByViewId(view)?.id === id);
-				await (container ? this.views.openViewContainer(id, !split) : this.views.openView(id, true));
-				if (split) await this.views.openView(splitTopViews[id], true);
+				// The container would give the focus to whichever of its two windows had it last.
+				const own = this.places.accompanied(id) ? this.places.viewOf(id) ?? splitTopViews[id] : undefined;
+				await this.views.openViewContainer(id, !own);
+				if (own) await this.views.openView(own, true);
 			}
-			for (const view of rejoin) await this.openLeftBottomView(view, false);
 			this.rememberLayout('custom');
 			this.captureModeLayout(this.currentMode());
 			this.updateToolButtons();
@@ -18361,8 +18326,8 @@ class RocketbrainWorkbench {
 						await this.hideRunDetachedHost();
 						return;
 					}
-					if (this.leftBottomSplit(id)) this.closeToolView(id);
-					else if (!container || !this.hideSplitTop(id)) this.layout.setPartHidden(true, part());
+					if (this.sharesSide(id, kind)) void this.closeTool(id, kind);
+					else this.layout.setPartHidden(true, part());
 					this.rememberLayout('custom');
 					this.captureModeLayout(this.currentMode());
 					this.updateToolButtons();
@@ -18401,7 +18366,7 @@ class RocketbrainWorkbench {
 		if (this.javaToolActions?.[0]?.button) this.javaToolActions[0].button.hidden = this.projectRemovedFromSidebar;
 		if (this.databaseRunTool?.button) this.databaseRunTool.button.hidden = this.databaseRunWindowContext?.get() !== true;
 		if (this.javaBottomTools && this.currentMode() === 'java') placeToolWindowButtons([...this.javaToolActions, ...this.javaSupplementaryActions],
-			{ left: this.javaTools, right: this.javaRightTools, bottom: this.javaBottomTools }, action => this.toolSide(action.dragTarget!), this.movedToolWindows, this.toolButtonHomes);
+			{ 'Left Top': this.javaTools, 'Right Top': this.javaRightTools, 'Bottom Left': this.javaBottomTools, ...this.javaSecondTools }, action => this.places.place(action.dragTarget!.id), this.movedToolWindows, this.toolButtonHomes);
 		if (this.javaSupplementaryActions && updateToolWindowBarButtons([...this.javaToolActions, ...this.javaSupplementaryActions], this.usedToolWindows,
 			key => this.context.getContextKeyValue(key))) {
 			this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey),

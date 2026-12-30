@@ -18,7 +18,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   ]);
   const kinds = new Map([
     ['workbench.view.extension.rocketbrain', 0],
-    ['rocketbrain.project', 0],
+    ['rocketbrain.project', 0], ['rocketbrain.databases', 0],
     ['workbench.view.extension.rocketbrain-database', 0],
     ['workbench.view.extension.rocketbrain-java-tools', 0],
     ['workbench.view.extension.rocketbrain-maven-tools', 2],
@@ -61,6 +61,13 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
   viewContainers.set('rocketbrain.todo.view', 'workbench.view.extension.rocketbrain-db-todo');
   viewContainers.set('rocketbrain.db.notifications', 'workbench.view.extension.rocketbrain-db-notifications');
   viewContainers.set('rocketbrain.db.documentation', 'workbench.view.extension.rocketbrain-db-documentation');
+  // The views that each container was registered with, and those that are in one now, in their order.
+  const registeredViews = new Map([['workbench.view.explorer', ['workbench.explorer.fileView', 'outline']], ['workbench.view.extension.rocketbrain-database-files', ['rocketbrain.dbFiles']], ['rocketbrain.bookmarks.view', ['rocketbrain.bookmarks.view']], ['terminal', ['terminal']]]);
+  for (const [view, container] of viewContainers) if (view !== 'outline') registeredViews.set(container, [view]);
+  const homeOf = view => [...registeredViews].find(([, views]) => views.includes(view))?.[0];
+  for (const id of kinds.keys()) if (id.startsWith('rocketbrain.') && !viewContainers.has(id) && !homeOf(id)) registeredViews.set(id, [id]);
+  const containerOf = view => viewContainers.get(view) ?? homeOf(view) ?? view;
+  const viewsIn = container => [...new Set([...registeredViews.get(container) ?? [], ...viewContainers.keys()])].filter(view => containerOf(view) === container);
   for (const [id, location] of settings.startKinds ?? []) kinds.set(id, location);
   for (const [id, container] of settings.startViewContainers ?? []) viewContainers.set(id, container);
   const viewExpanded = new Map([['workbench.explorer.fileView', true], ['rocketbrain.dbFiles', false],
@@ -597,7 +604,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     tt: decorate, he: { as(key) {
       if (key === 'gutterActionsRegistry') return gutterActions;
       if (key === 'base.contributions.configuration') return { registerDefaultConfigurations: defaults => configurationDefaults.push(...defaults) };
-      if (key === 'workbench.registry.view') return { getView: id =>
+      if (key === 'workbench.registry.view') return { getViews: ({ id }) => (registeredViews.get(id) ?? []).map(view => ({ id: view })), getView: id =>
         id === 'rocketbrain.project' ? { treeView: projectTree } : id === 'rocketbrain.dbFiles' ? { treeView: filesTree } :
           id === 'rocketbrain.databases' ? { treeView: databaseTree } : settings.toolTrees?.[id] ? { treeView: settings.toolTrees[id] } : null };
       assert.equal(key, 'workbench.contributions.quickaccess'); return quickAccess;
@@ -808,7 +815,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         : id === 'workbench.explorer.fileView' ? 'workbench.view.explorer' : id) } : null,
       getDefaultContainerById: id => id === 'outline' ? { id: 'workbench.view.explorer' }
         : id === 'rocketbrain.java.documentation' ? { id: 'workbench.view.extension.rocketbrain-java-documentation' }
-          : id === 'rocketbrain.bookmarks.view' ? { id } : null,
+          : id === 'rocketbrain.bookmarks.view' ? { id } : homeOf(id) ? { id: homeOf(id) } : null,
+      getViewContainerModel: ({ id }) => ({ activeViewDescriptors: viewsIn(id).map(view => ({ id: view })) }),
       getViewContainerLocation: ({ id }) => kinds.get(id),
       moveViewContainerToLocation({ id }, location) {
         moveCalls.push(['container', id, location]);
@@ -816,14 +824,14 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         if (visible.get(previous) === id) visible.delete(previous);
         kinds.set(id, location);
         if (id === 'workbench.view.explorer') kinds.set('workbench.explorer.fileView', location);
-        if (id === 'workbench.view.extension.rocketbrain-database-files') kinds.set('rocketbrain.dbFiles', location);
+        for (const view of viewsIn(id)) kinds.set(view, location);
       },
       getViewDescriptorById: id => kinds.has(id) ? { id } : null,
       getViewLocationById: id => kinds.get(id),
       moveViewToLocation({ id }, location) {
         moveCalls.push(['view', id, location]);
         const previous = kinds.get(id);
-        if (visible.get(previous) === id) visible.delete(previous);
+        if (visible.get(previous) === containerOf(id) && viewsIn(containerOf(id)).every(view => view === id)) visible.delete(previous);
         kinds.set(id, location);
         if (id === 'outline') viewContainers.set(id, 'outline');
       },
@@ -831,9 +839,11 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         for (const { id } of descriptors) {
           moveCalls.push(['view-container', id, container.id, reason]);
           const previous = kinds.get(id);
-          if (visible.get(previous) === (viewContainers.get(id) ?? id)) visible.delete(previous);
+          if (visible.get(previous) === containerOf(id) && viewsIn(containerOf(id)).every(view => view === id)) visible.delete(previous);
           kinds.set(id, kinds.get(container.id));
           viewContainers.set(id, container.id);
+          // A view that comes to an open container is there at once.
+          if (visible.get(kinds.get(container.id)) === container.id && container.id !== id) viewListener?.({ id, visible: true });
         }
       },
     },
@@ -843,10 +853,18 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       async openViewContainer(id, focus) {
         events.push(['open-container', id]);
         await settings.beforeOpenViewContainer?.(id, focus);
-        showTool(id); if (focus) takeFocus(lastFocusedIn.get(id) ?? id, id);
+        const place = instance?.places.opening('container', id);
+        if (place?.view) { showTool(place.view); if (focus) takeFocus(place.view, containerOf(place.view)); }
+        else { showTool(id); if (focus) takeFocus(lastFocusedIn.get(id) ?? id, id); }
+        place?.then?.();
         containerListener({ id, visible: true });
       },
       async openView(id, focus) {
+        const place = instance?.places.opening('view', id), view = await this.showView(id, focus);
+        place?.then?.();
+        return view;
+      },
+      async showView(id, focus) {
         events.push(['open-view', id]);
         if (id === 'workbench.view.search' && settings.searchView) return settings.searchView;
         if (id === 'outline' && settings.outlineDirectOpenFails && !openingOutlineViaFocus) return undefined;
@@ -860,7 +878,16 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
           setExpanded(expanded) { viewExpanded.set(id, expanded); events.push(['expanded', id, expanded]); return true; },
         } : { id };
       },
-      getActiveViewPaneContainerWithId(id) { return settings.paneContainer?.(id) ?? null; },
+      getActiveViewPaneContainerWithId(id) {
+        const own = settings.paneContainer?.(id), container = instance?.places.joined(id) ?? id, views = viewsIn(container);
+        if (own || views.length < 2 || !instance?.places.inside(container).second) return own ?? null;
+        const names = { 'rocketbrain.project': ['Project'], 'rocketbrain.bookmarks.view': ['Bookmarks'], outline: ['Structure', 'Outline'], 'rocketbrain.databases': ['Database Explorer'], 'rocketbrain.dbFiles': ['Files'] };
+        const headers = parts.get(partsByLocation.get(kinds.get(container)))?.querySelectorAll('.monaco-pane-view .pane-header') ?? [];
+        return { panes: views.map(view => {
+          const header = headers.find(item => names[view]?.includes(item.children[0].textContent));
+          return { id: view, element: { querySelector: selector => selector.includes('.rb-left-top-header') && !header?.classList.contains('rb-left-top-header') ? undefined : header } };
+        }) };
+      },
       getActiveViewWithId(id) { return settings.activeView?.(id) ?? null; },
       getViewWithId(id) {
         return viewExpanded.has(id) ? {
@@ -869,6 +896,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         } : null;
       },
       closeViewContainer(id) {
+        if (instance?.places.closing('container', id)) return containerListener({ id, visible: false });
         events.push(['close-container', id]);
         const location = kinds.get(id);
         if (visible.get(location) === id) {
@@ -879,8 +907,9 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       },
       closeView(id) {
         events.push(['close-view', id]);
+        if (instance?.places.closing('view', id)) return viewListener({ id, visible: false });
         const location = kinds.get(id);
-        if (visible.get(location) === id) {
+        if (visible.get(location) === containerOf(id)) {
           visible.delete(location);
           partListener({ partId: partsByLocation.get(location), visible: false });
         }
@@ -890,7 +919,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         ? visible.get(kinds.get(id)) === (id === 'rocketbrain.project'
           ? 'workbench.view.extension.rocketbrain' : 'workbench.view.explorer') && viewExpanded.get(id)
         : visible.get(kinds.get(id)) === (viewContainers.get(id) ?? id),
-      isViewContainerVisible: id => visible.get(kinds.get(id)) === id,
+      isViewContainerVisible(id) { const at = instance?.places.joined(id) ?? id; return visible.get(kinds.get(at)) === at; },
       getFocusedView: () => contextValues.get('focusedView') ? { id: contextValues.get('focusedView') } : null,
       getVisibleViewContainer(location) {
         const id = staleVisibleContainers.get(location) ?? visible.get(location);
@@ -946,8 +975,12 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
 
   const header = title.querySelector('.rb-workbench-header');
   const rail = parts.get('workbench.parts.activitybar').querySelector('.rb-workbench-tool-rail');
-  const [javaTools, databaseTools, more, javaBottomTools] = rail.children;
-  const javaRightTools = root.querySelector('.rb-workbench-right-tools');
+  const [javaUpperTools, javaSecondTools, databaseTools, more, javaBottomTools] = rail.children;
+  // The groups of the first and the second place, as they stand below each other.
+  const oneBar = (element, children) => new Proxy(element, { get: (target, key) => key === 'children' ? children() : Reflect.get(target, key) });
+  const javaTools = oneBar(javaUpperTools, () => [...javaUpperTools.children, ...javaSecondTools.children]);
+  const javaRightBar = root.querySelector('.rb-workbench-right-tools');
+  const javaRightTools = oneBar(javaRightBar, () => javaRightBar.children.flatMap(child => child.className.includes('rb-workbench-tool-group') ? child.children : [child]));
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const button = label => [...descendants(rail), ...descendants(javaRightTools), ...descendants(header)]
     .find(element => element.attributes.get('aria-label') === label);

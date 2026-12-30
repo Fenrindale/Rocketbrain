@@ -38,6 +38,8 @@ import type { ExplorerOptions } from './rocketbrainDatabaseExplorer.js';
 import { keepToolWindowFocus, showRecordedMenu, treeRowPlace } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 import { databaseQuickActions, databaseRowKind } from './rocketbrainTreeKeys.js';
+import { toolPlaces } from './rocketbrainToolWindowHalves.js';
+import type { ToolPlaceName } from './rocketbrainToolWindowHalves.js';
 
 // BEGIN ROCKETBRAIN MENU COMMANDS
 // The main menu rows of IntelliJ IDEA and DataGrip that Code OSS has no command for: the active tool window, the editor tabs, the
@@ -53,7 +55,9 @@ export interface ActiveTool {
 	readonly viewMode: string;
 	readonly viewModes: readonly string[];
 	setViewMode(mode: string): unknown;
-	move(side: Side): unknown;
+	/** Where it stands, and another place for it: Left Top, Left Bottom, Bottom Left, Bottom Right, Right Bottom or Right Top. */
+	readonly place?: ToolPlaceName;
+	move(place: ToolPlaceName): unknown;
 	hide(): unknown;
 }
 export interface MenuCommandsHost {
@@ -216,7 +220,7 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		changed = () => {
 			const tool = host.tool(), page = pageTabs(tool), own = tool && !page ? tabs() : [], { left, right } = host.sides();
 			if (tool && tool.side !== 'bottom') lastSide = tool.side;
-			context.tool.set(!!tool); context.last.set(!tool && !!host.lastTool()); context.tabs.set(page ? tabCount(page) : own.length); context.closable.set(page ? tabCount(page) : own.filter(cross).length); context.side.set(left || right); context.place.set(tool?.side ?? '');
+			context.tool.set(!!tool); context.last.set(!tool && !!host.lastTool()); context.tabs.set(page ? tabCount(page) : own.length); context.closable.set(page ? tabCount(page) : own.filter(cross).length); context.side.set(left || right); context.place.set(tool?.place ?? '');
 			context.kind.set(tool?.kind ?? ''); context.mode.set(tool?.viewMode ?? ''); context.modes.set(tool?.viewModes.join(' ') ?? '');
 		};
 		tabCount = prefix => Number(contexts.getContextKeyValue(prefix + 'TabCount') ?? 0);
@@ -237,7 +241,7 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		on('rocketbrain.desktop.tool.closeAllTabs', 'Close All Tool Window Tabs', () => closeTabs('all'), 'rocketbrain.tool.closable > 0');
 		for (const [mode, title] of [['dock-pinned', 'Dock Pinned'], ['dock-unpinned', 'Dock Unpinned'], ['undock', 'Undock'], ['float', 'Float'], ['window', 'Window']] as const)
 			on(`rocketbrain.desktop.tool.viewMode.${mode}`, `Tool Window View Mode: ${title}`, () => host.tool()?.setViewMode(mode), `rocketbrain.tool.viewModes =~ /(?:^| )${mode}(?: |$)/`, `rocketbrain.tool.viewMode == '${mode}'`);
-		for (const side of ['left', 'right', 'bottom'] as const) on(`rocketbrain.desktop.tool.move.${side}`, `Move Tool Window to the ${side[0].toUpperCase()}${side.slice(1)}`, () => host.tool()?.move(side), `rocketbrain.tool.active && rocketbrain.tool.place != '${side}'`);
+		for (const place of Object.keys(toolPlaces) as ToolPlaceName[]) on(`rocketbrain.desktop.tool.move.${place[0].toLowerCase()}${place.slice(1).replace(' ', '')}`, `Move Tool Window to ${place}`, () => host.tool()?.move(place), `rocketbrain.tool.active && rocketbrain.tool.place != '${place}'`);
 		// The places and the splits of the originals that Code OSS has no room for.
 		on('rocketbrain.desktop.tool.none', 'Tool Window', () => undefined, 'false');
 		on('rocketbrain.desktop.tool.tabList', 'Show List of Tool Window Tabs', async () => {
