@@ -232,6 +232,14 @@ test('what stands before a launch ends first, and its failure keeps the program 
   await assert.rejects(f.runner.run('Gone'), /no longer exists/u);
 });
 
+test('an external tool before a launch is told by its name, and a program does not start without the tool', async t => {
+  const asked = [], externalTools = { async before(name, context) { asked.push([name, context.moduleRoot]); return name !== 'Tool_Mine_Bad'; } };
+  const rows = () => ['Good', 'Bad'].map(name => ({ name, type: 'shell', values: { scriptKind: 'text', scriptText: 'echo 1', terminal: true, steps: [{ kind: 'external', tool: `Tool_Mine_${name}` }] } }));
+  const f = fixture(t, rows, { externalTools: () => externalTools }); await f.runner.run('Good'); assert.equal(f.terminals.length, 1); assert.equal(await f.runner.run('Bad'), undefined); assert.equal(f.terminals.length, 1);
+  assert.deepEqual(asked, [['Tool_Mine_Good', f.root], ['Tool_Mine_Bad', f.root]]);
+  await assert.rejects(fixture(t, rows).runner.run('Good'), /external tools have not started/u);
+});
+
 test('started again, a configuration ends its earlier run unless it may run beside itself', async t => {
   const f = fixture(t, root => { const script = write(root, 'wait.js', 'setInterval(()=>{},1000)'); return [shell('One', script), shell('Many', script, { allowMultiple: true })]; });
   await f.runner.run('One'); await f.runner.run('One');

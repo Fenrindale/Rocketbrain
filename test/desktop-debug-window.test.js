@@ -200,6 +200,18 @@ test('several programs, closing a tab that runs, and Run beside Debug', browser,
   await page.evaluate(() => { maker.start('Debugged'); }); await settle(); assert.deepEqual([await tabs(), calls.filter(call => call[0] === 'show').at(-1)], [['One'], ['show', 'debug']]);
 }));
 
+test('the console of a tool comes to the front with what it writes where that is asked, and its output filter makes links', browser, () => withWindows({ kind: 'run' }, async ({ page, calls, texts, settle }) => {
+  const front = () => texts('.rb-dbg-run-tabs .rb-selected'), shows = () => calls.filter(call => call[0] === 'show').length;
+  await page.evaluate(() => { const start = (name, more) => maker.start(name, { run: true, window: { type: 'external', icon: 'tools', activate: true, filters: ['$FILE_PATH$:$LINE$'], ...more } }); window.err = start('Err', { stderr: true }); window.out = start('Out', { stdout: true }); window.quiet = start('Quiet'); }); await settle();
+  assert.deepEqual([await front(), shows(), await page.locator('.rb-dbg-run-tabs .codicon-tools').count()], [['Quiet'], 3, 3]);
+  await page.evaluate(() => { err.print('fine\n'); out.print('bad\n', true); }); await settle(); assert.deepEqual([await front(), shows()], [['Quiet'], 3]);
+  await page.evaluate(() => { out.print('fine\n'); }); await settle(); assert.deepEqual([await front(), shows()], [['Out'], 4]);
+  // What it writes while it is in front opens nothing again, and one that asks for nothing stays behind.
+  await page.evaluate(() => { out.print('more\n'); quiet.print('x\n'); quiet.print('y\n', true); }); await settle(); assert.deepEqual([await front(), shows()], [['Out'], 4]);
+  await page.evaluate(() => { err.print('see C:\\a b\\One.txt:12 now\n', true); }); await settle(); assert.deepEqual([await front(), shows(), await texts('.rb-dbg-link')], [['Err'], 5, ['C:\\a b\\One.txt']]);
+  await page.click('.rb-dbg-link'); await settle(); assert.deepEqual(calls.at(-1), ['link', 'file', 'C:\\a b\\One.txt', 12]);
+}));
+
 test('programs that run with coverage have a window of their own', browser, () => withWindows({ kind: 'cover' }, async ({ page, calls, texts, settle }) => {
   assert.equal(await page.innerText('.rb-dbg-nothing'), 'Nothing has run with coverage yet');
   await page.evaluate(() => { maker.start('One', { run: true }); maker.start('Two', { run: true, window: { coverage: true } }); }); await settle();

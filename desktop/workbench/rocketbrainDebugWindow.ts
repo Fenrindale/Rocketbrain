@@ -1,6 +1,6 @@
 import { createDebugConsole } from './rocketbrainDebugConsole.js';
 import type { DebugConsole, DebugConsoleElement } from './rocketbrainDebugConsole.js';
-import { debugDumpRows, debugDumpText, debugFieldLines, debugFrameLabel, debugInline, debugInlineLines, debugInside, debugLinks, debugMergeRows, debugMethodLine, debugThreadLabel, debugUsedFields, debugValue } from './rocketbrainDebugText.js';
+import { debugDumpRows, debugDumpText, debugFieldLines, debugFilters, debugFrameLabel, debugInline, debugInlineLines, debugInside, debugLinks, debugMergeRows, debugMethodLine, debugThreadLabel, debugUsedFields, debugValue } from './rocketbrainDebugText.js';
 import type { DebugDumpFrame, DebugDumpRow, DebugFrameInfo, DebugLink, DebugThreadInfo } from './rocketbrainDebugText.js';
 import { createDebugTree } from './rocketbrainDebugTree.js';
 import type { DebugNode, DebugTree } from './rocketbrainDebugTree.js';
@@ -131,7 +131,7 @@ function createDebugActuator(document: Document, session: IDebugSession, host: D
 const debugJava = (session: IDebugSession) => session.configuration.type === 'rocketbrain-java';
 // A tab shows the icon of its kind of configuration; a Database Script has the database one, as in DataGrip.
 const tabIcon = (run: { session: IDebugSession; tests?: RunContent }) => run.tests ? run.tests.result ?? run.tests.icon ?? 'beaker'
-	: (run.session.configuration as { rocketbrainRunWindow?: { icon?: string } }).rocketbrainRunWindow?.icon === 'database' ? 'database' : 'window';
+	: (run.session.configuration as { rocketbrainRunWindow?: { icon?: string } }).rocketbrainRunWindow?.icon?.match(/^(?:database|tools)$/u)?.[0] ?? 'window';
 const ownRunOf = (session: IDebugSession, name: 'testRun' | 'httpRun') => { const id = (session.configuration as { rocketbrainRunWindow?: { testRun?: unknown; httpRun?: unknown } }).rocketbrainRunWindow?.[name]; return typeof id === 'string' && id ? id : undefined; };
 const debugClock = (document: Document) => new Intl.DateTimeFormat(document.defaultView?.navigator.language, { timeStyle: 'medium' }).format(new Date());
 
@@ -537,7 +537,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 		const says = createDebugConsole({ document, menu: host.menu, copy: host.copy, running: () => !run.ended,
 			input: text => fail(ask(run.session, debugConsoleRequest, { action: 'input', text }).catch(() => run.session.addReplExpression(frameOf(run), text.replace(/\n$/u, '')))), endInput: () => fail(ask(run.session, debugConsoleRequest, { action: 'end' }).catch(() => undefined)),
 			open: link => host.link(link, run.session), breakpoint: type => fail(host.run('rocketbrain.desktop.debug.exceptionBreakpoint', type)), scratch: text => fail(host.run('rocketbrain.editor.scratchFile', text)), search: text => fail(host.run('rocketbrain.desktop.debug.search', text)),
-			compare: text => fail(host.run('rocketbrain.java.debugWindow.compare', text)), clear: () => run.session.removeReplExpressions(), softWrap: host.softWrap }, { fold: debugging, label: `Console of ${run.name}` });
+			compare: text => fail(host.run('rocketbrain.java.debugWindow.compare', text)), clear: () => run.session.removeReplExpressions(), softWrap: host.softWrap }, { fold: debugging, label: `Console of ${run.name}`, filters: debugFilters((run.session.configuration as { rocketbrainRunWindow?: { filters?: unknown[] } }).rocketbrainRunWindow?.filters ?? []) });
 		run.console = says; let waiting = 0;
 		const read = () => { waiting = 0; says.sync(run.session.getReplElements() as unknown as readonly DebugConsoleElement[]); };
 		const listener = run.session.onDidChangeReplElements(() => { waiting ||= window.setTimeout(read, 16); }); run.drop.push(() => { listener.dispose(); window.clearTimeout(waiting); }); read(); return says;
@@ -598,11 +598,21 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 			// A run takes the tab of one that has ended.
 			if (old) { for (const item of old.drop) item(); runs.splice(runs.indexOf(old), 1, run); } else runs.push(run);
 			// A run configuration may keep its tool window closed, or move the focus there.
-			const place = (session.configuration as { rocketbrainRunWindow?: { activate?: boolean; focus?: boolean } }).rocketbrainRunWindow;
+			const place = (session.configuration as { rocketbrainRunWindow?: { activate?: boolean; focus?: boolean; stdout?: boolean; stderr?: boolean } }).rocketbrainRunWindow;
 			const testRun = ownRunOf(session, 'testRun'), httpRun = !debugging && host.viewer ? ownRunOf(session, 'httpRun') : undefined;
 			if (httpRun) { run.httpRun = httpRun; const made = createHttpResponses(httpHost(run), httpRun, () => !run.ended); run.tests = made; run.drop.push(() => made.dispose()); }
 			if (testRun) { run.testRun = testRun; run.tests = createTestRunner(testHost(run), testRun, () => !run.ended, debugging); if (debugging) { run.view = 'console'; run.turns = true; } const tests = run.tests; run.drop.push(() => tests.dispose()); }
 			opened(run); select(run, !quiet && place?.activate !== false, place?.focus === true);
+			// The console comes to the front with what the program writes, where the configuration or the external tool asks for it.
+			if (!quiet && (place?.stdout || place?.stderr)) {
+				let last: unknown;
+				const listener = session.onDidChangeReplElements(() => {
+					const all = session.getReplElements() as readonly { severity?: number }[], from = all.lastIndexOf(last as { severity?: number }), said = from < 0 ? all.slice(-1) : all.slice(from + 1); last = all.at(-1);
+					if (!said.some(item => item.severity === 1 && place.stdout || item.severity === 3 && place.stderr) || active === run && run.view === 'console' && node.getClientRects().length) return;
+					run.view = 'console'; select(run, true);
+				});
+				run.drop.push(() => listener.dispose());
+			}
 		},
 		started(session: IDebugSession) {
 			const run = runs.find(item => item.session === session); if (!run) { refresh(); return; } run.started = true; run.ended = session.state === 0;

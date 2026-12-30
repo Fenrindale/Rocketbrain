@@ -22,7 +22,7 @@ const java = process.platform === 'win32' ? 'java.exe' : 'java';
 // The Java part takes the token of a build off again; an engine without it (engineBuilds) would get it as an argument.
 const build = (java, request, stopped) => java.executeWorkspaceCommand('vscode.java.buildWorkspace', JSON.stringify(request), ...stopped && java.engineBuilds ? [stopped] : []);
 
-function createRunConfigurationRunner(vscode, { store, java: engine, workbench, processes, testing = () => null, temporaryStart = null, artifacts = null, output = null, databaseScripts = () => null, coverage = () => null, requests = () => null }) {
+function createRunConfigurationRunner(vscode, { store, java: engine, workbench, processes, testing = () => null, temporaryStart = null, artifacts = null, output = null, databaseScripts = () => null, coverage = () => null, requests = () => null, externalTools = () => null }) {
   const active = new Map(), endings = new Map();
   // How a program of the Java debugger ends is told by its session, which may be over before anybody asks.
   const ending = id => {
@@ -108,6 +108,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     }
     if (step.kind === 'browser') { await vscode.env.openExternal(vscode.Uri.parse(await expand(step.url, context), true)); return true; }
     if (step.kind === 'artifact') { if (!artifacts) throw fail('There is no artifact to build.'); return await artifacts(step.name) !== false; }
+    if (step.kind === 'external') { const tools = externalTools(); if (!tools) throw fail('The external tools have not started.'); return tools.before(step.tool, context); }
     const type = step.kind, values = await expanded(Model.shape(type, type === 'npm' ? { packageJson: step.packageJson, command: step.command || 'run', scripts: step.script, args: step.scriptArgs } : { command: step.command, workingDirectory: step.workingDirectory }), context);
     const title = type === 'npm' ? `${values.command} ${values.scripts}`.trim() : values.command, started = await processes.run({ name: `${row.name}: ${title}`, folder: folderOf(), encoding: 'UTF-8', ...command(type, values), window: windowOptions(values, row.type) });
     return await started.finished === 0;

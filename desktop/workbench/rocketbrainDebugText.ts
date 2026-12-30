@@ -138,6 +138,20 @@ export function debugLinks(line: string): DebugLink[] {
 	}
 	return links.sort((a, b) => a.from - b.from);
 }
+/** The output filters of an external tool: regular expressions in which $FILE_PATH$, $LINE$ and $COLUMN$ stand for the parts of a link. */
+export function debugFilters(filters: readonly unknown[]): RegExp[] {
+	const parts: Record<string, string> = { FILE_PATH: '(?<path>(?:[A-Za-z]:)?[\\\\/][^:*?"<>|]+)', LINE: '(?<line>\\d+)', COLUMN: '(?<column>\\d+)' };
+	return filters.flatMap(filter => { try { return typeof filter === 'string' && filter.includes('$FILE_PATH$') ? [new RegExp(filter.replace(/\$(FILE_PATH|LINE|COLUMN)\$/gu, (_all, name: string) => parts[name]), 'd')] : []; } catch { return []; } });
+}
+/** The links of a line, those of the filters first. Only the path is one. */
+export function debugFilteredLinks(line: string, filters: readonly RegExp[]): DebugLink[] {
+	const links: DebugLink[] = [];
+	if (line.length <= 4000) for (const filter of filters) {
+		const found = filter.exec(line) as RegExpExecArray & { indices?: { groups?: Record<string, [number, number] | undefined> } } | null, at = found?.indices?.groups?.path; if (!at || links.some(link => link.from < at[1] && link.to > at[0])) continue;
+		links.push({ from: at[0], to: at[1], kind: 'file', file: found!.groups!.path.trim(), line: Number(found!.groups!.line) || undefined, column: Number(found!.groups!.column) || undefined });
+	}
+	return [...links, ...debugLinks(line).filter(link => !links.some(own => own.from < link.to && own.to > link.from))].sort((a, b) => a.from - b.from);
+}
 // The text of the console in its parts. The adapter marks the command line and what was typed.
 export function debugConsoleParts(text: string): { kind: '' | 'command' | 'input'; text: string }[] {
 	const parts: { kind: '' | 'command' | 'input'; text: string }[] = []; let kind: '' | 'command' | 'input' = '', at = 0;

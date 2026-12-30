@@ -279,6 +279,11 @@ const testHistoryCommand = 'rocketbrain.java.testRunner.show', testHistoryNone =
 // Run ends with two more rows while coverage is shown. Several suites together have no report.
 let coverageSuitesShown: () => number = () => 0;
 export const nameCoverageRows = (shown: () => number): void => { coverageSuitesShown = shown; };
+// The external tools of the settings: a submenu for each group, after XML Actions in Tools and in the menus of the editor, its tabs and
+// the files (docs/desktop-05500-external-tools.md). A tool that is off is not there, and a group without another one is disabled.
+let externalToolRows: () => readonly { name: string; tools: readonly { id: string; name: string; enabled: boolean }[] }[] = () => [];
+export const nameExternalTools = (groups: typeof externalToolRows): void => { externalToolRows = groups; };
+const externalToolPlaces: Record<string, string> = { tools: 'XML Actions', editorContext: 'Compare with Clipboard', tabContext: 'Rename File…', treeContext: 'Compare With…' };
 export function createMainMenuSpec<M, E extends MainMenuSpecExpr<E>>(host: MainMenuSpecHost<M, E>) {
 	type Item = MainMenuSpecItem<M, E>;
 	const menus = () => host.menus();
@@ -367,6 +372,20 @@ export function createMainMenuSpec<M, E extends MainMenuSpecExpr<E>>(host: MainM
 		const last = items?.find(item => item.command?.id === 'rocketbrain.desktop.coverage.manage'), shown = last ? coverageSuitesShown() : 0; if (!last || !shown) return items;
 		const own = [...shown === 1 ? [['generate', 'Generate Coverage Report…']] : [], ['hide', 'Hide Coverage']].map(([name, title], index): Item => ({ ...last, order: (last.order ?? 0) + (index + 1) / 3, command: { id: `rocketbrain.desktop.coverage.${name}`, title } }));
 		return items!.flatMap(item => item === last ? [item, ...own] : [item]);
+	};
+	const toolMenus: { menu: M; key: string }[] = [];
+	const withExternalTools = (key: string, items: Item[] | undefined): Item[] | undefined => {
+		const place = Object.keys(externalToolPlaces).find(name => host.key(menus()[name as 'tools']) === key), groups = place && items ? externalToolRows() : []; if (!groups.length) return items;
+		return items!.flatMap(item => {
+			if ((item.command?.title ?? item.title) !== externalToolPlaces[place!]) return [item];
+			// Files have them in a part of their own after the one with Compare With….
+			const first = place === 'editorContext' || place === 'tabContext', own = groups.map(({ name, tools }, at): Item => {
+				if (!toolMenus[at]) { const menu = host.menuFor(`RocketbrainExternalTools.${at}`); toolMenus[at] = { menu, key: host.key(menu) }; }
+				return { group: place === 'treeContext' ? `${item.group}_tools` : item.group, order: (item.order ?? 0) + (at + 1) / (groups.length + 1) - (first ? 1 : 0), ...item.when !== undefined ? { when: item.when } : {},
+					...tools.some(tool => tool.enabled) ? { submenu: toolMenus[at].menu, title: name } : { command: { id: `${mainMenuSpecUnavailablePrefix}${encodeURIComponent(`external tools/${name}`)}`, title: name, precondition: host.expr.false() } } };
+			});
+			return first ? [...own, item] : [item, ...own];
+		});
 	};
 	const specFor = (mode: MainMenuSpecMode) => mode === 'java' ? intellijMainMenuSpec : datagripMainMenuSpec;
 	const rootFor = (title: string) => roots().find(([name]) => name === specTitleKey(title))?.[1];
@@ -628,7 +647,8 @@ export function createMainMenuSpec<M, E extends MainMenuSpecExpr<E>>(host: MainM
 	};
 	return {
 		items(menu: M, mode: MainMenuSpecMode): Item[] | undefined {
-			const key = host.key(menu);
+			const key = host.key(menu), group = toolMenus.findIndex(item => item.key === key);
+			if (group >= 0) return (externalToolRows()[group]?.tools ?? []).filter(tool => tool.enabled).map((tool, order): Item => ({ group: '000_original', order, command: { id: `externalTool.${tool.id}`, title: tool.name } }));
 			if (key === host.key(menus().main)) {
 				// DataGrip has no Code, Refactor, Build or Tools menu.
 				const allowed = new Set([...specFor(mode).map(item => rootFor(item.title))
@@ -647,7 +667,7 @@ export function createMainMenuSpec<M, E extends MainMenuSpecExpr<E>>(host: MainM
 				? { ...item, command: { ...item.command, title: item.command.title.replace(zoomRow, (_, start: string) => start + zoomRowPercent()) } } : item) : found;
 			const shown = cpuIsRecorded() && zoomed?.some(item => item.command?.title === profilingRow) ? zoomed.map(item => item.command?.title === profilingRow ? { ...item, command: { ...item.command, title: 'Stop CPU Usage Profiling' } } : item) : zoomed;
 			const tree = key === host.key(menus().treeContext);
-			return mode === 'java' ? withCoverage(withTestHistory(withMigrationMaps(projectNamed(tree ? buildNamed(shown) : shown)))) : withCurrentColor(withSourceMoves((editor ? editorDialectNamed : dialectNamed)(tree ? filesRunNamed(shown) : shown)));
+			return withExternalTools(key, mode === 'java' ? withCoverage(withTestHistory(withMigrationMaps(projectNamed(tree ? buildNamed(shown) : shown)))) : withCurrentColor(withSourceMoves((editor ? editorDialectNamed : dialectNamed)(tree ? filesRunNamed(shown) : shown))));
 		},
 		reset() { cache = undefined; },
 		// Menus whose rows change with the workspace mode; the menu bar rebuilds them after a registry change.

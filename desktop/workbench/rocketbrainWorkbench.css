@@ -11388,3 +11388,20 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 /* The questions before the end stand beside the root, which has the z-index 1. */
 .monaco-workbench.rb-workbench.rb-exit-layer { position: fixed; inset: 0; z-index: 2; width: auto; height: auto; background: none; }
 .monaco-workbench.rb-workbench.rb-exit-layer[hidden] { display: none; }
+/* External Tools: the page, the window over Run/Debug Configurations and Create Tool. */
+.monaco-workbench.rb-workbench .rb-settings-field.rb-settings-field.rb-settings-field[data-kind="templates"]:has(> .rb-external-tools) { display: flex; flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; }
+.monaco-workbench.rb-workbench .rb-external-tools { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; min-height: 320px; border: 1px solid var(--vscode-input-border, var(--rb-border)); border-radius: 4px; }
+.monaco-workbench.rb-workbench .rb-external-tools > .rb-settings-list-tools { flex: none; padding: 2px 6px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-external-tools > .rb-gitw-tree { padding: 4px 2px; }
+.monaco-workbench.rb-workbench .rb-external-tools-window > .rb-external-tools { min-height: 0; }
+.monaco-workbench.rb-workbench .rb-gitd-body.rb-external-tool { gap: 10px; }
+.monaco-workbench.rb-workbench :is(.rb-external-tool-head, .rb-external-tool-settings) { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 10px 14px; }
+.monaco-workbench.rb-workbench .rb-external-tool-settings { padding-left: 18px; }
+.monaco-workbench.rb-workbench .rb-external-tool-names { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.monaco-workbench.rb-workbench .rb-external-tool .rb-runc-section-head { min-height: 20px; }
+.monaco-workbench.rb-workbench .rb-external-tool-more { display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-external-tool-options { display: flex; flex-direction: column; gap: 8px; padding-left: 18px; }
+.monaco-workbench.rb-workbench .rb-external-tool-options[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-external-tool-under { margin-left: 22px; }
+.monaco-workbench.rb-workbench .rb-external-tool-filters { display: flex; flex-direction: column; gap: 6px; }
+.monaco-workbench.rb-workbench .rb-external-tool-filters > textarea.rb-ps-input { height: auto; min-height: 60px; padding: 6px 8px; resize: vertical; font-family: var(--monaco-monospace-font, monospace); }

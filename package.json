@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.550.163",
+  "version": "0.551.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -5485,6 +5485,23 @@
               }
             }
           }
+        },
+        "rocketbrain.externalTools": {
+          "type": "array",
+          "scope": "application",
+          "default": [],
+          "description": "Tools | External Tools: programs of one's own that the menus, keys and run configurations start.",
+          "items": { "type": "object", "required": ["id", "name", "program"], "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9]{4,40}$", "description": "The end of the tool's command, externalTool.<id>, which a key can run." },
+            "name": { "type": "string" }, "group": { "type": "string", "description": "The submenu of the tool." }, "description": { "type": "string" },
+            "program": { "type": "string", "description": "A path, or a name on the PATH. $Name$ macros may stand in this field and the next two." },
+            "arguments": { "type": "string" }, "workingDirectory": { "type": "string", "description": "The project folder when empty." },
+            "filters": { "type": "array", "items": { "type": "string" }, "description": "Regular expressions with $FILE_PATH$, $LINE$ and $COLUMN$ that make links in the output." },
+            "enabled": { "type": "boolean", "default": true }, "synchronize": { "type": "boolean", "default": true, "description": "Read the files of the project again when the program has ended." },
+            "console": { "type": "boolean", "default": true, "description": "Show the output in the Run tool window." },
+            "stdout": { "type": "boolean", "default": false, "description": "Bring the console to the front when the program writes to its output." },
+            "stderr": { "type": "boolean", "default": false, "description": "Bring the console to the front when the program writes an error." }
+          } }
         },
         "rocketbrain.liveTemplates": {
           "type": "object",

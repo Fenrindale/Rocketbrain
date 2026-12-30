@@ -108,6 +108,8 @@ export interface SettingField {
 	templates?: boolean;
 	// The template tree of Live Templates, drawn by rocketbrainLiveTemplatesPage.ts; the key holds what differs from the built-in ones.
 	liveTemplates?: boolean;
+	// The groups and tools of External Tools, drawn by rocketbrainExternalTools.ts.
+	externalTools?: boolean;
 	// The original's name has no colon after it (Postfix Completion: Expand templates with).
 	unpunctuated?: boolean;
 	// A Reset link after the value puts this value back (Query Files and Consoles: Default file name, Template).
@@ -1608,6 +1610,9 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'rocketbrain.fileTemplateScheme', label: 'Scheme:', kind: 'text', description: '' },
 	] },
 	{ id: 'editor-live-templates', path: ['Editor', 'Live Templates'], fields: liveTemplatesFields() },
+	{ id: 'external-tools', path: ['Tools', 'External Tools'], fields: [
+		{ key: 'rocketbrain.externalTools', label: 'External Tools', kind: 'list', externalTools: true, bare: true, spaceBefore: 0, source: 'application', description: '' },
+	] },
 	// Editor > TODO in both modes, after TextMate Bundles as both originals place it (orig-{idea,dg}/settings-todo-0281).
 	{ id: 'todo', path: ['Editor', 'TODO'], fields: [
 		{ key: 'rocketbrain.database.todoMultiline',

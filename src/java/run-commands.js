@@ -132,4 +132,4 @@ const jarMain = file => new Promise((resolve, reject) => yauzl.open(file, { lazy
   archive.readEntry();
 }));
 
-module.exports = { gradle, jarMain, javaEnvironment, maven, mavenOptions, nodeProgram, npm, onPath, shell, shellProgram };
+module.exports = { batch, gradle, jarMain, javaEnvironment, maven, mavenOptions, nodeProgram, npm, onPath, shell, shellProgram };

@@ -43,14 +43,14 @@ const TYPES = Object.freeze({
 const CHOICES = { testKind: ['all', 'package', 'class', 'method'], shorten: ['', 'none', 'jarmanifest', 'argfile'], profileSource: ['environment', 'jvm', 'arguments'],
   outputLevel: ['debug', 'info', 'warn', 'error', 'fatal', 'disabled'], checksum: ['', 'fail', 'warn'], failPolicy: ['', 'fast', 'end', 'never'],
   jdk: ['9', '5', '1.4', '1.3'], scriptKind: ['file', 'text'], scriptMode: ['text', 'files'], runType: ['all', 'one'] };
-const STEPS = new Set(['build', 'buildProject', 'buildNoCheck', 'configuration', 'browser', 'npm', 'maven', 'gradle', 'artifact']);
+const STEPS = new Set(['build', 'buildProject', 'buildNoCheck', 'configuration', 'browser', 'npm', 'maven', 'gradle', 'artifact', 'external']);
 const TEXT_LIMIT = 32768, ROWS = 200;
 const JAVA_NAME = /^(?:[\p{L}_$][\p{L}\p{N}_$]*\.)*[\p{L}_$][\p{L}\p{N}_$]*$/u;
 const own = value => typeof value === 'function' ? value() : value;
 const plain = value => typeof value === 'string' && value.length <= TEXT_LIMIT && !value.includes('\0');
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 
-const step = value => object(value) && STEPS.has(value.kind) ? Object.fromEntries(['kind', 'id', 'url', 'command', 'workingDirectory', 'packageJson', 'script', 'scriptArgs', 'name']
+const step = value => object(value) && STEPS.has(value.kind) ? Object.fromEntries(['kind', 'id', 'url', 'command', 'workingDirectory', 'packageJson', 'script', 'scriptArgs', 'name', 'tool']
   .filter(key => plain(value[key])).map(key => [key, value[key]])) : undefined;
 const measured = value => object(value) && plain(value.name) && value.name.trim() ? { name: value.name.trim(), enabled: value.enabled !== false } : undefined;
 const ROW_SHAPES = {

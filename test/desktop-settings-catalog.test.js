@@ -101,7 +101,7 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
     ...recorded('AI', 'Air', 'Air > Accounts', 'Air > Sessions', 'Air > Agent UI', 'Air > Chat', 'Air > MCP Servers', 'Air > Code Notes', 'Air > Commit Message',
       'Air > Worktree', 'MCP Server', 'MCP Server > Exposed Tools', 'Skills'),
     'actions-on-save-java', 'recorded:Tools > Compose Resources', 'csv-formats-java', 'recorded:Tools > Diagrams', 'recorded:Tools > Diff & Merge',
-    'recorded:Tools > Diff & Merge > External Diff Tools', 'recorded:Tools > External Tools', 'recorded:Tools > Features Suggester', 'recorded:Tools > Features Trainer',
+    'recorded:Tools > Diff & Merge > External Diff Tools', 'external-tools', 'recorded:Tools > Features Suggester', 'recorded:Tools > Features Trainer',
     'recorded:Tools > HTTP Client', 'recorded:Tools > Qodana', 'recorded:Tools > Shared Indexes', 'recorded:Tools > Startup Tasks', 'tools-terminal',
     'recorded:Tools > Web Browsers and Preview', 'recorded:Tools > XPath Viewer', 'recorded:Backup and Sync', 'advanced-settings', 'database-query-execute',
     'data-editor-viewer']);
@@ -124,7 +124,7 @@ test('Settings pages follow the recorded IntelliJ IDEA and DataGrip tree order',
       'MCP Server > Exposed Tools', 'Skills').map(id => /Agent UI|Commit|Worktree|MCP Server( >|$)/.test(id) ? id : id.replace('recorded:', 'recorded:database:')),
     'recorded:database:Tools > Build Tools', 'actions-on-save-datagrip', 'recorded:database:Tools > Coverage', 'recorded:database:Tools > Debugger',
     'recorded:database:Tools > Debugger > Data Views', 'recorded:database:Tools > Debugger > Stepping', 'recorded:database:Tools > Diagrams', 'recorded:Tools > Diff & Merge',
-    'recorded:Tools > Diff & Merge > External Diff Tools', 'recorded:Tools > External Tools', 'recorded:Tools > Features Suggester',
+    'recorded:Tools > Diff & Merge > External Diff Tools', 'external-tools', 'recorded:Tools > Features Suggester',
     'recorded:database:Tools > Features Trainer', 'recorded:database:Tools > Rsync', 'recorded:database:Tools > SSH Configurations', 'tools-terminal',
     'recorded:Tools > Web Browsers and Preview', 'recorded:Tools > XPath Viewer', 'recorded:Backup and Sync', 'advanced-settings']);
   // A page the original does not have goes after the rows of its nearest recorded group.

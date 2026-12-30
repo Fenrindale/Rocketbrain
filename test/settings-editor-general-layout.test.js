@@ -41,7 +41,8 @@ const html = element => {
 
 const render = async (mode, page, prepare) => {
   // The editor settings behind the rows that have Rocketbrain behavior, with their Code OSS defaults.
-  const defaults = new Map([...Object.entries(require('../package.json').contributes.configuration.properties).filter(([key]) => /^rocketbrain\.(?:editor\.completion\.|sql\.completion\.|java\.(?:commandCompletion|postfixAsCommands)$)/u.test(key)).map(([key, item]) => [key, item.default]),
+  const defaults = new Map([...[require('../package.json').contributes.configuration].flat().flatMap(section => Object.entries(section.properties ?? {}))
+      .filter(([key]) => key.startsWith('rocketbrain.')).map(([key, item]) => [key, item.default]),
     ['editor.quickSuggestions', { other: 'on', comments: 'off', strings: 'off' }],
     ['editor.acceptSuggestionOnCommitCharacter', false], ['editor.parameterHints.enabled', true],
     ['javascript.suggest.includeAutomaticOptionalChainCompletions', true], ['javascript.suggest.classMemberSnippets.enabled', true],
@@ -61,7 +62,8 @@ const render = async (mode, page, prepare) => {
     ['rocketbrain.database.console.defaultFileName', 'console'], ['rocketbrain.database.console.tabTemplate', '$NAME$ [$DATASOURCE$]'],
     ['rocketbrain.database.console.tabTemplateForQueryFiles', true], ['rocketbrain.liveTemplates', {}],
     ['files.exclude', { '**/.git': true, '**/.svn': true, '**/.hg': true, '**/.DS_Store': true, '**/Thumbs.db': true }],
-    ['terminal.integrated.cwd', undefined], ['terminal.integrated.fontSize', 14], ['terminal.integrated.lineHeight', 1],
+    ['terminal.integrated.cwd', undefined], ['terminal.integrated.fontFamily', ''], ['accessibility.signals.terminalBell', { sound: 'on', announcement: 'auto' }],
+    ['terminal.integrated.fontSize', 14], ['terminal.integrated.lineHeight', 1],
     ['terminal.integrated.defaultProfile.windows', null], ['rocketbrain.terminal.defaultTabName', 'Local'], ['terminal.integrated.minimumContrastRatio', 4.5],
     ['terminal.integrated.copyOnSelection', false], ['terminal.integrated.middleClickBehavior', 'default'],
     ['terminal.integrated.sendKeybindingsToShell', false], ['terminal.integrated.shellIntegration.enabled', true], ['terminal.integrated.cursorStyle', 'block'],

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 const Model = require('./run-configuration-model');
-const { catalog, expand, macroContext } = require('./run-macros');
+const { describe, macroContext } = require('./run-macros');
 
 const COMMANDS = Object.freeze({ open: 'rocketbrain.java.runConfigDialog.open', action: 'rocketbrain.java.runConfigDialog.action' });
 const FILE_LIMIT = 1024 * 1024;
@@ -61,13 +61,7 @@ function registerRunConfigurationDialog(vscode, { store, runner = () => null, wo
     // The requests of a .http file and the environments it can be run with.
     async requests({ file }) { return typeof file === 'string' && file && await requests()?.describe(file) || { requests: [], environments: [] }; },
     async packages() { return (await vscode.workspace.findFiles('**/package.json', '**/node_modules/**', 100)).map(uri => uri.fsPath).sort(); },
-    async macros({ projectUri, jdk }) {
-      const context = macroContext(vscode, { root: store.root(), project: store.projects().find(item => item.uri === projectUri), jdk });
-      return Promise.all(catalog().map(async macro => {
-        const whole = `$${macro.name}$`, text = macro.asks ? whole : await expand(whole, context, { preview: true });
-        return { ...macro, preview: text === whole ? '' : text };
-      }));
-    },
+    macros: ({ projectUri, jdk }) => describe(macroContext(vscode, { root: store.root(), project: store.projects().find(item => item.uri === projectUri), jdk })),
     environment: () => Object.entries(process.env).filter(([name]) => name && !name.startsWith('=')).map(([name, value]) => ({ name, value })).sort((a, b) => a.name.localeCompare(b.name)),
     async apply({ rows, removed, order, templates, selected }) {
       trusted();

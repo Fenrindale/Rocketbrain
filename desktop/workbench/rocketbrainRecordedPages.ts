@@ -575,9 +575,6 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 		{ kind: 'note', text: 'Configure external diff/merge tools associated with a file type:', top: 323, left: 24, width: w - 24 },
 		{ kind: 'table', top: 346, left: 24, width: w - 38, height: 220, columns: ['File Type', 'Diff Tool', 'Merge Tool'], rows: [['Default', 'Built-in', 'Built-in']], tools: ['Add', 'Remove'], grid: '1fr 1fr 1fr', rowHeight: 21 },
 	] },
-	{ path: 'Tools > External Tools', height: 549, rows: w => [
-		{ kind: 'table', top: 0, left: 0, width: w, height: 540, columns: [], rows: [], tools: ['Add', 'Remove', 'Edit', 'Up', 'Down', 'Duplicate'], empty: 'No external tools configured', emptyTop: 192 },
-	] },
 	{ path: 'Tools > Features Suggester', height: 425, rows: w => [
 		{ kind: 'note', text: 'The actions below are pointed out when one of them would be quicker than the steps just taken.', top: 0, left: 0, width: w, lines: 2 },
 		{ kind: 'box', text: 'Show suggestions for the following actions:', top: 42, left: -4, checked: false },

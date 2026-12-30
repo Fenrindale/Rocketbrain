@@ -291,7 +291,7 @@ const CODECS = {
 };
 
 const STEP_NAMES = { build: 'Make', buildProject: 'MakeProject', buildNoCheck: 'MakeNoErrorCheck', configuration: 'RunConfigurationTask', maven: 'Maven.BeforeRunTask',
-  gradle: 'Gradle.BeforeRunTask', npm: 'NpmBeforeRunTask', browser: 'LaunchBrowser.Before.Run' };
+  gradle: 'Gradle.BeforeRunTask', npm: 'NpmBeforeRunTask', browser: 'LaunchBrowser.Before.Run', external: 'ToolBeforeRunTask' };
 function readSteps(node, at) {
   const steps = [];
   for (const item of child(node, 'method')?.children ?? []) {
@@ -302,7 +302,7 @@ function readSteps(node, at) {
     else if (kind === 'gradle') steps.push({ kind, workingDirectory: unfolded(a.externalProjectPath, at), command: [a.tasks, a.scriptParameters].filter(Boolean).join(' ') });
     else if (kind === 'npm') steps.push({ kind, packageJson: unfolded(child(item, 'package-json')?.attributes.value, at), command: child(item, 'command')?.attributes.value ?? 'run',
       script: (child(item, 'scripts')?.children ?? []).map(entry => entry.attributes.value).join(' ') });
-    else steps.push(kind === 'browser' ? { kind, url: a.url ?? '' } : { kind });
+    else steps.push(kind === 'browser' ? { kind, url: a.url ?? '' } : kind === 'external' ? { kind, tool: a.actionId ?? '' } : { kind });
   }
   return steps;
 }
@@ -317,7 +317,7 @@ function writeStep(step, at) {
   if (step.kind === 'gradle') return element('option', { ...on, tasks: step.command ?? '', externalProjectPath: folder, vmOptions: '', scriptParameters: '' });
   if (step.kind === 'npm') return element('option', on, [element('package-json', { value: folded(step.packageJson ?? '', at) }), element('command', { value: step.command || 'run' }),
     element('scripts', {}, (step.script ?? '').split(/\s+/u).filter(Boolean).map(text => element('script', { value: text }))), element('node-interpreter', { value: 'project' }), element('envs')]);
-  return element('option', step.kind === 'browser' ? { ...on, url: step.url ?? '' } : on);
+  return element('option', step.kind === 'browser' ? { ...on, url: step.url ?? '' } : step.kind === 'external' ? { ...on, actionId: step.tool ?? '' } : on);
 }
 function writeSteps(node, steps, at) {
   const kept = child(node, 'method')?.children.filter(item => !back(STEP_NAMES, item.attributes.name)) ?? [];

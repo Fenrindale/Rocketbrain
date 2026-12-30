@@ -1,6 +1,6 @@
 import { consoleFoldIsWhole, consoleFoldText, consoleFolding, consoleSettings, createConsoleFolder, readConsoleRules, withConsoleFold } from './rocketbrainConsoleFolds.js';
 import type { ConsoleFold, ConsoleFolded } from './rocketbrainConsoleFolds.js';
-import { debugAnsi, debugConsoleParts, debugLinks } from './rocketbrainDebugText.js';
+import { debugAnsi, debugConsoleParts, debugFilteredLinks } from './rocketbrainDebugText.js';
 import type { DebugLink } from './rocketbrainDebugText.js';
 import { gitButton, gitPart, showGitAsk } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
@@ -41,7 +41,7 @@ interface DebugConsoleRow { readonly node: HTMLElement; plain: string; whole?: s
 interface DebugConsoleChunk { readonly node: HTMLElement; readonly rows: DebugConsoleRow[]; size: number }
 type DebugConsoleFold = ConsoleFold<DebugConsoleRow>;
 
-export function createDebugConsole(host: DebugConsoleHost, options: { fold: boolean; label: string }) {
+export function createDebugConsole(host: DebugConsoleHost, options: { fold: boolean; label: string; filters?: readonly RegExp[] }) {
 	const { document } = host, node = gitPart(document, 'div', 'rb-dbg-console'), strip = gitPart(document, 'div', 'rb-dbg-strip'), box = gitPart(document, 'div', 'rb-dbg-scroll'), text = gitPart(document, 'div', 'rb-dbg-text');
 	const typed = gitPart(document, 'span', 'rb-dbg-typed', debugBlank), clean = (value: string) => value.replaceAll(debugBlank, '');
 	text.setAttribute('role', 'textbox'); text.setAttribute('aria-multiline', 'true'); text.setAttribute('aria-label', options.label); text.setAttribute('contenteditable', 'true'); text.spellcheck = false; text.tabIndex = 0;
@@ -87,7 +87,7 @@ export function createDebugConsole(host: DebugConsoleHost, options: { fold: bool
 	const finishLine = () => {
 		if (!line) return;
 		if (!line.plain) line.node.append(document.createElement('br'));
-		for (const link of debugLinks(line.plain).reverse()) mark(line.node, link);
+		for (const link of debugFilteredLinks(line.plain, options.filters ?? []).reverse()) mark(line.node, link);
 		const taken = (line.whole ?? line.plain).length + 1; chunks.at(-1)!.size += taken; size += taken;
 		foldLine(line); forget();
 	};

@@ -21,6 +21,8 @@ export interface RunConfigurationsActions {
 	// The run widget and the menus read the configurations again.
 	changed(): void;
 	fail(message: string): void;
+	// The external tools of the settings, by the name the file of a configuration has for them.
+	tools?: { name(action: string): string; choose(action?: string): Promise<string | undefined> };
 }
 export type RunConfigurationValues = Record<string, unknown>;
 export interface RunConfigurationRow { id: string; type: string; name: string; folder?: string; shared?: string | null; temporary?: boolean; values: RunConfigurationValues }
@@ -30,7 +32,7 @@ export interface RunConfigurationModel {
 	projects: RunConfigurationProject[]; jdks: { path: string; version: string; name: string }[]; root: string;
 	covers?: boolean; modes?: Record<string, 'run' | 'debug' | 'coverage'>;
 }
-export interface RunConfigurationStep { kind: string; id?: string; url?: string; command?: string; workingDirectory?: string; packageJson?: string; script?: string; scriptArgs?: string; name?: string }
+export interface RunConfigurationStep { kind: string; id?: string; url?: string; command?: string; workingDirectory?: string; packageJson?: string; script?: string; scriptArgs?: string; name?: string; tool?: string }
 // `database`: the Add list of DataGrip, as the Database mode shows it.
 /** newProjects shows the templates of File > New Projects Setup alone. edit shows the form of one configuration alone, and copy a new one like it.
  * modify is edit as More Run/Debug > Modify Run Configuration… opens it: the title names the configuration. */
@@ -96,13 +98,14 @@ export function runcRemoteArguments(jdk: string, port: string): string {
 	const options = `transport=dt_socket,server=y,suspend=n,address=${jdk === '9' ? `*:${port}` : port}`;
 	return jdk === '9' || jdk === '5' ? `-agentlib:jdwp=${options}` : jdk === '1.4' ? `-Xdebug -Xrunjdwp:${options}` : `-Xnoagent -Djava.compiler=NONE -Xdebug -Xrunjdwp:${options}`;
 }
-export function runcStepLabel(step: RunConfigurationStep, name: (id: string) => string): string {
+export function runcStepLabel(step: RunConfigurationStep, name: (id: string) => string, tool: (action: string) => string = action => action): string {
 	switch (step.kind) {
 		case 'build': return 'Build';
 		case 'buildProject': return 'Build Project';
 		case 'buildNoCheck': return 'Build, no error check';
 		case 'configuration': return `Run '${name(step.id ?? '')}'`;
 		case 'browser': return `Launch Web Browser: ${step.url ?? ''}`;
+		case 'external': return `External tool '${tool(step.tool ?? '')}'`;
 		case 'npm': return `Run npm script '${step.script ?? ''}'`;
 		case 'maven': return `Run Maven Goal '${step.command ?? ''}'`;
 		case 'gradle': return `Run Gradle task '${step.command ?? ''}'`;
@@ -225,7 +228,7 @@ const runcDraft = (row: RunConfigurationRow, key = row.id): RuncDraft => {
 const runcSteps = (draft: RuncDraft) => runcList<RunConfigurationStep>(draft.values.steps);
 const runcFileName = (name: string) => name.trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_') || 'configuration';
 
-interface RuncMacro { name: string; about: string; asks?: boolean; preview: string }
+export interface RunMacro { name: string; about: string; asks?: boolean; preview: string }
 type RuncMode = 'run' | 'debug' | 'coverage';
 interface RuncClass { name: string; projectName?: string; module?: string; projectUri?: string }
 interface RuncChoice { label: string; detail?: string; right?: string; value: string; data?: unknown }
@@ -267,6 +270,49 @@ function runcChild<T>(host: RunConfigurationsHost, options: { title: string; wid
 		});
 		(focus ?? ok).focus();
 	});
+}
+/** Macros: the macros with what they stand for, and a preview of the chosen one. External Tools opens it too. */
+export function showRunMacros(host: RunConfigurationsHost, load: () => Promise<RunMacro[]>): Promise<string | undefined> {
+	const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => { const item = host.element(tag, className); if (text) item.textContent = text; return item; };
+	return runcChild<string>(host, { title: 'Macros', width: 440, height: 606, ok: 'Insert' }, (inner, ok, finish) => {
+		const list = el('div', 'rb-runc-pick-list'), preview = el('div', 'rb-runc-macro-preview');
+		list.tabIndex = 0; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Macros');
+		inner.append(el('div', 'rb-runc-pick-heading', 'Macros'), list, el('div', 'rb-runc-pick-heading', 'Macro preview'), preview);
+		let rows: RunMacro[] = [], chosen = 0;
+		const draw = () => {
+			list.replaceChildren();
+			rows.forEach((row, index) => {
+				const item = el('div', 'rb-runc-pick-row');
+				item.setAttribute('role', 'option'); item.setAttribute('aria-selected', String(index === chosen));
+				item.append(el('span', '', `${row.name} - ${row.about}`));
+				item.addEventListener('mousedown', () => { chosen = index; draw(); });
+				item.addEventListener('dblclick', () => finish(`$${row.name}$`));
+				list.append(item);
+				if (index === chosen) item.scrollIntoView?.({ block: 'nearest' });
+			});
+			preview.textContent = rows[chosen]?.preview ?? '';
+			ok.disabled = !rows[chosen];
+		};
+		list.addEventListener('keydown', event => { const to = event.key === 'ArrowDown' ? chosen + 1 : event.key === 'ArrowUp' ? chosen - 1 : -1; if (to < 0 || to >= rows.length) return; chosen = to; draw(); event.preventDefault(); event.stopPropagation(); });
+		ok.disabled = true;
+		void load().then(found => { rows = found; draw(); }, error => { preview.textContent = runcMessage(error); });
+		return { focus: list, read: () => rows[chosen] ? `$${rows[chosen].name}$` : undefined };
+	});
+}
+/** The expanded editor of an argument field: one line of the field is one line here. */
+export function expandRunField(host: RunConfigurationsHost, input: HTMLInputElement | HTMLTextAreaElement): void {
+	const document = host.root.ownerDocument, view = document.defaultView!, area = host.element('textarea', 'rb-ps-input rb-runc-expanded'), box = input.getBoundingClientRect();
+	area.value = input.value.split(/ (?=-)/).join('\n'); area.spellcheck = false; area.setAttribute('aria-label', input.getAttribute('aria-label') ?? 'Text');
+	area.style.left = `${box.left}px`; area.style.top = `${box.top}px`; area.style.width = `${box.width}px`;
+	const finish = (keep: boolean, isBack = true) => {
+		document.removeEventListener('pointerdown', outside, true);
+		if (keep) { input.value = area.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean).join(' '); input.dispatchEvent(new view.Event('input')); }
+		area.remove(); if (isBack) input.focus();
+	};
+	const outside = (event: Event) => { if (event.target !== area) finish(true); };
+	area.addEventListener('keydown', event => { if (event.key === 'Escape') finish(false); else if (event.key === 'Enter' && event.shiftKey) finish(true); else { event.stopPropagation(); return; } event.preventDefault(); event.stopPropagation(); });
+	// Going elsewhere keeps the text, as a press beside it does.
+	host.root.append(area); document.addEventListener('pointerdown', outside, true); endWithFocus(area, () => finish(true, false), () => input.focus()); area.focus();
 }
 // Terminal settings share the Run dialog's child window. A project secret
 // stays masked even while editing; the parent process environment isn't read.
@@ -837,8 +883,8 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 		};
 		// Before launch: chips in the newer forms, a list with its own toolbar in the older ones.
 		const addStep = (anchor: { x: number; y: number }, index = steps().length) => {
-			const rows: StructureRow[] = (draft.type === 'database-script' ? [['configuration', 'Run Another Configuration', 'play'], ['browser', 'Launch Web Browser', 'globe'], ['external', 'Run External tool', 'tools', true],
-				['disconnect', 'Disconnect Data Source', 'debug-disconnect', true]] : [['configuration', 'Run Another Configuration', 'play'], ['browser', 'Launch Web Browser', 'globe'], ['external', 'Run External tool', 'tools', true], ['grunt', 'Run Grunt task', 'symbol-event', true],
+			const rows: StructureRow[] = (draft.type === 'database-script' ? [['configuration', 'Run Another Configuration', 'play'], ['browser', 'Launch Web Browser', 'globe'], ['external', 'Run External tool', 'tools', !actions.tools],
+				['disconnect', 'Disconnect Data Source', 'debug-disconnect', true]] : [['configuration', 'Run Another Configuration', 'play'], ['browser', 'Launch Web Browser', 'globe'], ['external', 'Run External tool', 'tools', !actions.tools], ['grunt', 'Run Grunt task', 'symbol-event', true],
 				['gulp', 'Run gulp task', 'symbol-event', true], ['npm', 'Run npm script', 'package'], ['typescript', 'Compile TypeScript', 'symbol-namespace', true], ['build', 'Build', 'tools'], ['buildProject', 'Build Project', 'tools'],
 				['buildNoCheck', 'Build, no error check', 'tools'], ['artifact', 'Build Artifacts', 'package', true], ['maven', 'Run Maven Goal', 'symbol-namespace'], ['gradle', 'Run Gradle task', 'tools']])
 				.map(([id, label, glyph, off]) => ({ id: id as string, label: label as string, icon: glyph as string, disabled: off === true }));
@@ -858,7 +904,7 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 			row.append(el('span', 'rb-runc-label', 'Before launch:'));
 			steps().forEach((step, index) => {
 				const chip = el('span', 'rb-runc-chip rb-runc-step');
-				chip.append(icon(runcStepIcon(step.kind)), el('span', 'rb-runc-chip-text', `${index + 1}. ${runcStepLabel(step, nameOf)}`));
+				chip.append(icon(runcStepIcon(step.kind)), el('span', 'rb-runc-chip-text', `${index + 1}. ${runcStepLabel(step, nameOf, actions.tools?.name)}`));
 				chip.addEventListener('dblclick', () => changeStep(index));
 				const shut = el('button', 'rb-runc-chip-remove codicon codicon-close');
 				shut.type = 'button'; shut.setAttribute('aria-label', `Remove task ${index + 1}`);
@@ -887,7 +933,7 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 				steps().forEach((step, index) => {
 					const item = el('div', 'rb-runc-list-row');
 					item.setAttribute('role', 'option'); item.setAttribute('aria-selected', String(index === chosen));
-					item.append(icon(runcStepIcon(step.kind)), el('span', '', runcStepLabel(step, nameOf)));
+					item.append(icon(runcStepIcon(step.kind)), el('span', '', runcStepLabel(step, nameOf, actions.tools?.name)));
 					item.addEventListener('mousedown', () => choosePick('step', index));
 					item.addEventListener('dblclick', () => changeStep(index));
 					list.append(item);
@@ -1257,46 +1303,8 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 		return box;
 	};
 
-	// The expanded editor of an argument field: one line of the field is one line here.
-	const expand = (input: HTMLInputElement | HTMLTextAreaElement) => {
-		const area = el('textarea', 'rb-ps-input rb-runc-expanded'), box = input.getBoundingClientRect();
-		area.value = input.value.split(/ (?=-)/).join('\n'); area.spellcheck = false; area.setAttribute('aria-label', input.getAttribute('aria-label') ?? 'Text');
-		area.style.left = `${box.left}px`; area.style.top = `${box.top}px`; area.style.width = `${box.width}px`;
-		const finish = (keep: boolean, isBack = true) => {
-			document.removeEventListener('pointerdown', outside, true);
-			if (keep) { input.value = area.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean).join(' '); input.dispatchEvent(new view.Event('input')); }
-			area.remove(); if (isBack) input.focus();
-		};
-		const outside = (event: Event) => { if (event.target !== area) finish(true); };
-		area.addEventListener('keydown', event => { if (event.key === 'Escape') finish(false); else if (event.key === 'Enter' && event.shiftKey) finish(true); else { event.stopPropagation(); return; } event.preventDefault(); event.stopPropagation(); });
-		// Going elsewhere keeps the text, as a press beside it does.
-		host.root.append(area); document.addEventListener('pointerdown', outside, true); endWithFocus(area, () => finish(true, false), () => input.focus()); area.focus();
-	};
-	// Macros: the macros with what they stand for, and a preview of the chosen one.
-	const macros = (draft: RuncDraft) => runcChild<string>(host, { title: 'Macros', width: 440, height: 606, ok: 'Insert' }, (inner, ok, finish) => {
-		const list = el('div', 'rb-runc-pick-list'), preview = el('div', 'rb-runc-macro-preview');
-		list.tabIndex = 0; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Macros');
-		inner.append(el('div', 'rb-runc-pick-heading', 'Macros'), list, el('div', 'rb-runc-pick-heading', 'Macro preview'), preview);
-		let rows: RuncMacro[] = [], chosen = 0;
-		const draw = () => {
-			list.replaceChildren();
-			rows.forEach((row, index) => {
-				const item = el('div', 'rb-runc-pick-row');
-				item.setAttribute('role', 'option'); item.setAttribute('aria-selected', String(index === chosen));
-				item.append(el('span', '', `${row.name} - ${row.about}`));
-				item.addEventListener('mousedown', () => { chosen = index; draw(); });
-				item.addEventListener('dblclick', () => finish(`$${row.name}$`));
-				list.append(item);
-				if (index === chosen) item.scrollIntoView?.({ block: 'nearest' });
-			});
-			preview.textContent = rows[chosen]?.preview ?? '';
-			ok.disabled = !rows[chosen];
-		};
-		list.addEventListener('keydown', event => { const to = event.key === 'ArrowDown' ? chosen + 1 : event.key === 'ArrowUp' ? chosen - 1 : -1; if (to < 0 || to >= rows.length) return; chosen = to; draw(); event.preventDefault(); event.stopPropagation(); });
-		ok.disabled = true;
-		void call<RuncMacro[]>('macros', { projectUri: draft.values.projectUri || undefined, jdk: draft.values.jre || undefined }).then(found => { rows = found ?? []; draw(); }, error => { preview.textContent = runcMessage(error); });
-		return { focus: list, read: () => rows[chosen] ? `$${rows[chosen].name}$` : undefined };
-	});
+	const expand = (input: HTMLInputElement | HTMLTextAreaElement) => expandRunField(host, input);
+	const macros = (draft: RuncDraft) => showRunMacros(host, () => call<RunMacro[]>('macros', { projectUri: draft.values.projectUri || undefined, jdk: draft.values.jre || undefined }).then(found => found ?? []));
 	// Environment Variables: the variables of the configuration, and those of the system it starts with.
 	const editEnvironment = (draft: RuncDraft) => runcChild<{ env: Record<string, string>; parentEnv: boolean }>(host, { title: 'Environment Variables', width: 500, height: 500 }, inner => {
 		const rows = Object.entries(runcMap(draft.values.env)).map(([name, value]) => ({ name, value }));
@@ -1380,6 +1388,7 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 	const editStep = (draft: RuncDraft, step: RunConfigurationStep): Promise<RunConfigurationStep | undefined> => {
 		if (step.kind === 'configuration') return choose('Choose Configuration to Run', async () => drafts.filter(item => item !== draft && item.type !== 'compound').map(item => ({ label: item.name, detail: runcLabel(item.type), value: item.id ?? item.key })))
 			.then(row => row ? { kind: 'configuration', id: row.value } : undefined);
+		if (step.kind === 'external') return Promise.resolve(actions.tools?.choose(step.tool)).then(tool => tool ? { kind: 'external', tool } : undefined);
 		const fields: Record<string, [string, string, string][]> = {
 			browser: [['url', 'URL', '']], npm: [['packageJson', 'package.json', 'file'], ['command', 'Command', ''], ['script', 'Scripts', ''], ['scriptArgs', 'Arguments', '']],
 			maven: [['workingDirectory', 'Working directory', 'folder'], ['command', 'Command line', '']], gradle: [['workingDirectory', 'Gradle project', 'folder'], ['command', 'Tasks and arguments', '']] };

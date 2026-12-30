@@ -26,6 +26,8 @@ export interface GitTreeRow {
 	badge?: string;
 	/** False for a row without a box in a tree with boxes. */
 	check?: boolean;
+	/** Only some of the rows below it are on. */
+	isMixed?: boolean;
 	/** A link after the text, as Resolve after Merge Conflicts in the Commit tool window. */
 	link?: { readonly text: string; run(): void };
 }
@@ -166,7 +168,7 @@ export function gitThrough<T>(chosen: readonly T[], all: readonly T[], ask: (fil
 }
 export function createGitTree(document: Document, options: {
 	label: string; many?: boolean; checks?: boolean; closed?: Set<string>; empty?: string;
-	select?(rows: GitTreeRow[], user: boolean): void; open?(row: GitTreeRow): void; check?(): void;
+	select?(rows: GitTreeRow[], user: boolean): void; open?(row: GitTreeRow): void; check?(row?: GitTreeRow): void;
 	menu?(rows: GitTreeRow[], point: { x: number; y: number }): void; key?(event: KeyboardEvent, rows: GitTreeRow[]): boolean;
 	load?(row: GitTreeRow): Promise<GitTreeRow[] | undefined>;
 	// A row with known rows below it was opened.
@@ -208,8 +210,8 @@ export function createGitTree(document: Document, options: {
 			line.append(twisty);
 			if (options.checks && row.check !== false) {
 				const box = gitPart(document, 'input', 'rb-gitw-check');
-				box.type = 'checkbox'; box.tabIndex = -1; box.checked = checked.has(row.key); box.setAttribute('aria-label', row.text);
-				box.addEventListener('change', () => { if (box.checked) checked.add(row.key); else checked.delete(row.key); options.check?.(); });
+				box.type = 'checkbox'; box.tabIndex = -1; box.checked = checked.has(row.key); box.indeterminate = row.isMixed === true; box.setAttribute('aria-label', row.text);
+				box.addEventListener('change', () => { if (box.checked) checked.add(row.key); else checked.delete(row.key); options.check?.(row); });
 				line.append(box);
 			}
 			if (row.icon) { const icon = gitPart(document, 'span', `rb-gitw-icon codicon codicon-${row.icon}`); if (row.color) icon.style.color = row.color; line.append(icon); }
@@ -337,7 +339,7 @@ export function createGitTree(document: Document, options: {
 		else if (event.key === 'ArrowRight' && current?.row.rows) { if (closed.has(current.row.key)) void toggle(current.row, true); else go(index + 1); }
 		else if (event.key === 'ArrowLeft' && current) { if (current.row.rows && !closed.has(current.row.key)) void toggle(current.row, false); else if (current.parent) pick(current.parent.key); }
 		else if (event.key === 'Enter' && current) { if (current.row.rows) void toggle(current.row); else options.open?.(current.row); }
-		else if (event.key === ' ' && options.checks && current && current.row.check !== false) { if (!checked.delete(current.row.key)) checked.add(current.row.key); draw(); options.check?.(); }
+		else if (event.key === ' ' && options.checks && current && current.row.check !== false) { if (!checked.delete(current.row.key)) checked.add(current.row.key); draw(); options.check?.(current.row); }
 		else if (event.key === 'ContextMenu' && current && options.menu) { const box = node.querySelector(`[data-key="${CSS.escape(lead)}"]`)!.getBoundingClientRect(); options.menu(picked(), { x: box.left + 40, y: box.bottom }); }
 		else return;
 		event.preventDefault(); event.stopPropagation();

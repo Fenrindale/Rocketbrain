@@ -98,13 +98,14 @@ test('a project file is read and written back as it was, with what is unknown he
     </extension>
     <method v="2">
       <option name="Make" enabled="true" />
-      <option name="ToolBeforeRunTask" enabled="true" actionId="Tool_x" />
+      <option name="ToolBeforeRunTask" enabled="true" actionId="Tool_Mine_x" />
+      <option name="OtherBeforeRunTask" enabled="true" target="x" />
     </method>
   </configuration>
 </component>`;
   const { rows: [found], unknown } = Xml.readFile(source, at);
   assert.deepEqual([found.type, found.name, found.folder, found.values.module, found.values.args, found.values.allowMultiple, unknown], ['application', 'Web & <one>', 'Servers', 'shop', '--port=1 "a b"', true, []]);
-  assert.deepEqual([found.values.workingDirectory, found.values.jre, found.values.steps], [path.join(root, 'web'), path.join(home, 'jdk'), [{ kind: 'build' }]]);
+  assert.deepEqual([found.values.workingDirectory, found.values.jre, found.values.steps], [path.join(root, 'web'), path.join(home, 'jdk'), [{ kind: 'build' }, { kind: 'external', tool: 'Tool_Mine_x' }]]);
   assert.equal(Xml.writeFile(found, at, source), source);
   assert.deepEqual(Xml.readFile(source.replace('type="Application"', 'type="Other"'), at), { rows: [], unknown: ['Web & <one>'] });
   assert.throws(() => Xml.readFile('<!DOCTYPE a [<!ENTITY b "c">]><component/>', at));

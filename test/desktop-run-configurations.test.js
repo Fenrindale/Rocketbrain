@@ -55,7 +55,7 @@ test('the field texts, the remote arguments and the option lists', () => {
   assert.deepEqual(runcOptionGroups('jar'), []);
 });
 
-async function open(t, { change = value => value, options = {} } = {}) {
+async function open(t, { change = value => value, options = {}, tools } = {}) {
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1100, height: 820 } }), errors = [];
@@ -63,7 +63,7 @@ async function open(t, { change = value => value, options = {} } = {}) {
   t.after(() => assert.deepEqual(errors, []));
   await page.setContent(`<style>body{margin:0;font:13px "Segoe UI"}${fs.readFileSync(path.join(workbenchDir, 'rocketbrainWorkbench.css'), 'utf8')}</style><button id="before">before</button><div class="monaco-workbench rb-workbench" style="height:800px"></div>`);
   await page.addScriptTag({ content: bundle({ format: 'iife', globalName: 'made' }) });
-  await page.evaluate(([model, options]) => {
+  await page.evaluate(([model, options, tools]) => {
     document.getElementById('before').focus();
     window.calls = []; window.model = model; window.saved = structuredClone(model.configurations); window.picked = 'D:\\work\\demo\\input.txt'; let count = 0;
     const element = (tag, name) => { const item = document.createElement(tag); item.className = name; return item; };
@@ -96,10 +96,11 @@ async function open(t, { change = value => value, options = {} } = {}) {
       },
       pick: async request => { calls.push(['pick', request]); return window.picked; },
       changed: () => calls.push(['changed']),
-      fail: message => calls.push(['fail', message])
+      fail: message => calls.push(['fail', message]),
+      ...tools && { tools: { name: action => tools[action] ?? action, choose: async action => { calls.push(['choose', action]); return window.tool; } } }
     };
     window.done = made.openRunConfigurationsDialog(host, actions, options);
-  }, [change(model()), options]);
+  }, [change(model()), options, tools]);
   await page.waitForFunction(() => document.querySelector('.rb-runc, .rb-runc-templates'));
   await page.waitForTimeout(220);
   const dialog = page.locator('.rb-runc');
@@ -237,6 +238,16 @@ test('Add New Configuration, Add Run Options, Before launch and the red mark', {
   assert.deepEqual(row.values.steps, [{ kind: 'build' }, { kind: 'configuration', id: 'echo' }]);
   assert.equal(await page.locator('.rb-runc-node[aria-selected=true]').innerText(), 'Unnamed');
   assert.deepEqual(await box(page.locator('.rb-runc-left')), await box(page.locator('.rb-runc-left')));
+});
+
+test('Run External tool asks for the tool and shows its group and name', { skip }, async t => {
+  const f = await open(t, { tools: { Tool_Mine_Say: 'Mine/Say', Tool_Mine_Two: 'Mine/Two' } }), { page, popup, choose, option, button, calls } = f, before = page.locator('.rb-runc-before'), chips = () => before.locator('.rb-runc-chip-text').allInnerTexts();
+  await button('Add New Configuration').click(); await choose('Application'); await button('Modify options').click(); await option('Add before launch task').click(); await page.keyboard.press('Escape');
+  const add = async () => { await before.getByRole('button', { name: 'Add' }).click(); assert.ok((await popup()).includes('Run External tool')); await choose('Run External tool'); };
+  // Cancel in the window of the tools adds nothing.
+  await add(); await page.waitForFunction(() => calls.some(call => call[0] === 'choose')); assert.deepEqual(await chips(), ['1. Build']);
+  await page.evaluate(() => { window.tool = 'Tool_Mine_Say'; }); await add(); await page.waitForFunction(() => document.querySelectorAll('.rb-runc-before .rb-runc-chip-text').length === 2); assert.deepEqual(await chips(), ['1. Build', "2. External tool 'Mine/Say'"]);
+  await button('Apply').click(); await page.waitForFunction(() => calls.some(call => call[0] === 'apply')); assert.deepEqual((await calls('apply'))[0][1].rows[0].values.steps, [{ kind: 'build' }, { kind: 'external', tool: 'Tool_Mine_Say' }]);
 });
 
 test('the environment, macros, folders, the templates and Run', { skip }, async t => {

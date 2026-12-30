@@ -121,6 +121,7 @@ import { connectFullTextSearch } from './rocketbrainFullTextSearch.js';
 import { connectRefactoring } from './rocketbrainRefactoring.js';
 import { connectLiveTemplates } from './rocketbrainLiveTemplates.js';
 import { connectMacros } from './rocketbrainMacros.js';
+import { connectExternalTools } from './rocketbrainExternalTools.js';
 import { connectStatusWidgets } from './rocketbrainStatusWidgets.js';
 import { backgroundJobs, connectMenuCommands } from './rocketbrainMenuCommands.js';
 import { asksPrograms, connectExitQuestion, exitProgramsKey, keepAsksPrograms } from './rocketbrainExitQuestion.js';
@@ -3190,6 +3191,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(connectIntentions({ ...shared, widgets: this.actionWidgets, isOpen: () => this.context.getContextKeyValue('codeActionMenuVisible') === true, hasProject: () => Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0, value: key => this.configuration.getValue(key), update: (key, value) => this.configuration.updateValue(key, value),
 			caret: () => { const at = (this.editors.activeTextEditorControl as ICodeEditor | undefined)?.getSelection?.(); return at?.isEmpty() ? at.getPosition() : undefined; },
 			model: () => { const control = this.editors.activeTextEditorControl as ICodeEditor | undefined, model = typeof control?.getModel === 'function' ? control.getModel() : undefined; return model && typeof model.getLanguageId === 'function' ? model : undefined; } }));
+		this.disposables.add(this.tools = connectExternalTools({ ...shared, dialogs: () => this.liveTemplatesHost().dialogs, configuration: this.configuration, changed: () => notifyMainMenuChanged([mainMenuId(toolsMenu)]) }));
 		const macroSign = { entry: undefined as { dispose(): void } | undefined };
 		this.disposables.add(connectMacros({ ...shared, dialogs: panes(), say: (severity, message) => void this.notifications.notify({ severity, message }),
 			// The sign stands after the encoding. A click stops the recording.
@@ -6875,6 +6877,7 @@ class RocketbrainWorkbench {
 	}
 
 	/** What the live templates need of the workbench, over the window and over Settings. */
+	private tools!: ReturnType<typeof connectExternalTools>;
 	private liveTemplatesHost() {
 		const dialogs: GitDialogHost = Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous), pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined),
 			menu: (point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); } });
@@ -9185,7 +9188,7 @@ class RocketbrainWorkbench {
 			execute: <T>(command: string, request?: unknown) => this.commands.executeCommand<T>(command, request) as Promise<T>,
 			pick: async ({ title, folder, path }) => (await fileDialog.showOpenDialog({ title, canSelectFiles: !folder, canSelectFolders: folder === true, canSelectMany: false, defaultUri: path ? URI.file(path) : undefined }))?.[0]?.fsPath,
 			changed: () => { void this.refreshHeaderWidgets(); },
-			fail: message => this.notifications.error(message)
+			fail: message => this.notifications.error(message), tools: this.tools
 		}, { ...options, database: this.currentMode() === 'database' });
 	}
 
@@ -16557,17 +16560,19 @@ class RocketbrainWorkbench {
 					if (field.lift && !fields[index + 1]?.inline) row.style.marginTop = `-${field.lift}px`;
 					continue;
 				}
-				if (field.liveTemplates) {
-					// The key that expands, the tree and the template under it (rocketbrainLiveTemplatesPage.ts). They stage the whole setting.
+				if (field.liveTemplates || field.externalTools) {
+					// Trees that stage the whole setting (rocketbrainLiveTemplatesPage.ts, rocketbrainExternalTools.ts).
 					const row = this.element('div', 'rb-settings-field'); row.dataset.kind = 'templates';
 					const draftKey = `${ConfigurationTarget.USER}:${field.key}`, saved = () => configuration.inspect<unknown>(field.key)?.userValue;
-					const templates = createLiveTemplates(this, { ...this.liveTemplatesHost(), state: liveTemplatesState,
+					const whole = {
 						value: () => { const draft = drafts.get(draftKey); return draft ? draft.value : saved(); },
-						stage: next => {
+						stage: (next: unknown) => {
 							if (JSON.stringify(next) === JSON.stringify(saved())) drafts.delete(draftKey);
 							else drafts.set(draftKey, { field, value: next as string, target: ConfigurationTarget.USER });
 							message = ''; updateFooter();
-						} });
+						} };
+					if (field.externalTools) { row.append(this.tools.page(whole)); container().append(row); continue; }
+					const templates = createLiveTemplates(this, { ...this.liveTemplatesHost(), state: liveTemplatesState, ...whole });
 					liveTemplatesPage?.dispose(); liveTemplatesPage = templates;
 					row.append(templates.element); container().append(templates.defaultRow, row); templates.attached();
 					continue;

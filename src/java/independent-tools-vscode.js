@@ -35,6 +35,9 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
     .registerRunConfigurations(vscode, { context, java, temporary: temporaryRuns, launch: () => contextLaunch, testing: () => testing, coverage: () => coverage }));
   // Work of other tools that shows in the Run tool window like a program.
   if (runs) java.runTask = options => runs.processes.run(options);
+  const externalTools = runs && register('External tools', () => require('./external-tools-vscode')
+    .registerExternalTools(vscode, { processes: runs.processes, root: () => runs.store.root(), projects: () => java.workbench?.getSnapshot?.().projects ?? [] }));
+  if (externalTools) java.externalTools = externalTools;
   if (runs) register('Javadoc reference', () => require('./javadoc-reference').registerJavadocReference(vscode, { context, java }));
   if (runs) java.requestRuns = () => ({ temporary: temporaryRuns, selection: runSelection, run: id => runs.runner.run(id) });
   if (runs) register('Run configuration dialog', () => require('./run-configuration-dialog-vscode')
@@ -93,7 +96,7 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
       .map(row => ({ name: row.name, mainClass: row.values?.mainClass, temporary: row.temporary === true })),
       onDidChangeConfigurations: listener => runs.store.onDidChange(listener) }));
 
-  const tools = { debugWindow, coverage, temporaryRuns, runSelection, runs, runWidget, fx, inspections, sourceAnalysis,
+  const tools = { debugWindow, coverage, temporaryRuns, runSelection, runs, externalTools, runWidget, fx, inspections, sourceAnalysis,
     jvmDiagnostics, navigation, editing, utilities, springRegistration,
     springProjects, testing, testRunner, projectTests, projectMains, contextLaunch };
   registrations.set(context, tools);

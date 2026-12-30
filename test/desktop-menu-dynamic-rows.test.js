@@ -39,6 +39,25 @@ test('Run > Test History lists the earlier runs, the newest first', async () => 
   nameTestHistoryRows(() => []); assert.deepEqual(titles(spec, sub), ['Nothing here']);
 });
 
+test('the external tools stand in a submenu for each group, where the originals have them', async () => {
+  const { spec, nameExternalTools } = await load(), places = [['tools', 'java'], ...['editorContext', 'tabContext', 'treeContext'].flatMap(menu => [[menu, 'java'], [menu, 'database']])], plain = places.map(([menu, mode]) => titles(spec, menu, mode)), tool = (id, enabled = true) => ({ id, name: id.toUpperCase(), enabled });
+  nameExternalTools(() => [{ name: 'Mine', tools: [tool('a'), tool('b', false), tool('c')] }, { name: 'Off', tools: [tool('d', false)] }]);
+  for (const [at, [menu, mode]] of places.entries()) {
+    // The files have Compare With… for a file and for a folder, and the tools with each.
+    const all = titles(spec, menu, mode), rows = all.filter((title, index) => title !== all[index - 1]), from = rows.indexOf('Mine'), sets = menu === 'treeContext' ? all.filter(title => title === 'Compare With…').length : 1; assert.deepEqual(['Mine', 'Off'].map(name => all.filter(title => title === name).length), [sets, sets]);
+    const beside = menu === 'tools' ? rows[from - 1] : menu === 'treeContext' ? rows.slice(0, from).findLast(title => /^Compare /u.test(title)) : rows[from + 2]; assert.equal(rows[from + 1], 'Off');
+    assert.match(beside, { tools: /^XML Actions$/u, editorContext: /^Compare with Clipboard$/u, tabContext: /^Rename File…$/u, treeContext: /^Compare/u }[menu], `${menu} ${mode}`);
+    assert.deepEqual(all.filter(title => title !== 'Mine' && title !== 'Off'), plain[at], `${menu} ${mode}`);
+    // In the files they are a part of their own.
+    const items = spec.items(menu, mode), mine = items.find(item => item.title === 'Mine'), others = items.filter(item => item.group === mine.group && !['Mine', 'Off'].includes(item.command?.title ?? item.title)); if (menu === 'treeContext') assert.equal(others.length, 0); else assert.ok(others.length > 0, menu);
+    const off = items.find(item => item.command?.title === 'Off'); assert.match(off.command.id, /unavailable/iu); assert.equal(off.command.precondition.evaluate({ getValue: () => true }), false);
+    assert.deepEqual(spec.items(mine.submenu, mode).map(item => [item.command.id, item.command.title]), [['externalTool.a', 'A'], ['externalTool.c', 'C']]);
+  }
+  // DataGrip has none in its main menu, and without tools nothing is there.
+  for (const menu of ['file', 'edit', 'view', 'navigate', 'code', 'refactor', 'run', 'window', 'help']) assert.ok(!(spec.items(menu, 'database') ?? []).some(item => item.title === 'Mine'), menu);
+  nameExternalTools(() => []); assert.deepEqual(places.map(([menu, mode]) => titles(spec, menu, mode)), plain);
+});
+
 test('one\'s own migration maps stand under those that come with the app', async () => {
   const { spec, nameMigrationRows } = await load(), refactor = spec.items('refactor', 'java'), sub = refactor.find(item => /^Migrate Packages and Classes/u.test(item.title))?.submenu; assert.ok(sub);
   const plain = titles(spec, sub); nameMigrationRows(() => ['Shop to Store']); assert.ok(titles(spec, sub).includes('Shop to Store')); assert.equal(titles(spec, sub).length, plain.length + 1);
