@@ -9,3 +9,7 @@ Java 모드의 **Project**에서 옮길 클래스 하나를 선택하고 `F6`을
 ## 검증
 
 격리한 IntelliJ IDEA 2026.3의 Project 트리에서 `shop.Parcel`을 선택하고 `F6`으로 이동 창을 열었다. `shop.Order`를 고른 뒤 미리 보기에서 세 파일의 참조 여섯 곳을 확인했다. 적용 후 `Parcel.java`가 삭제되고 `Order` 안에 `public static final class Parcel`이 추가됐다. 외부 두 파일의 생성자·반환형·필드·매개변수와 import 변경도 확인했다.
+
+## 설치본 확인
+
+이 버전은 0.536.0과 함께 묶어 공개한다. [Windows x64 빌드 52702517295](https://github.com/Fenrindale/Rocketbrain/actions/runs/52702517295)를 격리 설치해 **17건**을 확인했다. 다른 파일이 열린 상태에서 **Project**의 선택을 쓰는지, 세 파일의 참조 여섯 개를 보여 주는 **Preview**, 취소, 적용과 실행, `Ctrl+Z`로 네 파일을 되돌리는 것을 검사했다.
