@@ -1426,6 +1426,9 @@ class MysqlService {
       target = result;
       const finish = error => {
         if (finished) return;
+        // MySQL can finish EXPLAIN ANALYZE with a partial TREE and a normal
+        // end packet after KILL QUERY. The deadline still applies to it.
+        error ??= active.ending;
         finished = true; clearTimeout(timer);
         if (session.active === active) session.active = null;
         try { reportOutcome?.(outcomeOf(error && (error.code || true), result.truncated)); } catch { /* Recording is independent of the query. */ }
@@ -1443,13 +1446,14 @@ class MysqlService {
           resolve(result);
         }
       };
-      const active = { mayWrite, isSchemaRead: activity?.category === 'metadata' && Boolean(onRows), abort: finish };
+      const active = { mayWrite, isSchemaRead: activity?.category === 'metadata' && Boolean(onRows), plan: activity?.plan === true, abort: finish };
       session.active = active;
       const lose = () => this._lose(session, fail('ROCKETBRAIN_TIMEOUT', 'The query exceeded ' + timeoutMs + ' ms. Its server session was closed; reconnect explicitly.'));
       // Others ask on the metadata session too, and a session of the user holds a transaction and temporary tables. A late question about the
       // catalog ends there alone. The two minutes of a whole schema are another matter: its connection is given up, unless it is the user's.
-      const isKept = activity?.category === 'metadata' && (this._sessions.get(session.id) === session || session === this._metadataSession && !onRows);
+      const isKept = active.plan || activity?.category === 'metadata' && (this._sessions.get(session.id) === session || session === this._metadataSession && !onRows);
       const timer = setTimeout(() => {
+        if (active.ending) return;
         if (!isKept) { lose(); return; }
         active.ending = fail('ROCKETBRAIN_TIMEOUT', 'The query exceeded ' + timeoutMs + ' ms.');
         void this._interrupt(session, active, lose);
@@ -1708,7 +1712,8 @@ class MysqlService {
   async cancel(id = 'default') {
     const session = this._session(id);
     session.cancellationVersion++;
-    if (session.active) this._lose(session, fail('ROCKETBRAIN_CANCELLED', 'Cancellation requested. The connection was closed; the server outcome is unconfirmed. Reconnect explicitly.'), Boolean(session.active.mayWrite));
+    if (session.cancelPlan) session.cancelPlan();
+    else if (session.active) this._lose(session, fail('ROCKETBRAIN_CANCELLED', 'Cancellation requested. The connection was closed; the server outcome is unconfirmed. Reconnect explicitly.'), Boolean(session.active.mayWrite));
     return this._state(session);
   }
   async reconnect(id = 'default') {
@@ -1919,10 +1924,86 @@ class MysqlService {
     return require('./sql-routine-argument-metadata').readRoutineArgumentTypes(
       (sql, bindings) => this._metadataQuery(sql, bindings), target);
   }
-  async explainQueryPlan(sql, { assertCurrent, format = 'json' } = {}) {
+  // A managed console may be using a different schema or a temporary table.
+  // Keep its physical connection throughout the capture. START TRANSACTION
+  // commits any existing transaction, so check the server status first.
+  _consolePlan(sql, { sessionId, expectedConnectionId, expectedDatabase, expectedSchemaRevision,
+    cancellation, assertCurrent, confirmed, format = 'json', operationsTree }, measured) {
+    const { explainSql, measuredSql, normalizePlan, consoleTree } = require('./explain-plan');
+    if (measured && confirmed !== true) throw Error('Approve execution of the selected SQL before measuring it.');
+    if (!sessionId || !Number.isSafeInteger(expectedConnectionId) || expectedConnectionId <= 0 ||
+        !expectedDatabase || !Number.isSafeInteger(expectedSchemaRevision)) throw Error('Choose a connected SQL console to inspect the query plan.');
+    const session = this._session(sessionId), connection = session.connection;
+    return this._enqueue(session, async () => {
+      let stopped, subscription;
+      const check = () => {
+        if (stopped || cancellation?.isCancellationRequested) throw fail('ROCKETBRAIN_CANCELLED', 'The query plan was cancelled.');
+        if (!connection || !session.connected || session.needsReconnect || session.outcomeUnknown || session.connection !== connection ||
+            this._sessions.get(sessionId) !== session || session.connectionId !== expectedConnectionId ||
+            session.database !== expectedDatabase || session.schemaRevision !== expectedSchemaRevision) {
+          throw Error('The console connection or schema changed. Choose the statement again.');
+        }
+        assertCurrent?.();
+      };
+      const stop = () => {
+        stopped = true;
+        const { active } = session;
+        if (!active?.plan || active.ending) return;
+        active.ending = fail('ROCKETBRAIN_CANCELLED', 'The query plan was cancelled.');
+        void this._interrupt(session, active, () => this._lose(session, active.ending));
+      };
+      check();
+      session.cancelPlan = stop;
+      try {
+        subscription = cancellation?.onCancellationRequested?.(stop);
+        check();
+        const { sqlMode, dialect: engine, serverVersion: version, serverConnectionId } = await this._scriptContext(session);
+        check();
+        if (serverConnectionId !== String(expectedConnectionId)) throw Error('The console connection changed. Choose the statement again.');
+        if (session.inTransaction !== false) throw Error('Finish the current console transaction before inspecting a query plan.');
+        if (engine !== 'mysql' && format === 'tree') throw Error('MySQL TREE text requires MySQL.');
+        const [major, minor, patch] = version.split('.').map(part => parseInt(part, 10));
+        const tree = engine === 'mysql' && (measured || format === 'tree' || operationsTree &&
+          (major > 8 || major === 8 && (minor > 0 || minor === 0 && patch >= 16)));
+        const output = tree ? 'tree' : 'json';
+        const statement = measured ? measuredSql(sql, sqlMode, engine) : explainSql(sql, sqlMode, output);
+        let report;
+        const begun = await this._control(session, 'START TRANSACTION READ ONLY');
+        try {
+          this._observe(session, begun);
+          if (!session.inTransaction) throw Error('The server did not open the read-only transaction for the query plan.');
+          check();
+          const result = await this._stream(session, statement, [], { maxRows: 1, timeoutMs: 10000 }, false,
+            { category: 'query', operation: measured && engine === 'mariadb' ? 'ANALYZE' : 'EXPLAIN', plan: true, sqlMode });
+          check();
+          if (result.truncated || result.more || result.rows.length !== 1 || result.rows[0].length !== 1) throw Error('Expected one complete query plan.');
+          const plan = { raw: result.rows[0][0], engine, version, database: expectedDatabase, measured, format: output };
+          report = tree && operationsTree ? consoleTree(plan) : normalizePlan(plan);
+        } finally {
+          if (session.connected && session.connection === connection) {
+            try {
+              this._observe(session, await this._control(session, 'ROLLBACK'));
+              if (session.inTransaction) throw Error('Could not close the read-only query plan transaction.');
+            } catch (error) {
+              this._lose(session, error);
+              throw error;
+            }
+          }
+        }
+        check();
+        return report;
+      } finally {
+        delete session.cancelPlan;
+        subscription?.dispose();
+      }
+    });
+  }
+  async explainQueryPlan(sql, options = {}) {
+    const { assertCurrent, format = 'json' } = options;
     const { explainSql, normalizePlan } = require('./explain-plan');
     // Detect unsafe or ambiguous input before opening an introspection session.
     explainSql(sql, undefined, format);
+    if (options.sessionId !== undefined || options.expectedConnectionId !== undefined) return this._consolePlan(sql, options, false);
     const context = await this._metadataQuery('SELECT VERSION(), DATABASE(), @@SESSION.sql_mode');
     const [version, database, mode] = context.rows[0] ?? [];
     if (typeof version !== 'string' || typeof database !== 'string' || typeof mode !== 'string') {
@@ -1985,9 +2066,11 @@ class MysqlService {
       }
     }, { guard, signal });
   }
-  async measureQueryPlan(sql, { assertCurrent, cancellation } = {}) {
+  async measureQueryPlan(sql, options = {}) {
+    const { assertCurrent, cancellation } = options;
     const { validatePlanQuery, measuredSql, normalizePlan } = require('./explain-plan');
     validatePlanQuery(sql, undefined, { measured: true });
+    if (options.sessionId !== undefined || options.expectedConnectionId !== undefined) return this._consolePlan(sql, options, true);
     this._assertOpen();
     if (this._measurementSession) throw Error('Wait for the current query measurement.');
     const session = newSession('query-measurement', true, this._options.database);

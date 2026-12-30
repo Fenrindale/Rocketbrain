@@ -1781,7 +1781,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     return { kind: 'profile', sourceUri: document.uri.toString(), sourceVersion: document.version, sessionId: binding.id,
       connectionEpoch: binding.epoch, connectionId: session.connectionId, profileId: record.profile.id,
-      key: record.routeKey, label: record.label, database: session.database,
+      key: record.routeKey, label: record.label, database: session.database, schemaRevision: session.schemaRevision,
       ...(['postgresql', 'sqlite'].includes(record.db.engine) && { dialect: record.db.engine }) };
   }
   function sameExplainTarget(target, current) {
@@ -1789,7 +1789,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       target.sourceVersion === current.sourceVersion && target.dialect === current.dialect &&
       target.sessionId === current.sessionId && target.connectionEpoch === current.connectionEpoch &&
       target.connectionId === current.connectionId && target.profileId === current.profileId &&
-      target.key === current.key && target.database === current.database;
+      target.key === current.key && target.database === current.database && target.schemaRevision === current.schemaRevision;
   }
   // A console that ran one of these may see other tables and columns afterwards.
   // What stands before the first word is a pattern of its own with nothing behind it, so nothing in it is tried a second way: together with
@@ -3537,7 +3537,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if (!Number.isSafeInteger(count) || count < 0) throw Error('The server did not return a row count.');
       return count;
     },
-    async explainQueryPlan(sql, { cancellation, beforeDispatch, format, sourceDocument, target } = {}) {
+    async explainQueryPlan(sql, { cancellation, beforeDispatch, format, sourceDocument, target, operationsTree } = {}) {
       if (target?.kind === 'profile') {
         if (!sourceDocument) throw Error('The dedicated plan source is missing. Select the query again.');
         const current = () => {
@@ -3550,12 +3550,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         current();
         return withSession(target.sessionId, async (id, db) => {
           if (profileSessions.get(id)?.db !== db) throw Error('The dedicated profile connection changed. Explain the query again.');
-          // A SQLite file is one database: its console has no other schema to be in.
-          if (target.database !== profileSessions.get(id)?.profile.database && profileSessions.get(id)?.dialect !== 'sqlite') {
+          if (!(db instanceof MysqlService) && target.database !== profileSessions.get(id)?.profile.database && profileSessions.get(id)?.dialect !== 'sqlite') {
             throw Error('Visual EXPLAIN for a non-introspected console schema is not available yet.');
           }
           current();
-          const plan = await db.explainQueryPlan(sql, { format, assertCurrent: current, cancellation, sessionId: id, expectedConnectionId: target.connectionId });
+          const plan = await db.explainQueryPlan(sql, { format, assertCurrent: current, cancellation, sessionId: id, expectedConnectionId: target.connectionId,
+            expectedDatabase: target.database, expectedSchemaRevision: target.schemaRevision, operationsTree });
           current();
           return plan;
         });
@@ -3599,11 +3599,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         current();
         return withSession(target.sessionId, async (id, db) => {
           if (profileSessions.get(id)?.db !== db) throw Error('The dedicated profile connection changed. Review the query again.');
-          if (target.database !== profileSessions.get(id)?.profile.database) {
+          if (!(db instanceof MysqlService) && target.database !== profileSessions.get(id)?.profile.database) {
             throw Error('Measured plans for a non-introspected console schema are not available yet.');
           }
           current();
-          const plan = await db.measureQueryPlan(sql, { assertCurrent: current, cancellation, confirmed, sessionId: id, expectedConnectionId: target.connectionId });
+          const plan = await db.measureQueryPlan(sql, { assertCurrent: current, cancellation, confirmed, sessionId: id, expectedConnectionId: target.connectionId,
+            expectedDatabase: target.database, expectedSchemaRevision: target.schemaRevision, operationsTree: true });
           current();
           return plan;
         });

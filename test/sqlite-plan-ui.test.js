@@ -105,6 +105,30 @@ test('H2 EXPLAIN displays one multiline PLAN cell and ordinary results keep sing
   }
 });
 
+test('MySQL console TREE uses the original estimates, timings, properties and EXPLAIN cell', { skip: runtime.skip, timeout: 45000 }, async t => {
+  const { consoleTree } = require('../src/db/explain-plan');
+  const { page, results, sent } = await output(t);
+  for (const measured of [false, true, false]) {
+    const suffix = '  (cost=0.45 rows=2)' + (measured ? ' (actual time=0.12..0.34 rows=2 loops=1)' : '');
+    const raw = `-> Sort: shelf.title${suffix}\n    -> Filter: (shelf.id > 1)${suffix}\n        -> Table scan on shelf${suffix}\n`;
+    const plan = consoleTree({ raw, measured, engine: 'mysql', version: '8.4', database: 'books', format: 'tree' });
+    await results.publishQueryPlan(plan, { clientLabel: 'library' });
+    await sent();
+    await page.locator('#database-plan-operations').waitFor();
+    const headings = await page.locator('.database-plan-table-header span').allTextContents();
+    assert.deepEqual(headings, measured ? ['Operation', 'Params', 'Rows', 'Actual Rows', 'Total Cost', 'Actual Total Time', 'Startup Cost', 'Actual Startup Time', 'Raw Desc'] :
+      ['Operation', 'Params', 'Rows', 'Total Cost', 'Startup Cost', 'Raw Desc']);
+    const rows = page.locator('#database-plan-tree li');
+    assert.equal(await rows.count(), 4);
+    assert.deepEqual(await rows.last().locator(':scope > span').allTextContents(),
+      ['Full Scan (Table scan)', 'table: shelf;', '2', ...measured ? ['2', '0.45', '0.34', '', '0.12'] : ['0.45', ''], '']);
+    await rows.last().click();
+    assert.match(await page.locator('#database-plan-details').textContent(), /Tableshelf/);
+    await page.locator('#database-plan-raw-toggle').click();
+    assert.equal(await page.locator('#database-plan-raw').textContent(), `EXPLAIN\n${raw}`);
+  }
+});
+
 test('PostgreSQL Query Plan switches estimated and measured columns and preserves long Raw lines', { skip: runtime.skip, timeout: 45000 }, async t => {
   const { consolePlan } = require('../src/db/postgresql-console-plan');
   const { page, results, sent } = await output(t);

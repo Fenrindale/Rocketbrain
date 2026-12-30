@@ -163,10 +163,18 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
           assert.ok(initialSchema.available.includes(auxiliarySchema));
           assert.ok(!initialSchema.available.includes(hiddenSchema),
             'the selector must omit schemas that this profile cannot see');
+          const originalPlan = shell.api.captureExplainTarget(document);
           const auxiliary = await shell.run('rocketbrain.consoleToolbar.setSchema', {
             resource: address, observed: initialSchema, schema: auxiliarySchema
           });
           assert.equal(auxiliary.database, auxiliarySchema);
+          const moved = shell.api.captureExplainTarget(document);
+          const inAuxiliary = await shell.api.explainQueryPlan('SELECT 1',
+            { sourceDocument: document, target: moved, operationsTree: true });
+          assert.equal(inAuxiliary.database, auxiliarySchema);
+          const measuredInAuxiliary = await shell.api.measureQueryPlan('SELECT 1',
+            { sourceDocument: document, target: moved, confirmed: true });
+          assert.equal(measuredInAuxiliary.database, auxiliarySchema);
           const auxiliaryResultId = await shell.run('rocketbrain.runQuery');
           assert.deepEqual(shell.api.results().find(row => row.id === auxiliaryResultId)?.result?.rows,
             [[auxiliarySchema]]);
@@ -176,6 +184,11 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
             resource: address, observed: auxiliaryObserved, schema: fixture.config.database
           });
           assert.equal(backToProfile.database, fixture.config.database);
+          await assert.rejects(shell.api.explainQueryPlan('SELECT 1',
+            { sourceDocument: document, target: originalPlan }), /dedicated profile connection changed/,
+            'returning to the original schema must not revive a previously selected plan');
+          await assert.rejects(shell.api.explainQueryPlan('SELECT 1',
+            { sourceDocument: document, target: moved }), /dedicated profile connection changed/);
           assert.throws(baseResolve.assertCurrent, /bound database session changed/,
             'returning to the same schema must not revive a catalog frame captured before the switch');
           assert.throws(duplicateBase.assertCurrent, /bound database session changed/,
@@ -344,6 +357,40 @@ test('two managed consoles explain only their own MySQL and MariaDB profiles', {
       assert.equal(measured.engine, index ? 'mariadb' : 'mysql');
       assert.equal(measured.database, configs[index].database);
       assert.equal(measured.measured, true);
+      // A separate connection cannot see the temporary table. Give the
+      // same name a different column on each console.
+      const field = index ? 'maria_id' : 'mysql_id';
+      const editor = await shell.vscode.window.showTextDocument(entry.document);
+      entry.document.text = `CREATE TEMPORARY TABLE plan_local AS SELECT 1 AS ${field} UNION ALL SELECT 2;`;
+      entry.document.version++;
+      editor.selection = { isEmpty: true, active: 0, start: 0, end: 0 };
+      const created = await shell.run('rocketbrain.runQuery');
+      const creation = api.results().find(row => row.id === created);
+      assert.ok(creation?.result, creation?.error || 'Temporary table creation failed');
+      entry.document.text = `SELECT ${field} FROM plan_local ORDER BY ${field};`;
+      entry.document.version++;
+      entry.target = api.captureExplainTarget(entry.document);
+      const options = { sourceDocument: entry.document, target: entry.target, operationsTree: true };
+      const local = await api.explainQueryPlan(entry.document.text, options);
+      const actual = await api.measureQueryPlan(entry.document.text, { ...options, confirmed: true });
+      for (const report of [local, actual]) {
+        assert.equal(report.engine, index ? 'mariadb' : 'mysql');
+        assert.match(report.raw, /plan_local/i);
+        if (!index) {
+          assert.equal(report.nodes[0].name, 'Select');
+          assert.ok(report.nodes.some(n => n.params?.includes('plan_local')));
+        }
+      }
+      const after = api.captureExplainTarget(entry.document);
+      assert.equal(after.connectionId, entry.target.connectionId);
+      assert.equal(api.sessions().find(row => row.id === after.sessionId).inTransaction, false);
+      const listed = await shell.run('rocketbrain.runQuery');
+      const listedRows = api.results().find(row => row.id === listed)?.result?.rows;
+      // A UNION of integer constants can produce BIGINT, read losslessly as text.
+      assert.deepEqual(listedRows?.map(row => row.map(String)), [['1'], ['2']]);
+      entry.document.text = 'SELECT DATABASE() AS current_schema;\n';
+      entry.document.version++;
+      entry.target = api.captureExplainTarget(entry.document);
     }
     shell.vscode.window.withProgress = async (_options, run) => run({}, { isCancellationRequested: false });
     let webviewOpened = 0;

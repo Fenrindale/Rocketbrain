@@ -13,6 +13,7 @@ const { workstation } = require('./sql-file-profiles-host');
 const { startFixture } = require('../scripts/integration-db');
 
 class Tree {
+  onDidDraw() { return { dispose() {} }; }
   setScopes() {}
   constructor() { this.onDidChangeTreeData = () => ({ dispose() {} }); this.options = {}; this.viewMode = 'project'; }
   refresh() {} dispose() {} restoreState() {} setActivateCommand() {}

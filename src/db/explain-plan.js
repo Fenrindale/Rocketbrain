@@ -87,7 +87,7 @@ const numeric = '([+-]?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?)';
 const actualSuffix = new RegExp('\\s+\\(actual time=' + numeric + '\\.\\.' + numeric + ' rows=' + numeric + ' loops=' + numeric + '\\)$');
 const estimateSuffix = new RegExp('\\s+\\(cost=' + numeric + ' rows=' + numeric + '\\)$');
 
-function mysqlMeasuredTree(identity) {
+function mysqlTree(identity) {
   const nodes = [], rootIds = [], warnings = [], parents = [];
   let omitted = false;
   for (const line of identity.raw.split(/\r?\n/)) {
@@ -118,8 +118,46 @@ function mysqlMeasuredTree(identity) {
     parents.push({ indent, id });
   }
   if (omitted) warnings.push('Some server text is available only in the original TREE output.');
-  if (!nodes.some(node => node.actual.length)) warnings.push('No iterator timing or row statistics were decoded. Inspect the original TREE output.');
+  if (identity.measured && !nodes.some(node => node.actual.length)) warnings.push('No iterator timing or row statistics were decoded. Inspect the original TREE output.');
   return { ...identity, nodes, rootIds, warnings };
+}
+
+// The console displays both kinds of MySQL TREE output as an Operations Tree.
+// Keep the iterator spelling, numbers and every line of the one server result
+// for Raw. Headings not recognized here stay intact in the Operation column.
+function consoleTree(input) {
+  const validated = normalizePlan(input);
+  if (validated.engine !== 'mysql' || validated.format !== 'tree') return validated;
+  const report = validated.measured ? validated : mysqlTree(validated);
+  report.rawTable = { columns: ['EXPLAIN'], rows: [[report.raw]] };
+  const property = (label, value) => ({ label, value });
+  const root = { id: 'select', parentId: null, depth: 0, name: 'Select', kind: 'select',
+    tags: [], expressions: [], costs: [], rows: [], actual: [], properties: [property('Operation', 'select')] };
+  if (report.nodes.length >= MAX_NODES) {
+    report.nodes.length = MAX_NODES - 1;
+    report.warnings.push('Additional operations are in the original TREE output.');
+  }
+  for (const item of report.nodes) {
+    item.parentId ??= root.id;
+    item.depth++;
+    const detail = /^(Sort|Filter|Limit|Aggregate|Group aggregate): (.+)$/i.exec(item.name);
+    const scan = /^(Table scan|Index scan|Index lookup|Single-row index lookup|Covering index scan|Index range scan) on (\S+)(?: using (\S+))?(.*)$/i.exec(item.name);
+    const properties = [property('Operation', item.name)];
+    if (detail) {
+      item.name = detail[1];
+      item.desc = detail[2];
+    } else if (scan) {
+      item.name = /^Table scan$/i.test(scan[1]) ? 'Full Scan (Table scan)' : scan[1];
+      item.params = `table: ${scan[2]};` + (scan[3] ? ` index: ${scan[3]};` : '');
+      item.desc = scan[4].trim();
+      properties.push(property('Table', scan[2]));
+      if (scan[3]) properties.push(property('Index', scan[3]));
+    }
+    item.properties = [...properties, ...item.rows, ...item.costs, ...item.actual, ...item.tags];
+  }
+  report.nodes.unshift(root);
+  report.rootIds = [root.id];
+  return report;
 }
 
 function normalizePlan({ raw, engine, version, database, format = 'json', measured = false }) {
@@ -127,7 +165,7 @@ function normalizePlan({ raw, engine, version, database, format = 'json', measur
     throw Error('Visual EXPLAIN accepts plans up to 512 KiB. Narrow the query and try again.');
   }
   const identity = { raw, engine, version, database, format, ...(measured ? { measured: true } : {}) };
-  if (format === 'tree') return measured ? mysqlMeasuredTree(identity) : identity;
+  if (format === 'tree') return measured ? mysqlTree(identity) : identity;
   const base = { ...identity, nodes: [], rootIds: [], warnings: [] };
   let document;
   try { document = parseExact(raw); }
@@ -225,4 +263,4 @@ function comparePlans(left, right, decisions) {
     counts: Object.fromEntries(['same', 'changed', 'removed', 'added'].map(state => [state, rows.filter(row => row.state === state).length])) };
 }
 
-module.exports = { MAX_PLAN_BYTES, explainSql, measuredSql, validatePlanQuery, normalizePlan, comparePlans, comparablePlans, parseExact };
+module.exports = { MAX_PLAN_BYTES, explainSql, measuredSql, validatePlanQuery, normalizePlan, consoleTree, comparePlans, comparablePlans, parseExact };

@@ -2011,13 +2011,19 @@
   }
   function renderPlanTree(plan, state) {
     const tree = $('database-plan-tree');
-    const postgres = plan?.engine === 'postgresql';
+    const mysqlTree = plan?.engine === 'mysql' && plan.rawTable?.columns?.[0] === 'EXPLAIN';
+    const costs = plan?.engine === 'postgresql' || mysqlTree;
     const table = $('database-plan-table');
     const estimate = [['rows', 'estimated_rows', 'Rows'], ['costs', 'estimated_total_cost', 'Total Cost'], ['costs', 'estimated_first_row_cost', 'Startup Cost']];
     const measured = [['actual', 'actual_rows', 'Actual Rows'], ['actual', 'actual_total_time', 'Actual Total Time'], ['actual', 'actual_startup_time', 'Actual Startup Time']];
-    const metrics = postgres ? estimate.flatMap((column, index) => plan.measured ? [column, measured[index]] : [column]) : [estimate[0], measured[0]];
-    table.classList.toggle('database-plan-postgres', postgres);
-    table.classList.toggle('database-plan-measured', postgres && plan.measured);
+    if (mysqlTree) {
+      estimate[1][1] = 'cost';
+      measured[1][1] = 'last_ms';
+      measured[2][1] = 'first_ms';
+    }
+    const metrics = costs ? estimate.flatMap((column, index) => plan.measured ? [column, measured[index]] : [column]) : [estimate[0], measured[0]];
+    table.classList.toggle('database-plan-postgres', costs);
+    table.classList.toggle('database-plan-measured', costs && plan.measured);
     table.querySelector('.database-plan-table-header').replaceChildren(...['Operation', 'Params', ...metrics.map(([, , label]) => label), 'Raw Desc'].map(label => {
       const cell = document.createElement('span');
       cell.setAttribute('role', 'columnheader');
@@ -2088,7 +2094,7 @@
         ...planMetrics(node.expressions)].map(metric => `${metric.label}: ${metric.value}`).join(' · ');
       // A SQLite plan has no row counts: its table has Operation, Params and Raw Desc only.
       if (plan.engine === 'sqlite') item.append(operation, planCell(params, params), planCell(description, description));
-      else if (postgres) item.append(operation, planCell(params, params),
+      else if (costs) item.append(operation, planCell(params, params),
         ...metrics.map(([group, key, title]) => planCell(planMetric(node[group], [key])?.value, title)), planCell(description, description));
       else item.append(operation, planCell(params, params), planCell(rows?.value, rows?.label),
         planCell(actual?.value, actual?.label), planCell(description, description));

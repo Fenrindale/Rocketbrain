@@ -76,7 +76,7 @@ function registerExplainPlans(context, vscode, { database, outputOnly: lowerOnly
         left.sourceVersion === right.sourceVersion && left.dialect === right.dialect &&
         left.sessionId === right.sessionId && left.connectionEpoch === right.connectionEpoch &&
         left.connectionId === right.connectionId && left.profileId === right.profileId &&
-        left.key === right.key && left.database === right.database;
+        left.key === right.key && left.database === right.database && left.schemaRevision === right.schemaRevision;
     }
     return left?.connectionEpoch === right?.connectionEpoch && left?.key === right?.key;
   }
@@ -175,7 +175,7 @@ function registerExplainPlans(context, vscode, { database, outputOnly: lowerOnly
         ? await database.measureQueryPlan(source.sql, { confirmed: true, cancellation,
           beforeDispatch: unchanged, sourceDocument: source.document, target })
         : await database.explainQueryPlan(source.sql,
-          { cancellation, beforeDispatch: unchanged, sourceDocument: source.document, target });
+          { cancellation, beforeDispatch: unchanged, sourceDocument: source.document, target, operationsTree: outputOnly });
       unchanged();
       const id = randomUUID();
       if (outputOnly) {
