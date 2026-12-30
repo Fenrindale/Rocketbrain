@@ -23,6 +23,7 @@ const TOOLBAR_KEY = 'rocketbrain.db.sqlFileToolbar';
 // True while the active editor is one of those files: Ctrl+Enter there asks for a data source (attach-data-source-vscode.js).
 const TOOLBAR_ACTIVE_KEY = 'rocketbrain.db.sqlFileToolbarActive';
 const TOOLBAR_DIALECT = 'rocketbrain.db.sqlFileToolbar.dialect';
+const PLAYGROUNDS = 'rocketbrain.db.sqlFilePlaygrounds', RESOLVE = 'rocketbrain.db.sqlFileToolbar.setResolveMode';
 const SETTINGS_ROW = 'rocketbrain.sqlDialects.settings';
 const fileOf = folder => path.join(folder, '.idea', 'sqldialects.xml');
 /**
@@ -59,13 +60,53 @@ function isDialectQuiet(document) {
 const registered = new WeakMap(), dialectsOf = vscode => registered.get(vscode);
 
 function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined, readFile = file => fs.readFile(file, 'utf8'), writeFile = (file, text) => fs.writeFile(file, text, 'utf8'),
-  makeFolder = folder => fs.mkdir(folder, { recursive: true }), database } = {}) {
+  makeFolder = folder => fs.mkdir(folder, { recursive: true }), database, workspaceState } = {}) {
   const mappings = new Map(), subscriptions = [], listeners = new Set(), quiet = new Map();
   let banners = 0, told = '[]', disposed = false, loading = Promise.resolve(), sent = '[]', bannerSent = '[]', toolbarSent = '{}', activeSent = false;
   const folders = () => (vscode.workspace.workspaceFolders ?? []).filter(folder => folder.uri.scheme === 'file').map(folder => folder.uri.fsPath);
   const settings = dialectSettings(vscode, () => !disposed && getMode?.() === 'datagrip', reload);
   let fallback = globalDialect(vscode);
   const comparePath = relative => process.platform === 'win32' ? relative.toLowerCase() : relative;
+  // This is a workspace preference, independent of both the dialect XML and the data source's console mode.
+  const saved = workspaceState?.get?.(PLAYGROUNDS);
+  let playgrounds = new Set(Array.isArray(saved) ? saved.slice(-2000).filter(id => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id)) : []);
+  let modesSent = '[]', writingMode = false, revision = 0;
+  const fileKey = uri => require('node:crypto').createHash('sha256').update(comparePath(uri.fsPath)).digest('hex');
+  function resolveMode(document) {
+    if (disposed || !vscode.workspace.isTrusted || getMode?.() !== 'datagrip' || document?.isClosed ||
+      document?.uri?.scheme !== 'file' || document.languageId !== 'sql') return undefined;
+    try {
+      placeOf(document.uri);
+      if (database?.describeEditorFile?.(document.uri)) return undefined;
+      return playgrounds.has(fileKey(document.uri)) ? 'Playground' : 'Script';
+    } catch { return undefined; }
+  }
+  async function setResolveMode(request) {
+    const document = vscode.window.activeTextEditor?.document;
+    const { mode, resource, expectedMode } = request ?? {};
+    if (writingMode || !document || resource !== document.uri.toString() || !['Script', 'Playground'].includes(mode) ||
+      !['Script', 'Playground'].includes(expectedMode) || resolveMode(document) !== expectedMode) return undefined;
+    if (mode === expectedMode) return mode;
+    const key = fileKey(document.uri), next = new Set(playgrounds);
+    if (mode === 'Playground') {
+      if (next.size >= 2000) throw Error('The workspace already has 2,000 SQL files in Playground mode.');
+      next.add(key);
+    } else next.delete(key);
+    writingMode = true;
+    try {
+      await workspaceState?.update(PLAYGROUNDS, next.size ? [...next] : undefined);
+      if (disposed) return undefined;
+      if (vscode.window.activeTextEditor?.document !== document || document.uri.toString() !== resource || resolveMode(document) !== expectedMode) {
+        await workspaceState?.update(PLAYGROUNDS, playgrounds.size ? [...playgrounds] : undefined);
+        return undefined;
+      }
+      playgrounds = next;
+      revision++;
+      for (const listener of listeners) listener(document);
+      await publishBanner();
+      return mode;
+    } finally { writingMode = false; }
+  }
 
   // A line for the whole project names no path ("PROJECT"); the files of that project then all have a dialect.
   async function read(folder) {
@@ -100,7 +141,7 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
       for (const [folder, files] of next) mappings.set(folder, files);
       fallback = globalDialect(vscode);
       const now = JSON.stringify([fallback, ...[...mappings].map(([folder, files]) => [folder, files.projectWide, ...files])]);
-      if (now !== told) { told = now; for (const listener of listeners) listener(); }
+      if (now !== told) { told = now; revision++; for (const listener of listeners) listener(); }
       await publish();
       await publishBanner();
     });
@@ -124,7 +165,7 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
   // The open SQL files of the project that have neither a dialect nor a data source, as the paths of their URIs in lower case; and
   // for the toolbar, those without a data source with the name of their dialect (Generic SQL when they have none).
   async function publishBanner() {
-    const files = new Set(), toolbar = {}, turn = ++banners, untold = await untoldFiles();
+    const files = new Set(), toolbar = {}, modes = new Set(), turn = ++banners, untold = await untoldFiles();
     // Somebody asked again meanwhile, and knows better.
     if (turn !== banners) return;
     for (const editor of vscode.window.visibleTextEditors ?? []) {
@@ -137,6 +178,7 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
       const id = dialectIdOf(place.root, place.relative);
       if (!id && !untold(editor.document)) files.add(uri.path.toLowerCase());
       toolbar[uri.path.toLowerCase()] = dialectName(id) ?? DEFAULT_DIALECT;
+      if (playgrounds.size && playgrounds.has(fileKey(uri))) modes.add(uri.path.toLowerCase());
     }
     const value = [...files].sort(), text = JSON.stringify(value);
     const shown = Object.fromEntries(Object.entries(toolbar).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)), toolbarText = JSON.stringify(shown);
@@ -145,10 +187,18 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
       bannerSent = text;
       try { await vscode.commands.executeCommand('setContext', BANNER_KEY, value); } catch { bannerSent = undefined; }
     }
-    if (!disposed && toolbarText !== toolbarSent) {
+    if (disposed || turn !== banners) return;
+    const paths = [...modes].sort(), modeText = JSON.stringify(paths);
+    if (modeText !== modesSent) {
+      modesSent = modeText;
+      try { await vscode.commands.executeCommand('setContext', PLAYGROUNDS, paths); } catch { modesSent = undefined; }
+    }
+    if (disposed || turn !== banners) return;
+    if (toolbarText !== toolbarSent) {
       toolbarSent = toolbarText;
       try { await vscode.commands.executeCommand('setContext', TOOLBAR_KEY, shown); } catch { toolbarSent = undefined; }
     }
+    if (disposed || turn !== banners) return;
     const activeUri = vscode.window.activeTextEditor?.document?.uri;
     const active = Boolean(activeUri && Object.hasOwn(shown, String(activeUri.path).toLowerCase()));
     if (!disposed && active !== activeSent) {
@@ -300,7 +350,7 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
     return changes.length;
   }
 
-  subscriptions.push(vscode.commands.registerCommand(SETTINGS, settings), vscode.commands.registerCommand(COMMAND, async item => {
+  subscriptions.push(vscode.commands.registerCommand(RESOLVE, setResolveMode), vscode.commands.registerCommand(SETTINGS, settings), vscode.commands.registerCommand(COMMAND, async item => {
     try { return await changeDialect(item); } catch (error) { void vscode.window.showErrorMessage(`Change Dialect: ${error.message}`); return undefined; }
   }), vscode.commands.registerCommand(DIALOG, async target => {
     try { return await openDialog(target); } catch (error) { void vscode.window.showErrorMessage(`SQL Dialects: ${error.message}`); return undefined; }
@@ -314,7 +364,7 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
   // Override File Type, the File Types page and the language at the bottom of the editor make SQL of a file, or take it away: the editor tells of it as if the file was opened again.
   const typeChange = vscode.workspace.onDidOpenTextDocument?.(document => { if ((vscode.window.visibleTextEditors ?? []).some(editor => editor.document === document)) void publishBanner(); });
   if (typeChange) subscriptions.push(typeChange);
-  const sourceChange = database?.onDidChangeSqlFileProfile?.(() => void publishBanner());
+  const sourceChange = database?.onDidChangeSqlFileProfile?.(() => { revision++; void publishBanner(); });
   if (sourceChange) subscriptions.push(sourceChange);
   for (const subscription of [inspectionsOf(vscode)?.onDidChange?.(() => void publishBanner()), vscode.workspace.onDidCloseTextDocument?.(document => quiet.delete(String(document.uri))),
     vscode.workspace.onDidChangeTextDocument?.(({ document }) => { const before = quiet.get(String(document.uri)); if (before !== undefined && before !== isDialectQuiet(document)) void publishBanner(); })]) if (subscription) subscriptions.push(subscription);
@@ -332,8 +382,9 @@ function registerSqlDialects(vscode, { getMode, filesSelection = () => undefined
     try { const { root, relative } = placeOf(uri); return dialectIdOf(root, relative); } catch { return undefined; }
   }
   const api = {
-    dialectOf, dialectIdFor, reload, defaultName: DEFAULT_DIALECT,
-    /** Tells when a file may have got another dialect. */
+    dialectOf, dialectIdFor, resolveMode, reload, defaultName: DEFAULT_DIALECT,
+    get revision() { return revision; },
+    /** Tells when a file may have got another dialect or resolve mode. */
     onDidChange(listener) { listeners.add(listener); return { dispose() { listeners.delete(listener); } }; },
     dispose() { disposed = true; settings.invalidate(); listeners.clear(); for (const item of subscriptions.splice(0)) item.dispose?.(); }
   };

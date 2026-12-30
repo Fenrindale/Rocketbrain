@@ -55,7 +55,7 @@ test('Execute on the toolbar of a file without a data source asks the extension,
     return [...document.querySelectorAll('.rb-sql-file-toolbar > button')].map(button => `${button.getAttribute('aria-label')}${button.disabled ? ' (off)' : ''}`);
   });
   assert.deepEqual(parts.slice(0, 2), ['Execute Ctrl+Enter', 'Query Execution Settings']);
-  assert.equal(parts[2], 'Script (off)', 'Script stays off');
+  assert.equal(parts[2], 'Script', 'a project SQL file starts in Script mode');
   await tab.click('.rb-sql-file-toolbar > button[aria-label="Execute Ctrl+Enter"]');
   await tab.waitForFunction(() => state.runs.length === 1);
   assert.deepEqual(await tab.evaluate(() => state.runs), [[EXECUTE_COMMAND, { resource: 'file:///d:/w/cte.sql' }]]);

@@ -670,7 +670,7 @@ const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile', 'rocketbra
 	'rocketbrain.sqlToolbarExplainHidden',
 	'rocketbrain.sqlToolbarSchema', 'rocketbrain.sqlToolbarIntrospectedSchema', 'rocketbrain.sqlToolbarResolveMode',
 	'rocketbrain.sqlInEditorResults', 'rocketbrain.dbFiles.managedConsoleActive', 'rocketbrain.profileDdlEditor', 'rocketbrain.db.objectChanged',
-	'rocketbrain.databaseQuickStart', 'rocketbrain.db.sqlFileToolbar', 'rocketbrain.sqlToolbarDataSource', 'rocketbrain.mysqlConnected',
+	'rocketbrain.databaseQuickStart', 'rocketbrain.db.sqlFileToolbar', 'rocketbrain.db.sqlFilePlaygrounds', 'rocketbrain.sqlToolbarDataSource', 'rocketbrain.mysqlConnected',
 ]);
 const modeStateKeys = new Set([modeKey]);
 const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey, gitConflictFilesKey, sqlDialectBannerKey, syncChangesKey]);

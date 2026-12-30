@@ -58,6 +58,9 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   // The SQL inspections of the profile. Only the desktop app has them. What a text is to them stands in looked: 'inspected', 'foreign' for a dialect that the analysis of MySQL
   // cannot read, or 'silent' where, as in DataGrip, nothing is told of a file that has neither a dialect nor a data source.
   const inspections=desktop?require('../inspections/inspections-vscode').inspectionsOf(vscode):undefined,looked=new Map();
+  const ownDialects=desktop&&require('./sql-dialects-vscode').dialectsOf(vscode);
+  const fileMode=document=>ownDialects && document.uri.scheme==='file' && !isProfileConsole(document) && !isManagedSql(document) ?
+    ownDialects.resolveMode(document) : undefined;
   const sqlLive=inspections&&require('../inspections/sql-live').createSqlLive(vscode,{inspections,isConsole:document=>isProfileConsole(document),knowsTable:(document,name)=>knownTable(document,name),
     analyze:document=>analyzeDocument(document),lacksDialect:document=>looked.get(document.uri.toString())?.state==='silent',prepareRename:(document,position)=>prepareRename(document,position),log:line=>output?.appendLine(line)});
   if(sqlLive)subscriptions.push(sqlLive);
@@ -405,8 +408,8 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
         return {state:'unknown',reason:'configured-catalog-unavailable',virtualPreview:true,statements:[],executedSql:false};
       }
     }
-    const own=lookAt(document,preview),seed=preview?.model??metadata;
-    if(previous?.version===document.version&&previous.epoch===epoch&&previous.preview===preview&&previous.trusted===trusted)return previous.value;
+    const own=lookAt(document,preview),seed=preview?.model??metadata,mode=preview?undefined:fileMode(document);
+    if(previous?.version===document.version&&previous.epoch===epoch&&previous.preview===preview&&previous.trusted===trusted&&previous.mode===mode)return previous.value;
     const text=document.getText(),opts=options();
     let statements=[];
     if(isLongText(text)){if(own?.state==='foreign')checkOwn(document,own);else checkLong(document,undefined,seed);return {state:'unknown',reason:'document-size-limit',statements:[]};}
@@ -421,7 +424,9 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const observeLocalModes=vscode.workspace.isTrusted&&ddlModel.scriptCatalogSupported(seed);
     const split=preview?null:engine().statementRanges(text,{...opts,documentSqlModes:observeLocalModes});
     const virtual=preview?ddlModel.analyzeDdlScript(text,seed):null;
-    const automatic=!preview&&vscode.workspace.isTrusted?ddlModel.analyzeLiveDdlScript(text,seed,split):null;
+    // Playground does not apply preceding DDL to the live catalog. Keep the normal priorContextChange
+    // guard for navigation and refactoring, including after a USE or a SQL mode change.
+    const automatic=!preview&&mode!=='Playground'&&vscode.workspace.isTrusted?ddlModel.analyzeLiveDdlScript(text,seed,split):null;
     const parts=split?.statements||[];
     const read=virtual?.statements||automatic?.statements?{statements:virtual?.statements||automatic.statements,contextChanged:false}:statementModels(document,text,metadata,opts,parts),{contextChanged}=read;
     statements=read.statements;
@@ -478,7 +483,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if(automatic)Object.assign(value,{state:automatic.state,contextMayChange:automatic.contextMayChange,
       scriptCatalog:true,unknown:automatic.unknown,ddlChanges:automatic.changes,sqlModeTransitions:automatic.modeTransitions});
     if (cached) Object.assign(value, { state: 'unknown', cachedMetadata: structuredClone(cached) });
-    cache.set(key,{version:document.version,epoch,preview,trusted,value});return value;
+    cache.set(key,{version:document.version,epoch,preview,trusted,mode,value});return value;
   }
   function locate(document,position){const offset=document.offsetAt(position),report=analyzeDocument(document),statement=report.statements.find(s=>offset>=s.start&&offset<=s.end);return statement?{...statement,offset:offset-statement.start,scriptCatalog:statement.scriptCatalog}:null;}
   function scriptContextAt(document,offset){
@@ -537,7 +542,8 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   async function liveDefinition(document, scope, token) {
     const navigation=require('./sql-live-navigation');
     const snapshot=metadata, generation=epoch, version=document.version, observed=options();
-    const current=()=>!token?.isCancellationRequested&&document.version===version&&generation===epoch&&snapshot===metadata&&navigationReady(document,scope);
+    const revision=ownDialects?.revision;
+    const current=()=>!token?.isCancellationRequested&&document.version===version&&generation===epoch&&snapshot===metadata&&revision===ownDialects?.revision&&navigationReady(document,scope);
     const assertCurrent=()=>{if(!current())throw Error('The SQL editor or database changed. Resolve the definition again.');};
     let phase = 'resolve-routine-target';
     try {
@@ -762,12 +768,12 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   async function provideNamedDefinition(document,position,token){
     if(!followsNames(document))return [];
     try{
-      const {version}=document,names=namesAt(document,position,token);
+      const {version}=document,names=namesAt(document,position,token),revision=ownDialects?.revision;
       if(!names)return [];
       const found=require('./sql-usages').declarationAt(document.getText().slice(names.start,names.end),document.offsetAt(position)-names.start,names);
       if(!found?.object)return found?[placeIn(document,found,names.start)]:[];
       const place=await sourceDefinition?.(document,found.object);
-      return place&&!token?.isCancellationRequested&&!document.isClosed&&document.version===version?[place]:[];
+      return place&&!token?.isCancellationRequested&&!document.isClosed&&document.version===version&&revision===ownDialects?.revision&&followsNames(document)?[place]:[];
     }catch(error){
       if(!token?.isCancellationRequested)output?.appendLine?.('SQL definition unavailable: '+error.message);
       return [];
@@ -1389,6 +1395,12 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   },' ','.'));
   subscriptions.push(vscode.languages.registerDefinitionProvider({language:'sql'}, {
     provideDefinition(document, position, token) {
+      if (token?.isCancellationRequested) return [];
+      if (!disposed && fileMode(document) && config().get('enabled', true) && !isProjectExcluded(document.uri) &&
+        !virtualActive(document) && !require('./federated-select').isFederatedDocument(document)) {
+        const range = require('./sql-file-resolve').fileDeclaration(document.getText(), document.offsetAt(position), ownDialects.dialectIdFor(document.uri));
+        if (range) return [placeIn(document, range)];
+      }
       const found = isManagedSql(document) ? provideManagedDefinition(document, position, token) : provideDefinition(document, position, token);
       const orNamed = places => places?.length || token?.isCancellationRequested ? places : provideNamedDefinition(document, position, token);
       return !followsNames(document) ? found : found?.then ? found.then(orNamed) : orNamed(found);
@@ -1407,8 +1419,12 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   subscriptions.push(vscode.workspace.onDidChangeTextDocument(event=>{if(event.document.languageId==='sql')analyzeDocument(event.document);}),vscode.workspace.onDidCloseTextDocument(document=>{cache.delete(document.uri.toString());navigationCache.delete(document.uri.toString());columnOrigins.delete(document.uri.toString());ddlPreviews.delete(document.uri.toString());preparedRenames.delete(document.uri.toString());forgetConsole(document.uri.toString());looked.delete(document.uri.toString());consoleTypes.forget(document.uri.toString());collection.delete(document.uri);}),vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.sql.analysis')){scopeCache.clear();navigationCache.clear();columnOrigins.clear();reanalyze();}}));
   if(onProjectExclusionsChanged)subscriptions.push(onProjectExclusionsChanged(()=>reanalyze()));
   if(onInspectionsChanged)subscriptions.push(onInspectionsChanged(()=>reanalyze()));
-  const ownDialects=sqlLive&&require('./sql-dialects-vscode').dialectsOf(vscode);
-  if(ownDialects)subscriptions.push(ownDialects.onDidChange(()=>reanalyze()));
+  if(ownDialects)subscriptions.push(ownDialects.onDidChange(document=>{
+    if (!document) return reanalyze();
+    const key = document.uri.toString();
+    cache.delete(key); navigationCache.delete(key); columnOrigins.delete(key); preparedRenames.delete(key);
+    analyzeInTurn([document]); events.fire();
+  }));
   // A file shows what it has wrong as soon as it is there to be seen, not from the first key on.
   if(sqlLive&&vscode.window.onDidChangeVisibleTextEditors)subscriptions.push(vscode.window.onDidChangeVisibleTextEditors(()=>{for(const {document} of vscode.window.visibleTextEditors??[])if(document?.languageId==='sql'&&!document.isClosed)analyzeDocument(document);}));
   if(onKnownTablesChanged)subscriptions.push(onKnownTablesChanged(()=>reanalyze()));

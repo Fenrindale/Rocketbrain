@@ -63,11 +63,17 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
   const writing = new Map(), keepLater = (id, catalog) => { clearTimeout(writing.get(id)); const timer = setTimeout(() => { writing.delete(id); void structures.keep(id, catalog); }, 2000); timer.unref?.(); writing.set(id, timer); };
   /** What the settings page says, by the names of STYLE. Without a workspace, as in small tests, it is as at first. */
   const styleOf = () => { const read = vscode.workspace?.getConfiguration?.('rocketbrain.sql.completion'); return Object.fromEntries(Object.entries({ ...STYLE, sortAlphabetically: false }).map(([key, value]) => { const said = read?.get?.(key); return [key, typeof said === typeof value ? said : value]; })); };
-  function postfix(text, at, dialect, catalog, style) {
+  const dialects = require('./sql-dialects-vscode').dialectsOf(vscode);
+  function fileMode(document) {
+    const mode = dialects?.resolveMode(document);
+    if (mode && !analysisOf(vscode)?.virtualActive?.(document)) return mode;
+  }
+  function postfix(text, at, dialect, catalog, style, local) {
     if (dialect !== 'sqlite' || !/\.[a-z]{0,5}$/u.test(text.slice(Math.max(0, at - 6), at))) return [];
     const settings = vscode.workspace?.getConfiguration?.('rocketbrain.sql');
     if (settings?.get('postfixCompletion') === false) return [];
     const disabled = settings?.get('postfixDisabled');
+    if (local) catalog = require('./sql-file-resolve').filePostfixCatalog(text, at);
     return postfixTemplates(text, at, { dialect, catalog, style, disabled: Array.isArray(disabled) ? disabled : [] });
   }
   // The prefix edit targets one expression, so it cannot accompany a multi-cursor or selection edit.
@@ -75,17 +81,18 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
     editor.document === document && !document.isClosed && editor.selections.length === 1 &&
     editor.selection.isEmpty && editor.selection.active.isEqual(position);
   const trigger = 'editor.action.triggerSuggest';
-  // Tab with the popup closed. Only consult the catalog of this document or its last saved structure.
+  // Tab with the popup closed. An unattached project file only uses its own declarations.
   async function expandPostfix() {
     const editor = vscode.window.activeTextEditor, document = editor?.document;
     if (document?.languageId !== 'sql' || editor.selections.length !== 1 || !editor.selection.isEmpty) return false;
     const { active } = editor.selection, { version } = document, id = idOf(document);
-    const current = catalogOf(document);
+    const current = catalogOf(document), mode = fileMode(document), revision = dialects?.revision;
+    if (dialects && document.uri.scheme === 'file' && !id && !mode && vscode.workspace.isTrusted !== true) return false;
     const catalog = current ?? (structures && id ? await structures.read(id) : undefined);
     if (!atCaret(editor, document, active) || document.version !== version || idOf(document) !== id ||
-      !current && catalogOf(document)) return false;
-    const dialect = catalog?.dialect ?? dialectOf(document);
-    const found = postfix(document.getText(), document.offsetAt(active), dialect, catalog, styleOf()).find(row => row.key === row.prefix);
+      mode !== fileMode(document) || revision !== dialects?.revision || !current && catalogOf(document)) return false;
+    const dialect = mode ? require('./syntax').dialectOf(dialects.dialectIdFor(document.uri)) : catalog?.dialect ?? dialectOf(document);
+    const found = postfix(document.getText(), document.offsetAt(active), dialect, catalog, styleOf(), mode).find(row => row.key === row.prefix);
     if (!found) return false;
     const applied = await editor.insertSnippet(new vscode.SnippetString(found.body), new vscode.Range(document.positionAt(found.start), active));
     if (applied && found.suggest && vscode.window.activeTextEditor === editor && editor.document === document) {
@@ -103,11 +110,14 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
     const whole = document.getText(), actual = document.offsetAt(position), version = document.version;
     const text = whole.replace(/\r\n/gu, '\n'), before = whole.slice(0, actual).replace(/\r\n/gu, '\n').length; let isLate = false;
     const editor = vscode.window?.activeTextEditor, current = catalog, id = idOf(document);
+    const mode = fileMode(document), revision = dialects?.revision;
     if (structures && id) {
       if (catalog) { if (catalog.coverage?.columns === 'partial') keepLater(id, catalog); else void structures.keep(id, catalog); }
       else catalog = await structures.read(id);
     }
     const others = await knownOf(document, structures); if (others) catalog = undefined;
+    if (others && (revision !== dialects?.revision || fileMode(document) !== mode || document.isClosed ||
+      mode && (document.version !== version || _token?.isCancellationRequested || editor !== vscode.window.activeTextEditor))) return;
     const dialect = others?.dialect ?? catalog?.dialect ?? dialectOf(document) ?? 'mysql';
     if (catalog?.coverage?.columns === 'partial') {
       const own = statementAround(text, before, dialect), columns = await analysisOf(vscode)?.columnsNamed(document, text.slice(own.start, own.end));
@@ -119,7 +129,10 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
       try { beside = { ...await otherSchemas.of(document, { id: idOf(document), current: catalog.database, sql: text.slice(own.start, own.end), isWide, caseSensitive }), isWide }; } catch { /* The own schema stays. */ }
       isLate ||= beside.isLate === true; if (style.objectsFrom === 'path' && !isWide) beside.schemas = [];
     }
-    const lately = new Set(recent().filter(key => /^(?:table|view|column) /u.test(key)).map(key => key.slice(key.indexOf(' ') + 1))), found = others ? suggestFrom(others.known, text, before, { dialect, lately, style }) : suggestSql(text, before, { dialect, catalog, source, lately, schemas: beside.schemas, others: beside.others, isWide: beside.isWide, style });
+    const known = others && mode ? require('./sql-file-resolve').fileCatalogs(text, before, {
+      dialect: dialects.dialectIdFor(document.uri) ?? dialect, known: others.known, source: require('node:path').basename(document.uri.fsPath)
+    }) : others?.known;
+    const lately = new Set(recent().filter(key => /^(?:table|view|column) /u.test(key)).map(key => key.slice(key.indexOf(' ') + 1))), found = others ? suggestFrom(known, text, before, { dialect, lately, style }) : suggestSql(text, before, { dialect, catalog, source, lately, schemas: beside.schemas, others: beside.others, isWide: beside.isWide, style });
     const start = position.translate(0, found.start - before), end = position.translate(0, found.end - before), order = new Map(recent().map((key, index) => [key, index]));
     const items = found.items.map((value, index) => {
       const item = new vscode.CompletionItem({ label: value.label, ...value.tail ? { detail: value.tail } : {}, ...value.type ? { description: value.type } : {} }, vscode.CompletionItemKind[KINDS[value.kind]]), swallow = value.swallow ?? 0, late = order.get(keyOf(value));
@@ -134,7 +147,7 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
     // Keep the prefix outside the filter range so columns still match and rank as before.
     if (dialect === 'sqlite' && document.version === version && !_token?.isCancellationRequested && document.positionAt && vscode.TextEdit &&
       atCaret(editor, document, position) && idOf(document) === id && catalogOf(document) === current) {
-      for (const row of postfix(whole, actual, dialect, catalog, style)) {
+      for (const row of postfix(whole, actual, dialect, catalog, style, others && mode)) {
         const key = document.positionAt(row.behind);
         const item = new vscode.CompletionItem({ label: row.key, detail: `  ${row.example}` }, vscode.CompletionItemKind.Snippet);
         item.range = new vscode.Range(key, position);

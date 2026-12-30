@@ -46,7 +46,10 @@ async function sqlDesk(t, { mode = 'intellij', consoles = {}, files = {}, dialec
     CodeAction: class { constructor(title, kind) { this.title = title; this.kind = kind; } }, WorkspaceEdit: class { constructor() { this.parts = []; } replace(uri, range, text) { this.parts.push({ uri, range, text }); } },
     Location: class { constructor(uri, range) { this.uri = uri; this.range = range; } } });
   vscode.Uri.parse = text => uriOf(text.replace(/^file:/u, ''));
-  vscode.languages = new Proxy({ registerCodeActionsProvider: (selector, provider) => { made.push(provider); return { dispose() {} }; }, createDiagnosticCollection: name => {
+  vscode.languages = new Proxy({ registerDefinitionProvider(selector, provider) {
+    if (selector.language === 'sql') state.definition = provider;
+    return { dispose() {} };
+  }, registerCodeActionsProvider: (selector, provider) => { made.push(provider); return { dispose() {} }; }, createDiagnosticCollection: name => {
     const owner = `${name}#${owners.length}`, forget = uri => { problems && markers.changeOne(owner, uri, []); }; owners.push(owner);
     return { set: (uri, list) => markers.changeOne(owner, uri, list.map(item => ({ code: item.code, source: item.source, message: item.message, tags: item.tags, severity: severity(item.severity), startLineNumber: item.range.start.line + 1, startColumn: item.range.start.character + 1, endLineNumber: item.range.end.line + 1, endColumn: item.range.end.character + 1 }))), delete: forget,
       clear() { for (const document of documents.values()) forget(document.uri); }, dispose() {} };

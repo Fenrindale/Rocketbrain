@@ -68,7 +68,7 @@ test('a project SQL file without a data source gets the toolbar with its dialect
     'nothing before the extension names the file');
   const shown = await tab.evaluate(() => { state.context['rocketbrain.db.sqlFileToolbar'] = { '/d:/w/cte.sql': 'Generic SQL', '/d:/w/notes.sql': 'MySQL' }; bar.refresh(); return read(); });
   assert.equal(shown.shown, true);
-  assert.deepEqual(shown.parts, ['Execute Ctrl+Enter', '|', 'Query Execution Settings', '|', 'Script [Script] (off)', 'Write, Explain, or Improve SQL with AI (Double Ctrl) (off)',
+  assert.deepEqual(shown.parts, ['Execute Ctrl+Enter', '|', 'Query Execution Settings', '|', 'Script [Script]', 'Write, Explain, or Improve SQL with AI (Double Ctrl) (off)',
     '<->', 'Generic SQL [Generic SQL]', '<data source> [<data source>]']);
   assert.equal(shown.host, true, 'the toolbar takes the row of the breadcrumbs');
   assert.equal(shown.global, true, 'the Run SQL button of the title bar gives way to Execute');
@@ -91,6 +91,60 @@ test('a project SQL file without a data source gets the toolbar with its dialect
   await tab.evaluate(() => bar.dispose());
   assert.deepEqual(await tab.evaluate(() => { const { shown, host } = read(); return { shown, host }; }), { shown: false, host: false });
   assert.deepEqual(await tab.evaluate(() => state.errors), []);
+});
+
+test('File Resolve Mode opens at Script for either check, keeps focus and cannot change the next tab', { skip: runtime.skip }, async t => {
+  const tab = await toolbarPage(t);
+  tab.setDefaultTimeout(4500);
+  await tab.evaluate(() => {
+    state.context['rocketbrain.db.sqlFileToolbar'] = { '/d:/w/cte.sql': 'Generic SQL', '/d:/w/notes.sql': 'MySQL' };
+    state.resource = file('/d:/w/cte.sql'); bar.refresh();
+  });
+  const mode = name => tab.getByRole('button', { name, exact: true });
+  const list = tab.getByRole('menu', { name: 'File Resolve Mode' });
+  const focus = () => tab.evaluate(() => document.activeElement.textContent);
+  const checked = () => list.locator('[aria-checked=true]').innerText();
+  await mode('Script').click();
+  await tab.waitForFunction(() => document.activeElement?.getAttribute('role') === 'menuitemradio');
+  assert.equal(await checked(), 'Script');
+  assert.equal(await focus(), 'Script');
+  assert.deepEqual(await list.getByRole('menuitemradio').allTextContents(), ['Script', 'Playground']);
+  const description = list.locator('.rb-sql-console-description'), first = await description.innerText();
+  await tab.keyboard.press('ArrowDown'); assert.equal(await focus(), 'Playground');
+  assert.notEqual(await description.innerText(), first);
+  await tab.keyboard.press('Escape'); assert.equal(await list.count(), 0);
+  assert.deepEqual(await tab.evaluate(() => state.runs), []);
+  await mode('Script').click();
+  await list.getByRole('menuitemradio', { name: 'Playground' }).click();
+  assert.deepEqual(await tab.evaluate(() => state.runs), [['rocketbrain.db.sqlFileToolbar.setResolveMode',
+    { resource: 'file:///d:/w/cte.sql', expectedMode: 'Script', mode: 'Playground' }]]);
+  await tab.evaluate(() => { state.context['rocketbrain.db.sqlFilePlaygrounds'] = ['/d:/w/cte.sql']; bar.refresh(); });
+  await mode('Playground').click();
+  await tab.waitForFunction(() => document.activeElement?.getAttribute('role') === 'menuitemradio');
+  assert.equal(await checked(), 'Playground'); assert.equal(await focus(), 'Script');
+  await tab.evaluate(() => { state.resource = file('/d:/w/notes.sql'); bar.refresh(); });
+  assert.equal(await list.count(), 0); assert.equal(await mode('Script').isEnabled(), true);
+  await mode('Script').click();
+  await tab.evaluate(() => { state.context.isWorkspaceTrusted = false; bar.refresh(); });
+  assert.equal(await list.count(), 0); assert.equal(await mode('Script').isEnabled(), false);
+  assert.equal(await tab.evaluate(() => state.runs.length), 1);
+});
+
+test('File Resolve Mode also accepts a keyboard choice in the overflow row of a narrow editor', { skip: runtime.skip }, async t => {
+  const tab = await toolbarPage(t); tab.setDefaultTimeout(4500);
+  await tab.evaluate(() => {
+    document.querySelector('.part.editor').style.width = '290px';
+    state.context['rocketbrain.db.sqlFileToolbar'] = { '/d:/w/cte.sql': 'Generic SQL' };
+    state.resource = file('/d:/w/cte.sql'); bar.refresh();
+  });
+  await tab.getByRole('button', { name: 'More', exact: true }).click();
+  await tab.locator('.rb-sql-console-overflow [aria-label="Script"]').click();
+  await tab.waitForFunction(() => document.activeElement?.getAttribute('role') === 'menuitemradio');
+  await tab.keyboard.press('ArrowDown'); await tab.keyboard.press('Enter');
+  assert.equal(await tab.getByRole('menu').count(), 0);
+  assert.equal(await tab.locator('.rb-sql-console-overflow').count(), 0);
+  assert.deepEqual(await tab.evaluate(() => state.runs), [['rocketbrain.db.sqlFileToolbar.setResolveMode',
+    { resource: 'file:///d:/w/cte.sql', expectedMode: 'Script', mode: 'Playground' }]]);
 });
 
 test('the dialect and data source buttons ask the extension for their lists under them; the settings button opens Query Execution', { skip: runtime.skip }, async t => {

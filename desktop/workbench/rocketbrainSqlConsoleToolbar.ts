@@ -81,6 +81,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	let dialectNotice: { node: HTMLElement; editor: HTMLElement } | undefined;
 	let fileDialectButton: HTMLButtonElement | undefined;
 	let fileSourceButton: HTMLButtonElement | undefined;
+	let fileModeButton: HTMLButtonElement | undefined;
+	let fileMenu: { resource: string; mode: string; close(): void } | undefined;
 	let closeMenu: (() => void) | undefined;
 	let consoleOverflow: ReturnType<typeof overflowRow> | undefined;
 	let fileOverflow: ReturnType<typeof overflowRow> | undefined;
@@ -102,7 +104,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	// left part in a row of its own, as DataGrip 2026.3 did above intent.sql (docs/desktop-04300-toolbar-overflow.md). The actions move into
 	// that row while it is open, so their lists open under them; it closes on Escape, outside it, or after an action that opens no list.
 	// The right part keeps its width until the left part is gone.
-	const overflowRow = (bar: HTMLElement): { layout(): void; dispose(): void } => {
+	const overflowRow = (bar: HTMLElement): { layout(): void; close(): void; dispose(): void } => {
 		const more = element<HTMLButtonElement>('button', 'rb-sql-console-action rb-sql-console-more');
 		more.type = 'button'; more.title = 'More'; more.setAttribute('aria-label', 'More');
 		more.setAttribute('aria-haspopup', 'true'); more.setAttribute('aria-expanded', 'false'); more.hidden = true;
@@ -164,7 +166,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		});
 		const Observer = (window as Window & Partial<typeof globalThis>).ResizeObserver, watch = Observer ? new Observer(() => layout()) : undefined;
 		watch?.observe(bar);
-		return { layout, dispose() { close(); watch?.disconnect(); more.remove(); } };
+		return { layout, close, dispose() { close(); watch?.disconnect(); more.remove(); } };
 	};
 	// Both IDEs show this bar above a query console. DataGrip shows it above a project SQL file with a data source too, with that data
 	// source on a button at the right end, as DataGrip 2026.3 showed it above intent.sql (docs/desktop-04150-attached-file-toolbar.md).
@@ -239,16 +241,21 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		row.prepend(node);
 	};
 	const discardFile = () => {
+		fileMenu?.close();
 		restoreFileRow();
 		fileOverflow?.dispose(); fileOverflow = undefined;
 		fileToolbar?.remove();
 		fileHost?.classList.remove('rb-sql-console-host');
-		fileToolbar = fileHost = fileDialectButton = fileSourceButton = fileExecuteButton = undefined;
+		fileToolbar = fileHost = fileDialectButton = fileSourceButton = fileExecuteButton = fileModeButton = undefined;
+	};
+	const fileMode = () => {
+		const files = options.context('rocketbrain.db.sqlFilePlaygrounds');
+		return Array.isArray(files) && files.includes(options.activeResource()?.path?.toLowerCase()) ? 'Playground' : 'Script';
 	};
 	// A project SQL file without a data source in DataGrip mode: Execute, the execution settings, Script and the assistant on the left,
 	// its dialect and "<data source>" on the right, as DataGrip 2026.3 showed them above cte.sql and notes.sql
 	// (docs/desktop-04140-sql-file-toolbar.md). Execute asks for a data source under the caret and runs on the chosen one
-	// (docs/desktop-04160-execute-asks-data-source.md). Script opened a list whose rows were not tried, so it stays off.
+	// (docs/desktop-04160-execute-asks-data-source.md). File Resolve Mode shares the console's list but keeps a choice per file.
 	const drawFile = (row: HTMLElement, dialect: string) => {
 		if (!fileToolbar) {
 			const bar = element('div', 'rb-sql-console-toolbar rb-sql-file-toolbar');
@@ -291,7 +298,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 				void options.execute('rocketbrain.desktop.settingsDialog', { page: 'database-query-execute' }).catch(options.error);
 			});
 			separator();
-			action('Script', undefined, undefined, 'Script');
+			fileModeButton = action('Script', undefined, button => openResolveMenu(button), 'Script');
+			fileModeButton.setAttribute('aria-haspopup', 'menu'); fileModeButton.setAttribute('aria-expanded', 'false');
 			action('Write, Explain, or Improve SQL with AI (Double Ctrl)', 'sparkle');
 			bar.append(element('span', 'rb-sql-console-spacer'));
 			fileDialectButton = action(dialect, undefined, open('rocketbrain.db.sqlFileToolbar.dialect'), dialect);
@@ -306,6 +314,13 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const dialectButton = fileDialectButton!, label = dialectButton.querySelector<HTMLElement>('.rb-sql-file-label')!;
 		if (label.textContent !== dialect) { label.textContent = dialect; dialectButton.title = dialect; dialectButton.setAttribute('aria-label', dialect); }
 		dialectButton.disabled = fileSourceButton!.disabled = fileExecuteButton!.disabled = options.context('isWorkspaceTrusted') !== true;
+		const mode = fileMode(), button = fileModeButton!;
+		button.disabled = dialectButton.disabled;
+		if (fileMenu && (button.disabled || fileMenu.resource !== options.activeResource()?.toString() || fileMenu.mode !== mode)) fileMenu.close();
+		if (button.title !== mode) {
+			button.title = mode; button.setAttribute('aria-label', mode);
+			button.querySelector<HTMLElement>('.rb-sql-file-label')!.textContent = mode;
+		}
 		orderFileRow(row, fileToolbar);
 		fileOverflow?.layout();
 	};
@@ -533,19 +548,21 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		closeMenu?.();
 		const resourceKey = options.activeResource()?.toString();
 		if (!resourceKey || opener.disabled) return;
-		const current = options.context('rocketbrain.sqlToolbarResolveMode') === 'Script' ? 'Script' : 'Playground';
+		const file = opener === fileModeButton;
+		const current = file ? fileMode() : options.context('rocketbrain.sqlToolbarResolveMode') === 'Script' ? 'Script' : 'Playground';
 		const menu = element('div', 'rb-sql-console-menu rb-sql-console-resolve-menu');
 		menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'File Resolve Mode');
 		positionMenu(opener, menu);
 		const close = () => {
 			menu.remove(); opener.setAttribute('aria-expanded', 'false');
+			if (fileMenu?.close === close) { fileMenu = undefined; fileOverflow?.close(); }
 			root.ownerDocument.removeEventListener('pointerdown', outside, true);
 			root.ownerDocument.removeEventListener('keydown', onKey, true);
 			if (closeMenu === close) closeMenu = undefined;
 		};
 		const outside = (event: Event) => { if (!menu.contains(event.target as Node) && event.target !== opener) close(); };
 		const onKey = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') { event.preventDefault(); close(); opener.focus(); }
+			if (event.key === 'Escape') { event.preventDefault(); close(); if (file && options.focusEditor) options.focusEditor(); else opener.focus(); }
 			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 				event.preventDefault();
 				const focused = items.indexOf(root.ownerDocument.activeElement as HTMLButtonElement);
@@ -562,8 +579,15 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			button.type = 'button'; button.textContent = mode; button.setAttribute('role', 'menuitemradio');
 			button.setAttribute('aria-checked', String(current === mode));
 			button.addEventListener('click', () => {
+				if (file && (fileMenu?.close !== close || fileMode() !== current || opener.disabled)) return;
 				close();
 				if (options.activeResource()?.toString() !== resourceKey) return;
+				if (file) {
+					options.focusEditor?.();
+					void options.execute('rocketbrain.db.sqlFileToolbar.setResolveMode',
+						{ resource: resourceKey, mode, expectedMode: current }).then(refresh).catch(options.error);
+					return;
+				}
 				void options.execute('rocketbrain.consoleToolbar.setResolveMode',
 					{ resource: options.activeResource(), mode, expectedMode: current }).then(refresh).catch(options.error);
 			});
@@ -576,6 +600,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		sqlToolbarLists.endWithFocus?.(menu, close, backTo(opener));
 		root.ownerDocument.addEventListener('pointerdown', outside, true);
 		root.ownerDocument.addEventListener('keydown', onKey, true);
+		if (file) fileMenu = { resource: resourceKey, mode: current, close };
 		closeMenu = close; focusSoon(items[0]);
 	};
 	const openSchemaMenu = async (opener: HTMLButtonElement): Promise<void> => {
