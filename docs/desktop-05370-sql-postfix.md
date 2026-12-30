@@ -23,3 +23,7 @@ Database 모드의 **Settings → Editor → General → Postfix Completion**에
 ## 검증
 
 격리한 DataGrip 2026.3에서 SQLite 표 세 개와 뷰 한 개로 직접 Tab, Ctrl+Space와 Enter, 조인 후보와 커서 위치, 따옴표가 있는 이름, 대소문자, 미지원 문맥을 확인했다. 여러 열이나 주석을 없애는 원본의 일부 치환은 원문 보존을 위해 제한했다.
+
+## 설치본 확인
+
+이 버전은 0.542.0과 함께 묶어 공개한다. [Windows x64 빌드 52720428049](https://github.com/Fenrindale/Rocketbrain/actions/runs/52720428049)의 격리 설치본에서 **37건**을 확인했다. 다섯 가지 키의 목록과 **Tab** 치환, 외래 키와 이름이 같은 열을 쓰는 조인 후보, 한 번의 `Ctrl+Z`, 적용하지 않는 입력, 설정 창의 **Cancel**·**Apply**·**OK**를 검사했다. 남은 후보가 하나면 `Ctrl+Space`가 목록 없이 바로 치환한다.

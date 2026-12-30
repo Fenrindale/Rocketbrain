@@ -25,3 +25,7 @@ Global은 사용자 설정 `rocketbrain.sql.globalDialect`에 방언 ID로 저�
 ## 원본 대조
 
 격리한 DataGrip 2026.3에서 Global과 Project의 상속, 이미 매핑된 폴더의 상속, 경로 추가와 교체, 재귀 변경의 세 가지 선택, 취소와 재시작 후 복원을 확인했다. 원본 Windows 선택 창에서 폴더 경로를 입력하면 그 폴더로 이동했다. 폴더 자체를 새 매핑으로 고르는 원본 절차는 확인하지 못해 Rocketbrain에서는 파일과 폴더 선택을 구분했다.
+
+## 설치본 확인
+
+이 버전은 0.542.0과 함께 묶어 공개한다. [Windows x64 빌드 52720428049](https://github.com/Fenrindale/Rocketbrain/actions/runs/52720428049)의 격리 설치본에서 **33건**을 확인했다. Global과 Project 기본값, 폴더와 파일의 상속, 추가·교체·삭제, 폴더를 바꿀 때의 세 가지 선택, 배너와 도구 모음의 반영, 밖에서 바뀐 XML의 저장 거절을 검사했다.
