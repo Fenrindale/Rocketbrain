@@ -35,6 +35,18 @@ export const recentToolNames: Readonly<Record<'java' | 'database', readonly stri
 	database: ['Commit', 'Database Explorer', 'Agent Sessions', 'Find?', 'Files', 'Terminal', 'Problems', 'Structure', 'Database Output', 'Version Control', 'Bookmarks', 'Coverage', 'Database Changes', 'Run?', 'Debug?', 'Services?', 'Notifications', 'TODO'],
 };
 
+/** A folder as the originals write it behind a name: from the folder of the project, and whole outside of it. */
+export function folderNote(file: { readonly path: string; readonly fsPath: string }, project: { readonly path: string; readonly name: string } | undefined, isOneOfMany: boolean): string {
+	const sign = file.fsPath.includes('\\') ? '\\' : '/', root = project?.path.replace(/\/$/, ''); if (!project || !file.path.startsWith(`${root}/`)) return file.fsPath.replace(/[\\/][^\\/]*$/, '');
+	const parts = file.path.slice(root!.length + 1).split('/').slice(0, -1); return (isOneOfMany || !parts.length ? [project.name, ...parts] : parts).join(sign);
+}
+/** Files whose names stand twice in a list tell their folders. */
+export function noteFolders<T extends SwitcherRow>(rows: readonly T[], folder: (row: T) => string | undefined): void {
+	const places = new Map<string, Set<string>>(), found = rows.map(row => { const place = folder(row); places.set(row.label, (places.get(row.label) ?? new Set()).add(place ?? '')); return place; });
+	// A file that is open twice has one folder.
+	rows.forEach((row, at) => { if (found[at] && places.get(row.label)!.size > 1) row.note = found[at]; });
+}
+
 // The rows whose names have the typed letters, as they stand or as the starts of their words, with the places of the letters.
 export function recentMatches(rows: readonly SwitcherRow[], typed: string): { row: SwitcherRow; at: number; ranges: [number, number][] }[] {
 	return rows.flatMap(row => { const ranges = speedSearchRanges(row.label, typed); return ranges ? [{ row, at: ranges[0]?.[0] ?? 0, ranges }] : []; });
@@ -101,10 +113,11 @@ export function showRecentFiles(root: HTMLElement, request: RecentFilesRequest):
 	};
 	const name = (found: { row: SwitcherRow; ranges: [number, number][] }) => {
 		const label = create('span', 'rb-switcher-label'), text = found.row.label; let done = 0;
-		if (!typed) { label.textContent = text; return label; }
+		const note = () => { if (found.row.note) label.append(create('span', 'rb-switcher-note', found.row.note)); return label; };
+		if (!typed) { label.textContent = text; return note(); }
 		for (const [from, to] of found.ranges) { label.append(create('span', '', text.slice(done, from)), create('mark', '', text.slice(from, to))); done = to; }
 		label.append(create('span', '', text.slice(done)));
-		return label;
+		return note();
 	};
 	const draw = (start?: number) => {
 		const before = shown[side][index]?.row;

@@ -2,8 +2,9 @@
 
 // The two places that each side has for tool windows (desktop/workbench/rocketbrainToolWindowHalves.ts). Code OSS shows one view container at a
 // side, so the window of the second place joins the container of the first one. Whoever opens, closes or asks for a container or a view, a
-// command, a key or an extension, goes through this service, which asks where the window stands. The service of the places themselves gets what
-// it has saved back from the storage a moment later, and must not take it for the choice of another window when it has saved something else since.
+// command, a key or an extension, goes through this service, which asks where the window stands. The container asks whether its two windows
+// stand beside each other (desktop/workbench/rocketbrainToolWindowSizes.ts). The service of the places themselves gets what it has saved back
+// from the storage a moment later, and must not take it for the choice of another window when it has saved something else since.
 const places = 'toolWindowPlaces()?.';
 module.exports = { files: [{
   sourcePath: 'src/vs/workbench/services/views/browser/viewsService.ts',
@@ -23,6 +24,13 @@ module.exports = { files: [{
     ['\tasync openView<T extends IView>(id: string, focus?: boolean): Promise<T | null> {\n',
       `\tasync openView<T extends IView>(id: string, focus?: boolean): Promise<T | null> {\n\t\tconst place = ${places}opening('view', id);\n\t\tconst view = await this.showView<T>(id, focus);\n\t\tplace?.then?.();\n\t\treturn view;\n\t}\n\n\tprivate async showView<T extends IView>(id: string, focus?: boolean): Promise<T | null> {\n`],
     ['\tcloseView(id: string): void {\n', `\tcloseView(id: string): void {\n\t\tif (${places}closing('view', id)) {\n\t\t\treturn;\n\t\t}\n\n`],
+  ],
+}, {
+  sourcePath: 'src/vs/workbench/browser/parts/views/viewPaneContainer.ts',
+  sourceSha256: '97ad25da199ae037b6195273333c52a66e505d1816daacd847e4bcd0d37f7ff5',
+  edits: [
+    ["import { ViewContainerMenuActions } from './viewMenuActions.js';\n", "import { ViewContainerMenuActions } from './viewMenuActions.js';\nimport { toolWindowPlaces } from '../../rocketbrainToolWindowHalves.js';\n"],
+    ['\t\t\tcase ViewContainerLocation.AuxiliaryBar:\n\t\t\t\treturn Orientation.VERTICAL;\n', `\t\t\tcase ViewContainerLocation.AuxiliaryBar:\n\t\t\t\treturn ${places}beside?.(this.viewContainer.id) ? Orientation.HORIZONTAL : Orientation.VERTICAL;\n`],
   ],
 }, {
   sourcePath: 'src/vs/workbench/services/views/browser/viewDescriptorService.ts',

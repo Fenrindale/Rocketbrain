@@ -48,6 +48,9 @@ import { assignKeymapKeys, createKeymapPage, keymapAbbreviationRows, keymapAbbre
 import type { KeymapHost } from './rocketbrainKeymapPage.js';
 import { createToolWindowHalves, toolPlaces, useToolWindowPlaces } from './rocketbrainToolWindowHalves.js';
 import type { ToolPlaceName, ToolSide, ToolWindowHalves } from './rocketbrainToolWindowHalves.js';
+import { createToolWindowSizes, toolWindowSettings } from './rocketbrainToolWindowSizes.js';
+import type { ToolWindowSizes } from './rocketbrainToolWindowSizes.js';
+import { createMenuSearch } from './rocketbrainMenuSearch.js';
 import { createFileTemplatesPage } from './rocketbrainFileTemplatesPage.js';
 import { attachedFileColorsView, createDataSourceColorPainter, createFileColorPainter, createFileColorsPage, dataSourceColorSettings, dataSourceColorsCommand, dataSourceColorsView, dataSourceStatesCommand, fileColorHook, sourceBalloon, sourceBalloonCommand } from './rocketbrainFileColors.js';
 import { mergeSetting, recordedPageId, recordedSettingsPages, type RecordedPageContext } from './rocketbrainRecordedPages.js';
@@ -135,7 +138,7 @@ import { connectDocumentation } from './rocketbrainDocumentation.js';
 import { connectInspectionWidget } from './rocketbrainInspectionWidget.js';
 import { connectSyncChanges, syncChangesKey } from './rocketbrainSyncChanges.js';
 import type { ActiveTool } from './rocketbrainMenuCommands.js';
-import { lettersBeforeRecentFiles, recentToolNames, showRecentFiles } from './rocketbrainRecentFiles.js';
+import { lettersBeforeRecentFiles, recentToolNames, showRecentFiles, folderNote, noteFolders } from './rocketbrainRecentFiles.js';
 import { connectSearchPreview, searchActions, showSearchEverywhere } from './rocketbrainSearchEverywhere.js';
 import type { SeHost } from './rocketbrainSearchEverywhere.js';
 import { showDatabaseViewOptions } from './rocketbrainDatabaseExplorer.js';
@@ -1247,7 +1250,9 @@ Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string
 		'editor.wordWrapColumn': 120, 'editor.rulers': [120],
 		// Settings > System Settings: the originals ask before the IDE exits. Code OSS desktop defaults to never, and an
 		// extension cannot set an application setting's default. Every value but never asks (rocketbrainExitQuestion.ts).
-		'window.confirmBeforeClose': 'keyboardOnly' } }]);
+		'window.confirmBeforeClose': 'keyboardOnly',
+		// Their windows are named after the project and the file. Appearance > Always show full path in window header puts the path there.
+		'window.title': '${rootNameShort}${separator}${activeEditorShort}', 'window.titleSeparator': ' \u2013 ' } }]);
 
 // File quick search remains available, including ordinary editor navigation providers.
 // Resolve the typed prefix itself so a prefix entered into the file picker cannot
@@ -1618,7 +1623,8 @@ class RocketbrainWorkbench {
 	private readonly notificationFeedIds = new WeakMap<object, number>();
 	private nextNotificationFeedId = 0;
 	private readonly toolWindowTargets = new Map<string, { label: string; kind: 'view' | 'container' }>();
-	private readonly places: ToolWindowHalves;
+	private readonly toolSizes: ToolWindowSizes;
+	private readonly places: ToolWindowSizes['places'];
 	/** The headers of the windows that share a side: the buttons of each and the window it is about. */
 	private readonly paneHeaders = new Map<HTMLElement, PaneHeader>();
 	private readonly shownPaneHeaders = new Set<HTMLElement>();
@@ -2206,7 +2212,7 @@ class RocketbrainWorkbench {
 		rail.setAttribute('aria-label', 'Tool windows');
 		rail.tabIndex = -1;
 		rail.classList.toggle('rb-show-tool-window-names', this.showToolWindowNames);
-		this.places = this.makeToolWindowPlaces(); this.disposables.add(useToolWindowPlaces(this.places));
+		this.toolSizes = this.makeToolWindowPlaces(); this.places = this.toolSizes.places; this.disposables.add(useToolWindowPlaces(this.places)); this.disposables.add(this.toolSizes.watch(this.root.ownerDocument));
 		this.javaToolActions = [
 			this.toolWindow('Project', 'files', projectContainer, Parts.SIDEBAR_PART, 'container'),
 			this.toolWindow('Structure', 'symbol-method', 'outline', Parts.AUXILIARYBAR_PART),
@@ -3164,7 +3170,7 @@ class RocketbrainWorkbench {
 			// The first time it opens as wide as IntelliJ's. A width that was chosen stays.
 			if (container && this.layoutStorage && !this.layoutStorage.getItem(key)) {
 				const size = this.layout.getSize(Parts.AUXILIARYBAR_PART);
-				if (tool?.pressed?.() && size.width < 450 && this.views.isViewContainerVisible(container)) this.layout.setSize(Parts.AUXILIARYBAR_PART, { ...size, width: 450 });
+				if (tool?.pressed?.() && size.width < 450 && this.views.isViewContainerVisible(container)) { this.layout.setSize(Parts.AUXILIARYBAR_PART, { ...size, width: 450 }); this.toolSizes.measured(); }
 				this.layoutStorage.setItem(key, 'set');
 			}
 			this.updateToolButtons(); this.updateToolWindowHeaders(); setTimeout(() => this.updateToolWindowHeaders(), 300);
@@ -3274,6 +3280,7 @@ class RocketbrainWorkbench {
 		}));
 		const resultsLocationChanged = this.configuration.onDidChangeConfiguration?.(event => {
 			if (event.affectsConfiguration('window.menuBarVisibility')) this.updateHomeMenuHeader();
+			if (event.affectsConfiguration('rocketbrain.toolWindows')) { this.toolSizes.changed(); this.alignBottomToolWindows(); }
 			if (event.affectsConfiguration('rocketbrain.terminal.defaultTabName')) this.updateToolWindowHeaders();
 			if (event.affectsConfiguration('rocketbrain.java.migrationMaps')) notifyMainMenuChanged([mainMenuId(refactorMenu)]);
 			if (Object.values(dataSourceColorSettings).some(key => event.affectsConfiguration(key))) this.sourceColors.refresh();
@@ -8050,6 +8057,9 @@ class RocketbrainWorkbench {
 		return windows.filter((_, index) => modes[index] === this.currentMode());
 	}
 
+	/** A window is listed by its project: the title has the file behind it. */
+	private projectWindowName(window: IOpenedMainWindow): string { return window.title?.split(' \u2013 ')[0] || window.filename || 'Project Window'; }
+
 	private clearProjectWindowMenu(): void {
 		for (const item of this.projectWindowMenuItems.splice(0)) item.dispose();
 		for (const command of this.projectWindowMenuCommands.splice(0)) command.dispose();
@@ -8068,7 +8078,7 @@ class RocketbrainWorkbench {
 			this.projectWindowMenuItems.push(MenuRegistry.appendMenuItem(windowMenu, {
 				group: '5_open_projects', order,
 				when: ContextKeyExpr.equals('rocketbrain.workspaceMode', 'intellij'),
-				command: { id, title: window.title || window.filename || 'Project Window',
+				command: { id, title: this.projectWindowName(window),
 					toggled: ContextKeyExpr.equals('rocketbrain.currentWindowId', window.id) },
 			}));
 		}
@@ -8203,7 +8213,7 @@ class RocketbrainWorkbench {
 		const windows = await this.openJavaProjectWindows();
 		if (!windows.length) return false;
 		const selected = await this.quickInput.pick(windows.map(window => ({
-			label: window.title || window.filename || 'Project Window',
+			label: this.projectWindowName(window),
 			description: window.id === this.nativeHost.windowId ? 'Current Window' : window.filename,
 			windowId: window.id,
 		})), { placeHolder: 'Switch to project window' });
@@ -9528,7 +9538,7 @@ class RocketbrainWorkbench {
 			if (mode === 'database' && this.projectDetachedHost) await this.disposeProjectDetachedHost(true, false);
 			if (mode === 'database' && this.runDetachedHost) await this.disposeRunDetachedHost(true, false);
 			if (mode === 'java' && this.databaseDetachedHost) await this.disposeDatabaseDetachedHost(true, false);
-			await this.arrange(mode);
+			await this.toolSizes.arrange(() => this.arrange(mode));
 			this.appliedMode = mode;
 			await this.restoreModeSidebar();
 			if (mode === 'java' && this.isProjectDetachedMode() && this.projectDetachedOpen) {
@@ -9859,7 +9869,7 @@ class RocketbrainWorkbench {
 		this.modeLayouts.set(mode, layout.snapshot);
 		try { this.layoutStorage?.setItem(`rocketbrain.workbench.layoutState.${mode}`, JSON.stringify(layout.snapshot)); }
 		catch { this.notifications.error('Unable to save the selected layout in this profile.'); }
-		await this.restoreModeLayout(mode);
+		await this.toolSizes.arrange(() => this.restoreModeLayout(mode));
 		this.setActiveNamedLayout(mode, id);
 	}
 
@@ -10232,9 +10242,23 @@ class RocketbrainWorkbench {
 		const shown = [...active ? [active] : [], ...recent].flatMap(row); seen.clear();
 		const [files, edited] = await Promise.all([there(shown), there((this.menuCommands?.edited() ?? []).flatMap(resource => row({ resource })))]).finally(() => { typed = letters(); });
 		if (this.closeDialog || this.disposed) return;
+		const listed = [...files, ...edited.filter(item => !files.some(other => places.get(other)?.toString() === places.get(item)?.toString()))]; noteFolders(listed, item => this.folderNote(places.get(item)));
+		for (const item of edited) item.note ??= files.find(other => places.get(other)?.toString() === places.get(item)?.toString())?.note;
 		this.closeRecentFiles?.();
 		this.closeRecentFiles = showRecentFiles(this.root, { tools: this.recentTools(), files, edited, editedOnly, typed, locations: only => this.openHomeRecentLocations(only),
-			dress: (item, element, label) => { const resource = places.get(item); if (!resource) return; this.menuCommands?.dressFile(resource, element, label); element.dataset.rocketbrainResource = resource.toString(); this.fileColors.show(element); } });
+			dress: (item, element, label) => this.dressFileRow(places.get(item), element, label) });
+	}
+
+	/** The row of a file gets the icon and the colors of the file. */
+	private dressFileRow(resource: URI | undefined, element: HTMLElement, label: HTMLElement): void {
+		if (!resource) return;
+		this.menuCommands?.dressFile(resource, element, label); element.dataset.rocketbrainResource = resource.toString(); this.fileColors.show(element);
+	}
+
+	/** The folder that a list writes behind the name of a file, when another one has the same name. */
+	private folderNote(resource: URI | undefined): string | undefined {
+		if (resource?.scheme !== 'file') return undefined;
+		const folder = this.workspace.getWorkspaceFolder?.(resource); return folderNote(resource, folder ? { path: folder.uri.path, name: folder.name } : undefined, this.workspace.getWorkspace().folders.length > 1);
 	}
 
 	/** The name on the tab of a file, or the one it had before the tab was closed: a console has the name of its data source there. */
@@ -10860,7 +10884,7 @@ class RocketbrainWorkbench {
 		if (this.layout.getSideBarPosition() !== Position.LEFT) {
 			await this.commands.executeCommand('workbench.action.moveSideBarLeft');
 		}
-		await this.arrange(mode, true);
+		await this.toolSizes.arrange(() => this.arrange(mode, true));
 		this.appliedMode = mode;
 		this.updateToolWindowMenu(mode);
 		this.setActiveNamedLayout(mode, undefined);
@@ -11393,11 +11417,11 @@ class RocketbrainWorkbench {
 		return x >= panel.left && x <= panel.right && y >= panel.top && y <= panel.bottom;
 	}
 
-	// In IntelliJ IDEA and DataGrip the bottom tool windows span the window, under the left and right tool windows.
+	// In IntelliJ IDEA and DataGrip the bottom tool windows span the window, under the left and right tool windows. With Widescreen tool
+	// window layout they stand between them.
 	private alignBottomToolWindows(): void {
-		if (this.layout.getPanelPosition() === Position.BOTTOM && this.layout.getPanelAlignment() !== 'justify') {
-			this.layout.setPanelAlignment('justify');
-		}
+		const wanted = this.configuration.getValue?.(toolWindowSettings.widescreen) === true ? 'center' : 'justify';
+		if (this.layout.getPanelPosition() === Position.BOTTOM && this.layout.getPanelAlignment() !== wanted) this.layout.setPanelAlignment(wanted);
 	}
 
 	// Maximize Tool Window gives a bottom tool window the window's height: the editor and the tool windows above keep
@@ -11626,11 +11650,11 @@ class RocketbrainWorkbench {
 		const focusOutside = (event: FocusEvent) => { if (!menu.contains(event.target as Node)) close(); };
 		const step = (delta: number) => {
 			for (let at = selected + delta; at >= 0 && at < buttons.length; at += delta) {
-				if (!buttons[at].disabled) { select(at); return; }
+				if (!buttons[at].disabled && !buttons[at].hidden) { select(at); return; }
 			}
 		};
 		const keydown = (event: KeyboardEvent) => {
-			if (!menu.contains(document.activeElement)) return;
+			if (!menu.contains(document.activeElement) || search(event)) return;
 			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 				event.preventDefault(); event.stopPropagation(); step(event.key === 'ArrowDown' ? 1 : -1);
 			} else if (event.key === 'Enter') {
@@ -11684,6 +11708,8 @@ class RocketbrainWorkbench {
 		document.addEventListener('focusin', focusOutside, true);
 		document.addEventListener('keydown', keydown, true);
 		this.closeToolWindowMenu = close;
+		menu.tabIndex = -1;
+		const search = createMenuSearch(menu, rows.map((row, at) => ({ element: buttons[at], label: row.label, isUsable: !!row.run })), index => { select(index ?? -1); if (index === undefined) menu.focus(); });
 		step(1);
 	}
 
@@ -11691,18 +11717,22 @@ class RocketbrainWorkbench {
 	// files. The previous file is selected; Ctrl+Tab steps on and releasing Ctrl opens the selection.
 	// Ctrl+Tab opens the Switcher with Ctrl held; pinned opens the variant that stays until Enter or Escape.
 	private switchEditorOrTool(pinned = false): void {
-		const files = this.editors.getEditors(EditorsOrder.MOST_RECENTLY_ACTIVE).map(({ editor, groupId }) => {
+		const places = new Map<SwitcherRow, URI>();
+		const files = this.editors.getEditors(EditorsOrder.MOST_RECENTLY_ACTIVE).map(({ editor, groupId }): SwitcherRow => {
 			const resource = editor.resource;
 			const live = () => { const group = this.editorGroups.getGroup(groupId); return group?.contains(editor) && !editor.isDisposed() ? group : undefined; };
-			return { label: editor.getName(), icon: 'file', detail: resource?.scheme === 'file'
+			const row: SwitcherRow = { label: editor.getName(), icon: 'file', detail: resource?.scheme === 'file'
 				? resource.fsPath.replace(/[\\/][^\\/]*$/, '') : editor.getDescription() ?? '', open: () => {
 				const group = live();
 				return group && this.editors.openEditor(editor, { revealIfOpened: true }, group);
 			// -2 is SIDE_GROUP: the group to the right of the active one, made when there is none.
 			}, openToSide: () => live() && this.editors.openEditor(editor, undefined, -2) };
+			if (resource) places.set(row, resource);
+			return row;
 		});
+		noteFolders(files, row => this.folderNote(places.get(row)));
 		showSwitcher(this.root, this.recentTools(), files, !this.focusedToolPart() && files.length > 1 ? 1 : 0, !pinned,
-			() => this.openHomeRecentLocations());
+			() => this.openHomeRecentLocations(), (row, element, label) => this.dressFileRow(places.get(row), element, label));
 	}
 
 	private async recentChanges(history: IWorkingCopyHistoryService): Promise<void> {
@@ -12436,24 +12466,35 @@ class RocketbrainWorkbench {
 	}
 
 	// Where the tool windows stand (rocketbrainToolWindowHalves.ts), by what the services of Code OSS tell.
-	private makeToolWindowPlaces(): ToolWindowHalves {
+	private makeToolWindowPlaces(): ToolWindowSizes {
 		const registry = Registry.as<IViewsRegistry>('workbench.registry.view'), container = (id: string) => this.descriptors.getViewContainerById(id), partOf = (side: ToolSide) => side === 'bottom' ? Parts.PANEL_PART : this.sidePart(side);
 		type Shared = { panes?: readonly { id: string }[]; getPaneSize?(pane: unknown): number; resizePane?(pane: unknown, size: number): void };
 		const shared = (id: string) => { const own = this.views.getActiveViewPaneContainerWithId?.(id) as unknown as Shared | null, panes = own?.panes ?? []; if (!own?.getPaneSize || !own.resizePane || panes.length < 2) return undefined; const sizes = panes.map(pane => own.getPaneSize!(pane)); return { last: panes.at(-1)!, size: sizes.at(-1)!, total: sizes.reduce((sum, size) => sum + size, 0), resize: (pane: unknown, size: number) => own.resizePane!(pane, size) }; };
-		return createToolWindowHalves({
+		const beside = (id: string): boolean => sizes?.places.beside(id) === true; let sizes: ToolWindowSizes | undefined;
+		const shown = (side: ToolSide) => { const part = partOf(side); return this.layout.isVisible(part) ? this.views.getVisibleViewContainer(toolWindowLocations[part])?.id : undefined; };
+		const share = (id: string) => { const found = shared(id); return found && found.total > 0 ? found.size / found.total : undefined; }, setShare = (id: string, share: number) => { const found = shared(id); if (found && found.total > 0) found.resize(found.last, Math.round(found.total * share)); };
+		const halves: ToolWindowHalves = createToolWindowHalves({
 			storage: this.layoutStorage, mode: () => this.currentMode(), tools: () => [...this.toolWindowTargets].map(([id, { kind }]) => ({ id, kind })),
 			registered: id => { const own = container(id); return own ? registry.getViews(own).map(view => view.id) : []; },
 			active: id => { const own = container(id); return own ? this.descriptors.getViewContainerModel(own).activeViewDescriptors.map(view => view.id) : []; },
 			containerOf: view => this.descriptors.getViewContainerByViewId(view)?.id, defaultContainerOf: view => this.descriptors.getDefaultContainerById(view)?.id,
 			sideOf: id => { const part = this.toolPartForContainer(id); return part === undefined ? undefined : part === Parts.PANEL_PART ? 'bottom' : part === this.sidePart('left') ? 'left' : 'right'; },
 			usualSideOf: id => { const own = container(id), at = own && this.descriptors.getDefaultViewContainerLocation(own); return at === ViewContainerLocation.Sidebar ? 'left' : at === ViewContainerLocation.Panel ? 'bottom' : at === ViewContainerLocation.AuxiliaryBar ? 'right' : undefined; },
-			shown: side => { const part = partOf(side); return this.layout.isVisible(part) ? this.views.getVisibleViewContainer(toolWindowLocations[part])?.id : undefined; },
+			shown,
 			join: (view, id) => { const descriptor = this.descriptors.getViewDescriptorById(view), to = container(id); if (descriptor && to) this.descriptors.moveViewsToContainer([descriptor], to, undefined, 'rocketbrain-tool-window-place'); },
 			alone: (view, side) => { const descriptor = this.descriptors.getViewDescriptorById(view); if (descriptor) this.descriptors.moveViewToLocation(descriptor, toolWindowLocations[partOf(side)], 'rocketbrain-tool-window-place'); },
 			moveContainer: (id, side) => { const own = container(id); if (own) this.descriptors.moveViewContainerToLocation(own, toolWindowLocations[partOf(side)], undefined, 'rocketbrain-tool-window-place'); },
-			share: id => { const found = shared(id); return found && found.total > 0 ? found.size / found.total : undefined; },
-			setShare: (id, share) => { const found = shared(id); if (found && found.total > 0) found.resize(found.last, Math.round(found.total * share)); },
+			// Beside each other the two have widths of their own (rocketbrainToolWindowSizes.ts).
+			share: id => beside(id) ? undefined : share(id), setShare: (id, part) => { if (!beside(id)) setShare(id, part); },
 			open: view => this.stayingTool = this.openSplitView(view, false).catch(error => { this.notifications.error(error); }),
+		});
+		const isOn = (key: string) => this.configuration.getValue?.(key) === true;
+		return sizes = createToolWindowSizes(halves, {
+			storage: this.layoutStorage, mode: () => this.currentMode(), shown, share, setShare,
+			options: () => ({ left: isOn(toolWindowSettings.left), right: isOn(toolWindowSettings.right), remember: isOn(toolWindowSettings.remember) }),
+			size: side => { const part = partOf(side), size = this.layout.getSize(part); return side === 'bottom' ? this.panelHeightBeforeMaximize ?? size.height : this.sideWidthsBeforeMaximize.get(part) ?? size.width; },
+			setSize: (side, size) => { const part = partOf(side), now = this.layout.getSize(part); if (side === 'bottom') this.panelHeightBeforeMaximize = undefined; else this.sideWidthsBeforeMaximize.delete(part); this.layout.setSize(part, side === 'bottom' ? { ...now, height: size } : { ...now, width: size }); },
+			layOut: id => { const own = this.views.getActiveViewPaneContainerWithId?.(id) as unknown as { dimension?: unknown; layout?(dimension: unknown): void } | null; if (own?.dimension) own.layout?.(own.dimension); },
 		});
 	}
 
@@ -13318,6 +13359,7 @@ class RocketbrainWorkbench {
 		}
 		if (width || height) {
 			this.layout.resizePart(part, width, height);
+			this.toolSizes.measured();
 		}
 	}
 

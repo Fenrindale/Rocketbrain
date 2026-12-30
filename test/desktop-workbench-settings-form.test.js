@@ -81,10 +81,17 @@ test('Show tabs in is a radio group with the one-row choices under its first but
   assert.deepEqual(writes.at(-1), ['workbench.editor.wrapTabs', true, 2]);
 });
 
+test('the title of the window and the layout of the tool windows are settings of the application', async () => {
+  const defaults = new Map([['window.title', '${rootNameShort}${separator}${activeEditorShort}'], ['rocketbrain.toolWindows.sideBySideRight', false], ['rocketbrain.toolWindows.widescreen', false]]), { control, button, writes } = await open('appearance', new Map(), new Map(), defaults);
+  for (const label of ['Always show full path in window header', 'Side-by-side layout on the right', 'Widescreen tool window layout']) { const box = control(label); box.checked = true; box.listeners.get('change')(); } button('Apply').click(); for (let turn = 0; turn < 6; turn++) await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(writes, [['window.title', '${rootNameShort}${separator}${activeEditorLong}', 2], ['rocketbrain.toolWindows.sideBySideRight', true, 2], ['rocketbrain.toolWindows.widescreen', true, 2]]);
+});
+
 test('Appearance has the rows, groups and columns of the original page', async () => {
   // orig-idea/settings-appearance-0222.png and orig-dg/settings-appearance-0222.png show the same page.
   const defaults = new Map([['workbench.colorTheme', 'Dark 2026'], ['window.autoDetectColorScheme', false],
-    ['workbench.list.smoothScrolling', true], ['workbench.tree.renderIndentGuides', 'none']]);
+    ['workbench.list.smoothScrolling', true], ['workbench.tree.renderIndentGuides', 'none'],
+    ['window.title', '${rootNameShort}${separator}${activeEditorShort}'], ...['sideBySideLeft', 'sideBySideRight', 'widescreen', 'rememberSize'].map(name => [`rocketbrain.toolWindows.${name}`, false])]);
   const { all, control, button, writes, row } = await open('appearance', new Map(), new Map(), defaults);
   const name = element => element.children.find(child => child.className?.startsWith('rb-settings-field-name'))?.textContent ??
     element.children[0].textContent;
@@ -119,11 +126,12 @@ test('Appearance has the rows, groups and columns of the original page', async (
       'Widescreen tool window layout', 'Remember size for each tool window'].includes(name(element))).map(name);
   assert.equal(tools.length, 6);
   // Recorded values on rows without Rocketbrain behavior.
-  for (const [label, checked] of [['Use project colors in main toolbar', true], ['Enable mnemonics in menu', true],
-    ['Always show full path in window header', false], ['Widescreen tool window layout', false]]) {
+  for (const [label, checked] of [['Use project colors in main toolbar', true], ['Enable mnemonics in menu', true]]) {
     assert.equal(control(label).checked, checked, label);
     assert.equal(control(label).disabled, true, label);
   }
+  // The window title and the layout of the tool windows (docs/desktop-05590-tool-window-sizes.md).
+  for (const label of ['Always show full path in window header', 'Side-by-side layout on the left', 'Side-by-side layout on the right', 'Widescreen tool window layout', 'Remember size for each tool window']) { assert.equal(control(label).checked, false, label); assert.equal(control(label).disabled, false, label); }
   assert.equal(all().find(element => element.tag === 'button' && element.textContent === 'Background Image…').disabled, true);
   assert.equal(control('Zoom').value, '175%');
   assert.equal(row('Compact mode').children.find(child => child.className === 'rb-settings-field-description').textContent,

@@ -165,8 +165,13 @@ export function createToolWindowHalves(host: HalvesHost) {
 			const own = ownContainer(tool); if (own) { host.moveContainer(own, side); if (view && host.containerOf(view) !== own) host.join(view, own); } else if (view) host.alone(view, side);
 			return true;
 		},
+		/** The side of the window that a view or a container belongs to. */
+		sideFor(kind: 'view' | 'container', id: string): ToolSide | undefined { const tool = toolOf(kind, id); return tool && sideOf(tool); },
+		/** Whether a window opens only because the other one of its side has closed. */
+		stays(kind: 'view' | 'container', id: string): boolean { return staying.has(toolOf(kind, id)?.id ?? ''); },
 		/** The room of the two windows of a side, when the user has changed it. */
 		keepShare,
+		settleShare,
 		/** Each window goes back into a container of its own, before a layout comes back. */
 		separate() { for (const tool of tools()) if (joined(tool)) leave(tool); },
 		/** What a layout with a name keeps, and how it comes back. */
@@ -194,7 +199,8 @@ export function createOwnWrites(now: () => number = () => Date.now()) {
 	};
 }
 // The service of the views asks here (desktop/tool-window-places.cjs). Before the workbench is there, nobody has a place.
-let placesInUse: ToolWindowHalves | undefined;
+type PlacesInUse = ToolWindowHalves & { beside?(container: string): boolean };
+let placesInUse: PlacesInUse | undefined;
 export const toolWindowPlaces = () => placesInUse;
-export function useToolWindowPlaces(places: ToolWindowHalves): { dispose(): void } { placesInUse = places; return { dispose: () => { if (placesInUse === places) placesInUse = undefined; } }; }
+export function useToolWindowPlaces(places: PlacesInUse): { dispose(): void } { placesInUse = places; return { dispose: () => { if (placesInUse === places) placesInUse = undefined; } }; }
 // END ROCKETBRAIN TOOL WINDOW HALVES

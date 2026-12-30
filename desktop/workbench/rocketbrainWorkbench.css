@@ -1769,6 +1769,14 @@
 .monaco-workbench.rb-workbench .rb-more-tool-window-pin.rb-unpinnable {
 	visibility: hidden;
 }
+/* Typing in it opens a field above the rows (rocketbrainMenuSearch.ts). */
+.monaco-workbench.rb-workbench .rb-more-tool-window-row[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-menu-search { display: flex; align-items: center; gap: 8px; height: 26px; margin: 0 6px 5px; padding: 0 4px 5px; border-bottom: 1px solid var(--vscode-menu-separatorBackground, rgba(128, 128, 128, .35)); }
+.monaco-workbench.rb-workbench .rb-menu-search-text { flex: 1; overflow: hidden; white-space: pre; text-overflow: ellipsis; }
+.monaco-workbench.rb-workbench .rb-menu-search.rb-none > .rb-menu-search-text { color: var(--vscode-errorForeground); }
+.monaco-workbench.rb-workbench .rb-menu-search-clear { flex: none; width: 16px; height: 16px; cursor: default; opacity: .7; }
+.monaco-workbench.rb-workbench .rb-menu-search-clear:hover { opacity: 1; }
+.monaco-workbench.rb-workbench .rb-menu-search-none { padding: 36px 12px; text-align: center; color: var(--vscode-descriptionForeground); }
 /* View Options of Database Explorer (orig-dg/pages-0311): its rows stand closer than in other menus, and Filter opens a list of boxes
    with three buttons below it. */
 .monaco-workbench.rb-workbench .rb-tool-window-context-menu[aria-label="Database Explorer View Options"] { width: max-content; min-width: 245px; }
@@ -5598,6 +5606,7 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+.monaco-workbench.rb-workbench .rb-switcher-note { margin-left: 5px; color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-switcher-shortcut {
 	color: var(--vscode-descriptionForeground);
 }
@@ -10732,10 +10741,10 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-recent-files .rb-switcher-files { min-width: 290px; }
 .monaco-workbench.rb-workbench .rb-recent-files .rb-switcher-row { padding: 0 12px; }
 .monaco-workbench.rb-workbench .rb-recent-files .rb-switcher-recent { width: calc(100% - 16px); margin: 2px 8px 0; padding: 0 4px; border-top: 1px solid var(--vscode-menu-separatorBackground, rgba(128, 128, 128, .35)); }
-.monaco-workbench.rb-workbench .rb-recent-files .rb-switcher-icon { flex: 0 0 16px; width: 16px; height: 16px; font-size: 16px; line-height: 16px; }
-.monaco-workbench.rb-workbench .rb-recent-files .rb-switcher-icon.monaco-icon-label::before { width: 16px; height: 16px; padding: 0; background-size: 16px; }
-.monaco-workbench.rb-workbench .rb-recent-files .rb-switcher-row[data-rb-file-color]:not(.rb-selected) { background: var(--rb-file-color); }
-.monaco-workbench.rb-workbench .rb-recent-files .rb-switcher-row.rb-selected > .rb-switcher-label { color: inherit !important; }
+.monaco-workbench.rb-workbench .rb-switcher .rb-switcher-icon { flex: 0 0 16px; width: 16px; height: 16px; font-size: 16px; line-height: 16px; }
+.monaco-workbench.rb-workbench .rb-switcher .rb-switcher-icon.monaco-icon-label::before { width: 16px; height: 16px; padding: 0; background-size: 16px; }
+.monaco-workbench.rb-workbench .rb-switcher .rb-switcher-row[data-rb-file-color]:not(.rb-selected) { background: var(--rb-file-color); }
+.monaco-workbench.rb-workbench .rb-switcher .rb-switcher-row.rb-selected > .rb-switcher-label { color: inherit !important; }
 .monaco-workbench.rb-workbench .rb-recent-files > .rb-switcher-footer { flex: none; direction: rtl; text-align: left; border-top: 0; }
 .monaco-workbench.rb-workbench .rb-recent-files mark { color: inherit; background: var(--vscode-editor-findMatchBackground, #b98b3f); border-radius: 2px; }
 .monaco-workbench.rb-workbench .rb-recent-files-search { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-width: 88px; height: 30px; padding: 0 12px 0 8px; border: 1px solid var(--vscode-widget-border, var(--rb-border)); background: var(--vscode-input-background, var(--vscode-menu-background)); color: var(--vscode-input-foreground, inherit); }

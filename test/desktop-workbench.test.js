@@ -685,7 +685,7 @@ test('the editor and tool switcher opens the prior editor and cycles while Contr
     getGroup: id => id === 7 ? group : undefined
   });
   await flush();
-  const switcher = () => workbench.root.children.find(child => child.className === 'rb-switcher');
+  const switcher = () => workbench.root.children.find(child => child.className.startsWith('rb-switcher '));
   const labels = list => list.children.map(row => row.attributes.get('aria-label'));
   const selected = () => switcher().children[1].children.flatMap(list => list.children)
     .find(row => row.classList.contains('rb-selected'))?.attributes.get('aria-label');
@@ -7091,7 +7091,7 @@ test('Project removal survives restart and View Tool Windows or Alt+1 restores t
   assert.deepEqual(project.children.map(part => part.textContent ?? ''), ['', 'Project', 'Alt+1']);
   workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
   await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');
-  const switcher = workbench.root.children.find(child => child.className === 'rb-switcher');
+  const switcher = workbench.root.children.find(child => child.className.startsWith('rb-switcher '));
   assert.equal(switcher.children[1].children[0].children.some(row => row.attributes.get('aria-label') === 'Project'), false);
   workbench.windowListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopImmediatePropagation() {} });
   assert.equal(workbench.root.children.includes(switcher), false);
@@ -15944,7 +15944,8 @@ test('confirmations use the in-window dialog by default, as IntelliJ draws its o
     [{ overrides: { 'window.dialogStyle': 'custom', 'merge-conflict.decorators.enabled': false, 'merge-conflict.codeLens.enabled': false, 'workbench.tree.expandMode': 'doubleClick',
       'workbench.list.openMode': 'doubleClick', 'workbench.editor.enablePreview': false, 'editor.bracketPairColorization.enabled': false, 'diffEditor.hideUnchangedRegions.contextLineCount': 4, 'diffEditor.useInlineViewWhenSpaceIsLimited': false,
       'editor.acceptSuggestionOnCommitCharacter': false, 'editor.suggest.showStatusBar': true, 'breadcrumbs.filePath': 'off', 'editor.foldingImportsByDefault': true, 'editor.minimap.enabled': false, 'terminal.integrated.tabs.enabled': false, 'accessibility.signals.terminalBell': { sound: 'on' }, 'editor.wordWrapColumn': 120, 'editor.rulers': [120],
-      'window.confirmBeforeClose': 'keyboardOnly' } }]);
+      'window.confirmBeforeClose': 'keyboardOnly',
+      'window.title': '${rootNameShort}${separator}${activeEditorShort}', 'window.titleSeparator': ' \u2013 ' } }]);
 });
 
 test('Database Explorer has the toolbar of DataGrip, in its order', () => {

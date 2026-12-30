@@ -23,7 +23,7 @@ test('the DataGrip Switcher lists its tool windows with mnemonic keys beside the
   });
   await flush();
   await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');
-  const switcher = workbench.root.children.find(child => child.className === 'rb-switcher');
+  const switcher = workbench.root.children.find(child => child.className.startsWith('rb-switcher '));
   const [title, body, footer] = switcher.children;
   const [tools, files] = body.children;
   assert.equal(title.textContent, 'Switcher');
@@ -73,14 +73,14 @@ test('the Switcher closes on Escape without opening anything, and the pinned Swi
   const workbench = createWorkbench('datagrip', false, 1, []);
   await flush();
   await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');
-  let switcher = workbench.root.children.find(child => child.className === 'rb-switcher');
+  let switcher = workbench.root.children.find(child => child.className.startsWith('rb-switcher '));
   const before = workbench.events.length;
   key(workbench, 'Escape');
   assert.equal(workbench.root.children.includes(switcher), false);
   assert.equal(workbench.windowListeners.has('keydown'), false);
   assert.equal(workbench.events.length, before);
   await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool', { pinned: true });
-  switcher = workbench.root.children.find(child => child.className === 'rb-switcher');
+  switcher = workbench.root.children.find(child => child.className.startsWith('rb-switcher '));
   const tools = switcher.children[1].children[0];
   assert.deepEqual(tools.children[0].children.map(part => part.textContent ?? '').filter(Boolean), ['0', 'Terminal', 'Alt+F12']);
   // Without Ctrl held, letting Ctrl go does not open anything.
@@ -97,7 +97,7 @@ test('the DataGrip Switcher opens Bookmarks with its mnemonic key', async () => 
   const workbench = createWorkbench('datagrip', false, 1, []);
   await flush();
   await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');
-  const switcher = workbench.root.children.find(child => child.className === 'rb-switcher');
+  const switcher = workbench.root.children.find(child => child.className.startsWith('rb-switcher '));
   const before = workbench.events.length;
   key(workbench, 'b');
   await flush();
@@ -115,7 +115,7 @@ test('the selected Switcher file row ends with a button that opens the file in a
   });
   await flush();
   await workbench.commands.executeCommand('rocketbrain.desktop.switchEditorOrTool');
-  const switcher = workbench.root.children.find(child => child.className === 'rb-switcher');
+  const switcher = workbench.root.children.find(child => child.className.startsWith('rb-switcher '));
   const [tools, files] = switcher.children[1].children;
   const split = row => row.children.find(part => part.className.includes('rb-switcher-split'));
   assert.deepEqual(files.children.map(row => split(row)?.attributes.get('aria-label')), ['Open in Right Split', 'Open in Right Split']);
