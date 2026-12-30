@@ -264,6 +264,11 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     const document = vscode.workspace.textDocuments.find(item => item.uri.toString() === uri?.toString()); if (disposed || !document || vscode.workspace.isTrusted === false || typeof text !== 'string' || text.length > MOST_FILE) return undefined;
     const modules = await modulesFor(document); return modules.length ? live().types?.({ path: document.uri.fsPath, text, modules }, at) : undefined;
   }));
+  /** What completion can write behind the value that ends at a place of such a text (src/java/chained-completion.js). */
+  subscriptions.push(vscode.commands.registerCommand('rocketbrain.java.chains', async (uri, text, at) => {
+    const document = vscode.workspace.textDocuments.find(item => item.uri.toString() === uri?.toString()); if (disposed || !document || vscode.workspace.isTrusted === false || typeof text !== 'string' || text.length > MOST_FILE) return undefined;
+    const modules = await modulesFor(document); return modules.length ? live().chains?.({ path: document.uri.fsPath, text, modules }, at) : undefined;
+  }));
   /** What a text of an open file uses, for its imports (src/java/optimize-imports-vscode.js). undefined when nobody can tell. */
   subscriptions.push(vscode.commands.registerCommand(IMPORT_FACTS, async (uri, text) => {
     const document = vscode.workspace.textDocuments.find(item => item.uri.toString() === uri?.toString()); if (disposed || !document || vscode.workspace.isTrusted === false || typeof text !== 'string' || text.length > MOST_FILE) return undefined;

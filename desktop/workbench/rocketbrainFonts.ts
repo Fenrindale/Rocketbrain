@@ -33,10 +33,11 @@ ownFont.addTo(mainWindow);
 onDidRegisterWindow(({ window }) => ownFont.addTo(window));
 
 // Lines of this font at 13 are 18 pixels high by themselves; 1.2 times that makes the 22 pixels of the originals, which the setting takes
-// as a factor of the font size (rocketbrainFontPage.ts). Their terminal has the same font and size, with lines of 18 pixels.
+// as a factor of the font size (rocketbrainFontPage.ts). Their terminal has the same font and size, with lines of 18 pixels. Ours measures 17
+// for the font and cuts what is behind the point.
 Registry.as<{ registerDefaultConfigurations(defaults: { overrides: Record<string, unknown> }[]): void }>('base.contributions.configuration')
 	.registerDefaultConfigurations([{ overrides: {
 		'editor.fontFamily': `'${ownFont.family}', monospace`, 'editor.fontSize': 13, 'editor.lineHeight': 1.6923,
-		'terminal.integrated.fontSize': 13, 'debug.console.fontSize': 13,
+		'terminal.integrated.fontSize': 13, 'terminal.integrated.lineHeight': 1.06, 'debug.console.fontSize': 13,
 	} }]);
 // END ROCKETBRAIN FONTS

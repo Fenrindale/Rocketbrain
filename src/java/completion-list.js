@@ -61,8 +61,11 @@ function shortenName(vscode, document, item, { outer, start }) {
   item.filterText = item.filterText?.startsWith(outer) ? item.filterText.slice(outer.length) : nameOf(item).slice(outer.length);
 }
 
-/** The list of the engine at a place, changed where it stands. `recent` holds the keys of what was chosen, the last one first. */
-function shapeCompletions(vscode, document, position, result, { recent = [], letters = 'first', isAlphabetical = false, brackets = true } = {}) {
+/**
+ * The list of the engine at a place, changed where it stands. `recent` holds the keys of what was chosen, the last one first. `more`: rows of our
+ * own for the place (chained-completion.js), which come as they are.
+ */
+function shapeCompletions(vscode, document, position, result, { recent = [], letters = 'first', isAlphabetical = false, brackets = true, more = [] } = {}) {
   const items = Array.isArray(result) ? result : result?.items, text = document.getText(); if (!Array.isArray(items) || text.length > LONGEST) return result;
   const offset = document.offsetAt(position), place = completionPlace(text, offset); let end = offset; while (isWord(text[end])) end++;
   // Letters that were typed since the engine was asked stand behind the caret here. They are no part of a range: the window adds what came since
@@ -108,7 +111,8 @@ function shapeCompletions(vscode, document, position, result, { recent = [], let
   if (place.kind !== 'import' && !place.within && last === offset && text[end] !== '.' && !/^\s*(?:exports|opens)\b/u.test(text.slice(text.lastIndexOf('\n', place.start - 1) + 1, place.start)))
     for (const item of kept) if (kindOf(item) === 'Module' && !/^\(module\)/u.test(item.detail ?? '') && !textOf(item).endsWith('.')) item.insertText = new vscode.SnippetString(`${textOf(item)}.`);
   if (!brackets) for (const item of kept) if (kindOf(item) === 'Method' && facts.isMember !== true) item.insertText = new vscode.SnippetString(textOf(item).replace(/\([\s\S]*$/u, ''));
-  const order = new Map(recent.slice(0, KEPT).map((key, index) => [key, index + 1])); arrangeCompletions(kept, { text, offset, place, kindOf, isAlphabetical, recent: item => order.get(keyOf(item)) });
+  const added = new Map(more.filter(({ name }) => fitsCase(name, place.prefix, letters)).map(row => [row.item, row])); kept.push(...added.keys());
+  const order = new Map(recent.slice(0, KEPT).map((key, index) => [key, index + 1])); arrangeCompletions(kept, { text, offset, place, kindOf, isAlphabetical, more: added, recent: item => order.get(keyOf(item)) });
   // The command that runs behind a completed name learns what was chosen, whether a call needs its brackets, and that a new object has empty ones.
   const isNew = item => place.kind === 'new' && !anonymous.has(item) && /[^\n]\(\)$/u.test(textOf(item)) && !textOf(item).endsWith('<$0>()');
   for (const item of kept) if (item.command?.arguments) item.command.arguments[1] = { key: keyOf(item), ...isNew(item) ? { isNew: true } : {}, ...brackets && ['Method', 'Constructor'].includes(kindOf(item)) && argumentsOf(item) ? { call: argumentsOf(item) !== '()' } : {}, ...blankBelow.has(item) ? { blankAt: position.line + 1 } : {} };

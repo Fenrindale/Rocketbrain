@@ -52,6 +52,7 @@ const { jdtCommand, markJdtCompletions, resolveJdtCompletion,
   runOriginalCompletionCommand, showParametersLater, bracketsLater } = require('./jdt-completion-acceptance');
 const { asksForCommands } = require('./command-completion-vscode');
 const { bracketsAfter, chosen, completionOptions, opensNoList, shapeCompletions } = require('./completion-list');
+const { chainedCompletions } = require('./chained-completion');
 /** What was chosen from the completion list lately stands first in it. */
 const recentCompletionsKey = 'rocketbrain.java.recentCompletions';
 const { reviewGradleSourceFallback, createGradleSourceShadow, validGradleSourceShadow,
@@ -795,10 +796,10 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
             if (desktop && asksForCommands(vscode, document, position)) return [];
             // The engine wants to be asked at a blank and in comments as well: a list there would take the next Enter.
             if (desktop && opensNoList(document.getText(), document.offsetAt(position), how?.triggerCharacter)) return [];
-            const result = await provide(document, position, how, token);
+            const [result, more] = await Promise.all([provide(document, position, how, token), desktop ? chainedCompletions(vscode, document, position, token).catch(() => []) : []]);
             if (!desktop || token.isCancellationRequested || client !== next || document.isClosed) return result;
             // The engine's own templates go; those of Editor | General | Postfix Completion are Rocketbrain's (postfix-templates.js).
-            return shapeCompletions(vscode, document, position, markJdtCompletions(vscode, document, position, result), { ...completionOptions(vscode), recent: context.globalState.get(recentCompletionsKey, []) });
+            return shapeCompletions(vscode, document, position, markJdtCompletions(vscode, document, position, result ?? (more.length ? [] : result)), { ...completionOptions(vscode), more, recent: context.globalState.get(recentCompletionsKey, []) });
           },
           resolveCompletionItem(item, token, resolve) {
             return desktop ? resolveJdtCompletion(vscode, item, token, resolve) : resolve(item, token);

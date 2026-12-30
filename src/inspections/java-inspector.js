@@ -144,6 +144,8 @@ class LiveInspector {
   async offers(source, at) { return readOffers(await this.#ask(source, at)); }
   /** The expressions around a place, the smallest first, and their types: [{ start, end, type }]. */
   async types(source, at) { return (await this.#ask(source, at, '\ttypes')).map(line => line.split('\t')).filter(part => part[0] === 'type').map(part => ({ start: Number(part[1]), end: Number(part[2]), type: unescaped(part[3]) })); }
+  /** What completion can write behind the value that ends at a place (runtime/java-inspections/Chains.java), the parts of each line in a list. */
+  async chains(source, at) { return (await this.#ask(source, at, '\tchains')).map(line => line.split('\t').map(unescaped)); }
   /** What a text needs its imports for (runtime/java-inspections/ImportFacts.java), the parts of each line in a list. undefined: nobody could tell. */
   async imports(source) { const lines = await this.#ask(source, 0, '\timports'); return lines.at(-1) === 'whole' ? lines.slice(0, -1).map(line => line.split('\t').map(unescaped)) : undefined; }
   async #ask({ path: file, text, options = {}, modules }, at, wanted = '') {

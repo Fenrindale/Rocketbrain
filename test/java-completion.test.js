@@ -142,7 +142,7 @@ test('a blank and the star open no list, and in a string or a comment no sign do
 
   // The part of the extension that stands between the editor and the engine: the engine is not asked, or its answer goes on.
   const [body] = /async provideCompletionItem\([\s\S]*?\n {10}\}/u.exec(fs.readFileSync(path.join(__dirname, '../src/java/index.js'), 'utf8')), ask = async (marked, how, desktop = true) => {
-    const document = documentOf(marked.replace('|', '')), hows = [], scope = { desktop, vscode, asksForCommands: () => false, client: 1, next: 1, markJdtCompletions: (host, own, position, list) => list, opensNoList, shapeCompletions, completionOptions: () => ({}), recentCompletionsKey: '', context: { globalState: { get: () => [] } } };
+    const document = documentOf(marked.replace('|', '')), hows = [], scope = { desktop, vscode, asksForCommands: () => false, client: 1, next: 1, markJdtCompletions: (host, own, position, list) => list, opensNoList, shapeCompletions, chainedCompletions: async () => [], completionOptions: () => ({}), recentCompletionsKey: '', context: { globalState: { get: () => [] } } };
     const found = await vm.runInNewContext(`({ ${body} })`, scope).provideCompletionItem(document, document.positionAt(marked.indexOf('|')), how, { isCancellationRequested: false }, async (_document, _position, own) => { hows.push(own); return []; }); return [hows.length, (found.items ?? found).length > 0];
   };
   const blank = { triggerKind: 1, triggerCharacter: ' ' }, dot = { triggerKind: 1, triggerCharacter: '.' }, hand = { triggerKind: 0 };

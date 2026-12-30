@@ -5,7 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const { anchor, marks, patchListMarks, patchTreeKeys, selecting } = require('../desktop/tree-key-selection.cjs');
-const { groups, overlay, patchTreeMenuSelection } = require('../desktop/tree-key-selection.cjs');
+const { groups, overlay, patchTreeMenuSelection, patchTreePlace } = require('../desktop/tree-key-selection.cjs');
+const { placeValue, serverPlace } = require('../src/db/tree-place');
 
 test('every row of a Database context menu sees the same SQLite selection, including a schema selected first', () => {
   const source = `${groups}
@@ -60,6 +61,20 @@ test('the arrow keys go on from a row the program selected', () => {
   new Function('items', body).call({}, ['renamed']);
 });
 
+test('the place of a chosen database row is known at once, as the extension tells it later', () => {
+  const code = patchTreePlace(anchor).slice(0, -anchor.length).replace('(key: string, to: string | boolean)', '(key, to)'), choose = (values, { id = 'rocketbrain.databases', focus } = {}) => {
+    let run; const told = {}, rows = values.map(contextValue => ({ contextValue })), view = { id, treeDisposables: { add() {} }, commandService: { async executeCommand(command, key, to) { assert.equal(command, 'setContext'); told[key.replace('rocketbrain.', '')] = to; } }, tree: { onDidChangeSelection(own) { run = own; }, getFocus: () => focus === undefined ? rows.slice(0, 1) : [rows[focus]] } };
+    new Function(code).call(view); run?.({ elements: rows }); return told;
+  };
+  const below = place => ({ databaseTreePlace: place, databaseTreeSeveral: false, databaseTreeRow: 'other', databaseRowSelected: true, 'db.explorer.profileSelected': false, 'db.explorer.consoleSourceSelected': false });
+  const table = placeValue({ family: 'mysql', place: 'table', other: true, fixed: true }), user = { kind: 'serverObject', contextValue: 'rocketbrain.server.user.fixed' };
+  assert.deepEqual(choose([table]), below('mysql.table.other.fixed')); assert.deepEqual(choose([user.contextValue]), below(serverPlace(user))); assert.equal(serverPlace(user), 'server-user.fixed');
+  // Of a data source only what the row before allowed goes away. The row with the keyboard is the one that counts.
+  assert.deepEqual(choose(['rocketbrain.connectionProfileActive']), { databaseTreePlace: '', databaseTreeSeveral: false }); assert.deepEqual(choose([undefined]), { databaseTreePlace: '', databaseTreeSeveral: false });
+  assert.deepEqual(choose(['rocketbrain.tree.jdbc.view', 'rocketbrain.tree.jdbc.table'], { focus: 1 }), { ...below('jdbc.table'), databaseTreeSeveral: true }); assert.deepEqual(choose([]), {}, 'a refresh takes the rows away for a moment'); assert.deepEqual(choose([table], { id: 'rocketbrain.project' }), {});
+  assert.throws(() => patchTreePlace('x'), /not unique/u); assert.throws(() => patchTreePlace(anchor + anchor), /not unique/u);
+});
+
 test('a selected row that is drawn again leaves the rows below it selected', () => {
   // The pinned copying of the marks, with the types taken out.
   const body = ['const diff = elements.length - deleteCount, end = start + deleteCount, sortedIndexes = []; let i = 0;',
@@ -78,5 +93,5 @@ test('the source build applies the patch last, and refuses another source', () =
   assert.throws(() => patchTreeKeys(anchor), /not unique/u); assert.throws(() => patchTreeKeys(selecting), /not unique/u); assert.throws(() => patchTreeKeys(selecting + anchor + anchor), /not unique/u); assert.throws(() => patchTreeKeys(selecting + selecting + anchor), /not unique/u);
   const patcher = fs.readFileSync(path.join(__dirname, '..', 'desktop', 'patch-workbench.cjs'), 'utf8');
   assert.match(patcher, /writeFileSync\(listFile, patchListMarks\(listPatched\)\)/u);
-  assert.match(patcher, /patchTreeKeys\(patchTreeRows\(patchSchemaCountAction\(schemaCountAction\)\)\)/u);
+  assert.match(patcher, /patchTreePlace\(patchTreeMenuSelection\(patchTreeKeys\(patchTreeRows\(patchSchemaCountAction\(schemaCountAction\)\)\)\)\)/u);
 });

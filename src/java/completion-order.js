@@ -106,9 +106,17 @@ function completionRank(item, { place, near, kindOf, recent = () => undefined })
 
 const compared = (a, b) => { for (let at = 0; at < a.length; at++) if (a[at] !== b[at]) return a[at] < b[at] ? -1 : 1; return 0; };
 
-/** Puts the proposals in order: their sortText says it, because the editor sorts by it where the typed letters fit equally well. */
-function arrangeCompletions(items, { text, offset, place = completionPlace(text, offset), kindOf, recent, isAlphabetical = false }) {
+/**
+ * Puts the proposals in order: their sortText says it, because the editor sorts by it where the typed letters fit equally well. more: rows that
+ * are not of the engine (chained-completion.js) with their rank, or with the name of the proposals among which they stand, before them if isFirst.
+ */
+function arrangeCompletions(items, { text, offset, place = completionPlace(text, offset), kindOf, recent, isAlphabetical = false, more = new Map() }) {
   const near = nearTypes(text), rows = items.map((item, index) => ({ item, index, rank: isAlphabetical ? [nameOf(item).toLowerCase()] : completionRank(item, { place, near, kindOf, recent }) }));
+  for (const row of more.size && !isAlphabetical ? rows : []) {
+    const own = more.get(row.item); if (!own) continue; const late = recent?.(row.item);
+    const among = own.like && rows.filter(({ item }) => !more.has(item) && nameOf(item) === own.like).map(({ rank }) => rank).sort(compared)[0];
+    row.rank = late ? [0, late, nameOf(row.item).toLowerCase()] : among ?? own.rank ?? [3, 0, own.like.toLowerCase()]; if (own.isFirst) row.index = -1;
+  }
   // Overloads keep the order of the engine: the shorter ones come first.
   rows.sort((a, b) => compared(a.rank, b.rank) || a.index - b.index);
   rows.forEach(({ item }, index) => { item.sortText = String(index).padStart(6, '0'); });

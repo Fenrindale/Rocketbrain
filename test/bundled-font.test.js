@@ -95,7 +95,7 @@ test('the font is there before the first editor measures its letters, in every w
     other.vscodeWindowId = 2; registerWindow(other); ownFont.addTo(print);
     return { told, main, bold, other: read(other), before, after: [wide(other), wide(print)], faces: [...document.fonts].slice(0, 4).map(face => [face.weight, face.style, face.status]) };
   });
-  assert.deepEqual(found.told, { 'editor.fontFamily': "'JetBrains Mono', monospace", 'editor.fontSize': 13, 'editor.lineHeight': 1.6923, 'terminal.integrated.fontSize': 13, 'debug.console.fontSize': 13 });
+  assert.deepEqual(found.told, { 'editor.fontFamily': "'JetBrains Mono', monospace", 'editor.fontSize': 13, 'editor.lineHeight': 1.6923, 'terminal.integrated.fontSize': 13, 'terminal.integrated.lineHeight': 1.06, 'debug.console.fontSize': 13 }); assert.equal(Math.floor(17 * found.told['terminal.integrated.lineHeight']), 18);
   // Six tenths of the size for each letter.
   for (const info of [found.main, found.bold, found.other]) { assert.ok(Math.abs(info[0] - 7.8) < 0.02 && Math.abs(info[1] - 7.8) < 0.02, String(info)); assert.equal(info[2], true); }
   assert.ok(found.before.every(width => width !== 600), String(found.before)); assert.deepEqual(found.after, [600, 600]);

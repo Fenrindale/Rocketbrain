@@ -60,4 +60,31 @@ function patchTreeMenuSelection(source) {
 			const contextKeyService = this.contextKeyService.createOverlay(contexts);`);
 }
 
-module.exports = { anchor, marks, selecting, groups, overlay, patchListMarks, patchTreeKeys, patchTreeMenuSelection };
+// The keys of a row below a data source go by its place (src/db/tree-place.js). The extension tells it, which takes a moment, and a key that
+// was pressed right behind the click did nothing or what the row before allowed. The context value of the row says the same at once. What a
+// data source itself allows only the extension knows.
+function patchTreePlace(source) {
+  const start = source.indexOf(anchor); if (start < 0 || source.indexOf(anchor, start + anchor.length) >= 0) throw new Error('The pinned tree place insertion point was not unique.');
+  return source.slice(0, start) + [
+    '// A key that is pressed right behind the click goes by the row that was clicked.',
+    "if (this.id === 'rocketbrain.databases') {",
+    '\tthis.treeDisposables.add(this.tree.onDidChangeSelection(e => {',
+    '\t\tconst row = this.tree?.getFocus()[0] ?? e.elements[0], value = row?.contextValue ?? \'\';',
+    '\t\tif (!e.elements.length) {',
+    '\t\t\treturn;',
+    '\t\t}',
+    "\t\tconst place = value.startsWith('rocketbrain.tree.') ? value.slice(17) : value.startsWith('rocketbrain.server.') ? 'server-' + value.slice(19) : '';",
+    "\t\tconst tell = (key: string, to: string | boolean) => void this.commandService.executeCommand('setContext', key, to);",
+    "\t\ttell('rocketbrain.databaseTreePlace', place);",
+    "\t\ttell('rocketbrain.databaseTreeSeveral', e.elements.length > 1);",
+    '\t\tif (place) {',
+    "\t\t\ttell('rocketbrain.databaseTreeRow', 'other');",
+    "\t\t\ttell('rocketbrain.databaseRowSelected', true);",
+    "\t\t\ttell('rocketbrain.db.explorer.profileSelected', false);",
+    "\t\t\ttell('rocketbrain.db.explorer.consoleSourceSelected', false);",
+    '\t\t}',
+    '\t}));',
+    '}', ''].map(line => line && '\t\t' + line).join('\n') + source.slice(start);
+}
+
+module.exports = { patchTreePlace, anchor, marks, selecting, groups, overlay, patchListMarks, patchTreeKeys, patchTreeMenuSelection };
