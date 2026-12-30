@@ -1,7 +1,7 @@
 'use strict';
 
 const { createHash } = require('node:crypto');
-const { readMetadata, attachCheckMetadata } = require('./metadata');
+const { readMetadata, attachCheckMetadata, schemaDefaults } = require('./metadata');
 const { identifier, stableCreate } = require('./schema-rename');
 
 const limits = { objects: 120, selected: 12, definitionBytes: 1024 * 1024, mergedBytes: 32 * 1024 * 1024, timeMs: 30000 };
@@ -101,7 +101,7 @@ async function signature(query, schema, object, triggerRows, assertCurrent) {
 }
 
 async function readObject(query, schema, expected, context, revision, areas) {
-  const scoped = await readMetadata(query, schema, revision, expected.name, { exactScope: true });
+  const scoped = await readMetadata(query, schema, revision, expected.name, { exactScope: true, definitions: true });
   scoped.dialect = context.dialect;
   await attachCheckMetadata(query, scoped, expected.name);
   const objects = [...scoped.tables, ...scoped.views];
@@ -152,6 +152,7 @@ async function readCatalogRefresh(query, database, request, revision) {
   }
   const observed = await inventory(checkQuery, schema, names);
   if (!observed) return { full: true };
+  const defaults = await schemaDefaults(checkQuery, schema);
   const programs = await observePrograms(checkQuery, schema, names, check);
   const present = new Map(observed.map(item => [item.name, item]));
   const objects = new Map([...before.tables, ...before.views].map(item => [item.name, item]));
@@ -210,6 +211,7 @@ async function readCatalogRefresh(query, database, request, revision) {
     }
   }
   if (!equal(observed, await inventory(checkQuery, schema, names)) ||
+      !equal(defaults, await schemaDefaults(checkQuery, schema)) ||
       !equal(programs, await observePrograms(checkQuery, schema, names, check)) ||
       !equal(start, await identity(checkQuery))) {
     throw Error('The visible object set or metadata connection changed during refresh. Try again.');
@@ -226,6 +228,8 @@ async function readCatalogRefresh(query, database, request, revision) {
     views: sorted.filter(item => item.kind === 'view'), coverage, complete: Object.values(coverage).every(status => status === 'loaded'),
     warnings: before.warnings.filter(warning => coverage[warning.area] !== 'loaded'),
     refresh: { mode: report.mode, checkedAt: new Date().toISOString(), staleObjects: [...stale.values()], stableCoverage } };
+  if (defaults.collation) Object.assign(catalog, defaults);
+  else { delete catalog.collation; delete catalog.engine; }
   if (Buffer.byteLength(JSON.stringify(catalog)) > limits.mergedBytes) return { full: true };
   return { catalog, report, fingerprints: nextFingerprints, processed };
 }

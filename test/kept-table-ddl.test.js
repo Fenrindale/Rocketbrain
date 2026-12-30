@@ -76,3 +76,23 @@ test('a bare default is quoted, and that of an expression is not', () => {
   assert.deepEqual([initial('5', {}, { dialect: 'mariadb', serverVersion: '10.1.48-MariaDB' }), initial('5', {}, { dialect: 'mariadb', serverVersion: '10.11.6-MariaDB' }), initial('ab', { type: 'binary(4)' })], ["'5'", '5', undefined]);
   assert.equal(initial('a\\b', {}, { sqlMode: ['NO_BACKSLASH_ESCAPES'] }), undefined);
 });
+
+test('an omitted table option or unsupported expression requires a server definition after restart', () => {
+  const { keepCatalog } = require('../src/db/source-contents');
+  const saved = (options, expression) => keepCatalog(oneTable(table => {
+    table.options = options;
+    table.columns.push({ name: 'cost', type: 'int', nullable: true, defaultValue: null, extra: 'STORED GENERATED', generationExpression: expression });
+  }));
+  const safe = '`a` * (12 - 3)';
+  assert.match(textOf(saved('row_format=COMPACT', safe), 't'), /cost +int as \(`a` \* \(12 - 3\)\) stored/u);
+  for (const options of ['partitioned', 'ROW_FORMAT=COMPACT partitioned', 'ROW_FORMAT=COMPACT row_format=DYNAMIC', 'tablespace=marker', 'KEY_BLOCK_SIZE=8;']) {
+    const catalog = saved(options, safe);
+    assert.equal(textOf(catalog, 't'), undefined, options);
+    assert.equal(catalog.tables[0].options, undefined);
+  }
+  for (const expression of ['`other` * 2', 'abs(`a`)', 'a -- 1', '`a` /* marker */', '1 + 1', 'a; select 1', '`cost` * 2', "length('marker')"]) {
+    const catalog = saved('', expression);
+    assert.equal(textOf(catalog, 't'), undefined, expression);
+    assert.equal(catalog.tables[0].columns[1].generationExpression, undefined);
+  }
+});

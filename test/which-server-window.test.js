@@ -19,7 +19,9 @@ const EDIT = 'rocketbrain.db.tree.editData', MOVED = /^error: (?:Rocketbrain: )?
 /** A window with the data sources A and B. `since(mark(), wanted)`: the statements that were sent meanwhile, as 'C: SELECT ...'. */
 async function start(t, more = {}) {
   const log = [], servers = Object.fromEntries(Object.keys(PORTS).map(name => [name, schemaServer(structuredClone(SCHEMAS), { answer: sql => {
-    log.push(`${name}: ${sql}`); return /^SELECT [^@]*FROM (?:`?\w+`?\.)?`?trees/su.test(sql) ? [[1, `row of ${name}`]] : /^SHOW CREATE TABLE/u.test(sql) ? [['trees', `CREATE TABLE \`trees\` (\n  \`c0\` int NOT NULL COMMENT 'text of ${name}'\n) ENGINE=InnoDB`]] : undefined;
+    log.push(`${name}: ${sql}`); return /^SELECT [^@]*FROM (?:`?\w+`?\.)?`?trees/su.test(sql) ? [[1, `row of ${name}`]] : /^SHOW CREATE TABLE/u.test(sql) ? [['trees', `CREATE TABLE \`trees\` (\n  \`c0\` int NOT NULL COMMENT 'text of ${name}'\n) ENGINE=InnoDB`]]
+      // An import writes rows only into a table that can take them back.
+      : /^select ENGINE, TABLE_TYPE from information_schema\.TABLES/u.test(sql) ? [['InnoDB', 'BASE TABLE']] : undefined;
   } })]));
   t.mock.method(require('mysql2'), 'createConnection', options => servers[Object.keys(PORTS).find(name => PORTS[name] === options.port)].createConnection(options));
   const window = await (await createPlace(t)).open();

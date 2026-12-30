@@ -83,7 +83,7 @@ function linkLine(link, schema) {
 function createStatement(catalog, table, rules) {
   const { coverage = {} } = catalog, { columns = [], indexes = [], foreignKeys = [], checks = [], options } = table;
   if (['columns', 'indexes', 'foreignKeys'].some(area => coverage[area] !== 'loaded') || rules.hasChecks && coverage.checks !== 'loaded') untold();
-  if (!columns.length || table.unread || table.virtual || !table.engine || table.type === 'SEQUENCE' || isSequence(table)) untold();
+  if (!columns.length || table.unread || table.virtual || table.incompleteDefinition || !table.engine || table.type === 'SEQUENCE' || isSequence(table)) untold();
   // The parts of a divided table are not read. Everything else stands in the options as name=value.
   const more = String(options ?? '').split(/\s+/u).filter(Boolean); if (more.some(option => !/^[`\w]+=[\w'"-]+$/u.test(option))) untold();
   // MariaDB names the check of a column after the column.

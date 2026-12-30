@@ -7,6 +7,7 @@ const { runCatalogOperation, selectedNames } = require('../src/db/catalog-refres
 const { MysqlService } = require('../src/db/mysql');
 const { stableCreate } = require('../src/db/schema-rename');
 const { schemaServer, tablesOf } = require('./helpers/schema-server');
+const { keptTableDdl } = require('../src/db/kept-table-ddl');
 
 test('only a top-level, volatile AUTO_INCREMENT option is excluded from refresh signatures', () => {
   const base = "CREATE TABLE `p` (id INT AUTO_INCREMENT) ENGINE=InnoDB COMMENT='AUTO_INCREMENT=<counter>'";
@@ -78,6 +79,63 @@ test('an exact refresh outside the default schema uses qualified names and the s
   assert.deepEqual(server.asked.filter(sql => sql.startsWith('SHOW CREATE')), Array(2).fill('SHOW CREATE TABLE `other`.`t_00000`'));
   await assert.rejects(service.refreshCatalog({ before, schema: 'app', names }), /full live catalog/);
   await assert.rejects(service.refreshCatalog({ before: structuredClone(before), schema: 'other', names }), /metadata session changed/);
+});
+
+test('offline table definitions follow the chosen schema, generated column and storage on a partial refresh', async t => {
+  let factor = 2, options = 'row_format=COMPACT', collation = 'utf8mb4_bin', race = false;
+  const defaults = [];
+  const server = schemaServer({ app: [], other: [{ name: 'orders', columns: 2 }] }, { answer(sql, values) {
+    if (sql.includes('DEFAULT_COLLATION_NAME')) {
+      defaults.push(values);
+      const result = [['other', collation, 'InnoDB']];
+      if (race) collation = 'utf8mb4_unicode_ci';
+      return result;
+    }
+    if (sql.includes('CREATE_OPTIONS')) return [['orders', 'BASE TABLE', 'InnoDB', 'utf8mb4_bin', '', options]];
+    if (sql.includes('GENERATION_EXPRESSION')) return [
+      ['orders', 'c0', 'int', 'NO', null, 'PRI', '', 1, '', null, null, null],
+      ['orders', 'total', 'int', 'YES', null, '', 'STORED GENERATED', 2, '', null, null, '`c0` * ' + factor]
+    ];
+  } });
+  const db = new MysqlService({ host: '127.0.0.1', user: 'tester', password: 'test-only', database: 'app' }, server);
+  t.after(() => db.dispose());
+  const before = await db.metadata('other');
+  assert.equal(before.collation, 'utf8mb4_bin');
+  assert.equal(before.engine, 'InnoDB');
+  assert.deepEqual(defaults, [['other', 'other']]);
+  const ddl = catalog => keptTableDdl(catalog, 'orders')?.text;
+  assert.match(ddl(before), /total +int as \(`c0` \* 2\) stored/u);
+  assert.match(ddl(before), /row_format = COMPACT/u);
+  assert.doesNotMatch(ddl(before), /collate/iu);
+  const refresh = before => db.refreshCatalog({ schema: 'other', names: ['orders'], before });
+  factor = 3; options = ''; collation = 'utf8mb4_general_ci';
+  const { catalog } = await refresh(before);
+  assert.match(ddl(catalog), /as \(`c0` \* 3\) stored/u);
+  assert.match(ddl(catalog), /collate = utf8mb4_bin/u);
+  assert.doesNotMatch(ddl(catalog), /row_format/u);
+  assert.equal(before.tables[0].columns[1].generationExpression, '`c0` * 2');
+  options = 'partitioned';
+  assert.equal(ddl((await refresh(catalog)).catalog), undefined);
+  race = true;
+  await assert.rejects(refresh(catalog), /changed during refresh/u);
+});
+
+test('older catalogs without generation metadata still load; table or column errors cannot disappear', async t => {
+  let unavailable = true, reads = 0;
+  const { service } = serviceOf(t, tablesOf(1), { answer(sql) {
+    if (/GENERATION_EXPRESSION/u.test(sql)) {
+      reads++;
+      return Object.assign(Error('column query'), { code: unavailable ? 'ER_BAD_FIELD_ERROR' : 'ER_ACCESS_DENIED_ERROR' });
+    }
+    if (/DEFAULT_COLLATION_NAME/u.test(sql)) return [['another', 'utf8mb4_bin', 'InnoDB']];
+  } });
+  const catalog = await service.metadata();
+  assert.equal(reads, 1);
+  assert.equal(catalog.coverage.columns, 'loaded');
+  assert.equal(catalog.collation, undefined);
+  assert.equal(catalog.tables[0].columns.length, 12);
+  unavailable = false;
+  await assert.rejects(service.metadata(), { code: 'ER_ACCESS_DENIED_ERROR' });
 });
 
 test('120 objects are compared one by one, and with one more the schema is to be read whole', async t => {

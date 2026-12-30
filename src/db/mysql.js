@@ -2233,7 +2233,7 @@ class MysqlService {
       connection = active;
       return result;
     };
-    const catalog=await readMetadata(read,database,++this._revision, undefined, { exactScope: true });
+    const catalog=await readMetadata(read,database,++this._revision, undefined, { exactScope: true, definitions: true });
     try {
       const result=await read('SELECT VERSION(), @@sql_mode, @@lower_case_table_names',[]);
       const [version,mode,folding]=result.rows[0];

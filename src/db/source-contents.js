@@ -14,6 +14,7 @@ const { replaceFile } = require('../replace-file');
 const { normalizeLocalTransport, transportKey } = require('./local-transport');
 const { keepOutline, keepJdbcDetail, sameJdbcObject } = require('./kept-outline');
 const { originOf, rememberOrigin } = require('./catalog-origin');
+const { filterDefinition } = require('./catalog-definition');
 
 const gzip = promisify(zlib.gzip), gunzip = promisify(zlib.gunzip), pause = time => new Promise(done => setTimeout(done, time));
 // schema: one of them unpacked, total: all files, days: so long may a source lie unused.
@@ -57,17 +58,18 @@ const record = fields => source => {
 const list = keep => source => Array.isArray(source) ? source.map(item => keep(item)).filter(item => item !== undefined) : undefined;
 const all = (names, keep = plain) => Object.fromEntries(names.split(' ').map(name => [name, keep]));
 const keepCoverage = record(all('tables columns indexes foreignKeys checks routines triggers', word));
-const keepObjects = list(record({ ...all('name kind engine collation comment unread virtual'),
-  columns: list(record(all('name type primaryKey nullable defaultValue autoIncrement generated extra ordinal comment charset collation'))),
+const keepObject = record({ ...all('name kind engine collation comment unread virtual type options incompleteDefinition'),
+  columns: list(record(all('name type primaryKey nullable defaultValue autoIncrement generated extra ordinal comment charset collation generationExpression'))),
   indexes: list(record({ ...all('name unique primaryKey type'), columns: list(record(all('name ordinal prefixLength collation'))) })),
   foreignKeys: list(record({ ...all('name referencedSchema referencedTable onUpdate onDelete'), columns: list(record(all('name referencedColumn ordinal'))) })),
-  checks: list(record(all('name expression enforced'))) }));
+  checks: list(record(all('name expression enforced'))) });
+const keepObjects = list(value => filterDefinition(keepObject(value)));
 /**
  * A new catalog with the fields that may be written. Of a warning that is where it arose and its code, as its text comes from the server;
  * of an object that could not be read again its name.
  */
 const keepCatalog = record({ ...all('database revision loadedAt scope visibility complete dialect serverVersion tableNameCaseSensitive semanticContextObserved'),
-  sqlMode: list(plain), tables: keepObjects, views: keepObjects,
+  engine: word, collation: word, sqlMode: list(plain), tables: keepObjects, views: keepObjects,
   routines: list(record(all('name type returnType deterministic dataAccess security comment'))), triggers: list(record(all('name table timing event'))),
   coverage: keepCoverage, warnings: list(record(all('area code', word))),
   refresh: record({ ...all('mode checkedAt'), staleObjects: list(record(all('name'))), stableCoverage: keepCoverage }) });
@@ -180,9 +182,8 @@ function createSourceContents({ root, now = Date.now, limits: given = {}, log = 
       else if (name === OUTLINE) value = slot.folder.id.startsWith('sqlite:') && found.catalog?.forgotten === true
         ? FORGOTTEN : keepOutline(found.catalog);
       else if (found.catalog?.database === name && isCatalog(found.catalog)) {
-        value = found.catalog;
+        value = keepCatalog(found.catalog);
         if (isHash(found.server) && isHash(found.stamp)) {
-          value = keepCatalog(value);
           rememberOrigin(value, { server: found.server, stamp: found.stamp }, []);
         }
       }

@@ -105,6 +105,39 @@ test('only the named fields reach the disk, at every level', async t => {
   assert.deepEqual(kept.refresh.staleObjects, [{ name: 'items' }]); assert.deepEqual(kept.tables.map(({ name }) => name), ['orders', 'items']);
 });
 
+test('only checked arithmetic and known table options survive a restart with the schema defaults', async t => {
+  const { start, schemas, textOf } = await place(t), source = sourceOf(profileOf(ONE));
+  const catalog = await catalogOf('shop', { tables: ['orders', 'other'] });
+  Object.assign(catalog, { engine: 'InnoDB', collation: 'utf8mb4_bin', sqlMode: [] });
+  const [orders, other] = catalog.tables;
+  orders.options = 'row_format=COMPRESSED key_block_size=8';
+  orders.columns.push({ name: 'cost', type: 'int', extra: '' },
+    { name: 'twice', type: 'int', extra: 'STORED GENERATED', generationExpression: '(`cost` * 2)' });
+  other.options = "DATA DIRECTORY='/marker/data'";
+  other.columns.push({ name: 'label', type: 'varchar(80)', extra: 'VIRTUAL GENERATED', generationExpression: "concat('marker', `state`)" });
+  const store = start();
+  await store.put(source, 'shop', catalog, store.begin());
+  await store.dispose();
+  assert.doesNotMatch(await textOf((await schemas())[0]), /marker|DATA DIRECTORY|concat/u);
+  const read = await start().schema(source, 'shop');
+  assert.deepEqual([read.engine, read.collation], ['InnoDB', 'utf8mb4_bin']);
+  assert.deepEqual(read.tables[0], orders);
+  assert.equal(read.tables[1].columns.at(-1).generationExpression, undefined);
+  assert.equal(read.tables[1].incompleteDefinition, true);
+  assert.equal(read.tables[1].options, undefined);
+  assert.ok(other.columns.at(-1).generationExpression.includes('marker'), 'the catalog in memory was not mutated');
+  assert.deepEqual(keepCatalog(read), read);
+  // Older files with no login identity must go through the same filter.
+  const [file] = await schemas(), frame = JSON.parse(await textOf(file));
+  assert.equal(frame.stamp, undefined);
+  frame.catalog.tables[0].options = 'tablespace=marker';
+  frame.catalog.tables[0].columns.at(-1).generationExpression = "length('marker')";
+  await fs.promises.writeFile(file, zlib.gzipSync(JSON.stringify(frame)));
+  const checked = await start().schema(source, 'shop');
+  assert.equal(checked.tables[0].incompleteDefinition, true);
+  assert.doesNotMatch(JSON.stringify(checked), /marker/u);
+});
+
 test('a failure is one line in the log, without the path, and the contents stay for this run', async t => {
   const { start, files, lines } = await place(t), source = sourceOf(profileOf(ONE)), catalog = await catalogOf('shop'), store = start();
   const mock = t.mock.method(fs.promises, 'rename', async part => { throw Object.assign(Error(`no space for ${part}`), { code: 'ENOSPC' }); });

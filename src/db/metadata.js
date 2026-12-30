@@ -1,5 +1,7 @@
 'use strict';
 
+const { filterDefinition } = require('./catalog-definition');
+
 /**
  * A database-scoped catalog assembled from actual INFORMATION_SCHEMA rows.
  * An empty result means "visible to this account", never "globally absent".
@@ -9,7 +11,21 @@
 const exactly = column => `${column} = ? AND CAST(${column} AS BINARY) = CAST(? AS BINARY)`;
 const twice = values => values.flatMap(value => [value, value]);
 
-async function readMetadata(query, database, revision, onlyTable, { exactScope = false } = {}) {
+async function schemaDefaults(query, database) {
+  try {
+    const { rows } = await query('SELECT SCHEMA_NAME, DEFAULT_COLLATION_NAME, @@session.default_storage_engine FROM information_schema.SCHEMATA WHERE ' +
+      exactly('SCHEMA_NAME'), twice([database]));
+    const [[schema, collation, engine] = []] = rows;
+    if (rows.length === 1 && schema === database && [collation, engine].every(value => typeof value === 'string' && /^\w{1,64}$/u.test(value))) {
+      return { collation, engine };
+    }
+  } catch (error) {
+    if (error.fatal || error.code?.startsWith('ROCKETBRAIN_')) throw error;
+  }
+  return {};
+}
+
+async function readMetadata(query, database, revision, onlyTable, { exactScope = false, definitions = false } = {}) {
   const warnings = [], coverage = {};
   const equality = column => exactScope ? exactly(column) : column + ' = ?';
   const target = column => onlyTable ? ' AND ' + equality(column) : '';
@@ -22,12 +38,25 @@ async function readMetadata(query, database, revision, onlyTable, { exactScope =
       warnings.push({ area, code: error.code || 'METADATA_ERROR', message: error.message }); return [];
     }
   };
-  const tableRows = await fetch('tables', 'SELECT TABLE_NAME, TABLE_TYPE, ENGINE, TABLE_COLLATION, TABLE_COMMENT FROM information_schema.TABLES WHERE ' + equality('TABLE_SCHEMA') + target('TABLE_NAME') + ' ORDER BY TABLE_NAME');
-  const columnRows = await fetch('columns', 'SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, COLUMN_KEY, EXTRA, ORDINAL_POSITION, COLUMN_COMMENT, CHARACTER_SET_NAME, COLLATION_NAME FROM information_schema.COLUMNS WHERE ' + equality('TABLE_SCHEMA') + target('TABLE_NAME') + ' ORDER BY TABLE_NAME, ORDINAL_POSITION');
-  const objects = new Map(tableRows.map(([name, kind, engine, collation, comment]) => [name, { name, kind: kind === 'VIEW' ? 'view' : 'table', engine, collation, comment, columns: [], indexes: [], foreignKeys: [] }]));
-  for (const [tableName, name, type, nullable, defaultValue, key, extra, ordinal, comment, charset, collation] of columnRows) {
+  const tableRows = await fetch('tables', 'SELECT TABLE_NAME, TABLE_TYPE, ENGINE, TABLE_COLLATION, TABLE_COMMENT' + (definitions ? ', CREATE_OPTIONS' : '') +
+    ' FROM information_schema.TABLES WHERE ' + equality('TABLE_SCHEMA') + target('TABLE_NAME') + ' ORDER BY TABLE_NAME');
+  const columns = includeExpression => fetch('columns', 'SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, COLUMN_KEY, EXTRA, ORDINAL_POSITION, COLUMN_COMMENT, CHARACTER_SET_NAME, COLLATION_NAME' +
+    (includeExpression ? ', GENERATION_EXPRESSION' : '') + ' FROM information_schema.COLUMNS WHERE ' + equality('TABLE_SCHEMA') + target('TABLE_NAME') + ' ORDER BY TABLE_NAME, ORDINAL_POSITION');
+  let columnRows;
+  try { columnRows = await columns(definitions); }
+  catch (error) {
+    // On older servers the extra column itself is unknown.
+    if (!definitions || error.code !== 'ER_BAD_FIELD_ERROR') throw error;
+    columnRows = await columns(false);
+  }
+  const objects = new Map(tableRows.map(([name, kind, engine, collation, comment, options]) => [name, {
+    name, kind: kind === 'VIEW' ? 'view' : 'table', engine, collation, comment, columns: [], indexes: [], foreignKeys: [],
+    ...(definitions && kind !== 'VIEW' && { type: kind, ...(options != null && { options }) })
+  }]));
+  for (const [tableName, name, type, nullable, defaultValue, key, extra, ordinal, comment, charset, collation, generationExpression] of columnRows) {
     if (!objects.has(tableName)) objects.set(tableName, { name: tableName, kind: 'unknown', columns: [], indexes: [], foreignKeys: [] });
-    objects.get(tableName).columns.push({ name, type, primaryKey: key === 'PRI', nullable: nullable === 'YES', defaultValue, extra, ordinal: Number(ordinal), comment, charset, collation });
+    objects.get(tableName).columns.push({ name, type, primaryKey: key === 'PRI', nullable: nullable === 'YES', defaultValue, extra, ordinal: Number(ordinal), comment, charset, collation,
+      ...(definitions && generationExpression && { generationExpression }) });
   }
   const indexRows = await fetch('indexes', 'SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME, SUB_PART, INDEX_TYPE, COLLATION FROM information_schema.STATISTICS WHERE ' + equality('TABLE_SCHEMA') + target('TABLE_NAME') + ' ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX', true);
   for (const [tableName, name, nonUnique, ordinal, column, prefixLength, type, collation] of indexRows) {
@@ -50,13 +79,17 @@ async function readMetadata(query, database, revision, onlyTable, { exactScope =
   const routineRows = onlyTable ? [] : await fetch('routines', 'SELECT ROUTINE_NAME, ROUTINE_TYPE, DATA_TYPE, IS_DETERMINISTIC, SQL_DATA_ACCESS, SECURITY_TYPE, ROUTINE_COMMENT FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? ORDER BY ROUTINE_NAME', true, [database]);
   const triggerRows = onlyTable ? [] : await fetch('triggers', 'SELECT TRIGGER_NAME, EVENT_OBJECT_TABLE, ACTION_TIMING, EVENT_MANIPULATION FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? ORDER BY TRIGGER_NAME', true, [database]);
   const all = [...objects.values()];
+  if (definitions) all.forEach(filterDefinition);
   return { database, revision, loadedAt: new Date().toISOString(), scope: onlyTable ? 'table' : 'database',
+    ...(definitions && !onlyTable && await schemaDefaults(query, database)),
     ...(onlyTable ? { selectedTable: onlyTable } : {}), visibility: 'current-account',
     tables: all.filter(item => item.kind !== 'view'), views: all.filter(item => item.kind === 'view'),
     routines: routineRows.map(([name, type, returnType, deterministic, dataAccess, security, comment]) => ({ name, type, returnType, deterministic: deterministic === 'YES', dataAccess, security, comment })),
     triggers: triggerRows.map(([name, table, timing, event]) => ({ name, table, timing, event })),
     coverage, warnings, complete: Object.values(coverage).every(value => value === 'loaded'),
-    limitations: ['Catalog visibility is limited by the current database account.', 'The separate catalog queries are not an atomic snapshot during concurrent DDL.', 'Expression indexes, routine bodies, generated expressions and cross-database objects are not loaded.', 'This catalog is not a semantic SQL binder or a schema migration engine.'] };
+    limitations: ['Catalog visibility is limited by the current database account.', 'The separate catalog queries are not an atomic snapshot during concurrent DDL.', 'Expression indexes, routine bodies and cross-database objects are not loaded.',
+      definitions ? 'Only supported arithmetic generated expressions and selected storage options are retained.' : 'Generated expressions are not loaded.',
+      'This catalog is not a semantic SQL binder or a schema migration engine.'] };
 }
 
 async function attachCheckMetadata(query, catalog, onlyTable) {
@@ -150,4 +183,4 @@ async function readForeignKeyTargetCatalog(query, sourceDatabase, request = {}, 
   return { sourceDatabase, table, foreignKey, targetSchema, targetTable, sourceColumns, catalog };
 }
 
-module.exports = { readMetadata, attachCheckMetadata, readForeignKeyTargetCatalog, readRelationshipJoinCatalog, scopedName };
+module.exports = { readMetadata, attachCheckMetadata, readForeignKeyTargetCatalog, readRelationshipJoinCatalog, scopedName, schemaDefaults };
