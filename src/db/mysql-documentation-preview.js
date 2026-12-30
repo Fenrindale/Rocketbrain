@@ -3,6 +3,9 @@
 const { randomUUID } = require('node:crypto');
 const { isRetainedTable } = require('./catalog-origin');
 
+// The popup draws words: a number of the driver is none.
+const wordOf = value => value === null || value === undefined ? null : typeof value === 'object' ? JSON.stringify(value) : String(value);
+
 // The popup may request the first rows or a count. It cannot supply a
 // connection, object name, definition or SQL to the extension host.
 function createMysqlPreviews(trusted) {
@@ -34,7 +37,8 @@ function createMysqlPreviews(trusted) {
     pending.add(ticket);
     try {
       if (!guard()) return;
-      const result = await reader.preview({ catalog, target, code, count: count === true }, guard, signal);
+      const found = await reader.preview({ catalog, target, code, count: count === true }, guard, signal);
+      const result = found?.rows ? { ...found, rows: found.rows.map(row => row.map(wordOf)) } : found;
       if (guard() && result && Buffer.byteLength(JSON.stringify(result)) <= 256 * 1024) return result;
     } catch { /* A changed login, permission or definition invalidates this request. */ }
     finally { pending.delete(ticket); }

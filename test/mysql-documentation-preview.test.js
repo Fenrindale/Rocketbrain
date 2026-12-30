@@ -56,6 +56,15 @@ test('a retained, stale or mismatched catalog and a name without a live definiti
   assert.equal(offer(), undefined);
 });
 
+test('numbers and other values of the driver come as the words the popup draws', async () => {
+  const reader = { current: () => true, preview: async ({ count }) => count ? { count: 1 } : { columns: ['id', 'price', 'open', 'more', 'none'], rows: [[524, '120.5200', true, { a: 1 }, null]] } };
+  const previews = createMysqlPreviews(() => true), catalog = { database: 'inventory', semanticContextObserved: true };
+  const { ticket } = previews.offer(reader, { kind: 'view', schema: 'inventory', name: 'available' }, catalog, 'create view', () => true);
+  assert.deepEqual(await previews.preview({ ticket }), { columns: ['id', 'price', 'open', 'more', 'none'], rows: [['524', '120.5200', 'true', '{"a":1}', null]] });
+  assert.deepEqual(await previews.preview({ ticket, count: true }), { count: 1 });
+  previews.dispose();
+});
+
 test('a closed connection, a new selection and a loss of trust each discard pending rows', async () => {
   for (const field of ['connected', 'selected', 'trusted']) {
     const { state, service, offer } = setup(), link = offer();

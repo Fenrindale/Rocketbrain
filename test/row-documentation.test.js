@@ -61,6 +61,12 @@ test('a connected source is asked for the statement, and what was read is shown 
   const open = own.a.shut('question'); assert.match((await window.page('A', 'crm', 'tables', 'orders')).code, /a_crm/u); open(); assert.equal(sources.front().id, ids.b);
 });
 
+test('a source that was just connected has its page before the first Refresh', async t => {
+  const window = start(t), { ids, sources } = window; assert.equal(await window.page('A'), undefined, 'nothing was read');
+  await sources.connect(ids.a); assert.equal(await sources.head(ids.a), undefined); const [own] = sources.shown(ids.a), read = await sources.load(ids.a, own), page = await window.page('A');
+  assert.deepEqual(page.rows, [['Dialect', 'MariaDB'], null, ['DBMS', `MariaDB (ver. ${read.serverVersion})`]]); assert.equal(page.contents[0], '1 schema');
+});
+
 test('a console that is connected does not make the tree connect', async t => {
   const window = start(t); await window.keep('a'); window.sessions.push({ sourceId: window.ids.a, id: 'one', kind: 'console', db: {} }); isQuiet(window);
   assert.match((await window.page('A', 'crm', 'tables', 'orders')).code, /a_crm/u); assert.deepEqual(window.questions('a'), []);

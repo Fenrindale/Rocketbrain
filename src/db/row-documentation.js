@@ -53,8 +53,10 @@ function createRowDocumentation({ sources, wait = 1000, previews }) {
     finally { clearTimeout(timer); }
   }
   async function pageOfSource(id, title) {
-    const head = await sources.head(id), schemas = []; if (!head) return undefined;
-    for (const schema of sources.shown(id)) { const found = await sources.load(id, schema); if (found) schemas.push({ objects: [...found.tables, ...found.views, ...(found.routines ?? []).map(() => ({ kind: 'routine' }))] }); }
+    // A source that was just connected has read its schemas; what the server says of itself comes with the first Refresh.
+    let head = await sources.head(id); const schemas = [];
+    for (const schema of sources.shown(id)) { const found = await sources.load(id, schema); if (found?.dialect) head ??= found; if (found) schemas.push({ objects: [...found.tables, ...found.views, ...(found.routines ?? []).map(() => ({ kind: 'routine' }))] }); }
+    if (!head) return undefined;
     const name = head.dialect === 'mariadb' ? 'MariaDB' : 'MySQL'; return sourceDocumentation({ title, dialect: name, product: name, version: head.serverVersion, outline: { schemas } });
   }
 
