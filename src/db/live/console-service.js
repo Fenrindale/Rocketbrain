@@ -62,6 +62,23 @@ async function synonymsOf(connection, schema) {
   return (answer?.results?.[0]?.rows ?? []).map(([name]) => ({ name, kind: 'SYNONYM' }));
 }
 
+const sqlText = text => `'${String(text).replaceAll("'", "''")}'`;
+// The driver gives the name of an ENUM and not its values. DuckDB writes them into the type.
+const ENUM_LABELS = {
+  postgresql: ({ schema, table }) => `SELECT a.attname, e.enumlabel FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace JOIN pg_catalog.pg_enum e ON e.enumtypid = a.atttypid WHERE n.nspname = ${sqlText(schema)} AND c.relname = ${sqlText(table)} AND NOT a.attisdropped ORDER BY a.attnum, e.enumsortorder`,
+  h2: ({ schema, table }) => `SELECT c.COLUMN_NAME, e.VALUE_NAME FROM INFORMATION_SCHEMA.COLUMNS c JOIN INFORMATION_SCHEMA.ENUM_VALUES e ON e.OBJECT_SCHEMA = c.TABLE_SCHEMA AND e.OBJECT_NAME = c.TABLE_NAME AND e.OBJECT_TYPE = 'TABLE' AND e.ENUM_IDENTIFIER = c.DTD_IDENTIFIER WHERE c.TABLE_SCHEMA = ${sqlText(schema)} AND c.TABLE_NAME = ${sqlText(table)} ORDER BY c.ORDINAL_POSITION, e.VALUE_ORDINAL`
+};
+ENUM_LABELS.cockroach = ENUM_LABELS.postgresql;
+const PLAIN_TEXT = /^_|^(?:(?:big)?serial|bpchar|varchar|text|name|"?char"?|citext|uuid|xml|json|jsonb|bytea|inet|cidr|macaddr8?|interval|refcursor)\b/iu;
+/** The values of the ENUM columns of a table by the name of the column. Nothing is asked for a table that can have none. */
+async function enumLabels(connection, dialect, place, columns) {
+  const labels = new Map(), ask = ENUM_LABELS[dialect];
+  if (!ask || !connection.run || !place.schema || !columns.some(column => dialect === 'h2' ? /^ENUM\b/iu.test(column.typeName) : column.jdbcType === 12 && !PLAIN_TEXT.test(column.typeName))) return labels;
+  const answer = await connection.run(ask(place), { maxRows: 20000 }).catch(error => { if (connection.closed()) throw error; });
+  for (const [column, label] of answer?.results?.[0]?.rows ?? []) labels.set(column, [...labels.get(column) ?? [], label]);
+  return labels;
+}
+
 /**
  * The consoles of one data source whose engine is not MySQL or MariaDB. It answers what the console path asks of MysqlService,
  * over a connection of jdbc-process.js or sqlite-connection.js for each console.
@@ -336,12 +353,12 @@ class LiveConsoleService {
     if (!columns.length || truncated || places.size > 1 || columns.some(column => column.table !== columns[0].table)) return undefined;
     const found = columns[0], key = connection.keys ? await connection.keys({ catalog: found.catalog ?? '', schema: found.schema ?? '', table: found.table }) : columns.filter(item => item.primaryKey).map(item => item.name);
     const links = connection.links ? await connection.links({ catalog: found.catalog ?? '', schema: found.schema ?? '', table: found.table }).catch(() => []) : [];
-    const linked = new Set(links.flatMap(link => link.columns).map(name => name.toLowerCase()));
+    const linked = new Set(links.flatMap(link => link.columns).map(name => name.toLowerCase())), labels = await enumLabels(connection, this.dialect, { schema: found.schema, table: found.table }, columns);
     // `home` is the database, where a name needs it as well once the console works in another one.
     const home = byCatalog && found.catalog && found.catalog !== found.schema ? found.catalog : undefined;
     return { table: found.table, schema: found.schema ?? undefined, catalog: found.catalog ?? undefined, ...(home && { home }), current: (!found.schema || found.schema === at.schema) && (!home || home === at.catalog), keySize: key.length, ...(transfer && { key }), readOnly: session.readOnly,
       columns: columns.map(item => ({ name: item.name, type: typeText(item, this.dialect), kind: kindOf(item.typeName, item.jdbcType ?? undefined), nullable: item.nullable !== false, defaultValue: item.defaultValue ?? null,
-        primaryKey: key.includes(item.name), autoIncrement: item.autoIncrement === true, generated: isCalculated(item, this.dialect) === true, foreignKey: linked.has(item.name.toLowerCase()) })) };
+        primaryKey: key.includes(item.name), autoIncrement: item.autoIncrement === true, generated: isCalculated(item, this.dialect) === true, foreignKey: linked.has(item.name.toLowerCase()), ...(labels.has(item.name) && { choices: labels.get(item.name) }) })) };
   }
   /** The foreign keys of a table and those of other tables that point at it: [{ columns, catalog, schema, table, referenced, incoming }]. */
   async gridLinks({ table, schema, catalog }, sessionId) {

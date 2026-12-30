@@ -2432,8 +2432,324 @@
     focus.focus();
     if (selectValue && focus === value) value.select();
   }
+  // BEGIN cell help. What the editor of a cell offers beside its field. Nothing of the page is used up to END, so that a test can run it.
+  /** The values of an ENUM or SET type in the order of the type, and nothing for another type. MySQL writes a backslash before some signs; DuckDB does not. */
+  function listedValues(type) {
+    const [, name, list] = /^\s*(enum|set)\s*\(([\s\S]*)\)/iu.exec(type ?? '') ?? [];
+    if (list === undefined) return undefined;
+    const signs = { n: '\n', r: '\r', 0: '\0' }, isMysql = name === name.toLowerCase();
+    return Array.from(list.matchAll(/'((?:[^']|'')*)'/gu), ([, text]) => {
+      const plain = text.replaceAll("''", "'");
+      return isMysql ? plain.replace(/\\([\s\S])/gu, (_all, sign) => signs[sign] ?? sign) : plain;
+    });
+  }
+  /** Which of the values fit what is written: those that begin with it, then those that have it elsewhere. */
+  function fittingValues(values, text) {
+    const wanted = text.toLowerCase(), places = values.map(value => value.toLowerCase().indexOf(wanted));
+    return [...values.filter((_value, index) => places[index] === 0), ...values.filter((_value, index) => places[index] > 0)];
+  }
+  /** date, time or datetime by the name of a type. A year is a number, and an interval a text. */
+  function momentKind(type) {
+    const name = String(type ?? '').toLowerCase().trim();
+    return name === 'date' ? 'date' : /^time(?!stamp)/u.test(name) ? 'time' : /^(?:datetime|timestamp|smalldatetime)/u.test(name) ? 'datetime' : undefined;
+  }
+  // The calendar repeats itself after 400 years, and Date takes the years below 100 for others.
+  const calendarYear = year => 2000 + year % 400, monthDays = (year, month) => new Date(Date.UTC(calendarYear(year), month, 0)).getUTCDate();
+  /** The parts of a written moment, and nothing for one that no calendar shows, as infinity or 0000-00-00. `rest` is the fraction and the time zone behind the seconds. */
+  function readMoment(kind, text) {
+    const date = /^(\d{4})-(\d\d)-(\d\d)/u.exec(text), clock = /(?:^|[ T])(\d\d?):(\d\d)(?::(\d\d))?((?:\.\d+)?(?: ?(?:Z|[+-]\d\d(?::?\d\d){0,2}))?)$/u.exec(text);
+    if (kind === 'time' ? date || clock?.index !== 0 : !date || (clock ? clock.index !== 10 : text.length !== 10)) return undefined;
+    const [year, month, day] = (date ?? []).slice(1).map(Number), [hour, minute, second] = [1, 2, 3].map(part => Number(clock?.[part] ?? 0));
+    if (date && !(year && month >= 1 && month <= 12 && day >= 1 && day <= monthDays(year, month)) || hour > 23 || minute > 59 || second > 59) return undefined;
+    return { year, month, day, hour, minute, second, mark: date && clock ? text[10] : ' ', rest: clock?.[4] ?? '' };
+  }
+  function writeMoment(kind, { year, month, day, hour, minute, second, mark, rest }) {
+    const two = number => String(number).padStart(2, '0'), date = `${String(year).padStart(4, '0')}-${two(month)}-${two(day)}`, clock = [hour, minute, second].map(two).join(':') + rest;
+    return kind === 'date' ? date : kind === 'time' ? clock : date + mark + clock;
+  }
+  /** The weeks of a month from Sunday on: [number of the week, its seven days]. The week with the first of January is the first one. */
+  function monthWeeks(year, month) {
+    const own = calendarYear(year), first = new Date(Date.UTC(own, month - 1, 1)).getUTCDay(), last = monthDays(year, month), weeks = [];
+    for (let day = 1 - first; day <= last; day += 7) {
+      const saturday = new Date(Date.UTC(own, month - 1, day + 6)), dayOfYear = (saturday - Date.UTC(saturday.getUTCFullYear(), 0, 1)) / 864e5 + 1;
+      weeks.push([Math.ceil(dayOfYear / 7), Array.from({ length: 7 }, (_, offset) => day + offset >= 1 && day + offset <= last ? day + offset : undefined)]);
+    }
+    return weeks;
+  }
+  // END cell help
+  // What stands beside the open cell: the values that fit, a calendar, or the choice of a bit. It lies over the page and not in the grid, which is
+  // drawn anew under it.
+  const MOST_CHOICES = 500, MOST_DISTINCT = 5000;
+  let cellHelp;
+  const make = (name, properties = {}, ...children) => { const element = Object.assign(document.createElement(name), properties); element.append(...children); return element; };
+  function closeCellHelp() {
+    if (!cellHelp) return;
+    const { box, field } = cellHelp;
+    cellHelp = undefined;
+    box.remove();
+    for (const name of ['role', 'aria-autocomplete', 'aria-expanded', 'aria-controls', 'aria-activedescendant']) field?.removeAttribute(name);
+  }
+  function showCellHelp(help) {
+    closeCellHelp();
+    cellHelp = help;
+    help.box.classList.add('cell-help');
+    document.body.append(help.box);
+    placeCellHelp();
+  }
+  /** Under its cell, or above it where there is no room. It goes with a cell that is scrolled out of sight. */
+  function placeCellHelp() {
+    const rect = cellHelp && findDataCell(cellHelp.position)?.getBoundingClientRect(), grid = $('grid').getBoundingClientRect();
+    if (!rect) return;
+    const { box, field } = cellHelp;
+    if (rect.bottom <= grid.top || rect.top >= grid.bottom) {
+      const isInside = box.contains(document.activeElement);
+      closeCellHelp();
+      if (isInside) field?.focus({ preventScroll: true });
+      return;
+    }
+    const below = rect.bottom + 2, above = rect.top - box.offsetHeight - 2, isLow = below + box.offsetHeight > innerHeight - 4;
+    box.style.left = Math.max(4, Math.min(rect.left, innerWidth - box.offsetWidth - 4)) + 'px';
+    box.style.top = (!isLow ? below : above >= 4 ? above : Math.max(4, innerHeight - box.offsetHeight - 4)) + 'px';
+  }
+  /** What the editor of a cell suggests: the values of its type, else those the column has in the rows that were read. */
+  function cellChoices(record, column, index) {
+    const listed = column.choices ?? listedValues(column.type) ?? (column.kind === 'boolean' ? ['true', 'false'] : undefined);
+    if (listed) return listed;
+    const found = new Set();
+    for (const row of resultRows(record)) {
+      const pending = row.pending?.[column.name];
+      if (row.deleted || row.inserted && !pending || pending && !['value', 'null'].includes(pending.kind)) continue;
+      const value = localRowValue(record, row, index);
+      // In a column of texts the word null would be a text.
+      if (value === null) { if (column.nullable && column.kind !== 'text') found.add('null'); }
+      else if (value !== undefined && String(value).length <= 200 && !/[\r\n\t]/u.test(value)) found.add(String(value));
+      if (found.size >= MOST_DISTINCT) break;
+    }
+    const collator = new Intl.Collator(undefined, { numeric: true }), isNumber = ['integer', 'decimal', 'float'].includes(column.kind), hasNull = found.has('null') && column.kind !== 'text';
+    if (hasNull) found.delete('null');
+    const values = [...found].sort((a, b) => isNumber ? byNumber(a, b, collator) : collator.compare(a, b));
+    return hasNull ? ['null', ...values] : values;
+  }
+  function optionList(label, texts, wanted = '') {
+    const list = make('div', { id: 'cell-choices' });
+    list.setAttribute('role', 'listbox');
+    list.setAttribute('aria-label', label);
+    for (const [index, text] of texts.entries()) {
+      const option = make('div', { id: 'cell-choice-' + index }), from = wanted ? text.toLowerCase().indexOf(wanted.toLowerCase()) : -1;
+      option.setAttribute('role', 'option');
+      if (from < 0) option.textContent = text || ' ';
+      else option.append(text.slice(0, from), make('b', { textContent: text.slice(from, from + wanted.length) }), text.slice(from + wanted.length));
+      list.append(option);
+    }
+    return list;
+  }
+  function chooseOption(index, owner = cellHelp.field) {
+    const { list } = cellHelp;
+    list.children[cellHelp.chosen]?.setAttribute('aria-selected', 'false');
+    cellHelp.chosen = index;
+    list.children[index].setAttribute('aria-selected', 'true');
+    list.children[index].scrollIntoView({ block: 'nearest' });
+    owner.setAttribute('aria-activedescendant', 'cell-choice-' + index);
+  }
+  /** An arrow goes round the ends of a list, a page does not. Undefined for another key. */
+  function listStep(key, chosen, length) {
+    if (key === 'ArrowDown' || key === 'ArrowUp') return (chosen + (key === 'ArrowDown' ? 1 : -1) + length) % length;
+    return key === 'PageDown' ? Math.min(length - 1, chosen + 8) : key === 'PageUp' ? Math.max(0, chosen - 8) : undefined;
+  }
+  /** Ctrl+Space, or a letter that was typed: the values that have what stands before the caret. */
+  function offerChoices(editing, isAsked) {
+    const { inline: field } = editing, wanted = field.value.slice(0, field.selectionEnd);
+    editing.choices ??= cellChoices(current(), editing.column, editing.position.column);
+    const values = fittingValues(editing.choices, wanted).slice(0, MOST_CHOICES);
+    if (!values.length || !isAsked && values.length === 1 && values[0] === field.value) { if (cellHelp?.values) closeCellHelp(); return; }
+    const list = optionList('Values', values, wanted), hint = make('div', { className: 'cell-help-hint', textContent: 'Enter inserts the value, Tab replaces the text' });
+    list.onmousedown = event => event.preventDefault();
+    list.onclick = event => { const option = event.target.closest('[role="option"]'); if (option) chooseOption([...list.children].indexOf(option)); };
+    list.ondblclick = event => { if (event.target.closest('[role="option"]')) insertChoice(editing, false); };
+    hint.onmousedown = event => event.preventDefault();
+    showCellHelp({ box: make('div', {}, list, hint), list, values, field, position: editing.position });
+    for (const [name, value] of [['role', 'combobox'], ['aria-autocomplete', 'list'], ['aria-expanded', 'true'], ['aria-controls', 'cell-choices']]) field.setAttribute(name, value);
+    chooseOption(0);
+  }
+  function insertChoice(editing, isWhole) {
+    const { inline: field } = editing, value = cellHelp.values[cellHelp.chosen], behind = isWhole ? '' : field.value.slice(field.selectionEnd);
+    closeCellHelp();
+    field.focus({ preventScroll: true });
+    writeInline(editing, value + behind);
+    field.setSelectionRange(value.length, value.length);
+  }
+  /** Puts a text into the open field as if it had been typed. */
+  function writeInline(editing, text) {
+    editing.inline.value = text;
+    editing.inline.removeAttribute('aria-invalid');
+    editing.inline.title = '';
+    editing.touched = true;
+    paintInlineOthers();
+  }
+  /** The keys of the list while its field has the focus. */
+  function takesChoiceKey(event, editing) {
+    if (event.isComposing) return false;
+    if (event.code === 'Space' && event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) { clearTimeout(editing.offer); offerChoices(editing, true); }
+    else if (!cellHelp?.values || cellHelp.field !== editing.inline || !plainKey(event)) return false;
+    else {
+      const to = listStep(event.key, cellHelp.chosen, cellHelp.values.length);
+      if (to !== undefined) chooseOption(to);
+      else if (event.key === 'Escape') closeCellHelp();
+      else if (event.key === 'Enter' || event.key === 'Tab') { if (!event.repeat) insertChoice(editing, event.key === 'Tab'); }
+      else return false;
+    }
+    event.preventDefault(); event.stopPropagation();
+    return true;
+  }
+  /** After something was typed. A letter brings the list a moment later, so that Enter right behind a word keeps that word. */
+  function followTyping(editing, data) {
+    clearTimeout(editing.offer);
+    if (cellHelp?.follow) { cellHelp.follow(); return; }
+    if (cellHelp?.values) { offerChoices(editing, false); return; }
+    if (/\p{L}$/u.test(data ?? '')) editing.offer = setTimeout(() => { if (editingCell === editing && !editing.composing && !cellHelp && document.activeElement === editing.inline) offerChoices(editing, false); }, 100);
+  }
+
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  /** The calendar of a date, the clock of a time, or both. What is chosen stands in the field at once; Escape takes it back. */
+  function offerMoment(editing, isAsked) {
+    const { inline: field } = editing, before = { text: field.value, touched: editing.touched }, kind = editing.moment === 'date' && readMoment('datetime', field.value) && field.value.length > 10 ? 'datetime' : editing.moment;
+    const now = new Date(), today = { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate(), hour: now.getHours(), minute: now.getMinutes(), second: now.getSeconds(), mark: ' ', rest: '' };
+    const read = readMoment(kind, field.value);
+    if (field.value && !read && !isAsked) return;
+    const shown = read ?? { ...today }, box = make('div'), draws = [];
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', kind === 'date' ? 'Date' : kind === 'time' ? 'Time' : 'Date and time');
+    const draw = () => { for (const run of draws) run(); };
+    const change = part => {
+      Object.assign(shown, part);
+      if (kind !== 'time') shown.day = Math.min(shown.day, monthDays(shown.year, shown.month));
+      writeInline(editing, writeMoment(kind, shown));
+      draw();
+    };
+    const leave = given => editing.leave({ key: 'Enter', altKey: false }, { given });
+    const choice = (label, part, options) => {
+      const select = make('select'), fill = () => { const texts = options(); if (select.length !== texts.length) select.replaceChildren(...texts.map((text, index) => make('option', { value: String(index + 1), textContent: text }))); select.value = String(shown[part]); };
+      select.setAttribute('aria-label', label);
+      select.onchange = () => change({ [part]: Number(select.value) });
+      draws.push(fill);
+      return select;
+    };
+    const number = (label, part, least, most) => {
+      const input = make('input', { type: 'number', min: String(least), max: String(most) }), isMine = () => input.value !== '' && Number(input.value) === shown[part];
+      input.setAttribute('aria-label', label);
+      input.oninput = () => { const value = Number(input.value); if (input.value !== '' && Number.isInteger(value) && value >= least && value <= most) change({ [part]: value }); };
+      const show = () => { input.value = String(shown[part]); };
+      input.onblur = show;
+      draws.push(() => { if (!isMine()) show(); });
+      return input;
+    };
+    const line = (...parts) => box.append(make('div', { className: 'cell-help-line' }, ...parts));
+    const months = () => MONTHS, year = () => number('Year', 'year', 1, 9999);
+    if (kind === 'date') {
+      line(choice('Month', 'month', months), year());
+      const body = make('tbody'), table = make('table', {}, make('thead', {}, make('tr', {}, make('th'), ...['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(textContent => make('th', { textContent, scope: 'col' })))), body);
+      table.setAttribute('aria-label', 'Days');
+      draws.push(() => {
+        const isInside = body.contains(document.activeElement);
+        body.replaceChildren(...monthWeeks(shown.year, shown.month).map(([week, days]) => make('tr', {}, make('th', { textContent: String(week), scope: 'row' }), ...days.map(day => {
+          if (!day) return make('td');
+          const isChosen = day === shown.day, button = make('button', { type: 'button', textContent: String(day), tabIndex: isChosen ? 0 : -1, onclick: () => { change({ day }); leave(); } });
+          button.setAttribute('aria-label', `${MONTHS[shown.month - 1]} ${day}, ${shown.year}`);
+          if (isChosen) button.setAttribute('aria-current', 'date');
+          return make('td', {}, button);
+        }))));
+        if (isInside) body.querySelector('[aria-current]').focus({ preventScroll: true });
+      });
+      body.onkeydown = event => {
+        const step = plainKey(event) && { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+        if (!step) return;
+        event.preventDefault(); event.stopPropagation();
+        const own = calendarYear(shown.year), next = new Date(Date.UTC(own, shown.month - 1, shown.day + step)), to = shown.year + next.getUTCFullYear() - own;
+        if (to >= 1 && to <= 9999) change({ year: to, month: next.getUTCMonth() + 1, day: next.getUTCDate() });
+      };
+      box.append(table);
+      const none = make('button', { type: 'button', textContent: 'none', disabled: !editing.column.nullable, onclick: () => leave({ kind: 'null' }) });
+      line(make('button', { type: 'button', textContent: 'today: ' + writeMoment('date', today), onclick: () => { change({ year: today.year, month: today.month, day: today.day }); leave(); } }), none);
+    } else if (kind === 'datetime') line(choice('Day', 'day', () => Array.from({ length: monthDays(shown.year, shown.month) }, (_, index) => String(index + 1))), choice('Month', 'month', months), year());
+    if (kind !== 'date') line(number('Hour', 'hour', 0, 23), ':', number('Minute', 'minute', 0, 59), ':', number('Second', 'second', 0, 59));
+    box.onkeydown = event => {
+      if (event.isComposing || event.defaultPrevented) return;
+      const submit = submitShortcut(event), parts = [...box.querySelectorAll('select, input, button:enabled')].filter(part => part.tabIndex >= 0);
+      if (event.key === 'Escape' && plainKey(event)) {
+        const isChanged = field.value !== before.text;
+        closeCellHelp();
+        field.value = before.text; editing.touched = before.touched;
+        field.focus({ preventScroll: true });
+        if (isChanged && editing.others.length) render();
+      } else if (submit || event.key === 'Enter' && plainKey(event) && event.target.localName !== 'button') { if (!event.repeat) editing.leave(event, { submit }); }
+      else if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey) parts[(parts.indexOf(event.target) + (event.shiftKey ? -1 : 1) + parts.length) % parts.length].focus();
+      else return;
+      event.preventDefault(); event.stopPropagation();
+    };
+    draw();
+    showCellHelp({ box, field, position: editing.position, follow: () => { const typed = readMoment(kind, field.value); if (typed) { Object.assign(shown, typed); draw(); } } });
+    if (isAsked || kind !== 'time') box.querySelector('select, input').focus({ preventScroll: true });
+  }
+  /** The button behind the field of a date or a time. */
+  function dressCellField(cell, editing) {
+    const { inline: field } = editing;
+    if (!editing.moment || field.nextElementSibling) return;
+    // The whole value stays in sight beside the button, also over the next cell of a narrow column.
+    Object.assign(field.style, { display: 'inline-block', width: 'calc(100% - 24px)', minWidth: `calc(${Math.max(editing.moment === 'time' ? 8 : 10, field.value.length)}ch + 12px)`, verticalAlign: 'top', position: 'relative', zIndex: '0' });
+    const more = make('button', { type: 'button', className: 'inline-cell-more', textContent: '…', title: 'Choose…', tabIndex: -1 });
+    Object.assign(more.style, { position: 'relative', zIndex: '0' });
+    more.setAttribute('aria-label', 'Choose');
+    more.onmousedown = event => { event.preventDefault(); event.stopPropagation(); };
+    more.onclick = event => { event.stopPropagation(); if (cellHelp?.follow) { closeCellHelp(); field.focus({ preventScroll: true }); } else offerMoment(editing, true); };
+    more.ondblclick = event => event.stopPropagation();
+    cell.style.whiteSpace = 'nowrap';
+    field.after(more);
+  }
+
+  /** The two values of a column that is on or off, in the way its rows are written, and nothing for another column. */
+  function switchValues(record, column, index) {
+    if (column.kind === 'binary' && /^bit(?:\(1\))?$/iu.test(column.type ?? '')) return ['0x01', '0x00'];
+    if (column.kind !== 'boolean') return undefined;
+    return record.result.rows.some(row => /^[01]$/u.test(String(row[index]))) ? ['1', '0'] : ['true', 'false'];
+  }
+  /** Such a cell opens no field but the choice between true, false and null. */
+  function openSwitch(record, rowId, column, values, value, inserted, position) {
+    const cell = findDataCell(position), columns = record.result.edit.columns;
+    if (!cell) return;
+    closeCellQuickToolbar();
+    const items = [['true', { kind: 'value', text: values[0] }], ['false', { kind: 'value', text: values[1] }], ...column.nullable ? [['null', { kind: 'null' }]] : []];
+    const places = selectedExpressionPlaces(cell).map(place => ({ inserted: place.inserted, rowId: place.rowId, column: columns[place.column] }));
+    const list = optionList(column.name, items.map(([text]) => text));
+    const pick = index => {
+      const prior = draft(record), previousCount = count(prior), previousRevision = prior.revision;
+      closeCellHelp();
+      if (current()?.id !== record.id || record.readOnly || holdsCells(record) || prior.pendingRequestId || record.result?.edit?.modelId !== position.model) { render(position); return; }
+      try {
+        stageCells(record, places.map(place => [place, items[index][1]]));
+        changed(record, position);
+        submitCompletedCellImmediately(record, previousCount, previousRevision);
+      } catch (error) { record.editError = error.message; render(position); }
+    };
+    list.tabIndex = 0;
+    list.onclick = event => { const option = event.target.closest('[role="option"]'); if (option) pick([...list.children].indexOf(option)); };
+    list.onkeydown = event => {
+      if (event.isComposing || !plainKey(event)) return;
+      const to = listStep(event.key, cellHelp.chosen, items.length) ?? items.map(([text]) => text[0]).indexOf(event.key.toLowerCase());
+      if (to >= 0) chooseOption(to, list);
+      else if (event.key === 'Enter' || event.key === ' ') { if (!event.repeat) pick(cellHelp.chosen); }
+      else if (event.key === 'Escape' || event.key === 'Tab') { closeCellHelp(); findDataCell(position)?.focus({ preventScroll: true }); }
+      else return;
+      event.preventDefault(); event.stopPropagation();
+    };
+    showCellHelp({ box: make('div', { className: 'cell-help-switch' }, list), list, position, isSwitch: true });
+    const text = String(value).toLowerCase();
+    chooseOption(value === null && column.nullable ? 2 : /^(?:0|0x00|f|false)$/u.test(text) ? 1 : 0, list);
+    list.focus({ preventScroll: true });
+  }
   function closeCellEditor() {
     const returnFocus = editingCell?.position;
+    clearTimeout(editingCell?.offer);
+    closeCellHelp();
     closeValueEditorExpressionMenu();
     editingCell = null;
     const editor = $('cell-editor'), dialog = $('cell-value-dialog');
@@ -2454,6 +2770,8 @@
   }
   // What is typed into a number column has to be a number, and nothing there means null, as in DataGrip.
   function typedCellValue(record, value, column) {
+    // The word that stands for null in the list of values.
+    if (directEditing(record) && column.nullable && ['integer', 'decimal', 'float', 'datetime', 'boolean'].includes(column.kind) && /^\s*null\s*$/iu.test(value)) return { kind: 'null' };
     const checked = directEditing(record) && ['integer', 'decimal', 'float'].includes(column.kind) && !/range|vector|money|\[|^_/iu.test(column.type ?? '');
     if (!checked) return validateCellText(value, column);
     const text = value.trim();
@@ -2470,8 +2788,8 @@
       if (cell) cell.textContent = editingCell.inline.value;
     }
   }
-  // Keeps what the open cell editor holds and closes it. Nothing comes back when the value does not fit: the editor stays, marked.
-  function finishInlineCell(focus = true) {
+  // Keeps what the open cell editor holds, or `given` in its place, and closes it. Nothing comes back when the value does not fit: the editor stays, marked.
+  function finishInlineCell(focus = true, given) {
     const active = current(), editing = editingCell, input = editing.inline;
     if (!active || active.id !== editing.id || active.readOnly || holdsCells(active) ||
         active.result?.edit?.modelId !== editing.modelId ||
@@ -2479,10 +2797,10 @@
         draft(active).pendingRequestId) return;
     const prior = draft(active), previousCount = count(prior), previousRevision = prior.revision, { updates, inserts } = prior;
     // Enter on an unchanged value leaves the cell alone and goes on to the row below.
-    const unchanged = directEditing(active) && input.value === editing.source && !(editing.others.length && editing.touched);
+    const unchanged = !given && directEditing(active) && input.value === editing.source && !(editing.others.length && editing.touched);
     try {
       const value = editing.breaks ? input.value.replaceAll('\n', editing.breaks) : input.value;
-      if (!unchanged) stageCells(active, [...editing.others, editing].map(cell => [cell, typedCellValue(active, value, cell.column)]));
+      if (!unchanged) stageCells(active, [...editing.others, editing].map(cell => [cell, given ?? typedCellValue(active, value, cell.column)]));
     } catch (error) {
       Object.assign(prior, { updates, inserts });
       input.setAttribute('aria-invalid', 'true');
@@ -2546,8 +2864,10 @@
     const cell = findDataCell(editingCell.position);
     if (!cell || !cell.classList.contains('editable')) return;
     putCellField(cell, editingCell.inline, editingCell.top);
+    dressCellField(cell, editingCell);
     paintInlineOthers();
     if (focus) editingCell.inline.focus({ preventScroll: true });
+    placeCellHelp();
   }
   // A cell that cannot be changed opens as well: its value can be read and copied from the field. What is typed there changes nothing, and a hint
   // above the cell says why.
@@ -2646,20 +2966,29 @@
     input.className = 'inline-cell-input';
     input.setAttribute('aria-label', `Edit row ${rowId} column ${column.name}`);
     const editing = editingCell = { id: record.id, rowId, column, inserted, modelId: record.result.edit.modelId,
-      mode: 'raw', position, inline: input, source: isLong ? input.value : source, breaks: isLong ? /\r\n|\r/u.exec(source)?.[0] : undefined, others, touched: typed !== undefined, composing: Boolean(field?.composes) };
+      mode: 'raw', position, inline: input, source: isLong ? input.value : source, breaks: isLong ? /\r\n|\r/u.exec(source)?.[0] : undefined, others, touched: typed !== undefined, composing: Boolean(field?.composes),
+      moment: directEditing(record) && column.kind === 'datetime' && !isLong ? momentKind(column.type) : undefined };
+    const helps = directEditing(record) && !isLong;
     input.addEventListener('compositionstart', () => { editing.composing = true; });
     // Hangul ends one syllable and begins the next with the same key, so the grid is drawn a moment later.
-    input.addEventListener('compositionend', () => {
+    input.addEventListener('compositionend', ({ data }) => {
       editing.composing = false;
-      setTimeout(() => { if (editingCell === editing && editing.drawsLater && !editing.composing) render(); }, 200);
+      setTimeout(() => {
+        if (editingCell !== editing || editing.composing) return;
+        if (editing.drawsLater) render();
+        if (helps) followTyping(editing, data);
+      }, 200);
     });
-    input.oninput = () => {
+    input.oninput = event => {
       input.setCustomValidity(''); input.removeAttribute('aria-invalid'); input.title = '';
       sizeCellField(input);
-      if (editingCell?.inline === input) { editingCell.touched = true; paintInlineOthers(); }
+      if (editingCell?.inline !== input) return;
+      editingCell.touched = true; paintInlineOthers();
+      if (helps && !editing.composing) followTyping(editing, event?.inputType === 'insertText' ? event.data : undefined);
     };
     if (isLong) input.onscroll = () => { if (input.isConnected) editing.top = input.scrollTop; };
     input.onkeydown = event => {
+      if (helps && !event.defaultPrevented && takesChoiceKey(event, editing)) return;
       const submit = submitShortcut(event), back = event.key === 'Tab' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
       // In a field of several lines the arrows go through them, and Shift+Enter begins another one.
       const leaves = directEditing(current()) && (back || plainKey(event) && ['Tab', ...isLong ? [] : ['ArrowUp', 'ArrowDown']].includes(event.key));
@@ -2668,9 +2997,17 @@
             event.key === 'Enter' && (plainKey(event) || submit))) return;
       event.preventDefault(); event.stopPropagation();
       if (event.repeat) return;
-      if (event.key === 'Escape') { render(closeCellEditor()); return; }
-      const done = finishInlineCell();
-      if (!done) return;
+      if (event.key === 'Escape') {
+        // The first one takes the calendar away.
+        if (cellHelp) closeCellHelp(); else render(closeCellEditor());
+        return;
+      }
+      editing.leave(event, { back, submit });
+    };
+    /** Keeps the value and goes on as the key says. */
+    editing.leave = (event, { back = false, submit = false, given } = {}) => {
+      const done = finishInlineCell(true, given);
+      if (!done) { closeCellHelp(); input.focus({ preventScroll: true }); return; }
       const { active, edited, several, previousCount, previousRevision } = done;
       if (directEditing(active) && !submit) {
         const cell = findDataCell(edited), moves = event.key.startsWith('Arrow');
@@ -2684,11 +3021,17 @@
         if (!button.hidden && !button.disabled) button.click();
       } else submitCompletedCellImmediately(active, previousCount, previousRevision);
     };
-    if (field) { openWhereItStands(record, field); return; }
+    if (field) {
+      openWhereItStands(record, field);
+      dressCellField(field.parentElement, editing);
+      if (helps && !editing.composing) followTyping(editing, typed);
+      return;
+    }
     render();
     attachInlineCell(true);
-    if (typed !== undefined) input.setSelectionRange(typed.length, typed.length);
+    if (typed !== undefined) { input.setSelectionRange(typed.length, typed.length); if (helps) followTyping(editing, typed); }
     else if (isLong) { input.setSelectionRange(0, 0); input.scrollTop = 0; } else input.select();
+    if (typed === undefined && editing.moment) offerMoment(editing, false);
   }
   function canBeginImplicitCell(record) {
     const session = record.sessionState || record.result?.state;
@@ -2719,6 +3062,8 @@
     const source = expression ? typeof expressionText === 'string' ? expressionText : pending?.kind === 'expression' ? pending.text : ''
       : expressionText === false && pending?.kind === 'expression' ? pending.text
         : pending?.kind === 'default' ? '' : value === null || value === undefined ? '' : String(value);
+    const switched = directEditing(record) && position?.mode === 'grid' && !separate && !expression && typed === undefined && switchValues(record, column, position.column);
+    if (switched) { openSwitch(record, rowId, column, switched, value, inserted, position); return; }
     if ((centralTable && value !== null && value !== undefined || directEditing(record)) && position?.mode === 'grid' && !separate && !expression &&
         !['binary', 'json', 'unsupported'].includes(column.kind) &&
         (typed !== undefined || (directEditing(record) ? preferredTextMode(source) !== 'escaped' : source.length <= 2048 && !/[\r\n\x00-\x1f]/.test(source)))) {
@@ -8006,6 +8351,7 @@
     if (result.state?.needsReconnect) $('message').textContent += ' Session closed; reconnect explicitly before running another statement.';
     renderSidePanel(active);
     if (editingCell?.inline) attachInlineCell(inlineFocused);
+    else if (cellHelp && current()?.id !== cellHelp.position.result) closeCellHelp();
     else if (shownCell) attachShownCell(shownFocused);
     else if (!editingCell) restoreCellFocus(returnFocus);
     drawnLoading = loadsRows(active) ? active.id : undefined;
@@ -8789,16 +9135,20 @@
   $('grid').addEventListener('scroll', () => {
     if (!quickToolbar.hidden) closeCellQuickToolbar();
     drawSheet();
+    placeCellHelp();
     const top = $('grid').scrollTop, direction = top > scrollTop ? 'next' : 'previous';
     const moved = top !== scrollTop;
     scrollTop = top;
     if (moved) moveScroll(direction, true);
   }, { passive: true });
   window.addEventListener('resize', positionCellQuickToolbar);
+  window.addEventListener('resize', placeCellHelp);
   window.addEventListener('focus', reportGridStatus);
   window.addEventListener('blur', reportGridStatus);
   // The focus going elsewhere keeps the value of an open cell editor. Another window of Windows does not count, which only the host can tell.
   document.addEventListener('pointerdown', event => {
+    if (cellHelp?.box.contains(event.target) || event.target.closest?.('.inline-cell-more')) return;
+    closeCellHelp();
     if (editingCell?.inline && directEditing(current()) && !$('grid').contains(event.target)) finishInlineCell();
   }, true);
   // The menu that the window opens over a text of this page, the one with Paste, has the focus while it is open. It belongs to the popup or the
@@ -8826,6 +9176,7 @@
   window.addEventListener('blur', () => { if (asksWindowMenu) awaitFocus(); else left(); });
   new MutationObserver(changes => { if (asksWindowMenu && !hasWindowMenu() && changes.some(({ oldValue }) => oldValue?.includes('vscode-context-menu-visible'))) awaitFocus(); })
     .observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true });
+  whenLeft(() => { if (cellHelp?.isSwitch) closeCellHelp(); });
   whenLeft(() => { if (editingCell?.inline && directEditing(current())) vscode.postMessage({ type: 'cellLeft', id: editingCell.id }); });
   $('grid').addEventListener('wheel', event => {
     if (Math.abs(event.deltaY) > Math.abs(event.deltaX) && !event.ctrlKey && !event.shiftKey) {
@@ -8852,7 +9203,7 @@
     let target = event.target;
     gridDrag = undefined;
     dropHead();
-    if (event.button || !record?.result || resultLayout(record).mode !== 'grid' || edits && editingCell.inline.contains(target)) return;
+    if (event.button || !record?.result || resultLayout(record).mode !== 'grid' || edits && (editingCell.inline.contains(target) || target.closest('.inline-cell-more'))) return;
     if (edits) {
       event.preventDefault();
       if (!finishInlineCell()) { editingCell.inline.focus({ preventScroll: true }); return; }

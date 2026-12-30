@@ -242,6 +242,9 @@ test('the letter of a shortcut of two strokes is none for the input method', opt
     await page.keyboard.press('f');
     await page.waitForSelector('.inline-cell-input');
     assert.equal((await state()).editor, 'f');
+    // The letter brings the values that have it. The first Escape takes the list away.
+    await page.waitForSelector('.cell-help');
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.activeElement.className === 'cell-typing-field', undefined, { timeout: 2000 });
   }
