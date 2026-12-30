@@ -198,14 +198,13 @@ const newBindings = [
   ['f4', 'rocketbrain.db.explorer.openSelectedDefaultConsole', databaseTree +
     ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.consoleSourceSelected'],
   // Every data source has a diagram, MySQL and MariaDB through the connected catalog, the others through a connection of their own.
-  ['ctrl+alt+shift+u', 'rocketbrain.db.explorer.diagram', databaseTree + ' && focusedView == rocketbrain.databases'],
-  ['ctrl+alt+u', 'rocketbrain.db.explorer.diagramPopup', databaseTree + ' && focusedView == rocketbrain.databases'],
+  ...[['ctrl+alt+shift+u', 'diagram'], ['ctrl+alt+u', 'diagramPopup']].map(([key, name]) => [key, 'rocketbrain.db.explorer.' + name, databaseTree + ' && focusedView == rocketbrain.databases && !(rocketbrain.databaseTreePlace =~ /^server-/)']),
   // In the SQL editor: the table at the caret, else the data source of the console (DataGrip 2026.3).
   ['ctrl+alt+shift+u', 'rocketbrain.schema.editorDiagram', databaseSqlEditor],
   ['ctrl+alt+u', 'rocketbrain.schema.editorDiagramPopup', databaseSqlEditor],
   ['ctrl+shift+q', 'rocketbrain.db.files.newConsole', databaseWorkspace +
     ' && listFocus && (focusedView == rocketbrain.dbFiles || focusedView == rocketbrain.databases) && !inputFocus' +
-    ' && !(focusedView == rocketbrain.databases && rocketbrain.connections.sourceSelected)'],
+    ' && !(focusedView == rocketbrain.databases && (rocketbrain.connections.sourceSelected || rocketbrain.databaseTreePlace =~ /^server-/))'],
   // The rows of File > New, Navigate and File in front of an editor.
   ['ctrl+shift+q', 'rocketbrain.db.files.newConsole', databaseWorkspace + ' && ' + editorInput, 'editor'],
   ['ctrl+alt+shift+q', 'rocketbrain.desktop.newQueryFile', databaseWorkspace + ' && ' + editorInput],
@@ -642,6 +641,12 @@ const newBindings = [
   ...['ctrl+shift+c', 'ctrl+alt+shift+g'].map(key => [key, 'rocketbrain.db.tree.copyDdl', treeRow('\\w+\\.(?!columns?)')]),
   ['ctrl+alt+shift+b', 'rocketbrain.db.tree.ddlToConsole', treeRow('mysql\\.(?!columns?)|(?:sqlite|jdbc)\\.(?!columns?|triggers?)')],
   ['ctrl+f5', 'rocketbrain.db.tree.refresh', treeRow('\\w+')],
+  // The rows of Server Objects have a place without a schema: server-user, server-collation (docs/desktop-05490-server-objects.md).
+  ['ctrl+shift+q', 'rocketbrain.db.server.newConsole', treeRow('server-\\w+')],
+  ['ctrl+b', 'rocketbrain.db.server.goToDdl', treeRow('server-user')],
+  ['ctrl+alt+shift+c', 'rocketbrain.db.server.copyReference', treeRow('server-(?:user|collation)')],
+  ...['ctrl+shift+c', 'ctrl+alt+shift+g'].map(key => [key, 'rocketbrain.db.server.copyDdl', treeRow('server-user')]),
+  ['ctrl+alt+shift+b', 'rocketbrain.db.server.ddlToConsole', treeRow('server-user')],
   // The keys DataGrip answers on a row of Database Explorer (docs/desktop-04920-explorer-row-keys.md). Where a row has nothing for one, the command does nothing.
   ...[['alt+f1', 'selectIn'], ['ctrl+shift+i', 'definition'], ['space', 'definition'], ['ctrl+alt+shift+f7', 'usageSettings'], ['ctrl+alt+shift+t', 'refactorThis'], ['ctrl+enter', 'showSource'],
     ['shift+enter', 'properties'], ['shift+f4', 'newWindow'], ['f11', 'bookmark'], ['ctrl+f11', 'assignBookmark']].map(([key, name]) => [key, 'rocketbrain.db.tree.key.' + name, explorerRow]),
@@ -923,7 +928,7 @@ function expression(registry, parser, conditions) {
         keybinding, command, when: ${conditions}(when), commandArgs,
         extensionId: null, isBuiltinExtension: false,
         weight1: wordNavigationOverrides.has(command) || clipboardHistoryOverrides.has(command) ||
-          projectTreeOverrides.has(command) || databaseAndProjectOverrides.has(command) || command.startsWith('rocketbrain.db.tree.') || command.startsWith('rocketbrain.desktop.smart.') ? 101 :
+          projectTreeOverrides.has(command) || databaseAndProjectOverrides.has(command) || /^rocketbrain\\.(?:db\\.(?:tree|server)|desktop\\.smart)\\./.test(command) ? 101 :
           command === javaCompletionOverride ? 191 : 0, weight2: 0
       });
     }

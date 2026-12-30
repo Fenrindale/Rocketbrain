@@ -25,6 +25,7 @@ const KINDS = {
     db.tree.newConsole db.tree.selectSchema db.tree.refresh db.tree.documentation db.tree.copyReference db.tree.findUsages db.tree.showUsages db.tree.selectAll db.tree.selectFirst
     db.tree.insertRows db.tree.updateRows db.tree.deleteRows db.tree.runScript db.tree.key.definition db.tree.key.newWindow db.tree.key.selectIn db.tree.key.refactorThis db.tree.key.properties db.tree.key.jump db.tree.key.usageSettings
     db.tree.key.bookmark db.tree.key.assignBookmark db.tree.key.bookmarkWith db.tree.key.openBookmark db.tree.key.showSource db.searchRows
+    db.server.goToDdl db.server.copyReference db.server.copyDdl db.server.ddlToConsole db.server.newConsole db.server.newSchema db.server.selectSchema db.server.runScript
     db.copyObjectReference db.forceRefreshMetadata sql.rowDocumentation sql.documentationFromExplorer desktop.sourceDocumentation desktop.newQueryFile openTable openSelectedTable
     db.explorer.editData db.explorer.goToDdl db.tree.editData db.tree.goToDdl db.openObjectSource sql.findUsages sql.showUsages sql.findUsages.settings sql.runScriptOnSource
     connections.setColor connections.customColor connections.applyColorToChildren connections.renameSelectedSource connections.moveUp connections.moveDown connections.moveToTopLevel connections.moveToFolder
@@ -59,7 +60,7 @@ const CHANGED = 'The settings of this data source were changed since this row wa
  * Where a row of a MySQL or MariaDB source stands, in names only, so it means the same object after another connection, a Refresh and a restart:
  *   { sourceId, schema, kind, name, table, part, within }
  * kind: 'source', 'schema', 'uninspected schema', 'folder', 'query file', 'table', 'view', 'procedure', 'function' and the other kinds of objects, 'column', 'key', 'foreign key',
- * 'index', 'check', 'trigger'. table: the table around a part or a folder. part: what tells a part from the others of its table, also where two have one name. within: the folder
+ * 'index', 'check', 'trigger', and below Server Objects 'server folder', 'collation' and 'user', whose part is his host. table: the table around a part or a folder. part: what tells a part from the others of its table, also where two have one name. within: the folder
  * around a folder of names that begin alike. What a row does not have is not there. Undefined for rows of other engines and for those above the sources. Needs no connection.
  */
 function addressOf(row) {
@@ -74,6 +75,8 @@ function addressOf(row) {
     case 'catalogObject': return at(row.object.kind);
     case 'column': case 'source-element': return at(row.elementKind, { table: row.owner ?? table, part: row.part });
     case 'activeKind': case 'catalogKind': case 'source-folder': return at('folder', { ...table !== undefined && { table }, ...row.prefixFolder && ['activeKind', 'catalogKind'].includes(row.parent.kind) && { within: row.parent.label } });
+    case 'serverFolder': return at('server folder');
+    case 'serverObject': return at(row.serverKind, row.serverObject.host !== undefined && { part: row.serverObject.host });
     case 'source-query-file': return at('query file', { name: String(row.resourceUri ?? name) });
     default: return undefined;
   }

@@ -10,6 +10,7 @@ const { transportLabel } = require('./local-transport');
 const { contextOf } = require('./object-source');
 const { tableLayoutConnectionKey } = require('./result-layouts');
 const { createSourceContents, targetOf } = require('./source-contents');
+const { readServerObjects } = require('./server-objects');
 const { failureOf } = require('./source-failure');
 
 // The fields of `state` that belong to the source in front.
@@ -117,7 +118,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
   // way or wait. refusedLogin: the failure after which nobody but the user tries the password again. stale: attempts that were ended and are not over.
   const makeRecord = (id, row) => takeProfile({ id, profile: undefined, revision: undefined, target: undefined, key: `source:${id}`, epoch: undefined, db: undefined, metadata: null, schema: [], label: undefined,
     mysql: false, offlineMetadata: undefined, tableLayoutConnection: undefined, connectedProfile: null, place: undefined, database: undefined, savedKey: undefined, fingerprints: new Map(), work: new Set(), jobs: [],
-    connecting: undefined, reading: undefined, closing: false, error: undefined, refusedLogin: undefined, stale: 0, kept: undefined }, row);
+    connecting: undefined, reading: undefined, closing: false, error: undefined, refusedLogin: undefined, stale: 0, kept: undefined, serverObjects: undefined }, row);
   const rowOf = id => profiles.list().find(row => idOf(row.id) === idOf(id));
   const isUnsaved = record => record.id?.startsWith('unsaved:') === true;
   /** The record of a saved or a connected source, with its profile as it is saved now. Undefined for any other id. */
@@ -456,6 +457,12 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
 
   // --- reading ---
 
+  /** The collations and the users of the server, for Server Objects. The users are accounts, so they stay in this record and reach no file. */
+  async function readServer(record, assertCurrent) {
+    const { db, epoch } = record, { target } = placeOf(record);
+    const found = await readServerObjects(async sql => { const { rows } = await db._metadataQuery(sql, []); assertCurrent(); return rows; }, error => { assertCurrent(); if (endsReading(failureOf(error))) throw error; });
+    return record.serverObjects = { ...found, epoch, target };
+  }
   /** What the server says of itself and of its schemas, for the time without a connection. Answers { names, isSensitive }, the names only when they are all of them. */
   async function readHead(record, assertCurrent) {
     const { db, place, database } = record, started = contents.begin(), before = await contents.head(place);
@@ -465,8 +472,9 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     // Older servers have no id of their own.
     const [[own] = []] = await ask(dialect === 'mysql' ? 'SELECT @@server_uuid' : 'SELECT @@server_uid').catch(error => { assertCurrent(); if (endsReading(failureOf(error))) throw error; return []; });
     const { kinds } = await contextOf(async () => ({ rows: [[String(version), database]] })), truncated = found.length > MAX_NAMES, names = found.slice(0, MAX_NAMES);
+    const { collations } = await readServer(record, assertCurrent);
     void contents.putHead(place, { server: own ? serverOf(dialect, own) : undefined, dialect, serverVersion: String(version),
-      sqlMode: String(mode).split(',').filter(Boolean), tableNameCaseSensitive: isSensitive, names, truncated, kinds }, started);
+      sqlMode: String(mode).split(',').filter(Boolean), tableNameCaseSensitive: isSensitive, names, truncated, collations, kinds }, started);
     const has = new Set(names.map(name => isSensitive ? name : name.toLowerCase())), isGone = name => !truncated && name !== database && !has.has(isSensitive ? name : name.toLowerCase());
     const gone = (before?.names ?? []).filter(isGone); if (gone.length) void contents.drop(place, gone);
     return { isGone };
@@ -696,6 +704,17 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     /** What the server said of itself: { dialect, serverVersion, sqlMode, tableNameCaseSensitive, names, truncated, kinds, readAt }. Undefined for a source that was never read. */
     head: async id => { const record = known(id); return workbench.isTrusted() ? contents.head(placeOf(record)) : undefined; },
     peekHead: id => { const record = known(id); return workbench.isTrusted() ? contents.peekHead(placeOf(record)) : undefined; },
+    /** What stands below Server Objects: { collations, users: [{ name, host }], isOwnOnly, isCurrent }. The collations are those of the last read, also without a connection; the users are
+     * known from the first connection on, until the window closes. isOwnOnly: the account may not read the others. isCurrent: it was asked over the present connection. */
+    peekServer(id) {
+      const record = known(id), place = placeOf(record), isTrusted = workbench.isTrusted(), own = isTrusted && record.serverObjects?.target === place.target ? record.serverObjects : undefined;
+      return { collations: own?.collations ?? (isTrusted ? contents.peekHead(place)?.collations : undefined) ?? [], users: own?.users ?? [], isOwnOnly: own?.isOwnOnly === true, isCurrent: Boolean(record.db) && own?.epoch === record.epoch };
+    },
+    /** Asks a connected server for them, which Refresh does too. It never connects: false without a connection to the place the settings lead to. */
+    async askServer(id) {
+      const record = known(id), guard = guardOf(record); if (!record.db || record.closing || !isReady(record) || !guard()) return false;
+      await readServer(record, () => { if (!guard()) throw cancelled(DISCONNECTED); }); return true;
+    },
     /** Why the objects of a schema are only the last known ones, or undefined. */
     staleReason(id, schema) { const record = known(id), name = schema ?? databaseOf(record); return isOwnCatalog(record, name) && lastKnown.has(record.metadata) ? LAST_KNOWN : contents.staleReason(placeOf(record), name); },
     /** The schemas a source shows; the default one while nothing was chosen. */

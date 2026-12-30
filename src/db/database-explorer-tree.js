@@ -18,6 +18,7 @@ function mayHold(row, { schema, kind, table, within }) {
       if (table !== undefined) return ['table', 'view'].includes(row.objectKind);
       return row.objectKind === kind || row.objectKind === 'routine' && ['procedure', 'function'].includes(kind) || kind === 'folder' && within === row.label;
     case 'table': return row.table.name === table;
+    case 'serverFolder': return kind === 'server folder' && row.serverPlace === 'objects' || kind === row.serverKind || row.serverPlace === 'objects' && ['collation', 'user'].includes(kind);
     case 'source-folder': return Boolean(row.schemaFolder || row.prefixFolder) || (row.elementKind === undefined ? kind === 'query file' : row.elementKind === kind);
     default: return false;
   }

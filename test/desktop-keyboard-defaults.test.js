@@ -299,6 +299,12 @@ test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning c
     for (const [chord, name] of [['alt+f7', 'findUsages'], ['ctrl+alt+f7', 'showUsages']]) assert.equal(resolves(chord, { ...database, 'rocketbrain.databaseTreePlace': '', 'rocketbrain.db.explorer.consoleSourceSelected': true }), 'rocketbrain.db.tree.' + name);
     assert.equal(resolves('ctrl+alt+u', database), 'rocketbrain.db.explorer.diagramPopup');
     assert.equal(resolves('ctrl+alt+shift+u', database), 'rocketbrain.db.explorer.diagram');
+    // The rows of Server Objects have keys of their own, and none for what their menus have off.
+    const server = (chord, place) => resolves(chord, { ...database, 'rocketbrain.databaseTreePlace': `server-${place}` });
+    for (const place of ['objects', 'collations', 'collation', 'users', 'user']) { for (const chord of ['ctrl+alt+shift+u', 'ctrl+alt+u']) assert.ok(!server(chord, place)?.startsWith('rocketbrain.db.explorer.'), place); assert.equal(server('ctrl+f5', place), 'rocketbrain.db.tree.refresh'); assert.equal(server('ctrl+shift+q', place), 'rocketbrain.db.server.newConsole'); }
+    for (const [chord, name] of [['ctrl+b', 'goToDdl'], ['ctrl+alt+shift+g', 'copyDdl'], ['ctrl+shift+c', 'copyDdl'], ['ctrl+alt+shift+b', 'ddlToConsole']]) { assert.equal(server(chord, 'user'), `rocketbrain.db.server.${name}`); assert.ok(!server(chord, 'collation')?.startsWith('rocketbrain.db.')); }
+    for (const [place, own] of [['user', true], ['collation', true], ['users', false]]) assert.equal(server('ctrl+alt+shift+c', place) === 'rocketbrain.db.server.copyReference', own);
+    for (const chord of ['delete', 'shift+f6', 'ctrl+f6', 'alt+f7']) assert.ok(!server(chord, 'user')?.startsWith('rocketbrain.db.tree.'), chord);
     assert.equal(resolves('ctrl+c', { ...database,
       'rocketbrain.db.explorer.profileSelected': true }), 'rocketbrain.db.explorer.copyDataSource');
     assert.equal(resolves('ctrl+v', database), 'rocketbrain.desktop.importDataSourceFromClipboard');

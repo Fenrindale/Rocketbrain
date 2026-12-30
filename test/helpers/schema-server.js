@@ -29,6 +29,7 @@ function schemaServer(schemas, { version = '11.4.8-MariaDB', database = 'app', a
     if (/^SELECT @@SESSION\.sql_mode, VERSION\(\), DATABASE\(\), CONNECTION_ID\(\)/u.test(sql)) return [['STRICT_TRANS_TABLES', version, own, connection.threadId]];
     if (/^SELECT CURRENT_USER\(\), CURRENT_ROLE\(\)/u.test(sql)) return [['tester@localhost', null, 0]];
     if (/^SHOW SESSION VARIABLES/u.test(sql)) return [['transaction_isolation', 'REPEATABLE-READ']];
+    if (/ FROM mysql\.user |^SELECT CURRENT_USER\(\)$/u.test(sql)) return [];
     if (!area) return [[1]];
     // The names behind the one that is given last, or all of them.
     if (area === 'SCHEMATA' && /= CAST\(\? AS BINARY\)|^SELECT SCHEMA_NAME .*WHERE BINARY SCHEMA_NAME=BINARY \?$/u.test(sql)) return schemas[values[0]] ? [[values[0]]] : [];

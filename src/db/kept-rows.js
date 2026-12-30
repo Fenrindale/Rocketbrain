@@ -15,6 +15,7 @@ const keyOf = record => (record.db ? record.tableLayoutConnection : undefined) ?
 const defaultOf = record => (record.db ? record.metadata?.database ?? record.database : undefined) ?? record.profile?.database;
 const isReadOnly = record => [record.profile, record.connectedProfile].some(profile => profile?.writeProtection?.connectionReadOnly);
 const isMoved = record => Boolean(record.db) && record.savedKey !== undefined && record.savedKey !== record.key;
+const NO_SERVER = { collations: [], users: [], isCurrent: true };
 // The first words of the ids of other rows. A schema can have such a name, and then its tables say what they are.
 const TAKEN = ['schema', 'uninspected-schema', 'more-namespaces'];
 
@@ -35,8 +36,8 @@ function catalogBinding(record, schema) {
  */
 function createKeptRows(vscode, { sources, rows, options, catalog = () => undefined, isSwitching = () => false, takeOver = () => {}, changed = () => {} }) {
   // absent: files that were looked for and are not there. looked: those the row of a source made the tree look for, which it does once. loading: those the tree is
-  // reading itself, whose event says nothing new. listed, others: what the server answered over one connection. drawn: what the row of a source showed last.
-  const absent = new Set(), looked = new Set(), loading = new Set(), listed = new Map(), others = new Map(), drawn = new Map();
+  // reading itself, whose event says nothing new. listed, others: what the server answered over one connection. served: the connection over which a source was asked for its Server Objects. drawn: what the row of a source showed last.
+  const absent = new Set(), looked = new Set(), loading = new Set(), listed = new Map(), others = new Map(), drawn = new Map(), served = new Map();
   const mark = (record, schema) => JSON.stringify([record.id, keyOf(record), record.target ?? null, schema ?? null]);
   const isSame = (one, other, isSensitive) => one === other || isSensitive === false && one.toLowerCase() === other.toLowerCase();
 
@@ -131,7 +132,7 @@ function createKeptRows(vscode, { sources, rows, options, catalog = () => undefi
     const gray = offer ? known.names.filter(name => !schemas.some(schema => isSame(name, schema, known.isSensitive))) : [];
     const make = self => [...schemas.map(name => schemaRow(record, self, name)), ...gray.map(name => grayRow(record, self, name, offer)),
       ...offer && known.truncated && record.db ? [moreRow(record, self, known.names.length, offer)] : []];
-    return databasesAndSchemas ? [rows.folder(parent, 'schemas', schemas.length, { id: `schemas:${keyOf(record)}`, schemaFolder: true, children: make })] : make(parent);
+    return [...databasesAndSchemas ? [rows.folder(parent, 'schemas', schemas.length, { id: `schemas:${keyOf(record)}`, schemaFolder: true, children: make })] : make(parent), ...serverRows(record, parent)];
   }
   /** The same once everything these rows need was read from the disk. A promise only where something has to be. */
   function schemaRows(parent) {
@@ -157,6 +158,35 @@ function createKeptRows(vscode, { sources, rows, options, catalog = () => undefi
     const row = newRow('More namespaces…', false, { id: idOf(record, 'more-namespaces', count), kind: 'moreNamespaces', parent, schemaCatalogOffer: offer });
     row.command = { command: 'rocketbrain.schemaCatalog.loadMoreNamespaces', title: 'More Namespaces', arguments: [row] };
     return row;
+  }
+
+  /**
+   * The collations and the users of the server as they are known now. Refresh reads them. A source that was connected without one is asked for them, once for each connection and
+   * never beside a read, which may bring them. Nobody waits for it: the rows are drawn again when there is something new.
+   */
+  function serverOf(record) {
+    const { id, epoch } = record, now = () => sources.peekServer?.(id) ?? NO_SERVER, known = now(); if (!record.db || known.isCurrent || isSwitching() || served.get(id) === epoch) return known;
+    served.set(id, epoch);
+    void (async () => {
+      while (record.jobs?.length) await Promise.allSettled(record.jobs.map(({ over }) => over));
+      if (record.epoch !== epoch || now().isCurrent || !await sources.askServer(id)) return;
+      const lists = ({ collations, users, isOwnOnly }) => JSON.stringify([collations, users, isOwnOnly]); if (lists(now()) !== lists(known)) changed(id);
+    })().catch(() => { /* They are asked for again over the next connection. */ });
+    return known;
+  }
+  /** Server Objects with the folders of what the server has, after the schemas. Without the row above them, by View Options, the folders stand there themselves. */
+  function serverRows(record, parent) {
+    const end = isReadOnly(record) ? '.fixed' : '', idIn = (...rest) => idOf(record, null, ...rest);
+    const make = (self, label, hasArrow, kind, place, values) => newRow(label, hasArrow, { kind, parent: self, serverPlace: place, contextValue: `rocketbrain.server.${place}${end}`, ...catalogBinding(record), ...values });
+    // Taken anew each time a row is opened: a schema that was read since then draws nothing here.
+    const listOf = own => { const { collations, users, isOwnOnly } = serverOf(own); return [['collation', 'collations', 'sort-precedence', collations.map(name => ({ name }))],
+      ['user', 'users', 'person', users, isOwnOnly && 'This account may not read the other users of the server.']].filter(([kind, , , items]) => items.length && rows.visible(kind)); };
+    const again = (row, label) => { const own = recordAt(row), found = own && listOf(own); return label === undefined ? found ?? [] : found?.find(([, name]) => name === label)?.[3] ?? []; };
+    const folders = (self, found) => found.map(([kind, label, icon, items, tooltip]) => make(self, label, true, 'serverFolder', label, { id: idIn(label), serverKind: kind, iconPath: new vscode.ThemeIcon('folder'), description: String(items.length), ...tooltip && { tooltip },
+      children() { return rows.sorted(again(this, label)).map(item => make(this, item.name || "''", false, 'serverObject', kind, { id: idIn(label, item.name, ...item.host === undefined ? [] : [item.host]), serverKind: kind, serverObject: item, iconPath: new vscode.ThemeIcon(icon),
+        ...item.host !== undefined && { description: `@${item.host}` } })); } }));
+    const found = listOf(record); if (!found.length) return [];
+    return options().serverObjects ? [make(parent, 'Server Objects', true, 'serverFolder', 'objects', { id: idIn('objects'), iconPath: new vscode.ThemeIcon('server'), children() { return folders(this, again(this)); } })] : folders(parent, found);
   }
 
   /** What is below a row by what is known now, and nothing when its source leads elsewhere since. */
@@ -258,7 +288,7 @@ function createKeptRows(vscode, { sources, rows, options, catalog = () => undefi
 
   /** What an event of the sources changes here. Tells whether the rows of that source have to be drawn again. */
   function heard({ sourceId, kind, schema, from }) {
-    if (!sources.has(sourceId)) { drawn.delete(sourceId); listed.delete(sourceId); return false; }
+    if (!sources.has(sourceId)) { drawn.delete(sourceId); listed.delete(sourceId); served.delete(sourceId); return false; }
     const record = sources.record(sourceId);
     if (kind === 'contents') {
       absent.delete(mark(record, schema)); looked.delete(mark(record, schema)); if (from === 'read') others.delete(mark(record, schema));

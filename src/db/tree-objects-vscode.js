@@ -883,6 +883,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     } };
   // Not commands: the data sources, for the other windows that work on them, and the Export Data window of a grid.
   return Object.defineProperties(actions, { places: { value: places }, dumpOf: { value: dumpOf }, definitionText: { value: row => ddlOf(row) },
+    // The console of Generate DDL to Query Console for a row that has no place in a schema (db/server-objects-vscode.js).
+    openConsole: { value: (id, text) => newConsole(places.ofId(id), text) },
     // The same by name, for a word of a console: { kind, schema, name, table } as Find Usages names it.
     definitionOf: { value: async (id, target) => places.ofId(id).script(ofView(target), { original: false }) }, locateDefinition: { value: locateDefinition }, exportGrid: { value: transfer.exportGrid } });
 }

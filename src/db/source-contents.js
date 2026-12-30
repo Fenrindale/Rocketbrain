@@ -74,7 +74,7 @@ const keepCatalog = record({ ...all('database revision loadedAt scope visibility
   coverage: keepCoverage, warnings: list(record(all('area code', word))),
   refresh: record({ ...all('mode checkedAt'), staleObjects: list(record(all('name'))), stableCoverage: keepCoverage }) });
 const keepHead = record({ server: value => isHash(value) ? value : undefined, ...all('dialect serverVersion tableNameCaseSensitive truncated'),
-  sqlMode: list(plain), names: list(value => isName(value) ? value : undefined), kinds: list(value => word(value?.kind ?? value)) });
+  sqlMode: list(plain), names: list(value => isName(value) ? value : undefined), collations: list(value => isName(value) ? value : undefined), kinds: list(value => word(value?.kind ?? value)) });
 
 const isList = (value, test = () => true) => value === undefined || Array.isArray(value) && value.every(item => item !== null && typeof item === 'object' && test(item));
 const hasColumns = ({ columns }) => Array.isArray(columns) && isList(columns), isObject = ({ name, columns, indexes, foreignKeys, checks }) => isName(name) && isList(columns) && isList(checks) && isList(indexes, hasColumns) && isList(foreignKeys, hasColumns);
@@ -122,7 +122,7 @@ const remove = target => fs.promises.rm(target, { recursive: true, force: true, 
  * The store. `root`: the global storage folder of the extension; without one everything stays in memory. `log`: a function for one line of text.
  * A source is { id, target }, with the target of targetOf(); one without a target is kept in memory only.
  *
- * head(source), peekHead(source): { server, dialect, serverVersion, sqlMode: [], tableNameCaseSensitive, names: [], truncated, kinds: ['procedure'], readAt }.
+ * head(source), peekHead(source): { server, dialect, serverVersion, sqlMode: [], tableNameCaseSensitive, names: [], truncated, collations: [], kinds: ['procedure'], readAt }.
  * schema(source, name), peek(source, name): the catalog as MysqlService.metadata() gives it. The same object is handed out until a newer one
  * replaces it, so nobody may write into it. A catalog that was put is handed out itself; after a restart it has no texts of warnings.
  * begin(): call it before a read starts, and give it to putHead or put when the read has ended. The head goes first.

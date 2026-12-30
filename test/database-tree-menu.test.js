@@ -42,6 +42,20 @@ test('each menu stands at its own rows of the tree', () => {
   }
 });
 
+test('the rows of Server Objects have menus of their own, with what DataGrip had off left off', () => {
+  const placeOf = value => [...menus].filter(([, menu]) => { const one = /viewItem =~ \/(.+)\/$/u.exec(menu.scope)?.[1]; return one && new RegExp(one, 'u').test(value); }).map(([place]) => place);
+  for (const place of ['objects', 'collations', 'collation', 'users', 'user']) for (const more of ['', '.fixed']) assert.deepEqual(placeOf(`rocketbrain.server.${place}${more}`), [`server.${place}`]);
+  const titles = place => menus.get(`server.${place}`).items.filter(item => item !== '-').map(item => item.t), of = (place, ...way) => way.reduce((items, title) => { const found = items.find(item => item.t === title); return found.s ?? found; }, menus.get(`server.${place}`).items);
+  const tail = ['Refresh', 'Rename…'], end = ['Introspection Level', 'SQL Scripts'], last = ['Tools', 'Import/Export', 'Diagrams', 'Diagnostics', 'Drop…'];
+  assert.deepEqual(titles('user'), ['New', 'Modify User…', 'Copy/Paste', ...tail, 'Set Color', 'Quick Documentation', 'Compare Schema Structure With…', 'Navigation', 'Find Usages', ...end, 'Object Actions', ...last]);
+  assert.deepEqual(titles('collation'), ['New', 'Copy/Paste', ...tail, 'Set Color', 'Quick Documentation', 'Compare Schema Structure With…', 'Navigation', 'Find Usages', ...end, ...last]);
+  assert.deepEqual(titles('users'), ['New', 'Modify User…', 'Copy/Paste', ...tail, 'Open the List', 'Quick Documentation', 'Compare Schema Structure', ...end, 'Object Actions', ...last]);
+  assert.deepEqual(titles('objects'), titles('collations')); assert.ok(!titles('objects').includes('Object Actions'));
+  assert.equal(of('user', 'Navigation', 'Go to DDL').c, 'rocketbrain.db.server.goToDdl'); assert.equal(of('collation', 'Navigation', 'Go to DDL').c, undefined);
+  assert.equal(of('user', 'SQL Scripts', 'Generate DDL to Clipboard').c, 'rocketbrain.db.server.copyDdl'); assert.equal(of('collation', 'SQL Scripts', 'Generate DDL to Clipboard').c, undefined); assert.equal(of('users', 'SQL Scripts', 'Run SQL Script…').c, 'rocketbrain.db.server.runScript');
+  for (const place of ['objects', 'collations', 'collation', 'users', 'user']) { for (const title of ['Rename…', 'Drop…']) assert.equal(of(place, title).c, undefined); assert.match(of(place, 'New', 'Schema').e, /fixed/u); }
+});
+
 test('the rows of a DDL data source have the actions that need no connection, at rows no other menu stands at', () => {
   const own = place => menus.get(place).items.flatMap(function rows(item) { return item === '-' ? [] : item.s ? item.s.flatMap(rows) : item.c?.startsWith('rocketbrain.db.') ? [[item.t, item.k, item.c]] : []; });
   assert.deepEqual(own('ddl.source'), [['Properties', 'Ctrl+Alt+Shift+S', 'rocketbrain.db.ddl.properties'], ['Duplicate', 'Ctrl+D', 'rocketbrain.db.ddl.duplicate'], ['Refresh', 'Ctrl+F5', 'rocketbrain.db.explorer.refresh'], ['Remove Data Source…', 'Delete', 'rocketbrain.db.ddl.remove']]);

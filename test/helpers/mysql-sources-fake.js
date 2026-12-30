@@ -26,12 +26,13 @@ function catalogOf(database, tables = [], more) {
 }
 
 /**
- * A server: { schemas: { name: [table] }, version, uid, password, failure, failures: { schema: error } }, to be changed by the test. `failure` ends each login, `failures` the
+ * A server: { schemas: { name: [table] }, version, uid, password, failure, failures: { schema: error }, collations: [name], users: [[name, host]], account: 'name@host' }, to be changed by the test.
+ * Without `users` it refuses to tell them, as a server does for an account without rights; without `account` that one is not told either. `failure` ends each login, `failures` the
  * read of a schema. shut(name) => open: nothing passes 'login' or the read of a schema meanwhile. It counts `logins`, `reads` (schemas, in their order) and `open` connections.
  */
-function fakeServer({ schemas = { shop: ['orders'] }, version = '11.4.4-MariaDB', uid = 'server-id', password = 'right', failure, failures = {} } = {}) {
+function fakeServer({ schemas = { shop: ['orders'] }, version = '11.4.4-MariaDB', uid = 'server-id', password = 'right', failure, failures = {}, collations = [], users, account } = {}) {
   const doors = new Map();
-  return { schemas: structuredClone(schemas), version, uid, password, failure, failures, logins: 0, reads: [], refreshed: [], open: new Set(),
+  return { schemas: structuredClone(schemas), version, uid, password, failure, failures, collations, users, account, lists: 0, logins: 0, reads: [], refreshed: [], open: new Set(),
     shut(name) { const { promise, resolve } = Promise.withResolvers(); doors.set(name, promise); return () => { doors.delete(name); resolve(); }; },
     pass: async name => { await doors.get(name); } };
 }
@@ -65,6 +66,9 @@ function fakeService(server, config, { sharedSessionId = 'default' } = {}) {
     },
     async _metadataQuery(sql) {
       await connected();
+      if (/COLLATIONS/u.test(sql)) { server.lists++; await through('server objects'); return { rows: server.collations.map(name => [name]), truncated: false }; }
+      if (/mysql\.user/u.test(sql)) { if (!server.users) throw serviceError('ER_TABLEACCESS_DENIED_ERROR', 'SELECT command denied.', { errno: 1142, sqlState: '42000' }); return { rows: server.users, truncated: false }; }
+      if (/CURRENT_USER/u.test(sql)) return { rows: server.account ? [[server.account]] : [], truncated: false };
       const rows = /SCHEMATA/u.test(sql) ? Object.keys(server.schemas).map(name => [name]) : /server_u/u.test(sql) ? [[server.uid]] : /VERSION\(\)/u.test(sql) ? [[server.version, 'STRICT_TRANS_TABLES', 0]] : [[1]];
       return { rows, truncated: false };
     },

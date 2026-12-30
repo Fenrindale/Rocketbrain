@@ -11,7 +11,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { createPlace } = require('./several-sources-host');
 const { schemaServer } = require('./helpers/schema-server');
 
-const PORTS = { A: 3401, B: 3402 }, COUNTED = /information_schema\.SCHEMATA/u;
+const PORTS = { A: 3401, B: 3402 }, COUNTED = /^(?!SELECT SCHEMA_NAME, DEFAULT_COLLATION_NAME).* FROM information_schema\.SCHEMATA/u;
 /** Two servers behind the driver, a window with a data source for each, and `answers`: what a server says to a statement before anything else. */
 async function start(t) {
   const answers = {}, servers = Object.fromEntries(Object.keys(PORTS).map(name => [name, schemaServer({ app: [{ name: 'trees', columns: 2 }], information_schema: [], mysql: [], stock: [] },

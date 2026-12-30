@@ -92,6 +92,27 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 		sub('Diagnostics', [row('Dump Metadata Model'), row('Generate Introspector Diagnostic Files', undefined, only('diagnosticFiles'), own), '-', row('Clear Stored Sources')]), '-', row('Drop…', 'Delete', drops ? 'drop' : undefined, free)];
 }
 
+// The rows of Server Objects of a MySQL or MariaDB source (DataGrip 2026.3, 2026-12-30; docs/desktop-05490-server-objects.md). They stand in no schema, so their commands are
+// those of src/db/server-objects-vscode.js. What New, Object Actions and Import/Export hold there was not seen: New has the rows of a schema, and the others only what is known.
+export const serverPlaces = ['objects', 'collations', 'collation', 'users', 'user'] as const;
+function serverRowsOf(place: typeof serverPlaces[number], sources: readonly MainMenuSpecRow[]): MainMenuSpecRow[] {
+	const user = place === 'user', users = user || place === 'users', item = user || place === 'collation', own = (command: string) => `rocketbrain.db.server.${command}`, off = (...titles: string[]) => titles.map(title => row(title));
+	const create = sub('New', [row('Query Console', 'Ctrl+Shift+Q', own('newConsole')), row('Query File…', 'Ctrl+Alt+Shift+Q', 'rocketbrain.desktop.newQueryFile'), '-',
+		...off('Table', 'View', 'Sequence'), row('Schema', undefined, own('newSchema'), free), ...off('User', 'Role'), '-', row('Virtual View'), '-', ...sources, '-', row('Driver', undefined, 'rocketbrain.desktop.newDriver')]);
+	const about: MainMenuSpecRow[] = item
+		? [row('Quick Documentation', 'Ctrl+Q', 'rocketbrain.desktop.sourceDocumentation'), row('Compare Schema Structure With…', 'Ctrl+D'),
+			sub('Navigation', [row('Go to DDL', 'Ctrl+B', user ? own('goToDdl') : undefined), row('Related Symbol…', 'Ctrl+Alt+B'), row('Jump to Query Console…', 'Ctrl+Shift+F10', 'rocketbrain.connections.selectSourceConsole')]), row('Find Usages', 'Alt+F7')]
+		: [row('Open the List', 'F4'), row('Quick Documentation', 'Ctrl+Q'), row('Compare Schema Structure', 'Ctrl+D')];
+	const scripts = sub('SQL Scripts', [row('SQL Generator…', 'Ctrl+Alt+G'), '-', row('Request and Copy Original DDL'), row('Generate DDL to Clipboard', 'Ctrl+Alt+Shift+G', user ? own('copyDdl') : undefined),
+		row('Generate DDL to Query Console', 'Ctrl+Alt+Shift+B', user ? own('ddlToConsole') : undefined), ...item ? [] : ['-' as const, row('Run SQL Script…', undefined, own('runScript'))]]);
+	return [create, ...users ? [row('Modify User…', 'Ctrl+F6')] : [], ...item ? [sub('Copy/Paste', [row('Copy Reference', 'Ctrl+Alt+Shift+C', own('copyReference'))])] : [{ t: 'Copy/Paste', s: [], u: 1 } as MainMenuSpecRow],
+		row('Refresh', 'Ctrl+F5', 'rocketbrain.db.explorer.refresh'), '-', row('Rename…', 'Shift+F6'), ...item ? [sub('Set Color', [{ t: 'Auto (Current)', c: 'rocketbrain.connections.setColor', a: 'auto' }, '-', ...rowColors])] : [], '-',
+		...about, '-', sub('Introspection Level', off('Default (Auto select)')), '-', scripts, ...users ? [sub('Object Actions', off('Modify Grants…'))] : [],
+		sub('Tools', [row('Manage Shown Schemas…', undefined, own('selectSchema')), ...item ? [row('Add Bookmark', 'F11')] : [], '-', sub('Scripted Extensions', off('Go To Scripts Directory'))]),
+		sub('Import/Export', off('Dump to DDL Data Source')), sub('Diagrams', [row('Show Diagram…', 'Ctrl+Alt+Shift+U'), row('Show Diagram Popup…', 'Ctrl+Alt+U')]), '-',
+		sub('Diagnostics', [row('Dump Metadata Model'), row('Generate Introspector Diagnostic Files'), '-', row('Clear Stored Sources')]), '-', row('Drop…', 'Delete')];
+}
+
 /** The recorded menus of both families. `sources` are the rows of New about data sources, which the menu of a data source has too. */
 // The row of a folder of data sources (DataGrip 2026.3, _local/qa-0351/observed.md, "Folder row rbq"). New holds the data source rows of
 // a data source row, Folder and Driver; Set Color has the rows of a data source, with Apply to Children on in the original (off here).
@@ -108,12 +129,15 @@ const ddlSourceRows = (sources: readonly MainMenuSpecRow[]): MainMenuSpecRow[] =
 	sub('Copy/Paste', [{ t: 'Duplicate', k: 'Ctrl+D', c: 'rocketbrain.db.ddl.duplicate' }]), { t: 'Refresh', k: 'Ctrl+F5', c: 'rocketbrain.db.explorer.refresh' }, '-',
 	{ t: 'Remove Data Source…', k: 'Delete', c: 'rocketbrain.db.ddl.remove' }];
 const ddlObjectRows: MainMenuSpecRow[] = [{ t: 'Refresh', k: 'Ctrl+F5', c: 'rocketbrain.db.explorer.refresh' }, '-', sub('Navigation', [{ t: 'Go to DDL', k: 'Ctrl+B', c: 'rocketbrain.db.ddl.open' }])];
+// One condition for all rows below a data source: with each further one the list of alternatives that Code OSS writes out is twice as long.
+const belowSource = 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.(?:tree|server)\\./';
 export function databaseTreeMenus(sources: readonly MainMenuSpecRow[]): ContextMenuSpec[] {
 	return [...(['mysql', 'sqlite'] as const).flatMap(family => treePlaces.filter(place => family === 'mysql' || !/^routine/u.test(place)).map((place): ContextMenuSpec => ({
-		place: `database-${family}-${place}`, menu: 'tree', samples: [], whole: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.tree\\./',
+		place: `database-${family}-${place}`, menu: 'tree', samples: [], whole: belowSource,
 		scope: `view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.tree\\.${family === 'mysql' ? 'mysql' : '(?:sqlite|jdbc)'}\\.${place}\\b/`,
 		items: rowsOf(family, place, sources)
-	}))), { place: 'database-folder', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.dataSourceFolder$/', items: folderRows(sources) },
+	}))), ...serverPlaces.map((place): ContextMenuSpec => ({ place: `database-server-${place}`, menu: 'tree', samples: [], whole: belowSource, scope: `view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.server\\.${place}\\b/`, items: serverRowsOf(place, sources) })),
+		{ place: 'database-folder', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.dataSourceFolder$/', items: folderRows(sources) },
 		{ place: 'database-ddl-source', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem == rocketbrain.ddlSource', items: ddlSourceRows(sources) },
 		{ place: 'database-jdbcDocumentation', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem == rocketbrain.jdbcDocumentation',
 			items: [row('Quick Documentation', 'Ctrl+Q', 'rocketbrain.desktop.sourceDocumentation')] },

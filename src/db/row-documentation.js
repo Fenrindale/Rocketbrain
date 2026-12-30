@@ -71,6 +71,7 @@ function createRowDocumentation({ sources, wait = 1000, previews }) {
       const page = await pageOfSource(id, name);
       return same() ? page : undefined;
     }
+    if (row.serverObject) return same() ? { title: String(row.label), rows: [...source ? [['Data Source', source]] : [], [row.serverKind === 'user' ? 'User' : 'Collation', name], ...row.serverObject.host === undefined ? [] : [['Host', row.serverObject.host]]], contents: [] } : undefined;
     const { place } = treePlace(row) ?? {};
     if (!place || address.kind === 'folder') return;
     const catalog = await sources.load(id, schema);

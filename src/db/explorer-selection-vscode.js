@@ -1,6 +1,6 @@
 'use strict';
 
-const { treePlace, placeValue } = require('./tree-place');
+const { treePlace, placeValue, serverPlace } = require('./tree-place');
 
 const ROUNDS = 60;
 
@@ -26,7 +26,7 @@ function registerExplorerSelection(context, vscode, { state, sources, view, sche
     const row = view.visible ? view.activeItem : undefined;
     void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseRowSelected', Boolean(row?.kind && row.kind !== 'group'));
     const place = treePlace(row);
-    void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreePlace', place ? placeValue(place).replace('rocketbrain.tree.', '') : '');
+    void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreePlace', place ? placeValue(place).replace('rocketbrain.tree.', '') : serverPlace(row) ?? '');
     void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreeSeveral', view.visible && (view.selection?.length ?? 0) > 1);
     // File > New after Database Explorer: a folder of data sources, a data source, or a row below one.
     void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreeRow', !row?.kind ? '' : row.kind === 'source-folder' && typeof row.folderPath === 'string' && row.folderPath ? 'folder'

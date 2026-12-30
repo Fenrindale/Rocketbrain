@@ -75,7 +75,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	const introspecting = new Set<string>();
 	let ddlToolbar: HTMLElement | undefined;
 	let ddlHost: HTMLElement | undefined;
-	let ddlView = false;
+	let ddlView: string | undefined;
 	let fileToolbar: HTMLElement | undefined;
 	let fileExecuteButton: HTMLButtonElement | undefined;
 	let fileHost: HTMLElement | undefined;
@@ -181,7 +181,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const resource = options.activeResource();
 		return options.mode() === 'database' && (resource?.scheme === 'rocketbrain-object-source' || resource?.scheme === 'rocketbrain-object-edit') &&
 			resource.query?.startsWith('rbDdlProfile=') &&
-			/^\/Database\/[^/]+\/[^/]+\/(?:tables|views|triggers|routines)\/[^/]+$/.test(resource.path ?? '');
+			/^\/Database\/[^/]+\/[^/]+\/(?:tables|views|triggers|routines|users)\/[^/]+$/.test(resource.path ?? '');
 	};
 	// The extension names the open SQL files of the project that have no data source, by the path of their URI in lower case, with
 	// the name of their dialect (src/db/sql-dialects-vscode.js).
@@ -357,9 +357,9 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	};
 	const refresh = () => {
 		const ddlRow = managedDdlActive() ? activeBreadcrumbRow() : undefined;
-		const view = /\/(?:views|triggers|routines)\/[^/]+$/.test(options.activeResource()?.path ?? '');
-		if (ddlHost !== ddlRow || ddlView !== view) {
-			ddlView = view;
+		const kind = /\/(views|triggers|routines|users)\/[^/]+$/.exec(options.activeResource()?.path ?? '')?.[1], view = kind !== undefined && kind !== 'users';
+		if (ddlHost !== ddlRow || ddlView !== kind) {
+			ddlView = kind;
 			ddlToolbar?.remove(); ddlHost?.classList.remove('rb-ddl-source-host');
 			ddlToolbar = ddlHost = undefined;
 		}
@@ -371,7 +371,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 				...view ? [['Submit', 'arrow-up', 'rocketbrain.db.submitObjectSource']] as const : [],
 				['Refresh', 'refresh', 'rocketbrain.db.refreshObjectSource'],
 				...view ? [['Roll back', 'discard', 'rocketbrain.db.rollbackObjectSource'], ['Compare', 'diff', 'rocketbrain.db.compareObjectSource']] as const : [],
-				['Edit Data', 'table', 'rocketbrain.db.openDdlTableData'],
+				...kind === 'users' ? [] : [['Edit Data', 'table', 'rocketbrain.db.openDdlTableData']] as const,
 			] as const) {
 				const button = element<HTMLButtonElement>('button', 'rb-ddl-source-action');
 				button.type = 'button'; button.title = label; button.setAttribute('aria-label', label);

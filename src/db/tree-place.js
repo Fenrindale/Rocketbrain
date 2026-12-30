@@ -63,4 +63,10 @@ function treePlace(node) {
 
 const placeValue = found => found && `rocketbrain.tree.${found.family}.${found.place}${found.other ? '.other' : ''}${found.fixed ? '.fixed' : ''}${found.noViewDdl ? '.noViewDdl' : ''}${found.importData ? '.importData' : ''}${found.noDocumentation ? '.noDocumentation' : ''}`;
 
-module.exports = { treePlace, placeValue, upwards };
+/**
+ * The same for the rows of Server Objects (db/kept-rows.js): 'server-user', and 'server-user.fixed' for a read-only source. They stand in no schema, so treePlace has nothing for
+ * them, and what works on the objects of a schema does not take them. Their menus are those of rocketbrain.server.<place>.
+ */
+const serverPlace = node => /^server(?:Folder|Object)$/u.test(node?.kind ?? '') ? node.contextValue.replace('rocketbrain.server.', 'server-') : undefined;
+
+module.exports = { treePlace, placeValue, serverPlace, upwards };
