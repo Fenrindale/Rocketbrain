@@ -428,6 +428,27 @@ test('a field, its radio groups, and the parameters of an extracted method', opt
 async function asked(t, kind, at) { const project = classProject(t, at); await project.run(kind, ...at.replies ?? []); return project.seen.windows.at(-1); }
 const sized = page => page.locator('.rb-rf').evaluate(dialog => dialog.offsetWidth);
 
+test('Move Inner to Upper Level shows the package picker and disables the outer parameter for a static class', options, async t => {
+  const r = await open(t, text), { page } = r;
+  page.setDefaultTimeout(3500);
+  const file = 'shop/Order.java', own = { [file]: 'package shop;\npublic class Order {\n    public static class Parcel {}\n}\n' };
+  const request = await asked(t, 'move', { file, own, caret: 'class Parcel', from: 8, replies: [v => v] });
+  assert.equal(request.title, 'Move Inner to Upper Level');
+  await r.window(request, {});
+  assert.equal(await sized(page), 440);
+  assert.equal(await page.evaluate(() => document.activeElement.value), 'Parcel');
+  const dialog = page.getByRole('dialog', { name: request.title });
+  assert.ok(await dialog.getByLabel("Pass outer class' instance as a parameter").isDisabled());
+  assert.ok(await dialog.getByLabel('Parameter name:').isDisabled());
+  await dialog.getByLabel('Package name:', { exact: true }).press('Shift+Enter');
+  await page.getByRole('dialog', { name: 'Choose Destination Package' }).waitFor();
+  await page.keyboard.press('Escape');
+  await dialog.getByLabel('Open in editor').check();
+  await dialog.getByRole('button', { name: 'Preview' }).click();
+  const result = await r.done();
+  assert.equal(result.action, 'preview'); assert.ok(result.values.open && !result.values.outer);
+});
+
 test('Extract Interface and Superclass: members with the keyboard, and Make Abstract only for chosen ones', options, async t => {
   const r = await open(t, text), { page, see, settle } = r, request = await asked(t, 'extractInterface', { caret: 'class Crate', from: 7 }), row = name => page.locator('.rb-rf-members tbody tr').filter({ hasText: name });
   await r.window(request); assert.equal(await sized(page), 530); await r.shot('extract-interface');

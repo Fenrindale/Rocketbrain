@@ -12,6 +12,7 @@ const { javaPackageName, javaPackages, javaSourceRoot } = require('./copy-class'
 const { changed, declarationAt } = require('./introduce');
 const { partsAround } = require('./java-syntax');
 const { canNest, identity, makeInnerClass, targetProblem } = require('./make-inner-class');
+const { moveInnerUpper } = require('./move-inner-upper');
 const { CHANGED, Hint } = require('./refactoring-flows');
 const { offsetAt, pointAt } = require('./usage-target');
 
@@ -191,7 +192,8 @@ function createMoveWindows(tools, shown, classes, { usages, withoutParameter }) 
     if (isNested) {
       const answer = await ask({ title: 'Select Refactoring', width: 283, ok: 'OK', items: [{ kind: 'radio', id: 'what', label: 'What would you like to do?', value: 'upper', options: [{ id: 'upper', label: `Move inner class ${own.name} to upper level` }, { id: 'other', label: `Move inner class ${own.name} to another class` }] }] });
       if (!answer) return undefined;
-      if (answer.values.what === 'upper') return tools.execute('rocketbrain.java.moveInnerClass');
+      if (answer.values.what === 'upper') return own.modifiers.includes('static') && own.kind === 'class'
+        ? moveInnerUpper(tools, session, { usages, shown }) : tools.execute('rocketbrain.java.moveInnerClass');
       const outer = M.classNamed(at.text, own.path.slice(0, own.path.lastIndexOf('.')), session.file), item = outer.members.find(one => one.node === own.node);
       if (!item?.isStatic) throw new Hint('Only a static inner class can be moved to another class.');
       return moveStatic({ ...session, own: outer }, item);
