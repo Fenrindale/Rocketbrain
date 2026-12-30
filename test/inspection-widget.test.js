@@ -60,9 +60,12 @@ test('the count, its summary, the levels and the menu of the stripe', options, a
       addOverlayWidget: widget => container.querySelector('.overlayWidgets').append(widget.getDomNode()), layoutOverlayWidget() {}, removeOverlayWidget: widget => widget.getDomNode().remove(), onDidChangeModel: () => none, onDidDispose: () => none };
     const services = { IMarkerService: service, IModelService: { getModel: () => undefined }, ICommandService: { executeCommand: async () => ({}) }, IKeybindingService: { softDispatch: ({ browserEvent: event }) => event.altKey && event.shiftKey && event.key === 'Enter' ? { kind: 2, commandId: 'rocketbrain.desktop.applyShownFix' } : { kind: 0 }, lookupKeybinding: id => /next/.test(id) ? { getLabel: () => 'F2' } : undefined },
       IContextKeyService: { getContextKeyValue: key => keys[key], onDidChangeContext: run => { contexts = run; return none; } } };
+    // The Reader mode: its button, and whether it leaves the problems out.
+    const readers = [], reader = { button: () => { const made = document.createElement('button'); made.className = 'rb-reader'; made.textContent = 'Reader Mode'; return made; }, shows: () => !window.reading, onChange: run => { readers.push(run); return { dispose: () => { window.readerGone = true; } }; } };
+    window.read = value => { window.reading = value; for (const run of readers) run(editor); };
     let closeMenu;
     Object.assign(window, { rbCalls: [], uri, mark, service, store, power: value => { keys['rocketbrain.powerSave'] = value; contexts({ affectsSome: () => true }); } });
-    window.widget = problems.connectInspectionWidget({ root, editors: () => window.gone ? [] : [editor], active: () => editor, run: async (id, ...args) => rbCommands[id] ? rbCommands[id]({ get: name => services[name] }, ...args) : void rbCalls.push([id, ...args]),
+    window.widget = problems.connectInspectionWidget({ root, reader, editors: () => window.gone ? [] : [editor], active: () => editor, run: async (id, ...args) => rbCommands[id] ? rbCommands[id]({ get: name => services[name] }, ...args) : void rbCalls.push([id, ...args]),
       list: (point, label, rows) => { closeMenu?.(); closeMenu = problems.showRecordedMenu(root, point, label, rows); }, problems: () => rbCalls.push(['problems']), read: key => store.get(key) ?? null, write: (key, value) => store.set(key, value) });
   });
   const bar = page.locator('.rb-inspections'), status = bar.locator('.rb-inspections-status'), steps = bar.locator('.rb-inspections-steps'), popup = page.locator('.rb-inspections-popup'), menu = page.locator('.rb-tool-window-context-menu').first();
@@ -106,6 +109,11 @@ test('the count, its summary, the levels and the menu of the stripe', options, a
   // Power Save Mode.
   await page.evaluate(() => power(true)); assert.equal(await steps.isVisible(), false); await status.hover(); await popup.waitFor(); await shot('inspections-power'); await popup.getByRole('button', { name: 'Disable power save mode' }).click();
   assert.deepEqual((await calls()).at(-1), ['rocketbrain.desktop.powerSave']); await page.evaluate(() => power(false));
+  // The Reader mode has its button left of the count, and leaves the problems out unless its page says otherwise.
+  assert.deepEqual(await bar.evaluate(element => [...element.children].map(item => item.className.split(' ')[0])), ['rb-reader', 'rb-inspections-status', 'rb-inspections-steps']);
+  await page.evaluate(() => read(true)); assert.deepEqual([await status.locator('.codicon-check').count(), await status.locator('.rb-inspections-count').count(), await steps.isVisible()], [1, 0, false]);
+  await page.evaluate(() => rbCommands['rocketbrain.desktop.nextProblem']()); assert.deepEqual((await calls()).map(([what]) => what), ['hint']);
+  await page.evaluate(() => read(false)); assert.equal(await status.getAttribute('aria-label'), '1 error, 2 warnings, 1 weak warning');
   // The stripe.
   await page.locator('.decorationsOverviewRuler').click({ button: 'right', position: { x: 5, y: 200 } });
   assert.deepEqual(await menu.evaluate(element => [...element.querySelectorAll(':scope > button, :scope > div > button')].map(row => [row.textContent, row.disabled])), [["'Next Error' Action (F2) Goes Through", false], ['Customize Highlighting Level', false], ['Show code lens on scrollbar hover', true]]);

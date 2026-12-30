@@ -246,6 +246,8 @@ function applyDesktopExtensionProfile(manifest) {
     'emmet.triggerExpansionOnTab': true,
     // Settings > System Settings: the originals save files when the IDE loses focus.
     'files.autoSave': 'onWindowChange',
+    // The originals open a file with the read-only attribute as one that cannot be written, in the Reader mode (rocketbrainReaderMode.ts).
+    'files.readonlyFromPermissions': true,
     // Settings > Editor > General > On Save: the changed lines lose their trailing spaces (rocketbrainTrailingSpaces.ts). Two of them break
     // a line of Markdown.
     'files.trimTrailingWhitespace': true,

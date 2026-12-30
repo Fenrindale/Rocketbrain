@@ -24,18 +24,26 @@ const open = async (page, { mode = 'datagrip', extensions = [] } = {}) => {
       .map(label => [label.children[1]?.textContent, label.children[0].checked, label.children[0].disabled]) };
 };
 
-test('Reader Mode keeps the originals\' first values, disabled, with Code vision hints only in IntelliJ IDEA', async () => {
-  const idea = await open('reader-mode', { mode: 'intellij' });
-  assert.equal(idea.heading(), 'Editor › Reader Mode');
-  assert.deepEqual(idea.boxes().map(([text, checked]) => [text, checked]), [['Enable Reader mode', true], ['Rendered documentation comments', true],
+// The first values of the settings (rocketbrainReaderMode.ts).
+const READER = { 'rocketbrain.editor.readerMode': true, 'rocketbrain.editor.readerModeDocumentation': true, 'rocketbrain.editor.readerModeHighlighting': false, 'rocketbrain.editor.readerModeLigatures': null, 'rocketbrain.editor.readerModeLineHeight': false, 'rocketbrain.editor.readerModeCodeVision': false };
+test('Reader Mode has the originals\' first values, with Code vision hints only in IntelliJ IDEA, and keeps what is chosen', async () => {
+  const boxesOf = page => page.of('rb-dbmisc-box').filter(label => label.children[0].type === 'checkbox').map(label => label.children[0]), read = page => page.of('rb-dbmisc-box').filter(label => label.children[0].type === 'checkbox').map(label => [label.children[1].textContent, label.children[0].checked]);
+  const press = (page, at, checked) => { const box = boxesOf(page)[at]; box.checked = checked; box.listeners.get('change')(); };
+  const idea = await openWith('reader-mode', 'intellij', READER);
+  assert.equal(idea.of('rb-settings-heading')[0].textContent, 'Editor › Reader Mode');
+  assert.deepEqual(read(idea), [['Enable Reader mode', true], ['Rendered documentation comments', true],
     ['Error and warning highlighting, inspection widget', false], ['Font ligatures', false], ['Increased line height', false],
     ['Code vision hints for usages, inheritors, and related problems', false], ['Format code according to preferred style', true]]);
-  assert.deepEqual(idea.boxes('radio'), [['Use active scheme: Default', true, true], ['Choose scheme:', false, true]]);
-  assert.ok(idea.boxes().every(([, , disabled]) => disabled));
-  const datagrip = await open('reader-mode');
-  assert.ok(!datagrip.boxes().some(([text]) => text.startsWith('Code vision')));
-  assert.ok(datagrip.all().filter(element => ['input', 'select'].includes(element.tag)).every(control =>
-    control.disabled || control.attributes.get('aria-label') === 'Search settings'));
+  // Only the preferred style cannot be chosen.
+  assert.deepEqual(boxesOf(idea).map(box => box.disabled), [false, false, false, false, false, false, true]);
+  assert.ok(idea.of('rb-dbmisc-box').filter(label => label.children[0].type === 'radio').every(label => label.children[0].disabled));
+  // Without the mode nothing of it can be chosen.
+  press(idea, 0, false); assert.deepEqual(boxesOf(idea).map(box => box.disabled), [false, true, true, true, true, true, true]);
+  press(idea, 0, true); press(idea, 3, true); press(idea, 5, true); await idea.apply();
+  assert.deepEqual(idea.writes, [['rocketbrain.editor.readerModeLigatures', true], ['rocketbrain.editor.readerModeCodeVision', true]]);
+  // The ligatures are those of the editor until they are chosen.
+  const datagrip = await openWith('reader-mode', 'datagrip', { ...READER, 'editor.fontLigatures': true });
+  assert.deepEqual(read(datagrip).map(([text, checked]) => [text, checked]).slice(2), [['Error and warning highlighting, inspection widget', false], ['Font ligatures', true], ['Increased line height', false], ['Format code according to preferred style', true]]);
 });
 
 test('TextMate Bundles lists the built-in grammar extensions by folder, without Rocketbrain\'s own extension', async () => {

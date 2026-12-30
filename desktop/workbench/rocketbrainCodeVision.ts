@@ -45,6 +45,8 @@ export interface CodeVisionHost {
 	// The plain code editors on screen; a diff editor has no code vision.
 	editors(): readonly VisionEditor[];
 	enabled(): boolean;
+	// The Reader mode may leave the hints of a file out; it tells when that has changed for an editor.
+	readonly reader?: { shows(editor: VisionEditor): boolean; onChange(listener: (editor: unknown) => void): { dispose(): void } };
 	// Settings > Editor > Inlay Hints (src/inlay-hint-settings.js) with its defaults filled in.
 	options(): Readonly<Record<string, unknown>>;
 	setOptions(values: Readonly<Record<string, unknown>>): void;
@@ -130,11 +132,11 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, { answered
 	let items: VisionItem[] = [], zones: string[] = [], drawnAbove = '', token = 0, tries = 0, gone = false, stale = false, failed = 0;
 	// What the items were read from, and the token of the count that runs.
 	let source: { model: VisionModel; version: number; own: number } | undefined, counting = 0, restTimer: number | undefined;
-	let readTimer: number | undefined, drawTimer: number | undefined, tip: HTMLElement | undefined, tipTimer: number | undefined, hovered: HTMLElement | undefined;
+	let isRead = host.reader?.shows(editor) !== false, readTimer: number | undefined, drawTimer: number | undefined, tip: HTMLElement | undefined, tipTimer: number | undefined, hovered: HTMLElement | undefined;
 
 	const applies = () => {
 		const model = editor.getModel(), options = host.options();
-		return !gone && host.enabled() && !!model && model.uri.scheme === 'file' && visionLanguages.includes(model.getLanguageId()) &&
+		return !gone && host.enabled() && host.reader?.shows(editor) !== false && !!model && model.uri.scheme === 'file' && visionLanguages.includes(model.getLanguageId()) &&
 			visionKinds.some(kind => options[`vision.${kind}`] !== false) ? model : undefined;
 	};
 	// Whether something can stand beside a declaration: a folded method shows only its placeholder.
@@ -383,6 +385,7 @@ function createVisionView(host: CodeVisionHost, editor: VisionEditor, { answered
 		editor.onDidScrollChange(() => { leave(); goOn(); if (!isPlaced) drawSoon(); }),
 		editor.onDidLayoutChange(goOn),
 		editor.onDidFocusEditorText(() => { if (stale) refresh(50); }),
+		...host.reader ? [host.reader.onChange(changed => { const now = host.reader!.shows(editor); if (changed !== editor || now === isRead) return; isRead = now; refresh(0); })] : [],
 	];
 	bring();
 	return {

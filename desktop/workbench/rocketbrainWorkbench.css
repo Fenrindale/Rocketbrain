@@ -11373,17 +11373,17 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-java-doc-sections > tbody > tr > td { padding: 5px 0; vertical-align: top; }
 .monaco-workbench.rb-workbench .rb-java-doc-sections > tbody > tr > .rb-java-doc-label { padding-right: 6px; white-space: pre; color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-java-doc-place { margin-top: 10px; }
-.monaco-workbench.rb-workbench .rb-java-doc { --rb-doc-keyword: #b6a5e8; --rb-doc-method: #a8c4e8; --rb-doc-field: #a8c4e8; --rb-doc-parameter: #8ec6c0; --rb-doc-note: #d6b58a; --rb-doc-number: #d6b58a; --rb-doc-string: #a8c58d; }
-.monaco-workbench.rb-workbench.vs .rb-java-doc { --rb-doc-keyword: #0033b3; --rb-doc-method: #00627a; --rb-doc-field: #871094; --rb-doc-parameter: #007e8a; --rb-doc-note: #9e880d; --rb-doc-number: #1750eb; --rb-doc-string: #067d17; }
-.monaco-workbench.rb-workbench .rb-java-doc [data-kind="keyword"] { color: var(--rb-doc-keyword); }
-.monaco-workbench.rb-workbench .rb-java-doc [data-kind="method"] { color: var(--rb-doc-method); }
-.monaco-workbench.rb-workbench .rb-java-doc [data-kind="field"] { color: var(--rb-doc-field); }
-.monaco-workbench.rb-workbench .rb-java-doc [data-kind="parameter"] { color: var(--rb-doc-parameter); }
-.monaco-workbench.rb-workbench .rb-java-doc [data-kind="annotation"] { color: var(--rb-doc-note); }
-.monaco-workbench.rb-workbench .rb-java-doc [data-kind="number"] { color: var(--rb-doc-number); }
-.monaco-workbench.rb-workbench .rb-java-doc [data-kind="string"] { color: var(--rb-doc-string); }
-.monaco-workbench.rb-workbench .rb-java-doc [data-kind="comment"] { color: var(--vscode-descriptionForeground); }
-.monaco-workbench.rb-workbench .rb-java-doc a[data-kind="type"] { color: inherit; }
+.monaco-workbench.rb-workbench :is(.rb-java-doc, .rb-rendered-comment) { --rb-doc-keyword: #b6a5e8; --rb-doc-method: #a8c4e8; --rb-doc-field: #a8c4e8; --rb-doc-parameter: #8ec6c0; --rb-doc-note: #d6b58a; --rb-doc-number: #d6b58a; --rb-doc-string: #a8c58d; }
+.monaco-workbench.rb-workbench.vs :is(.rb-java-doc, .rb-rendered-comment) { --rb-doc-keyword: #0033b3; --rb-doc-method: #00627a; --rb-doc-field: #871094; --rb-doc-parameter: #007e8a; --rb-doc-note: #9e880d; --rb-doc-number: #1750eb; --rb-doc-string: #067d17; }
+.monaco-workbench.rb-workbench :is(.rb-java-doc, .rb-rendered-comment) [data-kind="keyword"] { color: var(--rb-doc-keyword); }
+.monaco-workbench.rb-workbench :is(.rb-java-doc, .rb-rendered-comment) [data-kind="method"] { color: var(--rb-doc-method); }
+.monaco-workbench.rb-workbench :is(.rb-java-doc, .rb-rendered-comment) [data-kind="field"] { color: var(--rb-doc-field); }
+.monaco-workbench.rb-workbench :is(.rb-java-doc, .rb-rendered-comment) [data-kind="parameter"] { color: var(--rb-doc-parameter); }
+.monaco-workbench.rb-workbench :is(.rb-java-doc, .rb-rendered-comment) [data-kind="annotation"] { color: var(--rb-doc-note); }
+.monaco-workbench.rb-workbench :is(.rb-java-doc, .rb-rendered-comment) [data-kind="number"] { color: var(--rb-doc-number); }
+.monaco-workbench.rb-workbench :is(.rb-java-doc, .rb-rendered-comment) [data-kind="string"] { color: var(--rb-doc-string); }
+.monaco-workbench.rb-workbench :is(.rb-java-doc, .rb-rendered-comment) [data-kind="comment"] { color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench :is(.rb-java-doc, .rb-rendered-comment) a[data-kind="type"] { color: inherit; }
 /* What is wrong at the name under the mouse, as the head of its documentation: the messages with More at the right, below them the first
    fix and "More actions…" with their keys, then a line. In a dark theme the head has the colour of the window and the documentation below
    it a darker one, as in IntelliJ IDEA 2026.3; the rows are 37 and 25 pixels high there. The text keeps its size when the documentation changes its own. */
@@ -11426,6 +11426,54 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-doc-size-tick { position: absolute; top: 7px; width: 1px; height: 5px; background: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-doc-size-thumb { position: absolute; top: -5px; width: 13px; height: 13px; margin-left: -6px; border-radius: 50%; background: var(--vscode-button-background, var(--vscode-focusBorder)); }
 .monaco-workbench.rb-workbench .rb-doc-size-slider:focus .rb-doc-size-thumb { box-shadow: 0 0 0 2px var(--vscode-focusBorder); }
+/* The documentation comments drawn in place of their text (rocketbrainRenderedComments.ts), as IntelliJ IDEA 2026.3 draws them: a line at
+   the left, the text in the color of the comment, and a table for the tags. Above the layer of the text, which would take the mouse. */
+.monaco-workbench.rb-workbench .monaco-editor .rb-rendered-zone { z-index: 1; cursor: default; }
+.monaco-workbench.rb-workbench .monaco-editor .rb-rendered-measure { position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none; }
+.monaco-workbench.rb-workbench .rb-rendered-comment {
+	--rb-rendered: var(--rb-rendered-color, #5f826b); box-sizing: border-box; margin-top: 4px; padding: 8px 14px 8px 12px; border-left: 2px solid color-mix(in srgb, var(--rb-rendered) 60%, transparent); min-height: 18px;
+	color: var(--rb-rendered); font-family: var(--vscode-workbench-font-family, "Segoe UI", sans-serif); line-height: 1.4616; overflow: hidden; overflow-wrap: break-word; user-select: none;
+}
+.monaco-workbench.rb-workbench.vs .rb-rendered-comment { --rb-rendered: var(--rb-rendered-color, #8c8c8c); }
+.monaco-workbench.rb-workbench .rb-rendered-comment:empty { padding-block: 0; }
+.monaco-workbench.rb-workbench .rb-rendered-comment :is(pre, code) { font-family: var(--monaco-monospace-font); font-size: .9231em; }
+.monaco-workbench.rb-workbench .rb-rendered-comment pre code { font-size: 1em; }
+.monaco-workbench.rb-workbench .rb-rendered-comment :not(pre) > code { padding: 1px 5px; border-radius: 4px; color: var(--vscode-editor-foreground); background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, .2)); }
+.monaco-workbench.rb-workbench .rb-rendered-comment pre { margin: 6px 0; padding: 12px 15px; overflow-x: auto; border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, .25)); border-radius: 4px; color: var(--vscode-editor-foreground); background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, .12)); line-height: 1.5385; }
+.monaco-workbench.rb-workbench .rb-rendered-comment :is(a, a:hover, a:active) { color: var(--vscode-textLink-foreground); text-decoration: none; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-rendered-comment a > code { color: inherit; }
+.monaco-workbench.rb-workbench .rb-rendered-comment a:hover { text-decoration: underline; }
+.monaco-workbench.rb-workbench .rb-rendered-comment p { margin: 6px 0; }
+.monaco-workbench.rb-workbench .rb-rendered-comment :is(ul, ol) { margin: 14px 0; padding-left: 14px; }
+.monaco-workbench.rb-workbench .rb-rendered-comment li { margin: 5px 0; }
+.monaco-workbench.rb-workbench .rb-rendered-comment blockquote { margin: 8px 0 8px 20px; padding: 0; border: 0; }
+.monaco-workbench.rb-workbench .rb-rendered-comment :is(h1, h2, h3, h4, h5, h6) { margin: 10px 0 4px; font-size: 1.1538em; font-weight: 600; }
+.monaco-workbench.rb-workbench .rb-rendered-comment .rb-rendered-first { margin-top: 0; }
+.monaco-workbench.rb-workbench .rb-rendered-comment .rb-java-doc-content > :last-child { margin-bottom: 0; }
+.monaco-workbench.rb-workbench .rb-rendered-comment table { font: inherit; color: inherit; }
+.monaco-workbench.rb-workbench .rb-rendered-comment .rb-java-doc-content + .rb-java-doc-sections { margin-top: 8px; }
+.monaco-workbench.rb-workbench .rb-rendered-comment .rb-java-doc-sections > tbody > tr > td { padding: 6px 0 6px 2px; }
+.monaco-workbench.rb-workbench .rb-rendered-comment .rb-java-doc-sections > tbody > tr > .rb-java-doc-label { padding-right: 5px; color: inherit; }
+/* The icon in the gutter: a pencil beside a drawn comment, a page beside its text. */
+.monaco-workbench.rb-workbench .monaco-editor .rb-rendered-margin { z-index: 1; }
+.monaco-workbench.rb-workbench .monaco-editor .rb-rendered-margin > .rb-rendered-mark { position: absolute; width: 16px; height: 16px; font-size: 14px; line-height: 16px; text-align: center; color: var(--vscode-icon-foreground); cursor: pointer; }
+.monaco-workbench.rb-workbench .monaco-editor .rb-rendered-margin > .rb-rendered-mark[hidden] { display: none; }
+.monaco-workbench.rb-workbench .monaco-editor .glyph-margin-widgets .rb-rendered-mark { display: flex; align-items: center; justify-content: center; font-size: 14px; color: var(--vscode-icon-foreground); cursor: pointer; }
+/* Reader Mode beside the count of the problems, and what it tells under the pointer (rocketbrainReaderMode.ts). */
+.monaco-workbench.rb-workbench .rb-inspections .rb-reader { gap: 4px; margin-right: 6px; padding: 0 8px 0 4px; }
+.monaco-workbench.rb-workbench .rb-inspections .rb-reader[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-inspections .rb-reader[data-state="off"] { justify-content: center; width: 28px; padding: 0; }
+.monaco-workbench.rb-workbench .rb-reader .codicon { width: 16px; font-size: 14px; text-align: center; }
+.monaco-workbench.rb-workbench .rb-reader:not(:hover) > .rb-reader-close { visibility: hidden; }
+.monaco-workbench.rb-workbench .rb-reader-popup { width: 300px; }
+.monaco-workbench.rb-workbench .rb-reader-popup-title { padding: 10px 12px 0; font-weight: 600; }
+.monaco-workbench.rb-workbench .rb-reader-popup-text { padding: 4px 12px 10px; color: var(--vscode-descriptionForeground); }
+/* Adjust Appearance… of a drawn comment: the slider with a field and a link below it. */
+.monaco-workbench.rb-workbench .rb-doc-size.rb-doc-look { flex-wrap: wrap; width: 292px; height: auto; padding: 8px 12px 10px; row-gap: 8px; }
+.monaco-workbench.rb-workbench .rb-doc-size-row { display: flex; align-items: center; gap: 8px; width: 100%; }
+.monaco-workbench.rb-workbench .rb-doc-size-row > .rb-doc-size-width { box-sizing: border-box; width: 66px; height: 28px; }
+.monaco-workbench.rb-workbench .rb-doc-size-row > .rb-doc-size-wrong { outline: 1px solid var(--vscode-inputValidation-errorBorder, #be1100); }
+.monaco-workbench.rb-workbench .rb-doc-size-reset { padding: 0; border: 0; background: none; font: inherit; color: var(--vscode-textLink-foreground); cursor: pointer; }
 /* Show Usages (rocketbrainUsagesPopup.ts): DataGrip 2026.3's window at the caret, 390 px wide, and the red words above the caret. */
 .monaco-workbench.rb-workbench .rb-up { position: fixed; z-index: 60; display: flex; flex-direction: column; box-sizing: border-box; width: 390px; max-height: 420px; border: 1px solid var(--vscode-editorHoverWidget-border, var(--vscode-panel-border)); border-radius: 6px; color: var(--vscode-foreground); background: var(--vscode-editorHoverWidget-background, var(--vscode-editor-background)); box-shadow: 0 4px 14px var(--vscode-widget-shadow); font-family: var(--vscode-font-family, sans-serif); font-size: 13px; outline: none; }
 .monaco-workbench.rb-workbench .rb-up-head { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 8px 0 12px; }

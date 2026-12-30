@@ -21,7 +21,8 @@ export type MiscGridLook = { family?: string; size?: number; lineHeight?: number
 export type MiscRow =
 	// folded: a group the original shows closed, with its arrow.
 	| { kind: 'heading'; text: string; top: number; width?: number; left?: number; folded?: boolean }
-	| { kind: 'box'; text: string; top: number; left: number; checked: boolean; badge?: string; aria?: string; room?: number; setting?: MiscSetting }
+	// enabledBy: the box of a setting that this one goes with.
+	| { kind: 'box'; text: string; top: number; left: number; checked: boolean; badge?: string; aria?: string; room?: number; setting?: MiscSetting; enabledBy?: string }
 	// A box over the boxes of its members (by setting key): checked when all of them are, mixed when some are; a click sets them all.
 	| { kind: 'group'; text: string; top: number; left: number; members: string[] }
 	// One with a setting stands for one of its values.
@@ -196,7 +197,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 		const root = element('div', `rb-dbmisc-page ${ctx.className}`); root.style.height = `${ctx.height}px`;
 		const toggles = new Map<string, { box: HTMLInputElement; set: (checked: boolean) => void }>();
 		// Controls a box turns on (Font, Size and Line height under Use custom font:) and previews drawn from the staged values.
-		const dependents: { control: HTMLInputElement | HTMLSelectElement; name?: HTMLElement; on: () => boolean }[] = [];
+		const dependents: { control: HTMLInputElement | HTMLSelectElement; name?: HTMLElement; on: () => boolean }[] = []; // name: what is dim while the control is off
 		const previews: (() => void)[] = [];
 		const changed = () => {
 			for (const item of dependents) {
@@ -243,7 +244,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 					const read = (value: unknown) => setting.prop ? (value as Record<string, unknown> | undefined)?.[setting.prop] : value;
 					const value = read(current(setting.key));
 					box.checked = setting.test ? setting.test(value) : setting.on !== undefined ? value === setting.on : setting.invert ? value === false : value === true;
-					box.disabled = false; label.classList.add('rb-dbmisc-live');
+					box.disabled = false; label.classList.add('rb-dbmisc-live'); if (row.enabledBy) dependents.push({ control: box, name: label, on: enabler(row.enabledBy) });
 					// Clearing a box puts back the saved value when that was not the box's own value, so a box clicked twice leaves nothing to apply.
 					const commit = () => {
 						if (setting.change) { stage(setting.key, setting.change(current(setting.key), box.checked)); return; }

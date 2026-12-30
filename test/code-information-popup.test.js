@@ -2,7 +2,7 @@
 
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
-const {registerCodeInformation,COMMANDS,DOCUMENTATION_VIEW,OPEN_DOCUMENTATION_WINDOW,DOCUMENTATION_COMMANDS,SHOW_POPUP,FOLLOW_LINK,OPEN_PAGE,UNDER_MOUSE,SET_SIZE}=
+const {registerCodeInformation,COMMANDS,DOCUMENTATION_VIEW,OPEN_DOCUMENTATION_WINDOW,DOCUMENTATION_COMMANDS,SHOW_POPUP,FOLLOW_LINK,OPEN_PAGE,UNDER_MOUSE,SET_SIZE,COMMENTS,COMMENT_LINK}=
   require('../src/java/code-information-vscode');
 
 function fixture({readJava,autoUpdate,options={},more={}}={}) {
@@ -209,6 +209,38 @@ test('the name under the mouse goes to the tab that follows the source, and the 
     await hover('file:///Item.java',0,8);
     assert.match(item.view.webview.html,/page 2/);
   }finally{item.service.dispose();}
+});
+
+test('the editor gets the comments that it draws, and the page behind a link of one while the text is the same',async()=>{
+  const text='package shop;\nclass Item {\n    /** Counts {@link Box}. */\n    void call() { return; }\n}\nclass Box {}\n';
+  const item=fixture({more:{desktop:true,request:async()=>[],java:{navigationLocations:async relation=>
+    relation==='declaration'?[{uri:'file:///Item.java',range:{start:{line:5,character:6},end:{line:5,character:9}}}]:[]}}});
+  try {
+    assert.ok(item.calls.some(call=>String(call)==='rocketbrain.desktop.renderedComments.again'),'the editors that are open already hear of it');
+    const lines=text.split('\n'),offsetAt=({line,character})=>lines.slice(0,line).reduce((sum,value)=>sum+value.length+1,0)+character;
+    const positionAt=offset=>{let line=0;while(offset>lines[line].length){offset-=lines[line].length+1;line++;}return {line,character:offset};};
+    const uri={scheme:'file',path:'/Item.java',fsPath:'/Item.java',toString:()=>'file:///Item.java'};
+    Object.assign(item.document,{uri,getText:()=>text,offsetAt,positionAt});
+    item.vscode.workspace.openTextDocument=async()=>item.document;
+    item.vscode.Uri={parse:()=>uri};
+    const comments=item.commands.get(COMMENTS),link=item.commands.get(COMMENT_LINK),found=comments('file:///Item.java');
+    assert.deepEqual([found.version,found.comments.length],[1,1]);
+    const page=await link('file:///Item.java',1,0);
+    assert.equal(page.page.label,'Box');
+    // The page has a number, so its own links lead on.
+    assert.equal(await item.commands.get(FOLLOW_LINK)(page.id,99),undefined);
+    assert.equal(await item.commands.get(OPEN_PAGE)(page.id),true);
+    assert.equal(await link('file:///Item.java',2,0),undefined,'a link of another text');
+    assert.equal(await link('file:///Item.java',1,7),undefined);
+    assert.equal(await link('file:///Other.java',1,0),undefined);
+    assert.equal(comments('file:///Other.java'),undefined);
+    item.document.languageId='kotlin';assert.equal(comments('file:///Item.java'),undefined);item.document.languageId='java';
+    // A folder that is not trusted has no comments drawn.
+    item.vscode.workspace.isTrusted=false;assert.equal(comments('file:///Item.java'),undefined);
+  }finally{item.service.dispose();}
+  // Without the pages of Java names the editor is not told anything.
+  const plain=fixture();
+  try{assert.equal(plain.commands.get(COMMENTS)('file:///Item.java'),undefined);assert.deepEqual(plain.calls,[]);}finally{plain.service.dispose();}
 });
 
 test('Ctrl+Q on a Java name shows its page in the popup, and a link, the tool window and Escape work on it',async()=>{

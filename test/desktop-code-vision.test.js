@@ -171,8 +171,9 @@ async function open(t, { options = {}, answers = {} } = {}) {
     for (const [key, value] of Object.entries(answers)) window.answers[key] = () => value;
     window.options = options;
     window.shape = makeModel('Shape.java', ['interface Shape {', '    double area();', '}', 'class Circle implements Shape {', '    int size;', '}']); window.other = makeModel('Other.java', ['class Other { }']);
+    const readers = new Set(); window.read = (value, changed = editor) => { window.reading = value; for (const run of [...readers]) run(changed); };
     window.editor = makeEditor(root, [shape]); window.tabs = new Set(['file:///p/Shape.java', 'file:///p/Other.java']); window.state = null; window.annotated = undefined;
-    const host = { root, editors: () => [editor], enabled: () => true, options: () => window.options, setOptions: values => { calls.push(['options', values]); Object.assign(window.options, values); vision.refresh(); }, openSettings: () => calls.push(['settings']),
+    const host = { root, editors: () => [editor], enabled: () => true, reader: { shows: () => !window.reading, onChange: run => { readers.add(run); return { dispose: () => readers.delete(run) }; } }, options: () => window.options, setOptions: values => { calls.push(['options', values]); Object.assign(window.options, values); vision.refresh(); }, openSettings: () => calls.push(['settings']),
       run: async (command, argument) => { calls.push([command, argument]); return window.answers[command]?.(argument ?? {}); }, open: async (uri, range, label) => { calls.push(['open', uri, range, label]); editor.show(uri.includes('Other') ? other : shape); }, copy: text => calls.push(['copy', text]),
       active: () => editor, annotated: shown => { window.annotated = shown; }, opened: uri => tabs.has(uri), menu: (point, label, entries) => { window.closeMenu?.(); window.closeMenu = made.showRecordedMenu(root, point, label, entries); }, readState: () => state, writeState: value => { state = value; } };
     window.vision = made.createCodeVision(host); vision.update();
@@ -204,6 +205,14 @@ test('a declaration shows its metrics behind the line, and above it on request',
   await page.waitForTimeout(60);
   assert.equal(await page.locator('.rb-vision-above').count(), 0);
   assert.deepEqual(view.failures, []);
+});
+
+test('the Reader mode leaves the hints of a file out until it ends, and asks for none meanwhile', { skip: runtime.skip }, async t => {
+  const view = await open(t), { page } = view, shown = () => page.locator('.rb-vision').count(); assert.ok(await shown() > 0); await view.calls();
+  // Another editor changes nothing here.
+  await page.evaluate(() => { read(false, {}); }); await page.waitForTimeout(80); assert.deepEqual(await view.calls(), []);
+  await page.evaluate(() => read(true)); await page.waitForFunction(() => !document.querySelector('.rb-vision')); await page.waitForTimeout(80); assert.deepEqual(await view.calls(), []);
+  await page.evaluate(() => read(false)); await view.part(1, 'usages').waitFor({ state: 'attached' }); assert.ok((await view.calls()).some(([id]) => id === 'rocketbrain.codeVision.declarations')); assert.deepEqual(view.failures, []);
 });
 
 test('the metrics are links: usages, the list of the inheritors and the annotations', { skip: runtime.skip }, async t => {

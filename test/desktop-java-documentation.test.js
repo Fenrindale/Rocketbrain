@@ -59,6 +59,14 @@ test('the popup stands below the caret with the owner, the declaration, the text
   assert.equal(await page.evaluate(() => show(1, { uri: 'file:///Other.java' })), false); assert.equal(await page.evaluate(() => host.show(undefined)), false); assert.equal(await popup.count(), 0); assert.deepEqual(errors, []);
 });
 
+test('the page of a link in a drawn comment stands below the link', options, async t => {
+  const { page, errors, popup, taken, focus } = await open(t); await page.evaluate(() => { editor.focus(); return host.showAt({ id: 1, page: pages[1] }, { left: 300, top: 200, bottom: 220 }); });
+  const box = await popup.boundingBox(); assert.deepEqual([box.x, box.y >= 220 && box.y < 232], [300, true]); assert.match(await focus(), /rb-java-doc/u);
+  // Its links lead on, as in the popup of the caret, and one page at a time is there.
+  await page.keyboard.press('Escape'); assert.equal(await popup.count(), 0); assert.equal(await focus(), 'editor'); await page.evaluate(() => { host.showAt({ id: 1, page: pages[1] }, { left: 300, top: 200, bottom: 220 }); return host.showAt({ id: 2, page: pages[2] }, { left: 100, top: 300, bottom: 320 }); });
+  assert.deepEqual([await popup.count(), await popup.getAttribute('aria-label')], [1, 'Documentation: Box']); assert.equal(await page.evaluate(() => host.showAt(undefined, { left: 0, top: 0, bottom: 0 })), false); await taken(); assert.deepEqual(errors, []);
+});
+
 test('a long page scrolls with a thin bar that ends above the More button', options, async t => {
   const { page, errors, popup } = await open(t, { ignoreDefaultArgs: ['--hide-scrollbars'] });
   await page.evaluate(() => { pages[4] = { ...pages[2], content: Array.from({ length: 40 }, (_, at) => ({ t: 'p', c: ['line ' + at] })) }; pages[4].content[3] = { t: 'pre', c: ['long '.repeat(60)] }; return show(4); });

@@ -7,6 +7,7 @@ const {pageHtml,PAGE_SCRIPT,PAGE_STYLE}=require('../documentation-html');
 const {createJavaDocumentation}=require('./documentation-lookup-vscode');
 const {noPage}=require('./documentation-page');
 const {placeNames}=require('./quick-definition-vscode');
+const {renderedComments}=require('./rendered-comments');
 const {filePage,languageName}=require('./row-subject');
 
 const COMMANDS={documentation:'rocketbrain.editor.quickDocumentation',signatures:'rocketbrain.editor.callSignatures'};
@@ -22,6 +23,8 @@ const DOCUMENTATION_COMMANDS=Object.freeze({back:'rocketbrain.java.documentation
 // and for the tool window with its page.
 const SHOW_POPUP='rocketbrain.desktop.javaDocumentation',FOLLOW_LINK='rocketbrain.java.documentationLink',OPEN_PAGE='rocketbrain.java.documentationOpenPage',
   SET_SIZE='rocketbrain.java.documentationSize',UNDER_MOUSE='rocketbrain.java.documentationUnderMouse',POPUP_PAGES=64;
+// The comments that the editor draws in place of their text, and the page behind a link of one (docs/desktop-05620-rendered-comments.md).
+const COMMENTS='rocketbrain.java.renderedComments',COMMENT_LINK='rocketbrain.java.renderedCommentLink',COMMENTS_READY='rocketbrain.desktop.renderedComments.again',DRAWN_FILES=16,DRAWN_BYTES=4*1024*1024;
 const TITLES={documentation:'Quick Code Documentation',signatures:'Show Call Signatures'};
 const PROTOCOL={documentation:{method:'textDocument/hover',capability:'hoverProvider'},
   signatures:{method:'textDocument/signatureHelp',capability:'signatureHelpProvider'}};
@@ -32,7 +35,7 @@ const freeze=value=>{
 
 /** request: any question to the Java engine; with it, and in the desktop app, a Java name has a page of its own. */
 function registerCodeInformation(vscode,{java,readJava,request,desktop}) {
-  const receipts=new WeakMap(),popupPages=new Map();
+  const receipts=new WeakMap(),popupPages=new Map(),drawnLinks=new Map();
   const lookup=desktop&&request?createJavaDocumentation(vscode,{java,request,
     readHover:(document,{line,character},cancellation)=>readJava(document,{line,character},PROTOCOL.documentation,cancellation)}):undefined;
   let panel,viewedDocument,documentationView,popupAnchor,closed=false,generation=0,following,followTimer;
@@ -57,6 +60,22 @@ function registerCodeInformation(vscode,{java,readJava,request,desktop}) {
     const found=from?.page?.links[link];
     const page=found&&lookup?await lookup.follow(found):undefined;
     return page?keepPage(page):undefined;
+  }
+  function drawnComments(uri) {
+    const document=vscode.workspace.textDocuments?.find(item=>item.uri.toString()===uri);
+    if(!hasPages(document))return undefined;
+    const {version}=document,text=document.getText();
+    if(text.length>DRAWN_BYTES)return {version,comments:[]};
+    const {comments,links}=renderedComments(text,uri,document.uri.scheme!=='file');
+    drawnLinks.delete(uri);drawnLinks.set(uri,{version,links});
+    if(drawnLinks.size>DRAWN_FILES)drawnLinks.delete(drawnLinks.keys().next().value);
+    return {version,comments};
+  }
+  async function behindComment(uri,version,link) {
+    const drawn=drawnLinks.get(uri),found=drawn?.version===version?drawn.links[link]:undefined,page=found&&lookup?await lookup.follow(found):undefined;
+    if(!page)return undefined;
+    const {id}=keepPage(page);
+    return {id,page};
   }
   // A link of the page on show leads to another page of the tab that follows the source.
   async function followLink(link) {
@@ -252,6 +271,8 @@ function registerCodeInformation(vscode,{java,readJava,request,desktop}) {
     vscode.commands.registerCommand(FOLLOW_LINK,async (id,link)=>{const next=await pageBehind(popupPages.get(id),link);return next&&{id:next.id,page:next.page};}),
     vscode.commands.registerCommand(OPEN_PAGE,async id=>{const page=popupPages.get(id);if(page)await openPage(page);return Boolean(page);}),
     vscode.commands.registerCommand(UNDER_MOUSE,underMouse),
+    vscode.commands.registerCommand(COMMENTS,drawnComments),
+    vscode.commands.registerCommand(COMMENT_LINK,behindComment),
     vscode.commands.registerCommand(SET_SIZE,showSize));
   async function follow() {
     const value=!tabs.follows();
@@ -265,6 +286,9 @@ function registerCodeInformation(vscode,{java,readJava,request,desktop}) {
   if(vscode.workspace.onDidChangeConfiguration)subscriptions.push(vscode.workspace.onDidChangeConfiguration(event=>{
     if(event.affectsConfiguration('rocketbrain.java.documentationFontSize'))showSize(setting('documentationFontSize',13));}));
   if(vscode.window.onDidChangeTextEditorSelection)subscriptions.push(vscode.window.onDidChangeTextEditorSelection(followCaret));
+  // The editors that are open already draw their comments now, and once the folder is trusted.
+  const tellReady=()=>void Promise.resolve(vscode.commands.executeCommand?.(COMMENTS_READY)).catch(()=>undefined);
+  if(lookup){tellReady();if(vscode.workspace.onDidGrantWorkspaceTrust)subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(tellReady));}
   // IntelliJ IDEA had Auto-Update from Source checked.
   tabs.setFollows(setting('documentationAutoUpdate',true)!==false);
 
@@ -306,4 +330,4 @@ function registerCodeInformation(vscode,{java,readJava,request,desktop}) {
     dispose(){closed=true;clearTimeout(followTimer);stopFollowing();lookup?.dispose();changes.dispose();panel?.dispose();for(const command of [...commands,...subscriptions])command.dispose();}};
 }
 
-module.exports={registerCodeInformation,COMMANDS,PROTOCOL,DOCUMENTATION_VIEW,OPEN_DOCUMENTATION_WINDOW,DOCUMENTATION_COMMANDS,SHOW_POPUP,FOLLOW_LINK,OPEN_PAGE,SET_SIZE,UNDER_MOUSE};
+module.exports={registerCodeInformation,COMMANDS,PROTOCOL,DOCUMENTATION_VIEW,OPEN_DOCUMENTATION_WINDOW,DOCUMENTATION_COMMANDS,SHOW_POPUP,FOLLOW_LINK,OPEN_PAGE,SET_SIZE,UNDER_MOUSE,COMMENTS,COMMENT_LINK};

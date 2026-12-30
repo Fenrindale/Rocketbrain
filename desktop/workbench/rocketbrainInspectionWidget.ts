@@ -13,6 +13,7 @@ import type { ServicesAccessor } from '../../platform/instantiation/common/insta
 import { IKeybindingService } from '../../platform/keybinding/common/keybinding.js';
 import { IMarkerService } from '../../platform/markers/common/markers.js';
 import { inspectionProblemsOf, type HighlightLevel } from './rocketbrainInspectionProblems.js';
+import type { ReaderMode } from './rocketbrainReaderMode.js';
 import { treeRowPlace } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
@@ -32,6 +33,8 @@ export interface InspectionWidgetHost {
 	problems(): void;
 	read(key: string): string | null;
 	write(key: string, value: string): void;
+	// The Reader mode, whose button stands beside the count; it may leave the problems out.
+	readonly reader?: Pick<ReaderMode, 'button' | 'shows' | 'onChange'>;
 }
 interface Problem { readonly severity: number; readonly startLineNumber: number; readonly startColumn: number }
 interface Place { readonly lineNumber: number; readonly column: number }
@@ -73,7 +76,7 @@ export function connectInspectionWidget(host: InspectionWidgetHost) {
 	const start = (accessor: ServicesAccessor) => {
 		const markers = accessor.get(IMarkerService), contexts = accessor.get(IContextKeyService), keys = accessor.get(IKeybindingService), inspections = inspectionProblemsOf(accessor);
 		const on = (id: string, title: string, run: () => unknown) => drops.push(CommandsRegistry.registerCommand(id, run), MenuRegistry.addCommand({ id, title, precondition: ContextKeyExpr.deserialize('editorIsOpen') }));
-		const problemsOf = (editor: ICodeEditor) => { const model = editor.getModel(); return model ? markers.read({ resource: model.uri }).filter(marker => marker.severity >= 2) : []; };
+		const problemsOf = (editor: ICodeEditor) => { const model = editor.getModel(); return model && host.reader?.shows(editor, 'highlighting') !== false ? markers.read({ resource: model.uri }).filter(marker => marker.severity >= 2) : []; };
 		const power = () => contexts.getContextKeyValue(powerKey) === true;
 		const named = (title: string, command: string) => { const key = keys.lookupKeybinding(command)?.getLabel(); return key ? `${title} (${key})` : title; };
 
@@ -194,6 +197,7 @@ export function connectInspectionWidget(host: InspectionWidgetHost) {
 			for (const [icon, title, command, backward] of [['up', 'Previous Highlighted Error', 'rocketbrain.desktop.previousProblem', true], ['down', 'Next Highlighted Error', 'rocketbrain.desktop.nextProblem', false]] as const) {
 				const step = button(`rb-inspections-step codicon codicon-chevron-${icon}`, title, () => go(editor, backward)); step.title = named(title, command); steps.append(step);
 			}
+			if (host.reader) node.append(host.reader.button(editor));
 			node.append(status, steps);
 			const widget: IOverlayWidget = { getId: () => 'rocketbrain.inspections', getDomNode: () => node, getPosition: () => ({ preference: 0 }) }; // TOP_RIGHT_CORNER
 			// The stripe with the marks of the problems has a menu of its own.
@@ -221,6 +225,7 @@ export function connectInspectionWidget(host: InspectionWidgetHost) {
 			const addresses = new Set(changed.map(resource => resource.toString()));
 			for (const [editor, own] of owns) if (addresses.has(editor.getModel()?.uri.toString() ?? '')) draw(editor, own);
 		}), contexts.onDidChangeContext(event => { if (event.affectsSome(new Set([powerKey]))) refresh(); }));
+		if (host.reader) drops.push(host.reader.onChange(editor => { const own = owns.get(editor); if (own) draw(editor, own); }));
 		shut = () => { hide(); tipClosed(); for (const own of [...owns.values()]) own.dispose(); };
 		update();
 	};

@@ -137,6 +137,8 @@ import { backgroundJobs, connectMenuCommands } from './rocketbrainMenuCommands.j
 import { asksPrograms, connectExitQuestion, exitProgramsKey, keepAsksPrograms } from './rocketbrainExitQuestion.js';
 import { connectDocumentation } from './rocketbrainDocumentation.js';
 import { connectInspectionWidget } from './rocketbrainInspectionWidget.js';
+import { connectReaderMode } from './rocketbrainReaderMode.js';
+import { connectRenderedComments } from './rocketbrainRenderedComments.js';
 import { connectSyncChanges, syncChangesKey } from './rocketbrainSyncChanges.js';
 import type { ActiveTool } from './rocketbrainMenuCommands.js';
 import { lettersBeforeRecentFiles, recentToolNames, showRecentFiles, folderNote, noteFolders } from './rocketbrainRecentFiles.js';
@@ -3225,7 +3227,9 @@ class RocketbrainWorkbench {
 		this.disposables.add(this.menuCommands);
 		// Quick Documentation and its options (rocketbrainDocumentation.ts).
 		this.disposables.add(connectDocumentation({ ...shared, tree: () => this.databaseTreeView()?.container as HTMLElement | undefined, editor: () => this.editors.activeTextEditorControl as ICodeEditor | undefined, key: name => this.context.getContextKeyValue(name) }));
-		this.inspectionWidget = connectInspectionWidget({ ...shared, editors: () => this.plainEditors(), active: () => { const all = this.plainEditors(); return all.find(editor => editor === (this.editors as { activeTextEditorControl?: unknown }).activeTextEditorControl) ?? all[0]; }, list: shared.menu,
+		const active = () => { const all = this.plainEditors(); return all.find(editor => editor === (this.editors as { activeTextEditorControl?: unknown }).activeTextEditorControl) ?? all[0]; }, reader = this.reader!;
+		this.disposables.add(this.renderedComments = connectRenderedComments({ ...shared, editors: () => this.plainEditors(), active, reader, configuration: this.configuration }));
+		this.inspectionWidget = connectInspectionWidget({ ...shared, editors: () => this.plainEditors(), active, reader, list: shared.menu,
 			problems: () => void this.toggleProblems().catch(error => this.notifications.error(error)) });
 		this.disposables.add(this.inspectionWidget);
 		this.syncBar = connectSyncChanges({ ...shared, editors: () => this.plainEditors(), tools: () => this.currentMode() === 'java' && this.context.getContextKeyValue(syncChangesKey) });
@@ -6938,7 +6942,7 @@ class RocketbrainWorkbench {
 			const visible = this.editors.onDidVisibleEditorsChange?.(() => this.updateEditorBanners());
 			if (visible) this.disposables.add(visible);
 		}
-		this.inspectionWidget?.update();
+		this.reader?.update(); this.renderedComments?.update(); this.inspectionWidget?.update();
 		this.syncBar?.update();
 		const spec = javaSdkBannerSpec(this.context.getContextKeyValue(javaSdkBannerKey)), conflicts = this.context.getContextKeyValue(gitConflictFilesKey);
 		const undialected = this.context.getContextKeyValue(sqlDialectBannerKey);
@@ -7019,6 +7023,8 @@ class RocketbrainWorkbench {
 	private statusWidgets: ReturnType<typeof connectStatusWidgets> | undefined;
 	private inspectionWidget: ReturnType<typeof connectInspectionWidget> | undefined; // rocketbrainInspectionWidget.ts
 	private syncBar: ReturnType<typeof connectSyncChanges> | undefined; // rocketbrainSyncChanges.ts
+	private reader: ReturnType<typeof connectReaderMode> | undefined; // rocketbrainReaderMode.ts
+	private renderedComments: ReturnType<typeof connectRenderedComments> | undefined; // rocketbrainRenderedComments.ts
 	// A click on the count of problems opens the Problems window on its File tab, and the next one closes it.
 	private async toggleProblems(): Promise<void> {
 		const action = this.javaToolActions.find(item => item.label === 'Problems'), opened = action?.pressed?.() !== true; await action?.run?.();
@@ -7051,7 +7057,9 @@ class RocketbrainWorkbench {
 	}
 	private connectCodeVision(): void {
 		const annotatedContext = this.context.createKey<boolean>(annotatedKey, false);
-		this.codeVision = createCodeVision({ root: this.root, editors: () => this.plainEditors() as unknown as VisionEditor[],
+		const reader = this.reader = connectReaderMode({ root: this.root, editors: () => this.plainEditors(), configuration: this.configuration, say: error => void this.notifications.error(error as Error), configure: () => void this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'Editor > Reader Mode' }) });
+		this.disposables.add(reader);
+		this.codeVision = createCodeVision({ root: this.root, editors: () => this.plainEditors() as unknown as VisionEditor[], reader: { shows: editor => reader.shows(editor as unknown as ICodeEditor, 'codeVision'), onChange: listener => reader.onChange(listener) },
 		enabled: () => this.currentMode() === 'java', options: () => inlayHintOptions(this.configuration.getValue?.(inlayHintsKey)),
 		setOptions: values => void this.configuration.updateValue(inlayHintsKey, storedInlayHints(this.configuration.getValue(inlayHintsKey), values), ConfigurationTarget.USER),
 		openSettings: () => void this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { settingKey: inlayHintsKey }),
@@ -15134,7 +15142,7 @@ class RocketbrainWorkbench {
 		const editorPage = (title: string, className: string, rows: Parameters<typeof createDatabaseMiscPage>[1]['rows'], height: number) =>
 			createDatabaseMiscPage(this, { content, title: `Editor › ${title}`, rows, className, height, value: stagedValue, stage: stageValue });
 		const systemPages: Record<string, ReturnType<typeof createDatabaseMiscPage>> = {
-			'reader-mode': editorPage('Reader Mode', 'rb-dbmisc-reader-mode', () => readerModeRows(this.currentMode() === 'java'), 420),
+			'reader-mode': editorPage('Reader Mode', 'rb-dbmisc-reader-mode', () => readerModeRows(this.currentMode() === 'java', !!configuration.getValue?.('editor.fontLigatures')), 420),
 			'textmate-bundles': editorPage('TextMate Bundles', 'rb-dbmisc-textmate', () => textMateRows(grammarBundles(this.extensions.extensions ?? []), systemWidth), 545),
 			'natural-languages': editorPage('Natural Languages', 'rb-dbmisc-natural-languages', () => naturalLanguageRows(systemWidth), 410),
 			'spelling': editorPage('Natural Languages › Spelling', 'rb-dbmisc-spelling', () => spellingRows(systemWidth), 485),

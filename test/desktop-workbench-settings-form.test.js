@@ -288,7 +288,8 @@ test('Editor > General > Appearance has the rows of the original page, and Show 
     const values = new Map(), writes = [];
     const defaults = new Map([['editor.cursorBlinking', 'blink'], ['editor.cursorStyle', 'line'],
       ['editor.cursorSmoothCaretAnimation', 'off'], ['editor.lineNumbers', 'on'], ['editor.guides.indentation', true],
-      ['editor.selectionHighlight', true], ['editor.renderWhitespace', 'selection'], ['editor.lightbulb.enabled', 'onCode']]);
+      ['editor.selectionHighlight', true], ['editor.renderWhitespace', 'selection'], ['editor.lightbulb.enabled', 'onCode'],
+      ['rocketbrain.editor.renderDocumentationComments', false]]);
     const configurationService = {
       keys: () => ({ default: [...defaults.keys()] }),
       inspect: key => ({ defaultValue: defaults.get(key), userValue: values.get(key) }),
@@ -341,10 +342,11 @@ test('Editor > General > Appearance has the rows of the original page, and Show 
     // The check box and the list share editor.lineNumbers: off without the check box, the listed numbering with it.
     change('Show line numbers:', false); change('Use block caret', true); change('Show whitespaces', true);
     change('Show intention bulb', false); change('Caret blinking (ms):', false); change('Use smooth caret movement', true);
+    assert.deepEqual([control('Render documentation comments').checked, control('Render documentation comments').disabled], [false, false]); change('Render documentation comments', true);
     await press('OK');
     assert.deepEqual(writes.slice().sort(), [['editor.cursorBlinking', 'solid', 2], ['editor.cursorSmoothCaretAnimation', 'on', 2],
       ['editor.cursorStyle', 'block', 2], ['editor.lightbulb.enabled', 'off', 2], ['editor.lineNumbers', 'off', 2],
-      ['editor.renderWhitespace', 'all', 2]], mode);
+      ['editor.renderWhitespace', 'all', 2], ['rocketbrain.editor.renderDocumentationComments', true, 2]], mode);
     writes.length = 0;
     await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page });
     assert.deepEqual([control('Show line numbers:').checked, control('Line numbering').value], [false, 'on']);

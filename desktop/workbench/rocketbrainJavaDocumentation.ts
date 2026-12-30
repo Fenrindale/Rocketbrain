@@ -181,6 +181,8 @@ export function connectJavaDocumentation(host: JavaDocumentationHost) {
 		under?.opened(popup);
 		return true;
 	};
-	return { show, close: () => shown?.close(), dispose: () => shown?.close() };
+	/** Shows a page at another place than the caret: below a link of a drawn comment. */
+	const showAt = (value: unknown, anchor: { left: number; top: number; bottom: number }) => { const { id, page } = (value ?? {}) as Partial<NumberedPage>; if (typeof id !== 'number' || !page) return false; shown?.close(); return present(id, page, anchor); };
+	return { show, showAt, close: () => shown?.close(), dispose: () => shown?.close() };
 }
 // END ROCKETBRAIN JAVA DOCUMENTATION

@@ -63,8 +63,9 @@ export const documentationSizes: readonly number[] = [10, 12, 13, 14, 16, 18, 24
 const usualDocumentationSize = 13;
 
 // Adjust Font Size…: a label and a slider of seven steps in a small window. A press on the track goes one step towards it, the thumb
-// can be dragged, and every step is applied at once. Escape or a press elsewhere closes it.
-export function showDocumentationSize(root: HTMLElement, point: { x: number; y: number }, start: number, change: (at: number) => void, ended?: () => void): () => void {
+// can be dragged, and every step is applied at once. Escape or a press elsewhere closes it. With a width it is Adjust Appearance… of a drawn
+// comment: below the slider stand the field Max width and Reset, which brings both back to what they were at first.
+export function showDocumentationSize(root: HTMLElement, point: { x: number; y: number }, start: number, change: (at: number) => void, ended?: () => void, width?: { value: number; usual: number; least: number; most: number; change(value: number): void }): () => void {
 	const document = root.ownerDocument, view = document.defaultView!, previous = document.activeElement as HTMLElement | null, last = documentationSizes.length - 1;
 	const part = (tag: string, className: string) => { const element = document.createElement(tag); element.className = className; return element; };
 	const popup = part('div', 'rb-doc-size'), label = part('span', 'rb-doc-size-label'), slider = part('div', 'rb-doc-size-slider'), thumb = part('span', 'rb-doc-size-thumb');
@@ -74,6 +75,15 @@ export function showDocumentationSize(root: HTMLElement, point: { x: number; y: 
 	const track = part('span', 'rb-doc-size-track'), ticks = documentationSizes.map((_, at) => { const tick = part('span', 'rb-doc-size-tick'); tick.style.left = `${at / last * 100}%`; return tick; });
 	track.append(...ticks, thumb); slider.append(track); popup.append(label, slider);
 	let at = start;
+	if (width) {
+		popup.classList.add('rb-doc-look'); popup.setAttribute('aria-label', 'Appearance');
+		const name = part('label', 'rb-doc-size-label'), field = part('input', 'rb-settings-input rb-doc-size-width') as HTMLInputElement, unit = part('span', 'rb-doc-size-label'), reset = part('button', 'rb-settings-link rb-doc-size-reset') as HTMLButtonElement, row = part('div', 'rb-doc-size-row');
+		name.textContent = 'Max width:'; field.type = 'text'; field.inputMode = 'numeric'; field.value = String(width.value); field.setAttribute('aria-label', 'Max width'); unit.textContent = 'px'; reset.type = 'button'; reset.textContent = 'Reset';
+		field.addEventListener('input', () => { const value = /^\d{1,5}$/u.test(field.value.trim()) ? Number(field.value) : 0, isRight = value >= width.least && value <= width.most; field.classList.toggle('rb-doc-size-wrong', !isRight); if (isRight) width.change(value); });
+		field.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); close(); } });
+		reset.addEventListener('click', () => { go(documentationSizes.indexOf(usualDocumentationSize)); field.value = String(width.usual); field.classList.remove('rb-doc-size-wrong'); width.change(width.usual); });
+		row.append(name, field, unit); popup.append(row, reset);
+	}
 	const draw = () => { thumb.style.left = `${at / last * 100}%`; slider.setAttribute('aria-valuenow', String(at + 1)); };
 	const go = (next: number) => { const to = Math.max(0, Math.min(last, next)); if (to === at) return; at = to; draw(); change(at); };
 	const placeOf = (event: PointerEvent) => { const box = track.getBoundingClientRect(); return (event.clientX - box.left) / Math.max(1, box.width) * last; };
@@ -97,8 +107,8 @@ export function showDocumentationSize(root: HTMLElement, point: { x: number; y: 
 	const keydown = (event: KeyboardEvent) => { if (event.key === 'Escape') { close(); event.preventDefault(); event.stopImmediatePropagation(); } };
 	draw(); root.append(popup);
 	// Centred on the mouse pointer, inside the window.
-	const { width = 0, height = 0 } = popup.getBoundingClientRect?.() ?? {}, inside = (middle: number, size: number, room: number) => `${Math.max(0, Math.min(middle - size / 2, room - size))}px`;
-	popup.style.left = inside(point.x, width, view.innerWidth); popup.style.top = inside(point.y, height, view.innerHeight);
+	const { width: across = 0, height = 0 } = popup.getBoundingClientRect?.() ?? {}, inside = (middle: number, size: number, room: number) => `${Math.max(0, Math.min(middle - size / 2, room - size))}px`;
+	popup.style.left = inside(point.x, across, view.innerWidth); popup.style.top = inside(point.y, height, view.innerHeight);
 	endWithFocus(popup, close, () => previous?.focus?.({ preventScroll: true })); slider.focus();
 	document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', keydown, true);
 	return close;
@@ -155,7 +165,7 @@ export function connectDocumentation(host: DocumentationHost) {
 
 	// ----- The popups
 	const java = connectJavaDocumentation({ root: host.root, run: (command, ...args) => host.run(command, ...args), say: host.say, menu: (point, label, entries) => host.menu(point, label, entries), editor: () => host.editor(), options });
-	drops.push(java, host.command('rocketbrain.desktop.javaDocumentation', (value: unknown) => java.show(value)));
+	drops.push(java, host.command('rocketbrain.desktop.javaDocumentation', (value: unknown) => java.show(value)), host.command('rocketbrain.desktop.javaDocumentationAt', (value: unknown, anchor: unknown) => java.showAt(value, anchor as { left: number; top: number; bottom: number })));
 	let shown: { row: HTMLElement | string; close(): void; toolWindow(): void; focus?(): boolean } | undefined;
 	// A response from a driver can arrive after Escape or another Ctrl+Q.
 	let requested = 0;

@@ -5,6 +5,7 @@ import { inspectionsText } from './rocketbrainInspectionsPage.js';
 import { disabledIntentionsKey, intentionsText } from './rocketbrainIntentionsPage.js';
 import { recordedPageId, recordedPageSettings, recordedPageText, recordedSettingsPages } from './rocketbrainRecordedPages.js';
 import { sqlCodeStyleSearchText } from './rocketbrainSqlCodeStylePage.js';
+import { readerModeKeys, renderAllCommentsKey } from './rocketbrainSystemSettingsPages.js';
 // BEGIN ROCKETBRAIN SETTINGS CATALOG
 export interface RocketbrainQuickListItem { command?: string; separator?: true }
 export interface RocketbrainQuickList { id: string; name: string; description: string; items: RocketbrainQuickListItem[] }
@@ -995,7 +996,8 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			description: 'Show whitespace characters.', toggleValues: { enabled: 'all', disabled: 'selection' } },
 		...['Leading', 'Inner', 'Trailing', 'Selection'].map(name =>
 			fixed(presentation, `whitespace${name}`, name, true, { indent: true })),
-		fixed(presentation, 'renderDocumentation', 'Render documentation comments', false, { suffix: 'Reader mode uses it too' }),
+		{ key: renderAllCommentsKey, label: 'Render documentation comments', kind: 'checkbox', section: presentation, suffix: 'Reader mode uses it too',
+			description: 'Draw the documentation comments of Java files in place of their text.' },
 		fixed(presentation, 'inlayHintsEditorFont', 'Use editor font for inlay hints', false),
 		fixed(presentation, 'tagTreeHighlighting', 'Enable HTML/XML tag tree highlighting', true),
 		fixed(presentation, 'tagTreeLevels', 'Levels to highlight', '6', { kind: 'number', indent: true, spinner: true }),
@@ -1364,11 +1366,12 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	] },
 	// Editor pages drawn by rocketbrainSystemSettingsPages.ts; their rows keep the originals' first values except the TextMate list.
 	{ id: 'reader-mode', path: ['Editor', 'Reader Mode'], fields: [
-		{ key: 'fixed:readerMode.enabled', label: "Enable Reader mode", kind: 'checkbox', fixed: true, description: '' },
-		{ key: 'fixed:readerMode.docs', label: "Rendered documentation comments", kind: 'checkbox', fixed: true, description: '' },
-		{ key: 'fixed:readerMode.highlighting', label: "Error and warning highlighting, inspection widget", kind: 'checkbox', fixed: false, description: '' },
-		{ key: 'fixed:readerMode.ligatures', label: "Font ligatures", kind: 'checkbox', fixed: false, description: '' },
-		{ key: 'fixed:readerMode.lineHeight', label: "Increased line height", kind: 'checkbox', fixed: false, description: '' },
+		{ key: readerModeKeys.enabled, label: "Enable Reader mode", kind: 'checkbox', description: '' },
+		{ key: readerModeKeys.documentation, label: "Rendered documentation comments", kind: 'checkbox', description: '' },
+		{ key: readerModeKeys.highlighting, label: "Error and warning highlighting, inspection widget", kind: 'checkbox', description: '' },
+		{ key: readerModeKeys.ligatures, label: "Font ligatures", kind: 'checkbox', description: '' },
+		{ key: readerModeKeys.lineHeight, label: "Increased line height", kind: 'checkbox', description: '' },
+		{ key: readerModeKeys.codeVision, label: "Code vision hints for usages, inheritors, and related problems", kind: 'checkbox', mode: 'java', description: '' },
 		{ key: 'fixed:readerMode.format', label: "Format code according to preferred style", kind: 'checkbox', fixed: true, description: '' },
 	] },
 	{ id: 'emmet', path: ['Editor', 'Emmet'], mode: 'java', fields: [

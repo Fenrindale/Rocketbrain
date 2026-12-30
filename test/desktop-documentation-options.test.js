@@ -187,6 +187,21 @@ test('Adjust Font Size… opens a slider of seven steps at the mouse, applies ea
   await page.mouse.click(300, 600); assert.equal(await popup.count(), 0); assert.deepEqual(errors, []);
 });
 
+test('Adjust Appearance… of a drawn comment has the width below the slider, and Reset brings both back', options, async t => {
+  const { page, errors } = await open(t), look = () => page.evaluate(() => looked.splice(0));
+  await page.evaluate(() => { window.looked = []; doc.showDocumentationSize(document.querySelector('.monaco-workbench'), { x: 600, y: 300 }, 5, at => looked.push(['size', at]), () => looked.push(['ended']), { value: 500, usual: 680, least: 200, most: 2000, change: value => looked.push(['width', value]) }); });
+  const popup = page.locator('.rb-doc-size'), field = page.getByRole('textbox', { name: 'Max width' }), slider = page.getByRole('slider', { name: 'Font size' });
+  assert.deepEqual([await popup.getAttribute('aria-label'), await field.inputValue(), await slider.getAttribute('aria-valuenow')], ['Appearance', '500', '6']); assert.match((await popup.innerText()).replace(/\s+/gu, ' '), /^Font size: Max width: px Reset$/u);
+  const box = await popup.boundingBox(), row = await field.boundingBox(), track = await page.locator('.rb-doc-size-track').boundingBox(); assert.ok(row.y > track.y && row.x + row.width < box.x + box.width && row.y + row.height < box.y + box.height, 'inside, below the slider');
+  if (process.env.RB_PD_SHOTS) await page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, 'appearance.png'), clip: { x: 400, y: 200, width: 420, height: 220 } });
+  // Only a width that a comment can have counts, and the field tells the others.
+  const isWrong = () => field.evaluate(item => item.classList.contains('rb-doc-size-wrong'));
+  await field.fill('19'); assert.deepEqual([await look(), await isWrong()], [[], true]); await field.fill('wide'); assert.deepEqual([await look(), await isWrong()], [[], true]); await field.fill('720'); assert.deepEqual([await look(), await isWrong()], [[['width', 720]], false]);
+  await slider.focus(); await page.keyboard.press('ArrowLeft'); assert.deepEqual(await look(), [['size', 4]]);
+  await popup.getByText('Reset').click(); assert.deepEqual([await look(), await field.inputValue(), await slider.getAttribute('aria-valuenow')], [[['size', 2], ['width', 680]], '680', '3']);
+  await field.focus(); await page.keyboard.press('Enter'); assert.equal(await popup.count(), 0); assert.deepEqual([await look(), errors], [[['ended']], []]);
+});
+
 test('a step of the font size and a mark count before the settings are written, and a page tells where it was pressed', options, async t => {
   const { page, errors, taken, values } = await open(t, { mode: 'database' });
   await page.evaluate(() => {

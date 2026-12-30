@@ -414,6 +414,8 @@ const newBindings = [
     ' && !editorHoverVisible && !rocketbrain.hoverOnKey && !codeActionMenuVisible && isWorkspaceTrusted && workspaceFolderCount > 0'],
   ['ctrl+q', 'rocketbrain.editor.documentationToolWindow',
     'rocketbrain.workspaceMode == intellij && (editorLangId == java || editorLangId == kotlin) && resourceScheme == file && (editorHoverVisible || rocketbrain.hoverOnKey) && !suggestWidgetVisible && !codeActionMenuVisible && isWorkspaceTrusted && workspaceFolderCount > 0'],
+  // Toggle Rendered View (docs/desktop-05620-rendered-comments.md).
+  ['ctrl+alt+q', 'rocketbrain.desktop.toggleRenderedView', editor + ' && editorLangId == java'],
   ['ctrl+q', 'toggleSuggestionDetails', 'editorTextFocus && suggestWidgetVisible && rocketbrain.workspaceMode == intellij && (editorLangId == java || editorLangId == kotlin)'],
   ['ctrl+shift+i', 'rocketbrain.editor.quickDefinition', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0 && !codeActionMenuVisible'],
   // The same in the source of a library class.

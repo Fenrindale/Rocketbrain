@@ -199,20 +199,29 @@ export function dataEditorAppearanceRows(width: number, fonts: string[], editorF
 // Editor pages recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-*-0278.png and .json with the page at 265, orig-dg the
 // same with the page at 259; *-combos-0278.json for the choices). Rocketbrain has none of these features except the TextMate grammars, so
 // the rows keep the originals' first values and are disabled; the TextMate list shows the grammar bundles Rocketbrain really has.
-export function readerModeRows(java: boolean): MiscRow[] {
+/** What Reader Mode chooses, each with its key (rocketbrainReaderMode.ts). */
+export const readerModeKeys = {
+	enabled: 'rocketbrain.editor.readerMode', documentation: 'rocketbrain.editor.readerModeDocumentation', highlighting: 'rocketbrain.editor.readerModeHighlighting',
+	ligatures: 'rocketbrain.editor.readerModeLigatures', lineHeight: 'rocketbrain.editor.readerModeLineHeight', codeVision: 'rocketbrain.editor.readerModeCodeVision',
+} as const;
+/** Editor > General > Appearance: Render documentation comments (rocketbrainRenderedComments.ts). */
+export const renderAllCommentsKey = 'rocketbrain.editor.renderDocumentationComments';
+// Reader Mode is there but for Format code according to preferred style (docs/desktop-05620-rendered-comments.md). ligatures: whether the
+// editor draws them, which is what the box shows as long as nobody has chosen.
+export function readerModeRows(java: boolean, ligatures = false): MiscRow[] {
 	// IntelliJ IDEA has one more box (Code vision hints), so DataGrip's rows under it sit 29 px higher.
 	const shift = java ? 0 : -29;
 	return [
-		{ kind: 'box', text: 'Enable Reader mode', top: -2, left: -4, checked: true },
+		{ kind: 'box', text: 'Enable Reader mode', top: -2, left: -4, checked: true, setting: { key: readerModeKeys.enabled } },
 		{ kind: 'comment', text: 'For library code and files you cannot edit: shows the code in an easier-to-read form, as the options below set it.',
 			top: 25, left: 24, width: 420, lines: 2 },
 		{ kind: 'text', text: 'Show in Reader mode:', top: 69, left: 24 },
-		{ kind: 'box', text: 'Rendered documentation comments', top: 90, left: 44, checked: true },
-		{ kind: 'box', text: 'Error and warning highlighting, inspection widget', top: 119, left: 44, checked: false },
-		{ kind: 'box', text: 'Font ligatures', top: 148, left: 44, checked: false },
-		{ kind: 'box', text: 'Increased line height', top: 177, left: 44, checked: false },
+		{ kind: 'box', text: 'Rendered documentation comments', top: 90, left: 44, checked: true, setting: { key: readerModeKeys.documentation }, enabledBy: readerModeKeys.enabled },
+		{ kind: 'box', text: 'Error and warning highlighting, inspection widget', top: 119, left: 44, checked: false, setting: { key: readerModeKeys.highlighting }, enabledBy: readerModeKeys.enabled },
+		{ kind: 'box', text: 'Font ligatures', top: 148, left: 44, checked: false, setting: { key: readerModeKeys.ligatures, test: value => typeof value === 'boolean' ? value : ligatures, change: (_, checked) => checked }, enabledBy: readerModeKeys.enabled },
+		{ kind: 'box', text: 'Increased line height', top: 177, left: 44, checked: false, setting: { key: readerModeKeys.lineHeight }, enabledBy: readerModeKeys.enabled },
 		{ kind: 'comment', text: 'Increased by 1.2', top: 183, left: 195 },
-		...(java ? [{ kind: 'box', text: 'Code vision hints for usages, inheritors, and related problems', top: 206, left: 44, checked: false } as MiscRow] : []),
+		...(java ? [{ kind: 'box', text: 'Code vision hints for usages, inheritors, and related problems', top: 206, left: 44, checked: false, setting: { key: readerModeKeys.codeVision }, enabledBy: readerModeKeys.enabled } as MiscRow] : []),
 		{ kind: 'box', text: 'Format code according to preferred style', top: 235 + shift, left: 20, checked: true },
 		{ kind: 'radio', text: 'Use active scheme: Default', top: 264 + shift, left: 44, checked: true },
 		{ kind: 'radio', text: 'Choose scheme:', top: 299 + shift, left: 44, checked: false },
