@@ -77,9 +77,11 @@ class LiveTables {
    * had before, `createService` makes the connection and calls `reportSession` after something of it changed,
    * `openDefinition` opens its DDL, `openRelated(object, where)` another table, `changed` is called after rows were written.
    * `where` replaces the WHERE the tab has. `column` chooses the first cell of that column, once.
+   * `checkOpening` verifies the DDL and its originating console until the first page is ready. The tab then owns its rows.
    */
   async open(request) {
     if (this.disposed || !this.trusted()) throw Error('Trust this workspace to open table data.');
+    request.checkOpening?.();
     const { key, server } = request, record = this.results.tableRecord(key), held = record ? this.tables.get(record.id) : this.kept.get(key)?.item;
     if (held && held.server !== server) {
       const { inTransaction, outcomeUnknown } = this._state(held) ?? {};
@@ -93,17 +95,31 @@ class LiveTables {
     return this._open(request);
   }
   /** Shows the tab of a table, opens the one again that was closed with an open transaction, or makes a new one. */
-  async _open({ key, server, source, table, schema, kind, dialect, createService, openDefinition, openRelated, changed = () => {}, where, column, address, panel, waits = false }) {
+  async _open({ key, server, source, table, schema, kind, dialect, createService, openDefinition, openRelated, changed = () => {}, where, column, address, panel, waits = false, checkOpening }) {
     const existing = this.results.tableRecord(key);
     if (existing) {
       // The table was opened anew before its tab of the last window was shown.
       panel?.dispose();
       if (source) this.results.nameTableSource(existing.id, source.name);
       this.results.openTablePanel(existing.id);
+      checkOpening?.();
       const item = this.tables.get(existing.id);
       if (item && where !== undefined) await this._apply(item, { where }, true);
       // One without rows, as its server did not answer or it waits, is asked for once more.
-      else if (item && existing.state === 'error') await this._apply(item, {});
+      else if (item && existing.state === 'error') {
+        if (!checkOpening) await this._apply(item, {});
+        else if (!item.applying && !this.results.isBusy(existing) && !hasChanges(existing)) {
+          const { error, waits } = existing;
+          this.results.editState(existing.id, { state: 'running', error: undefined, waits: undefined });
+          try { await this._first(item, checkOpening); }
+          catch (failure) {
+            // A failed or restored tab was there before the DDL request.
+            this.results.endQueryCancellation(existing.id);
+            this.results.editState(existing.id, { state: 'error', error, waits });
+            throw failure;
+          }
+        }
+      }
       this._choose(existing.id, column);
       return existing.id;
     }
@@ -130,7 +146,16 @@ class LiveTables {
     this.tables.set(id, item);
     this._show(item);
     this._choose(id, column);
-    if (waits) this.results.editState(id, { state: 'error', waits: true }); else await this._first(item);
+    if (waits) this.results.editState(id, { state: 'error', waits: true });
+    else {
+      try { await this._first(item, checkOpening); }
+      catch (error) {
+        // Only retire the panel opened by this request. Normal close handling
+        // preserves a transaction that was already attached to the table.
+        if (this.tables.get(id) === item) this.results.dropTableResult(id);
+        throw error;
+      }
+    }
     return id;
   }
   // The page chooses the cell when it draws the rows; `at` tells one request from the next.
@@ -184,19 +209,25 @@ class LiveTables {
       changed: change => { item.total = undefined; return item.changed(change); },
       current: () => { if (this.tables.get(item.id) !== item) throw Error('This table is closed. Open it again.'); } };
   }
-  async _first(item) {
+  async _first(item, checkOpening) {
     const { id } = item;
+    checkOpening?.();
     try {
       // Cancel ends the connection of the data source as well, while the tab waits for it.
       if (!item.connected && item.service.isLate) { this.results.queryCancellations.set(this._record(id), () => item.service.cancel(SESSION)); this.results.send(); }
       await this._connect(item);
+      if (this.tables.get(id) !== item) return;
+      checkOpening?.();
       if (WRITTEN[item.dialect]) item.list = selectList(item.dialect, (await Promise.resolve(item.service.gridTable({ table: item.table, schema: item.schema }, SESSION)).catch(() => undefined))?.columns, item.service.naming);
       if (this.tables.get(id) !== item) return;
       const record = this._record(id), sql = this._statement(item, 0, item.limit);
       this.results.queryCancellations.set(record, () => item.service.cancel(SESSION));
       const log = this.results.logLiveTable(record, sql);
       let result;
-      try { result = await this._read(item, 0, item.limit); } catch (error) { log(undefined, error); throw error; }
+      try {
+        result = await this._read(item, 0, item.limit);
+        checkOpening?.();
+      } catch (error) { log(undefined, error); throw error; }
       log(result);
       if (this.tables.get(id) !== item) return;
       record.sql = sql;
@@ -207,6 +238,7 @@ class LiveTables {
       this.memory.write(item.key, { where: item.where, order: item.order });
     } catch (error) {
       if (this.tables.get(id) !== item) return;
+      checkOpening?.();
       // The fields keep the condition that failed, so that it can be corrected.
       this._show(item);
       this.results.finish(id, undefined, error.message || String(error), this._state(item));

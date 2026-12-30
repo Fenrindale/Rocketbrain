@@ -20,11 +20,24 @@ async function desktop(folder) {
   vscode.Uri.joinPath = (root, ...parts) => vscode.Uri.file(path.join(root.fsPath, ...parts));
   vscode.window.createTreeView = () => ({ visible: false, selection: [], dispose() {},
     onDidChangeActiveItem: () => ({ dispose() {} }), onDidChangeVisibility: () => ({ dispose() {} }) });
-  vscode.window.createWebviewPanel = () => ({ webview: { cspSource: 'https://grid.test',
-    asWebviewUri: uri => uri.toString(), onDidReceiveMessage() {}, postMessage() {} }, dispose() {} });
+  const panels = [];
+  vscode.window.createWebviewPanel = () => {
+    const panel = { visible: true, webview: { cspSource: 'https://grid.test', asWebviewUri: uri => uri.toString(),
+      onDidReceiveMessage(handler) { panel.receive = handler; return { dispose() {} }; }, async postMessage() {} },
+      dispose() { this.visible = false; } };
+    panels.push(panel);
+    return panel;
+  };
   const api = await registerDatabaseWorkbench(context, vscode, require('../src/project-tree').ProjectTree, Tree,
     undefined, undefined, { desktop: true, sampleData: false, datasetWorkflows: false });
-  return { api, vscode, context, close, errors };
+  // Drive the same page, draft and transaction messages as the live table tab.
+  async function page(id) {
+    const panel = panels.at(-1);
+    assert.ok(panel.visible);
+    await panel.receive({ type: 'ready' });
+    return message => panel.receive({ ...message, id });
+  }
+  return { api, vscode, context, close, errors, page };
 }
 
 test('desktop rejects a definition that lacks an owning managed console', async () => {
@@ -73,6 +86,11 @@ for (const engine of ['mysql', 'mariadb']) test(engine + ' DDL data editor pages
         assertCurrent: source.sourceAlive, object: { kind: 'table', schema, name: target } } };
     }
     const data = id => api.results().find(row => row.id === id);
+    const connection = (profile, kind) => {
+      const session = api.sourceSessions(profile.id).find(row => row.kind === kind);
+      assert.ok(session?.connected && session.connectionId);
+      return session.connectionId;
+    };
     await t.test('opening the grid can replace its refreshed definition preview without executing the SQL console', async () => {
       const defined = await openDefinition({ id: randomUUID(), name: 'Fresh console' });
       const origin = defined.request.origin;
@@ -135,31 +153,35 @@ for (const engine of ['mysql', 'mariadb']) test(engine + ' DDL data editor pages
         const shared = await openDefinition({ id: randomUUID(), name: sessionControl }, undefined, sharedTable, sessionControl);
         const grid = await api.openManagedSqlObjectTableData(shared.request);
         assert.ok(data(grid).result?.edit, data(grid).error || data(grid).editError);
-        assert.equal(data(grid).sessionId, shared.opened.sessionId);
+        const send = await host.page(grid);
+        assert.equal(connection(shared.profile, 'table'), connection(shared.profile, 'console'));
         const uri = shared.request.origin.uri;
         const observed = await vscode.commands.executeCommand('rocketbrain.consoleToolbar.schemaState', uri);
         assert.ok(observed?.available.includes('information_schema'));
         await vscode.commands.executeCommand('rocketbrain.consoleToolbar.setSchema', { resource: uri, observed, schema: 'information_schema' });
         assert.equal(api.sessions().find(row => row.id === shared.opened.sessionId).database, 'information_schema');
         assert.equal(shared.request.assertCurrent(), false);
-        await api.tableAction(grid, { type: 'reloadTable' });
-        assert.ok(data(grid).result, data(grid).error || data(grid).editError);
+        const previousModel = data(grid).result.edit.modelId;
+        await send({ type: 'reloadResult' });
+        assert.ok(data(grid).result, data(grid).error || data(grid).gridError?.message);
+        assert.notEqual(data(grid).result.edit.modelId, previousModel);
         assert.deepEqual(data(grid).result.columns, ['id', 'label']);
         assert.equal(data(grid).result.rows.length, 1);
-        await api.tableAction(grid, { type: 'enableEdit' });
         const edited = data(grid);
-        assert.equal(edited.readOnly, false, edited.editError);
+        assert.equal(edited.result.edit.canEdit, true, edited.gridError?.message);
         const sharedModel = edited.result.edit;
-        await api.tableAction(grid, { type: 'draftChanged', count: 1, modelId: sharedModel.modelId, draftRevision: 1 });
-        await api.tableAction(grid, { type: 'submitCommitChanges', modelId: sharedModel.modelId, draftRevision: 1,
+        assert.ok(sharedModel.name.includes(schema));
+        await send({ type: 'draftChanged', count: 1, modelId: sharedModel.modelId, draftRevision: 1 });
+        assert.equal(data(grid).hasDraft, true);
+        await send({ type: 'submitCommitChanges', modelId: sharedModel.modelId, draftRevision: 1,
           changes: { updates: [{ rowId: sharedModel.rowIds[0], values: { label: { kind: 'value', text: sessionControl } } }],
             inserts: [], deletes: [] } });
-        assert.equal(data(grid).hasDraft, false, data(grid).editError);
+        assert.equal(data(grid).hasDraft, false, data(grid).gridError?.message);
         const [saved] = await owned.actor.query('SELECT label FROM `collations` WHERE id=1');
         assert.equal(saved[0].label, sessionControl);
         const [current] = await owned.actor.query('SELECT COUNT(*) AS n FROM information_schema.COLLATIONS');
         assert.equal(current[0].n, reference[0].n);
-        await api.tableAction(grid, { type: 'setTransactionMode', mode: 'auto' });
+        await send({ type: 'setTransactionMode', mode: 'auto' });
         assert.equal((await api.disconnectProfileSource(shared.profile.id, async () => true)).state, 'disconnected');
       }
     });
@@ -170,48 +192,62 @@ for (const engine of ['mysql', 'mariadb']) test(engine + ' DDL data editor pages
       assert.equal(await api.openManagedSqlObjectTableData(request), id);
       let record = data(id);
       assert.ok(record.result?.edit?.canEdit, record.error || record.result?.edit?.reason);
-      assert.notEqual(record.sessionId, opened.sessionId);
-      await api.tableAction(id, { type: 'browseTable', modelId: record.result.edit.modelId,
-        query: { page: 1, pageSize: 10, sort: [], filters: [] } });
+      const send = await host.page(id);
+      const gridConnection = connection(profile, 'table');
+      assert.notEqual(gridConnection, connection(profile, 'console'));
+      const consoleState = () => api.sessions().find(row => row.id === opened.sessionId);
+      const initialMode = consoleState().readOnly;
+      await send({ type: 'queryTable', where: '', order: 'id' });
+      await send({ type: 'fetchResultPage', skipRows: 10, maxRows: 10 });
       record = data(id);
-      assert.equal(record.result.rows.length, 6, record.editError);
+      assert.equal(record.result.rows.length, 6, record.gridError?.message);
       assert.equal(record.result.rows[0][0], 11);
-      await api.tableAction(id, { type: 'enableEdit' });
+      await send({ type: 'setTransactionMode', mode: 'manual' });
       record = data(id);
-      assert.equal(record.readOnly, false, record.editError);
-      assert.equal(api.sessions().find(row => row.id === opened.sessionId).readOnly, true);
+      assert.equal(record.sessionState.autocommit, false, record.gridError?.message);
+      assert.equal(consoleState().readOnly, initialMode);
+      assert.equal(consoleState().autocommit, true);
       const model = record.result.edit, row = record.result.rows[0][0];
-      await api.tableAction(id, { type: 'draftChanged', count: 1, modelId: model.modelId, draftRevision: 1 });
-      await assert.rejects(api.disconnectProfileSource(profile.id), /table edits/);
-      await api.tableAction(id, { type: 'submitCommitChanges', modelId: model.modelId, draftRevision: 1,
+      await send({ type: 'draftChanged', count: 1, modelId: model.modelId, draftRevision: 1 });
+      assert.equal(data(id).hasDraft, true);
+      let warned;
+      assert.equal((await api.disconnectProfileSource(profile.id, risk => { warned = risk.hasDraft; return false; })).state, 'retained');
+      assert.equal(warned, true);
+      await send({ type: 'submitCommitChanges', modelId: model.modelId, draftRevision: 1,
         changes: { updates: [{ rowId: model.rowIds[0], values: { label: { kind: 'value', text: 'saved' } } }],
           inserts: [], deletes: [] } });
-      assert.equal(data(id).hasDraft, false, data(id).editError);
+      assert.equal(data(id).hasDraft, false, data(id).gridError?.message);
       const [rows] = await owned.actor.execute('SELECT label FROM ' + table + ' WHERE id=?', [row]);
       assert.equal(rows[0].label, 'saved');
-      await api.tableAction(id, { type: 'setTransactionMode', mode: 'auto' });
-      assert.equal(data(id).sessionState.autocommit, true, data(id).editError);
+      await send({ type: 'setTransactionMode', mode: 'auto' });
+      assert.equal(data(id).sessionState.autocommit, true, data(id).gridError?.message);
       const second = await openDefinition();
       assert.notEqual(request.sourceKey, second.request.sourceKey);
       const secondId = await api.openManagedSqlObjectTableData(second.request);
-      assert.notEqual(secondId, id);
+      // Consoles with the same saved source, server, schema and table reveal one live tab.
+      assert.equal(secondId, id);
       assert.equal(await api.openManagedSqlObjectTableData(second.request), secondId);
-      assert.equal(data(secondId).readOnly, true);
+      assert.equal(connection(profile, 'table'), gridConnection);
       const crossSchema = await api.openManagedSqlObjectTableData({
         ...request, object: { ...request.object, schema: 'information_schema', name: 'COLLATIONS' }
       });
       assert.ok(data(crossSchema).result?.rows.length, data(crossSchema).error);
-      assert.equal(data(crossSchema).result.edit, undefined);
+      assert.equal(data(crossSchema).result.edit.canEdit, false);
       const locked = await openDefinition({ id: randomUUID(), name: 'Locked' }, { connectionReadOnly: true });
       const lockedId = await api.openManagedSqlObjectTableData(locked.request);
-      assert.equal(data(lockedId).result.edit.canEdit, false);
-      await api.tableAction(lockedId, { type: 'enableEdit' });
-      assert.equal(data(lockedId).readOnly, true);
-      assert.ok(data(lockedId).editError);
+      const lockedPage = await host.page(lockedId), lockedModel = data(lockedId).result.edit;
+      assert.equal(lockedModel.canEdit, false);
+      const first = data(lockedId).result.rows[0][0];
+      await lockedPage({ type: 'submitChanges', modelId: lockedModel.modelId, draftRevision: 1,
+        changes: { updates: [{ rowId: lockedModel.rowIds[0], values: { label: { kind: 'value', text: 'blocked' } } }],
+          inserts: [], deletes: [] } });
+      assert.match(data(lockedId).gridError.message, /cannot be changed/);
+      const [persisted] = await owned.actor.execute('SELECT label FROM ' + table + ' WHERE id=?', [first]);
+      assert.notEqual(persisted[0].label, 'blocked');
       assert.equal((await api.disconnectProfileSource(profile.id)).state, 'disconnected');
       assert.equal(data(id), undefined);
       assert.throws(() => api.openManagedSqlObjectTableData(request), /changed/);
-      assert.equal(data(lockedId).readOnly, true);
+      assert.equal(data(lockedId).result.edit.canEdit, false);
     });
     t.diagnostic('Owned server ' + owned.version);
   } finally {

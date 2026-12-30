@@ -3024,7 +3024,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     return require('./db/managed-ddl-table-data').openManagedDdlTableData(
       { origin, object, sourceKey, sourceLabel, assertCurrent },
-      { withManagedSqlObjectSource, openReadOnlyTableData, openProfileTable: ({ key, sql, check }) => {
+      { withManagedSqlObjectSource, openReadOnlyTableData, openProfileTable: ({ check }) => {
         check();
         const sessionId = existingBinding(origin)?.id;
         const record = profileSessions.get(sessionId);
@@ -3034,15 +3034,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
             sourceLabel !== record.profile.name) {
           throw Error('The table definition or its database profile changed. Resolve it again.');
         }
-        // The edit engine writes to the configured database. A qualified name
-        // from another schema goes through the schema-qualified read-only path.
-        if (desktop) return openMysqlData(record, { name: object.name, schema: object.schema, kind: 'table' });
-        if (object.schema !== record.profile.database) return undefined;
-        const connection = () => profileSessions.get(sessionId) === record && !state.disposed && !state.switching
-          ? { mysql: true, db: record.db, epoch: record.epoch, label: record.label, tableLayoutConnection: record.routeKey }
-          : undefined;
-        return openMysqlTable({ db: record.db, epoch: record.epoch, name: object.name, key, sql,
-          assertTable: check, connection, profileSessionId: sessionId });
+        return openMysqlData(record, { name: object.name, schema: object.schema, kind: 'table' }, undefined, { checkOpening: check });
       } });
   }
 
