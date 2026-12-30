@@ -2,8 +2,10 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
+const { standsInProject } = require('../src/java/physical-place');
 const { classProject } = require('./helpers/class-project');
 
 const source = 'shop/Parcel.java', order = 'shop/Order.java', store = 'shop/Store.java', counter = 'counter/Counter.java';
@@ -67,6 +69,18 @@ test('a stale source or a replaced file while choosing a destination cancels the
     await run(answer('refactor'));
     assert.ok(p.seen.hints.length); assert.equal(p.currentFiles(), undefined);
   }
+});
+
+test('a project that is opened over a junction moves its class, and a file that leads out of it does not', async t => {
+  const place = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-link-'))), real = path.join(place, 'real'), link = path.join(place, 'link');
+  t.after(() => fs.rmSync(place, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(real, 'shop'), { recursive: true }); fs.mkdirSync(path.join(place, 'other')); fs.symlinkSync(real, link, 'junction');
+  for (const file of [path.join(real, 'shop/One.java'), path.join(place, 'other/Two.java')]) fs.writeFileSync(file, 'class One {}\n');
+  assert.equal(await standsInProject(link, path.join(link, 'shop', 'One.java')), true);
+  assert.equal(await standsInProject(real, path.join(real, 'shop', 'One.java')), true);
+  assert.equal(await standsInProject(link, path.join(place, 'other', 'Two.java')), false);
+  fs.symlinkSync(path.join(place, 'other'), path.join(real, 'away'), 'junction');
+  assert.equal(await standsInProject(link, path.join(link, 'away', 'Two.java')), false);
 });
 
 test('the project source root must still belong to the selection when accepting the preview', async t => {

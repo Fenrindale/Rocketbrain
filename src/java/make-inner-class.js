@@ -7,6 +7,7 @@ const path = require('node:path');
 const M = require('./class-members');
 const { smallChange } = require('./introduce');
 const { CHANGED, Hint } = require('./refactoring-flows');
+const { standsInProject } = require('./physical-place');
 const { offsetAt, pointAt } = require('./usage-target');
 
 function single(type) {
@@ -58,7 +59,7 @@ async function localFile(workspace, root, uri) {
       path.isAbsolute(relative) || relative.split(path.sep)[0] === '..') throw new Hint('Move requires local files in one project.');
   try {
     const stat = await fs.lstat(file, { bigint: true });
-    if (!stat.isFile() || stat.nlink !== 1n || path.relative(file, await fs.realpath(file))) throw new Hint(CHANGED);
+    if (!stat.isFile() || stat.nlink !== 1n || !await standsInProject(root, file)) throw new Hint(CHANGED);
     return stat;
   } catch { throw new Hint(CHANGED); }
 }
