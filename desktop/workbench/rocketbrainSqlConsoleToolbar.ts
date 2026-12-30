@@ -78,6 +78,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	let fileToolbar: HTMLElement | undefined;
 	let fileExecuteButton: HTMLButtonElement | undefined;
 	let fileHost: HTMLElement | undefined;
+	let dialectNotice: { node: HTMLElement; editor: HTMLElement } | undefined;
 	let fileDialectButton: HTMLButtonElement | undefined;
 	let fileSourceButton: HTMLButtonElement | undefined;
 	let closeMenu: (() => void) | undefined;
@@ -209,7 +210,36 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		executeButton = explainButton = parametersButton = transactionButton = commitButton = rollbackButton = resultsButton = cancelButton =
 			resolveButton = schemaButton = sourceButton = undefined;
 	};
+	// An SQL file has two places above its text: the existing header row and, when the dialect
+	// is missing, the space setEditorInset has reserved. Keep the notification first. Both
+	// controls keep their listeners and the editor continues to own the notification's lifetime.
+	const restoreFileRow = () => {
+		if (!dialectNotice) return;
+		const { node, editor } = dialectNotice;
+		dialectNotice = undefined;
+		if (node.parentElement === fileHost) editor.prepend(node);
+		if (fileToolbar) fileHost?.prepend(fileToolbar);
+	};
+	const orderFileRow = (row: HTMLElement, bar: HTMLElement) => {
+		const group = row.closest?.('.editor-group-container');
+		const top = group && !row.classList.contains('rb-breadcrumbs-bottom');
+		if (dialectNotice) {
+			const { node, editor } = dialectNotice;
+			if (top && node.parentElement === row && bar.parentElement === editor && editor.classList.contains('rb-editor-inset-top') &&
+				editor.closest('.editor-group-container') === group && editor.getClientRects().length) return;
+			restoreFileRow();
+		}
+		if (!group || !top || !row.getClientRects().length) return;
+		const notices = group.querySelectorAll<HTMLElement>('.rb-editor-inset-top > .rb-editor-banner[data-state="dialect"]');
+		const node = Array.from(notices).find(item => item.closest('.editor-group-container') === group && item.getClientRects().length);
+		const editor = node?.parentElement;
+		if (!node || !editor || !editor.getClientRects().length) return;
+		dialectNotice = { node, editor };
+		node.replaceWith(bar);
+		row.prepend(node);
+	};
 	const discardFile = () => {
+		restoreFileRow();
 		fileOverflow?.dispose(); fileOverflow = undefined;
 		fileToolbar?.remove();
 		fileHost?.classList.remove('rb-sql-console-host');
@@ -276,6 +306,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const dialectButton = fileDialectButton!, label = dialectButton.querySelector<HTMLElement>('.rb-sql-file-label')!;
 		if (label.textContent !== dialect) { label.textContent = dialect; dialectButton.title = dialect; dialectButton.setAttribute('aria-label', dialect); }
 		dialectButton.disabled = fileSourceButton!.disabled = fileExecuteButton!.disabled = options.context('isWorkspaceTrusted') !== true;
+		orderFileRow(row, fileToolbar);
 		fileOverflow?.layout();
 	};
 	/** The answer of the server to a statement it refused, in a bar under the editor, until it is closed or the text changes. */

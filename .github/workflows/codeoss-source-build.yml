@@ -138,6 +138,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'SQL postfix completion, settings or SQLite foreign keys failed.' }
           node --test --test-concurrency=2 test/sql-dialect-settings.test.js test/db-change-sql-dialect.test.js test/db-sql-dialect-banner.test.js
           if ($LASTEXITCODE -ne 0) { throw 'SQL dialect settings, inheritance or editor banner failed.' }
+          node --test --test-concurrency=2 test/db-dialect-banner-layout.test.js test/sql-toolbar-overflow.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'SQL dialect banner placement or toolbar overflow failed.' }
           node --test --test-concurrency=3 test/outline-contents.test.js test/schema-erd.test.js test/row-commands.test.js test/sqlite-profile-tree.test.js test/search-everywhere-popup.test.js test/source-passwords-commands.test.js test/breakpoint-look.test.js
           if ($LASTEXITCODE -ne 0) { throw 'Saved database structure, search or Java breakpoint checks failed.' }
           node --test --test-concurrency=3 test/connection-attempts.test.js test/h2-provider.test.js test/source-password-places.test.js test/postgresql-password-store.test.js test/postgresql-grid.test.js test/postgresql-names.test.js test/mysql-console-changes.test.js test/catalog-refresh.test.js test/catalog-origin.test.js test/chosen-row.test.js test/equal-schemas.test.js test/sql-console-reads-workbench.test.js test/several-sources-window.test.js test/source-contents-two-windows.test.js
