@@ -2,7 +2,7 @@
 
 const path = require('node:path');
 const { completionHole,substitute,readCompletion,verifyCompletion } = require('./expected-completion');
-const { proposalHole,readProposalSite,jdtProposalCandidates,proposalExpression,verifyProposal,staticProposalCandidates,
+const { proposalHole,readProposalSite,jdtProposalCandidates,withUsualConstructors,proposalExpression,verifyProposal,staticProposalCandidates,
   instanceProposalCandidates } = require('./expected-completion-proposals');
 const { collectionProposalCandidates } = require('./expected-collection-completion');
 const { writeStep } = require('../one-step-edit');
@@ -130,7 +130,7 @@ function createExpectedCompletion(vscode,{
         const requested=new vscode.Position(value.line,value.character), actual=document.validatePosition(requested);
         return actual.line===requested.line&&actual.character===requested.character?document.offsetAt(actual):NaN;
       };
-      const available=jdtProposalCandidates(response,proposal,site,offsetAt,cursor);
+      const available=withUsualConstructors(jdtProposalCandidates(response,proposal,site,offsetAt,cursor),data.expectedType,proposal,site);
       data.candidates=await checkedProposals(data,analyzed,checkAnchor,analyze,available,
         option=>proposalExpression(text,site,proposal,option),cancellation);
       data.completionKind=proposal.kind;

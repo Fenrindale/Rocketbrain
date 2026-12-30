@@ -35,7 +35,9 @@ async function open(t) {
     const on = kind => run => { (listeners[kind] ??= []).push(run); return { dispose() { listeners[kind] = listeners[kind].filter(item => item !== run); } }; };
     Object.assign(window, { items: initial, version: 1, language: 'java', enabled: true, caret: { lineNumber: 1, column: 1 }, calls: [], marks: [], popups: [], reached: 0, fire: (kind, ...args) => (listeners[kind] ?? []).forEach(run => run(...args)) });
     const model = { uri: { toString: () => 'file:///p/Imports.java' }, getLanguageId: () => language, getVersionId: () => version };
-    window.editor = { getModel: () => model, getPosition: () => caret, getDomNode: () => window.dom ?? node, getVisibleRanges: () => [{ startLineNumber: 1, endLineNumber: 14 }],
+    Object.assign(window, { done: [], scrolled: 0 });
+    window.editor = { popUndoStop: () => { done.push('pop'); return true; }, pushUndoStop: () => { done.push('push'); return true; }, executeEdits: (source, edits) => { done.push([source, edits]); caret = { ...caret, lineNumber: caret.lineNumber + window.more }; return true; },
+      getScrollTop: () => scrolled, setScrollTop: value => { scrolled = value; }, getTopForLineNumber: line => (line - 1) * 20, getModel: () => model, getPosition: () => caret, getDomNode: () => window.dom ?? node, getVisibleRanges: () => [{ startLineNumber: 1, endLineNumber: 14 }],
       getScrolledVisiblePosition: at => ({ top: (at.lineNumber - 1) * 20, left: 60 + (at.column - 1) * 8, height: 20 }), hasTextFocus: () => (window.dom ?? node).contains(document.activeElement),
       createDecorationsCollection: () => ({ set: value => { marks = value; }, clear: () => { marks = []; } }),
       onDidChangeCursorPosition: on('cursor'), onDidChangeModelContent: on('content'), onDidScrollChange: on('scroll'), onDidLayoutChange: on('layout'), onDidChangeModel: on('model'), onDidDispose: on('dispose') };
@@ -48,7 +50,7 @@ async function open(t) {
       if (command === 'rocketbrain.java.importHint.apply') return true;
       return undefined;
     };
-    window.hint = made.connectImportHint({ root, editor: () => editor, enabled: () => enabled, run, popups: on => popups.push(on) });
+    window.hint = made.connectImportHint({ root, editor: () => editor, enabled: () => enabled, statics: () => window.statics !== false, run, popups: on => popups.push(on) });
     area.focus();
   }, items);
   const look = () => page.evaluate(() => {
@@ -132,6 +134,55 @@ test('Class to Import lists the classes when there are more, and closing it puts
   await page.evaluate(() => fire('cursor')); await settle(); assert.equal(await look(), undefined); assert.equal((await applied()).length, 1);
 });
 
+test('a static method and a static field have a hint of their own', browser, async t => {
+  const { page, look, settle, applied, shot } = await open(t);
+  await page.evaluate(() => { items = [{ line: 3, character: 15, end: 24, name: 'shelfName', kind: 'method', candidates: ['more.Shelf.shelfName'] }, { line: 5, character: 12, end: 17, name: 'LIMIT', kind: 'constant', candidates: ['other.Ledger.LIMIT', 'more.Shelf.LIMIT'] }]; caret = { lineNumber: 4, column: 20 }; fire('cursor'); }); await settle();
+  assert.equal((await look()).text, 'Import static method… | more.Shelf.shelfName()? | Alt+Enter'); await shot('import-hint-static'); await page.keyboard.press('Alt+Enter'); await settle(); assert.deepEqual(await applied(), [{ uri: 'file:///p/Imports.java', line: 3, character: 15, end: 24, fqn: 'more.Shelf.shelfName' }]);
+  await page.evaluate(() => { caret = { lineNumber: 6, column: 14 }; fire('cursor'); }); await settle(); assert.equal((await look()).text, 'Import static constant… | other.Ledger.LIMIT? | Alt+Enter');
+  await page.keyboard.press('Alt+Enter'); await page.waitForSelector('.rb-vision-choose'); assert.equal(await page.locator('.rb-vision-choose-title').textContent(), 'Constant to Import'); assert.deepEqual(await page.locator('.rb-vision-choose-row').evaluateAll(rows => rows.map(row => [...row.children].map(part => part.textContent).filter(Boolean).slice(0, 2).join(' '))), ['LIMIT (of other.Ledger)', 'LIMIT (of more.Shelf)']);
+  assert.deepEqual(await page.evaluate(() => calls.filter(([command]) => command.endsWith('.places')).at(-1)[1].names), ['other.Ledger', 'more.Shelf']); await page.keyboard.press('Escape');
+  // Each kind has its box in the settings.
+  assert.deepEqual(await page.evaluate(() => calls.find(([command]) => command.endsWith('.candidates'))[1].kinds), ['class', 'static']);
+  await page.evaluate(() => { window.statics = false; hint.refresh(); }); await settle(); assert.deepEqual(await page.evaluate(() => calls.filter(([command]) => command.endsWith('.candidates')).at(-1)[1].kinds), ['class']);
+  await page.evaluate(() => { enabled = false; hint.refresh(); }); await settle(); assert.equal(await look(), undefined);
+});
+
+test('a class or its package can be left out from the arrow of its row', browser, async t => {
+  const { page, settle, applied, shot } = await open(t); await page.evaluate(() => { items = items.filter(item => item.name === 'Date'); caret = { lineNumber: 8, column: 3 }; fire('cursor'); }); await settle();
+  await page.keyboard.press('Alt+Enter'); await page.waitForSelector('.rb-vision-choose'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight'); await page.waitForSelector('.rb-vision-choose-beside'); await shot('import-hint-exclude');
+  const beside = () => page.locator('.rb-vision-choose-beside .rb-vision-choose-row').evaluateAll(rows => rows.map(row => [row.textContent, row.getAttribute('aria-selected')])); assert.deepEqual(await beside(), [["Exclude 'java.sql.Date' from auto-import", 'true'], ["Exclude 'java.sql' from auto-import", 'false']]);
+  // Left goes back to the classes, and so does Escape: the list stays.
+  await page.keyboard.press('ArrowLeft'); assert.deepEqual(await beside(), []); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Escape'); assert.deepEqual(await beside(), []); assert.equal(await page.locator('.rb-vision-choose').count(), 1);
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await settle();
+  assert.deepEqual(await page.evaluate(() => calls.find(([command]) => command === 'rocketbrain.desktop.settingsDialog')[1]), { page: 'editor-auto-import', settingKey: 'rocketbrain.java.autoImport.exclude', added: 'java.sql' }); assert.deepEqual(await applied(), []); assert.equal(await page.locator('.rb-vision-choose').count(), 0);
+  // The mouse opens it with the arrow.
+  await page.evaluate(() => fire('content')); await settle(); await page.keyboard.press('Alt+Enter'); await page.waitForSelector('.rb-vision-choose'); await page.locator('.rb-vision-choose-more').first().click(); assert.equal((await beside())[0][0], "Exclude 'java.util.Date' from auto-import"); await page.locator('.rb-vision-choose-beside .rb-vision-choose-row').first().click(); await settle();
+  assert.equal(await page.evaluate(() => calls.filter(([command]) => command === 'rocketbrain.desktop.settingsDialog').at(-1)[1].added), 'java.util.Date'); assert.deepEqual(await page.evaluate(() => made.excludableNames('java.awt.event.MouseEvent')), require('../src/java/auto-import').excludable('java.awt.event.MouseEvent'));
+});
+
+test('imports that come by themselves join the change before them and leave the lines where one sees them', browser, async t => {
+  const { page } = await open(t), edit = request => page.evaluate(value => { done.length = 0; const answer = rbCommands['rocketbrain.desktop.importHint.edit']({}, value); return { answer, done: [...done], top: scrolled }; }, request), edits = [{ from: [1, 0], to: [1, 0], text: 'import java.util.List;\n\n' }];
+  await page.evaluate(() => { window.more = 2; scrolled = 100; caret = { lineNumber: 10, column: 3 }; }); const made = ['rocketbrain.imports', [{ range: { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 1 }, text: 'import java.util.List;\n\n' }]];
+  assert.deepEqual(await edit({ uri: 'file:///p/Imports.java', version: 1, edits, joins: true }), { answer: true, done: ['pop', made, 'push'], top: 140 }); assert.deepEqual((await edit({ uri: 'file:///p/Imports.java', version: 1, edits })).done.map(item => typeof item === 'string' ? item : 'edit'), ['push', 'edit', 'push']);
+  // At the top of the file the new lines come into sight.
+  await page.evaluate(() => { scrolled = 0; }); assert.equal((await edit({ uri: 'file:///p/Imports.java', version: 1, edits, joins: true })).top, 0);
+  for (const other of [{ version: 2 }, { uri: 'file:///p/Other.java' }, { edits: undefined }]) assert.deepEqual(await edit({ uri: 'file:///p/Imports.java', version: 1, edits, ...other }), { answer: false, done: [], top: 0 });
+});
+
+test('the names that are left out stand in a list, each for the IDE or for the project', browser, async t => {
+  const { page, shot } = await open(t); await page.evaluate(() => {
+    window.names = { ide: ['java.awt'], project: ['org.x'] }; window.place = {}; const host = { label: 'Excluded', height: 115, usable: true, hasProject: true, value: () => names, stage: next => { names = next; } }; window.box = made.createExcludedNames(document, place, host); box.style.cssText += ';position:absolute;left:20px;top:250px;width:420px'; document.querySelector('.monaco-workbench').append(box);
+  });
+  const rows = () => page.locator('.rb-ex-row').evaluateAll(all => all.map(row => [row.querySelector('.rb-ex-name').textContent, row.querySelector('select').value, row.getAttribute('aria-selected')])), names = () => page.evaluate(() => names), list = page.getByRole('listbox', { name: 'Excluded' }); assert.deepEqual(await rows(), [['java.awt', 'IDE', 'false'], ['org.x', 'Project', 'false']]); await shot('excluded-names');
+  assert.ok(await page.getByRole('button', { name: 'Remove' }).isDisabled());
+  await page.getByRole('button', { name: 'Add' }).click(); await page.getByLabel('New entry in Excluded').fill('java.sql.*'); await page.keyboard.press('Enter'); assert.deepEqual(await names(), { ide: ['java.awt', 'java.sql.*'], project: ['org.x'] }); assert.deepEqual((await rows())[1], ['java.sql.*', 'IDE', 'true']);
+  // Escape and a name that is there already change nothing.
+  await page.getByRole('button', { name: 'Add' }).click(); await page.keyboard.type('com.y'); await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Add' }).click(); await page.keyboard.type('java.awt'); await page.keyboard.press('Enter'); assert.equal((await rows()).length, 3);
+  await page.getByLabel('Where java.awt is left out').selectOption('Project'); assert.deepEqual(await names(), { ide: ['java.sql.*'], project: ['org.x', 'java.awt'] }); assert.deepEqual((await rows()).at(-1), ['java.awt', 'Project', 'true']);
+  await list.press('ArrowUp'); assert.equal((await rows())[1][2], 'true'); await list.press('F2'); await page.getByLabel('Changed entry in Excluded').fill('org.z'); await page.keyboard.press('Enter'); assert.deepEqual((await names()).project, ['org.z', 'java.awt']); await list.press('Delete'); assert.deepEqual((await names()).project, ['java.awt']);
+  await page.locator('.rb-ex-name', { hasText: 'java.sql' }).dblclick(); assert.equal(await page.getByLabel('Changed entry in Excluded').inputValue(), 'java.sql.*'); await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Remove' }).click(); assert.deepEqual(await names(), { ide: [], project: ['java.awt'] });
+});
+
 test('Show Import Popups, the setting, other files and answers that came too late', browser, async t => {
   const { page, look, settle } = await open(t); await settle();
   assert.deepEqual(await page.evaluate(() => rbMenu['rocketbrain.desktop.editor.importPopups']), { id: 'rocketbrain.desktop.editor.importPopups', title: 'Show Import Popups', precondition: 'editorIsOpen', toggled: 'rocketbrain.view.importPopups' });
@@ -140,7 +191,7 @@ test('Show Import Popups, the setting, other files and answers that came too lat
   await page.evaluate(() => fire('cursor')); await settle(); assert.equal(await look(), undefined);
   await page.evaluate(() => rbCommands['rocketbrain.desktop.editor.importPopups']()); await settle(); assert.ok(await look()); assert.equal(await page.evaluate(() => popups.at(-1)), true);
   // Turned off in Settings, or a file that is not Java.
-  await page.evaluate(() => { enabled = false; hint.refresh(); }); await settle(); assert.equal(await look(), undefined);
+  await page.evaluate(() => { enabled = window.statics = false; hint.refresh(); }); await settle(); assert.equal(await look(), undefined);
   await page.evaluate(() => { enabled = true; language = 'sql'; hint.refresh(); }); await settle(); assert.equal(await look(), undefined);
   // An answer for another version of the file is dropped; a word about another file changes nothing.
   await page.evaluate(() => { language = 'java'; window.lag = true; hint.refresh(); }); await settle(); assert.equal(await look(), undefined);

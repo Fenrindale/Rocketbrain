@@ -9,6 +9,14 @@ const TYPE_KINDS = new Set([4,7,22]);
 const MEMBER_KINDS = new Map([[2,'method'],[5,'field'],[13,'field'],[21,'field']]);
 const DELIMITERS = new Set([';',',',')',']','}',':']);
 const MAX_OPTIONS = 12;
+// Behind a bare `new` the engine names no class of the JDK that implements the expected collection. These are the usual ones, and javac tries them.
+const USUAL = Object.fromEntries(Object.entries({
+  'Iterable Collection SequencedCollection List':['ArrayList','LinkedList'],'Set':['HashSet','LinkedHashSet','TreeSet'],'SequencedSet':['LinkedHashSet','TreeSet'],
+  'SortedSet NavigableSet':['TreeSet'],'Queue':['ArrayDeque','LinkedList','PriorityQueue'],'Deque':['ArrayDeque','LinkedList'],
+  'Map':['HashMap','LinkedHashMap','TreeMap'],'SequencedMap':['LinkedHashMap','TreeMap'],'SortedMap NavigableMap':['TreeMap'],
+  'BlockingQueue':['concurrent.LinkedBlockingQueue'],'ConcurrentMap':['concurrent.ConcurrentHashMap']
+}).flatMap(([names,classes])=>names.split(' ').map(name=>[(name==='Iterable'?'java.lang.':/^(?:Blocking|Concurrent)/u.test(name)?'java.util.concurrent.':'java.util.')+name,
+  classes.map(one=>'java.util.'+one)])));
 
 function proposalHole(text,offset) {
   if (typeof text!=='string' || !Number.isSafeInteger(offset) || offset<0 || offset>text.length ||
@@ -75,6 +83,21 @@ function constructorProposal(item,name,edit,site,hole) {
   if (isLeftOut({detail:fqn||rawDetail},'Constructor',{kind:'new'})) return;
   const insert=base+diamond+(hole.appendParens?'()':'');
   return {id:'constructor:'+base,name,label:name,kind:'constructor',fqn,insert};
+}
+
+function usualConstructors(expectedType,hole,site) {
+  if (hole.kind!=='new' || hole.prefix || hole.end!==hole.start || typeof expectedType!=='string') return [];
+  return (Object.hasOwn(USUAL,expectedType.split('<')[0])?USUAL[expectedType.split('<')[0]]:[]).map(fqn=>{
+    const name=fqn.split('.').at(-1);
+    return {id:'constructor:'+fqn,name,label:name,kind:'constructor',fqn,
+      insert:fqn+(expectedType.includes('<')&&!site.explicitTypeArguments?'<>':'')+(hole.appendParens?'()':'')};
+  });
+}
+
+/** The usual classes come first, and each of them once. */
+function withUsualConstructors(found,expectedType,hole,site) {
+  const usual=usualConstructors(expectedType,hole,site), ids=new Set(usual.map(item=>item.id));
+  return [...usual,...found.filter(item=>!ids.has(item.id))].slice(0,MAX_OPTIONS);
 }
 
 function memberProposal(item,name,edit,site) {
@@ -148,5 +171,5 @@ function instanceProposalCandidates(rows,prefix) {
     });
 }
 
-module.exports={proposalHole,readProposalSite,jdtProposalCandidates,proposalExpression,verifyProposal,staticProposalCandidates,
+module.exports={proposalHole,readProposalSite,jdtProposalCandidates,withUsualConstructors,proposalExpression,verifyProposal,staticProposalCandidates,
   instanceProposalCandidates};

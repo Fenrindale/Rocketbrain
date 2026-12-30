@@ -6,7 +6,7 @@ const os=require('node:os');
 const path=require('node:path');
 const {fileURLToPath,pathToFileURL}=require('node:url');
 const {test}=require('node:test');
-const {proposalHole,readProposalSite,jdtProposalCandidates,proposalExpression,verifyProposal}=require('../src/java/expected-completion-proposals');
+const {proposalHole,readProposalSite,jdtProposalCandidates,withUsualConstructors,proposalExpression,verifyProposal}=require('../src/java/expected-completion-proposals');
 const {collectionProposalCandidates}=require('../src/java/expected-collection-completion');
 const {createExpectedCompletion,probeExpectedType,PICKER_CONTEXT}=require('../src/java/expected-completion-vscode');
 const {analyzeJavaSources}=require('../src/java/signature-compiler');
@@ -62,6 +62,21 @@ test('closed packages of the JDK take no place among the constructors that javac
   const found=list=>jdtProposalCandidates(list.map(named),hole,site,offsetAt,hole.start).map(item=>item.name);
   assert.deepEqual(found(names),['Thread','Typing']);
   assert.equal(found(Array.from({length:20},(_,index)=>'demo.Own'+index)).length,12);
+});
+
+test('the usual classes of an expected collection come first behind a bare new, and only there',()=>{
+  const of=(text,at,type,site={},found=[])=>withUsualConstructors(found,type,proposalHole(text,text.indexOf(at)+at.length),site).map(item=>item.insert);
+  const bare='List<String> values = new ;';
+  assert.deepEqual(of(bare,'new ','java.util.List<java.lang.String>'),['java.util.ArrayList<>()','java.util.LinkedList<>()']);
+  assert.deepEqual(of(bare,'new ','java.util.List'),['java.util.ArrayList()','java.util.LinkedList()']);
+  assert.deepEqual(of(bare,'new ','java.util.concurrent.ConcurrentMap<K,V>'),['java.util.concurrent.ConcurrentHashMap<>()']);
+  assert.deepEqual(of(bare,'new ','java.lang.Iterable<K>').length,2);
+  assert.deepEqual(of(bare,'new ','java.lang.Runnable'),[]);
+  assert.deepEqual(of(bare,'new ','constructor'),[]);
+  const known={id:'constructor:java.util.LinkedList',insert:'java.util.LinkedList<>()'}, own={id:'constructor:demo.Own',insert:'demo.Own<>()'};
+  assert.deepEqual(of(bare,'new ','java.util.Deque<K>',{},[own,known]),['java.util.ArrayDeque<>()','java.util.LinkedList<>()','demo.Own<>()']);
+  assert.deepEqual(of('List<String> values = new Arr;','new Arr','java.util.List<java.lang.String>'),[]);
+  assert.deepEqual(of('Object value = text.;','text.','java.util.List<java.lang.String>'),[]);
 });
 
 test('the collection conversion picker requires the same scoped source binding and enclosing overload',()=>{

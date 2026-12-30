@@ -6,12 +6,14 @@
 const { arrangeCompletions, completionPlace } = require('./completion-order');
 const { codeBefore, completedText, isWord, missingKeywords } = require('./completion-text');
 const { FILL, anonymousClasses, creationAt } = require('./anonymous-class');
+const { isExcluded, isShownStatic, staticMembers } = require('./auto-import');
+const { excludedNames } = require('./auto-import-vscode');
 
 /** Packages of the JDK that are not for other code. */
 const CLOSED = /^(?:sun|java\.awt\.peer|jdk\.dynalink)(?:\.|$)|^(?:jdk|com\.sun)\.(?:.*\.)?internal(?:\.|$)|^com\.sun\.(?!source(?:\.|$)|jdi(?:\.|$)|management(?:\.|$)|net\.httpserver|nio\.sctp|security\.|tools\.attach)/u;
 /** The numbers of the engine for members of an instance, and for static ones behind it; a type that fits takes 480 or 320 off. */
 const OF_INSTANCE = /^\d{5}(?:903[45]|855[45]|871[45])$/u, STATIC = /^\d{5}(?:921[013]|873[01]|889[01])$/u;
-const TYPES = new Set(['Class', 'Interface', 'Enum', 'Struct', 'Constructor']), LONGEST = 2 * 1024 * 1024, KEPT = 300;
+const TYPES = new Set(['Class', 'Interface', 'Enum', 'Struct', 'Constructor']), LONGEST = 2 * 1024 * 1024, KEPT = 300, NO_STATICS = { shown: [], left: [] };
 
 const nameOf = item => typeof item.label === 'string' ? item.label : item.label?.label ?? '', describedOf = item => typeof item.label === 'string' ? '' : item.label?.description ?? '', argumentsOf = item => typeof item.label === 'string' ? '' : item.label?.detail ?? '';
 const textOf = item => typeof item.insertText === 'string' ? item.insertText : item.insertText?.value ?? nameOf(item);
@@ -19,18 +21,22 @@ const textOf = item => typeof item.insertText === 'string' ? item.insertText : i
 const keyOf = item => (item.detail ? String(item.detail).split(' : ')[0] : `${describedOf(item)} ${nameOf(item)}${argumentsOf(item)}`).slice(0, 300);
 
 /** Whether the original leaves a proposal out: templates of the engine, closed packages, static members behind an instance or of a class far away. */
-function isLeftOut(item, kind, place, isInstance) {
+function isLeftOut(item, kind, place, isInstance, statics = NO_STATICS, excluded = []) {
   if (kind === 'Snippet') return true;
+  if (excluded.length && TYPES.has(kind) && isExcluded(String(item.detail ?? ''), excluded)) return true;
   if (TYPES.has(kind) || kind === 'Module') { const holder = kind === 'Module' ? nameOf(item) : /^[\p{L}\p{N}_$.]+$/u.test(item.detail ?? '') && item.detail.includes('.') ? item.detail.slice(0, item.detail.lastIndexOf('.')) : describedOf(item); return CLOSED.test(holder); }
   // Static members that are not imported have the package of their class with them; the original names them on the second Ctrl+Space. Behind the dot
   // of a class that is not imported they are meant. Behind a variable that is only being declared, as in `int count.c`, the engine lists them too.
-  if ((place.kind === 'code' || place.kind === 'member' && /^[^\p{Lu}]/u.test(place.receiver ?? '')) && ['Method', 'Field', 'Constant', 'EnumMember'].includes(kind) && /^\p{Ll}[\p{L}\p{N}_$]*\.[\p{L}\p{N}_$.]+\.[\p{L}\p{N}_$]+(?:\(| :)/u.test(item.detail ?? '')) return true;
+  if ((place.kind === 'code' || place.kind === 'member' && /^[^\p{Lu}]/u.test(place.receiver ?? '')) && ['Method', 'Field', 'Constant', 'EnumMember'].includes(kind) && /^\p{Ll}[\p{L}\p{N}_$]*\.[\p{L}\p{N}_$.]+\.[\p{L}\p{N}_$]+(?:\(| :)/u.test(item.detail ?? '')) {
+    // Those of the list in Editor | General | Auto Import come at once.
+    const member = item.detail.split(/\(| :/u, 1)[0]; return place.kind !== 'code' || !isShownStatic(member, statics) || isExcluded(member, excluded);
+  }
   return isInstance && place.kind === 'member' && STATIC.test(item.sortText ?? '');
 }
 
 /** Editor | General | Code Completion: which letters have to be written as in the name, and how the list is made. */
 function completionOptions(vscode) {
-  const settings = vscode.workspace.getConfiguration('rocketbrain.editor.completion'); return { letters: settings.get('matchCase', true) === false ? 'none' : settings.get('matchCaseLetters', 'first'), isAlphabetical: settings.get('sortAlphabetically', false) === true, brackets: settings.get('insertParentheses', true) !== false };
+  const settings = vscode.workspace.getConfiguration('rocketbrain.editor.completion'); return { statics: staticMembers(vscode.workspace.getConfiguration('rocketbrain.java')?.get?.('staticImport.favorites')), excluded: excludedNames(vscode), letters: settings.get('matchCase', true) === false ? 'none' : settings.get('matchCaseLetters', 'first'), isAlphabetical: settings.get('sortAlphabetically', false) === true, brackets: settings.get('insertParentheses', true) !== false };
 }
 /** Whether a name fits the letters that were typed: one that begins with the first letter has it as it is written, or all of them are. */
 function fitsCase(name, prefix, letters) {
@@ -65,7 +71,7 @@ function shortenName(vscode, document, item, { outer, start }) {
  * The list of the engine at a place, changed where it stands. `recent` holds the keys of what was chosen, the last one first. `more`: rows of our
  * own for the place (chained-completion.js), which come as they are.
  */
-function shapeCompletions(vscode, document, position, result, { recent = [], letters = 'first', isAlphabetical = false, brackets = true, more = [] } = {}) {
+function shapeCompletions(vscode, document, position, result, { recent = [], letters = 'first', isAlphabetical = false, brackets = true, more = [], statics = NO_STATICS, excluded = [] } = {}) {
   const items = Array.isArray(result) ? result : result?.items, text = document.getText(); if (!Array.isArray(items) || text.length > LONGEST) return result;
   const offset = document.offsetAt(position), place = completionPlace(text, offset); let end = offset; while (isWord(text[end])) end++;
   // Letters that were typed since the engine was asked stand behind the caret here. They are no part of a range: the window adds what came since
@@ -77,7 +83,7 @@ function shapeCompletions(vscode, document, position, result, { recent = [], let
   const classOf = place.kind === 'new' || site ? anonymousClasses(text, place.start, rest, site || undefined) : undefined;
   const isInstance = place.kind === 'member' && items.some(item => OF_INSTANCE.test(item.sortText ?? '')), kept = [], seen = new Set(), outer = ['import', 'member'].includes(place.kind) ? outerOf(text, place.start) : '', isInside = item => outer !== '' && kindOf(item) === 'Module' && nameOf(item).startsWith(outer);
   for (const item of items) {
-    const kind = kindOf(item), key = `${nameOf(item)}${argumentsOf(item)}#${TYPES.has(kind) ? item.detail ?? describedOf(item) : kind === 'Keyword' ? '' : item.detail ?? ''}`; if (isLeftOut(item, kind, place, isInstance) || seen.has(key) || !fitsCase(isInside(item) ? nameOf(item).slice(outer.length) : nameOf(item), place.prefix, letters)) continue; seen.add(key); kept.push(item);
+    const kind = kindOf(item), key = `${nameOf(item)}${argumentsOf(item)}#${TYPES.has(kind) ? item.detail ?? describedOf(item) : kind === 'Keyword' ? '' : item.detail ?? ''}`; if (isLeftOut(item, kind, place, isInstance, statics, excluded) || seen.has(key) || !fitsCase(isInside(item) ? nameOf(item).slice(outer.length) : nameOf(item), place.prefix, letters)) continue; seen.add(key); kept.push(item);
   }
   // Java has no word to add in a string or a comment, which Enter would write there.
   const start = document.positionAt(place.start);

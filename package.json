@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.558.163",
+  "version": "0.559.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -5246,14 +5246,41 @@
         "rocketbrain.java.staticImport.favorites": {
           "type": "array",
           "items": { "type": "string", "maxLength": 512 },
-          "maxItems": 32,
-          "default": ["java.lang.Math.*", "java.lang.StrictMath.*", "java.lang.Integer.MAX_VALUE", "java.util.Collections.*", "org.junit.Assert.*", "org.junit.jupiter.api.Assertions.*", "org.testng.Assert.*"],
-          "description": "Static methods and fields JDT may suggest. Use a qualified member or a wildcard on a declaring type. Reviewed imports add the specific member."
+          "maxItems": 200,
+          "default": [],
+          "description": "Classes, or members of a class, whose static members completion offers without an import. An entry that begins with - is left out."
         },
         "rocketbrain.java.autoImport.tooltipClasses": {
           "type": "boolean",
           "default": true,
           "description": "Show the auto-import hint above a class name that can be imported."
+        },
+        "rocketbrain.java.autoImport.tooltipStatics": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the auto-import hint above the name of a static method or field that can be imported."
+        },
+        "rocketbrain.java.autoImport.insertOnPaste": {
+          "type": "string",
+          "enum": ["always", "never", "ask"],
+          "default": "always",
+          "description": "Whether Java code that was copied in the editor brings its imports along when it is pasted into another file."
+        },
+        "rocketbrain.java.autoImport.unambiguous": {
+          "type": "boolean",
+          "default": false,
+          "description": "While editing Java, import a class as soon as only one has the name."
+        },
+        "rocketbrain.java.autoImport.optimize": {
+          "type": "boolean",
+          "default": false,
+          "description": "While editing Java, remove imports that nothing needs any more, and lay out the others."
+        },
+        "rocketbrain.java.autoImport.exclude": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 512 },
+          "default": [],
+          "description": "Classes, packages and members that completion and imports leave out. A * stands for anything. The entries of the workspace count with those of the user."
         },
         "rocketbrain.java.extractInterface.replaceUsages": {
           "type": "boolean",

@@ -156,7 +156,7 @@ async function startEngine({ start = true, parts = [], stands = {}, prepare, con
   const editor = createEditor(); prepare?.(editor);
   const { library, engine, wire, settle, client, end } = connectEngine(editor.vscode, options), given = {};
   const disposable = () => ({ dispose() {}, refresh() {}, async stop() {}, async stopSessions() {}, hasActiveSessions: () => false, hasActiveRunsOrTasks: () => false });
-  const own = file => require(`../../src/java/${file}`), real = ['engine-client', 'engine-actions', 'startup', 'project-analysis-core', 'definition-feedback', 'navigation-symbols', 'static-import-members', 'forgotten-usages', 'usage-target', 'extraction-actions', 'processor-start', 'rename-guard', 'open-file-problems', 'processor-failure'];
+  const own = file => require(`../../src/java/${file}`), real = ['engine-client', 'engine-actions', 'startup', 'project-analysis-core', 'definition-feedback', 'navigation-symbols', 'static-import-members', 'forgotten-usages', 'usage-target', 'extraction-actions', 'processor-start', 'rename-guard', 'open-file-problems', 'processor-failure', 'auto-import'];
   const imports = new Map([['node:path', path], ['node:fs', fs], ['node:fs/promises', fs.promises], ['node:crypto', require('node:crypto')], ['node:worker_threads', {}], ...real.map(name => [`./${name}`, own(name)]),
     ['../project-files-vscode', require('../../src/project-files-vscode')], ['../workspace-mode', { isRocketbrainDesktop: () => false }],
     ['../project-model-changes', require('../../src/project-model-changes')], ['./bundled-engine', { bundledEngine: () => undefined }],

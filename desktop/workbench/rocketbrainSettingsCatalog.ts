@@ -113,6 +113,8 @@ export interface SettingField {
 	csvFormats?: boolean;
 	// The patterns of User Parameters, drawn by rocketbrainUserParameters.ts.
 	userParameters?: boolean;
+	// The names of Exclude from auto-import and completion, drawn by rocketbrainImportHint.ts.
+	excludedNames?: boolean;
 	// The original's name has no colon after it (Postfix Completion: Expand templates with).
 	unpunctuated?: boolean;
 	// A Reset link after the value puts this value back (Query Files and Consoles: Default file name, Template).
@@ -582,23 +584,24 @@ const autoImportFields = (): SettingField[] => {
 			help: 'Add an import as soon as a name has only one possible source, without asking', ...java }),
 		row(javaGroup, 'tooltipFor', 'Show auto-import tooltip for:', true, { kind: 'caption', ...java }),
 		{ key: 'rocketbrain.java.autoImport.tooltipClasses', label: 'Classes', kind: 'checkbox', source: 'application', section: javaGroup, inline: true, description: '', ...java },
-		row(javaGroup, 'tooltipStatics', 'Static methods and fields', true, { inline: true, ...java }),
+		{ key: 'rocketbrain.java.autoImport.tooltipStatics', label: 'Static methods and fields', kind: 'checkbox', source: 'application', section: javaGroup, inline: true, description: '', ...java },
 		// The list sits 35 px under the line of boxes, 2 px lower than a list under a check box.
-		row(javaGroup, 'insertOnPaste', 'Insert imports on paste:', 'always', { kind: 'select', spaceBefore: 2, ...java,
-			options: [{ value: 'always', label: 'Always' }, { value: 'never', label: 'Never' }, { value: 'ask', label: 'Ask' }] }),
-		row(javaGroup, 'javaOnTheFly', 'Add unambiguous imports on the fly', false, { ...java,
-			help: 'Add an import as soon as a class name has only one possible source, without asking' }),
-		row(javaGroup, 'javaOptimize', 'Optimize imports on the fly', false, { ...java,
-			help: 'Remove unused imports and reorder the rest while you edit' }),
+		{ key: 'rocketbrain.java.autoImport.insertOnPaste', label: 'Insert imports on paste:', kind: 'select', source: 'application', section: javaGroup, description: '', spaceBefore: 2, ...java,
+			options: [{ value: 'always', label: 'Always' }, { value: 'never', label: 'Never' }, { value: 'ask', label: 'Ask' }] },
+		{ key: 'rocketbrain.java.autoImport.unambiguous', label: 'Add unambiguous imports on the fly', kind: 'checkbox', source: 'application', section: javaGroup, description: '', ...java,
+			help: 'Add an import as soon as a class name has only one possible source, without asking' },
+		{ key: 'rocketbrain.java.autoImport.optimize', label: 'Optimize imports on the fly', kind: 'checkbox', source: 'application', section: javaGroup, description: '', ...java,
+			help: 'Remove unused imports and reorder the rest while you edit' },
 		row(javaGroup, 'staticCaption', 'Include auto-import of static members in completion:', true, { kind: 'caption', ...java }),
 		{ key: 'rocketbrain.java.staticImport.favorites', label: 'Static members in completion', kind: 'list', source: 'application',
 			section: javaGroup, bare: true, editable: true, height: 115, tools, ...java,
+			emptyText: 'Classes, or single members of a class, that completion offers and imports',
 			description: 'Static methods and fields the Java engine offers in completion and imports when one is chosen.' },
-		row(javaGroup, 'staticNote', 'A class name offers all its static members, and a member name only that one, for example java.util.Objects or java.util.Objects.requireNonNull.', true,
+		row(javaGroup, 'staticNote', 'A class name offers all its static members, and a member name only that one, for example java.util.Objects or java.util.Objects.requireNonNull. A name after a minus sign is left out.', true,
 			{ kind: 'caption', comment: true, ...java }),
 		// The originals keep the second list's caption 7 px further from the comment above it, and Kotlin 2 px further.
 		row(javaGroup, 'excludeCaption', 'Exclude from auto-import and completion:', true, { kind: 'caption', spaceBefore: 7, ...java }),
-		row(javaGroup, 'excludeList', 'Excluded from auto-import and completion', '', { kind: 'list', bare: true, height: 115, tools, ...java }),
+		{ key: 'rocketbrain.java.autoImport.exclude', label: 'Excluded from auto-import and completion', kind: 'list', source: 'application', section: javaGroup, bare: true, excludedNames: true, height: 115, description: '', ...java },
 		row(javaGroup, 'excludeNote', 'End a class or package name with * to leave out everything in it', true, { kind: 'caption', comment: true,
 			...java }),
 		row('Kotlin', 'kotlinOnTheFly', 'Add unambiguous imports on the fly', false, { sectionGap: 32, ...java }),

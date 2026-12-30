@@ -39,7 +39,7 @@ public final class Inspector {
   private static final class Owners { final Report report; final CompilationUnit unit; final Map<ASTNode, Integer> known = new HashMap<>(); Owners(Report report) { this.report = report; unit = report.unit; } }
 
   private final List<Module> modules = new ArrayList<>(); private final Set<String> on = new HashSet<>(), mentioned = new HashSet<>(); private final List<Path> texts = new ArrayList<>(); private final Map<String, String> options = new HashMap<>(), importStyle = new HashMap<>(), names = new HashMap<>();
-  private final Map<Integer, List<Report.Problem>> found = new HashMap<>(); private final Map<Integer, Source> sources = new HashMap<>(); private final Usage usage = new Usage(); private PrintWriter out; private final Map<Integer, List<Report.Problem>> waiting = new HashMap<>(); private int owners, done, total, place; private boolean isType, isImport, isChain; private String answer;
+  private final Map<Integer, List<Report.Problem>> found = new HashMap<>(); private final Map<Integer, Source> sources = new HashMap<>(); private final Usage usage = new Usage(); private PrintWriter out; private final Map<Integer, List<Report.Problem>> waiting = new HashMap<>(); private int owners, done, total, place; private boolean isType, isImport, isChain, isStatic; private String answer;
 
   public static void main(String[] args) throws Exception { if (args[0].equals("live")) live(); else new Inspector().run(Path.of(args[0])); }
   private static String plain(String text) { return text.replace("\\", "\\\\").replace("\t", "\\t").replace("\r", "\\r").replace("\n", "\\n"); }
@@ -64,7 +64,7 @@ public final class Inspector {
         case "sources": now.sources.add(part[1]); break;
         case "classpath": now.classpath.add(part[1]); break;
         case "root": now.roots.add(Path.of(part[1])); break;
-        case "offer": place = Integer.parseInt(part[2]); isType = part.length > 3 && part[3].equals("types"); isImport = part.length > 3 && part[3].equals("imports"); isChain = part.length > 3 && part[3].equals("chains"); break;
+        case "offer": place = Integer.parseInt(part[2]); isType = part.length > 3 && part[3].equals("types"); isImport = part.length > 3 && part[3].equals("imports"); isChain = part.length > 3 && part[3].equals("chains"); isStatic = part.length > 3 && part[3].equals("statics"); break;
         case "unsaved": sources.get(Integer.parseInt(part[1])).text = spoken(part[2]); break;
         case "file": { Source s = new Source(); s.number = Integer.parseInt(part[1]); s.path = Path.of(part[2]); s.wanted = part[3].equals("1"); s.level = now.level; now.files.add(s); sources.put(s.number, s); break; }
         default: break;
@@ -96,10 +96,10 @@ public final class Inspector {
   private static void live() throws Exception {
     BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)); PrintWriter out = new PrintWriter(new OutputStreamWriter(new FileOutputStream(FileDescriptor.out), StandardCharsets.UTF_8)); System.setOut(new PrintStream(OutputStream.nullOutputStream())); Words words = new Words(out); List<String> lines = new ArrayList<>();
     // A chain of some thousand calls needs a deep stack.
-    java.util.function.Function<String, ExecutorService> thread = name -> Executors.newSingleThreadExecutor(work -> { Thread own = new Thread(null, work, name, 64L << 20); own.setDaemon(true); return own; }); ExecutorService turns = thread.apply("inspections"), questions = thread.apply("questions");
+    java.util.function.Function<String, ExecutorService> thread = name -> Executors.newSingleThreadExecutor(work -> { Thread own = new Thread(null, work, name, 64L << 20); own.setDaemon(true); return own; }); ExecutorService turns = thread.apply("inspections"), questions = thread.apply("questions"), members = thread.apply("members");
     for (String line = in.readLine(); line != null; line = in.readLine()) {
       if (!line.equals("go")) { lines.add(line); continue; }
-      List<String> asked = lines; lines = new ArrayList<>(); if (asked.stream().anyMatch(item -> item.startsWith("offer\t"))) { questions.submit(() -> offers(asked, out)); continue; }
+      List<String> asked = lines; lines = new ArrayList<>(); if (asked.stream().anyMatch(item -> item.startsWith("offer\t"))) { (asked.stream().anyMatch(item -> item.startsWith("offer\t") && item.endsWith("\tstatics")) ? members : questions).submit(() -> offers(asked, out)); continue; }
       turns.submit(() -> {
         Inspector one = new Inspector(); one.out = out; try { one.read(asked); one.single(words); } catch (Exception | StackOverflowError e) { out.println("failed\t" + plain(String.valueOf(e))); if (System.getProperty("rocketbrain.trace") != null) e.printStackTrace(); }
         out.println("end"); out.flush();
@@ -117,6 +117,8 @@ public final class Inspector {
       Inspector one = new Inspector(); one.read(asked); Module m = one.modules.stream().filter(item -> !item.files.isEmpty()).findFirst().orElseThrow(); Source s = m.files.get(0); CompilationUnit unit; boolean isWhole = true;
       // The compiler tells only so many problems of a file, and each import that leads nowhere is one.
       if (one.isImport) one.options.put(JavaCore.COMPILER_PB_MAX_PER_UNIT, "100000");
+      // The libraries take a while the first time, so these questions have a thread of their own, and the file is read for them alone.
+      if (one.isStatic) { for (String line : StaticMembers.at(one.unit(m, s, read(s)), one.place, m.system, m.classpath, m.sources, () -> one.parser(m, false))) answer.append(line).append('\n'); out.print(answer.append("offered\n")); out.flush(); return; }
       try { unit = one.unit(m, s); } catch (RuntimeException | StackOverflowError e) { if (!one.isImport) throw e; isWhole = false; unit = one.unit(m, s, ImportFacts.withoutCode(one.tree(m, s), read(s))); }
       Report report = new Report(unit, read(s), s.level, Set.of()); report.importStyle = one.importStyle;
       if (one.isType) for (Types.Shown item : Types.at(unit, read(s), one.place)) answer.append("type\t").append(item.start()).append('\t').append(item.end()).append('\t').append(plain(item.type())).append('\n');

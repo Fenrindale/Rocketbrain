@@ -542,7 +542,7 @@ test('Auto Import places its groups, the Java line of boxes, the two lists and t
     'With auto-import tooltip': 351.5, 'Unambiguous imports on the fly': 380.5, '## Java': 429.5, 'Show auto-import tooltip for:': 458.5,
     Classes: 458.5, 'Static methods and fields': 458.5, 'Insert imports on paste:': 493.5,
     'Include auto-import of static members in completion:': 585.5, 'table top': 601, 'table bottom': 716,
-    'A class name offers all its static members, and a member name only that one, for example java.util.Objects or java.util.Objects.requireNonNull.': 738,
+    'A class name offers all its static members, and a member name only that one, for example java.util.Objects or java.util.Objects.requireNonNull. A name after a minus sign is left out.': 738,
     'Exclude from auto-import and completion:': 775.5, 'End a class or package name with * to leave out everything in it': 920.5,
     '## Kotlin': 970.5, 'Add unambiguous imports on the fly': 999.5, 'Optimize imports on the fly': 1028.5, '## Ktor': 1077.5,
     'Add imports for Ktor modules automatically': 1106.5,

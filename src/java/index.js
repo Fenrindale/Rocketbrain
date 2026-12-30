@@ -48,6 +48,8 @@ const { formatJavaNavigationTrace } = require('./navigation-diagnostics');
 const { createProjectAnalysisMonitor } = require('./project-analysis-core');
 const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require('./second-basic-completion');
 const { ownImportsOf, registerOptimizeImports } = require('./optimize-imports-vscode');
+const { engineFilters, engineStatics, staticMembers } = require('./auto-import');
+const { excludedNames, registerAutoImport } = require('./auto-import-vscode');
 const { jdtCommand, markJdtCompletions, resolveJdtCompletion,
   runOriginalCompletionCommand, showParametersLater, bracketsLater } = require('./jdt-completion-acceptance');
 const { asksForCommands } = require('./command-completion-vscode');
@@ -731,7 +733,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         gradleDistribution:config.get('gradleDistribution','wrapper'),gradleJavaHome,
         gradleUserHome:config.get('gradleUserHome',''),
         mavenUserSettings:importer?.userSettings,extractInterfaceReplaceUsages,gradleAnnotationProcessing:launch.annotationProcessing.gradle,
-        favoriteStaticMembers:config.get('staticImport.favorites'),includeSourceMethodDeclarations:desktop });
+        favoriteStaticMembers:engineStatics(staticMembers(config.get('staticImport.favorites'))),includeSourceMethodDeclarations:desktop,...(desktop && {filteredTypes:engineFilters(excludedNames(vscode))}) });
       // The libraries of IntelliJ IDEA module files, for folders of sources (docs/desktop-03950-iml-libraries.md).
       const references = imlReferences();
       if (references) settings.java.project = { ...settings.java.project, referencedLibraries: references };
@@ -1681,7 +1683,12 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   if (desktop) subscriptions.push(registerOptimizeImports(vscode));
   // The auto-import hint over a class name the engine cannot resolve; the workbench draws it.
   try {
-    subscriptions.push(require('./import-hint-vscode').registerImportHint(vscode,{java:api}));
+    const importHint=require('./import-hint-vscode').registerImportHint(vscode,{java:api});subscriptions.push(importHint);
+  if(desktop)subscriptions.push(registerAutoImport(vscode,{hint:importHint}),vscode.workspace.onDidChangeConfiguration(event=>{
+    // What is left out of completion and imports counts at once.
+    if(!event.affectsConfiguration('rocketbrain.java.autoImport.exclude')||!client?.isRunning()||!lastSettings)return;
+    const {completion}=lastSettings.java;void Promise.resolve(tellSettings({java:{...lastSettings.java,completion:{...completion,filteredTypes:engineFilters(excludedNames(vscode))}}})).catch(error=>output.appendLine(error.message));
+  }));
   } catch (error) {
     output.appendLine(`Import hint unavailable: ${error.message}`);
   }

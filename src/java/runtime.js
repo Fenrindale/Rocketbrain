@@ -210,8 +210,8 @@ function serverSettings(projectJdks = [], options = {}) {
   const {profile,...nullAnalysis}=resolveNullChecks(options.nullChecks);
   const favorites=options.favoriteStaticMembers;
   const qualifiedMember=/^(?:[\p{L}_$][\p{L}\p{N}_$]*\.){2,}(?:[\p{L}_$][\p{L}\p{N}_$]*|\*)$/u;
-  if(favorites!==undefined&&(!Array.isArray(favorites)||favorites.length>32||favorites.some(value=>typeof value!=='string'||value.length>512||!qualifiedMember.test(value))))
-    throw Error('Java static import favorites require at most 32 qualified member names or declaring-type wildcards.');
+  if(favorites!==undefined&&(!Array.isArray(favorites)||favorites.length>200||favorites.some(value=>typeof value!=='string'||value.length>512||!qualifiedMember.test(value))))
+    throw Error('Java static import favorites require at most 200 qualified member names or declaring-type wildcards.');
   return {
     java: {
       // Initial trusted import remains enabled; later build-file changes require
@@ -222,7 +222,7 @@ function serverSettings(projectJdks = [], options = {}) {
       autobuild: { enabled: true },
       // The brackets of a call stay empty with the caret in them, as in IntelliJ IDEA (docs/desktop-04870-breakpoint-popup.md).
       // All results: a list that is cut at fifty has no keywords and no classes.
-      completion: { enabled: true, guessMethodArguments: 'off', maxResults: 0, ...(favorites!==undefined?{favoriteStaticMembers:[...new Set(favorites)]}:{}) },
+      completion: { enabled: true, guessMethodArguments: 'off', maxResults: 0, ...(favorites!==undefined?{favoriteStaticMembers:[...new Set(favorites)]}:{}), ...(options.filteredTypes ? { filteredTypes: options.filteredTypes } : {}) },
       ...(options.includeSourceMethodDeclarations === true && { symbols: { includeSourceMethodDeclarations: true } }),
       signatureHelp: { enabled: true },
       inlayHints: { parameterNames: { enabled: 'all' }, variableTypes: { enabled: true }, parameterTypes: { enabled: true } },

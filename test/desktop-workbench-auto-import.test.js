@@ -8,17 +8,18 @@ const test = require('node:test');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
 const favorites = ['java.lang.Math.*', 'org.junit.jupiter.api.Assertions.*'];
-const open = async mode => {
+const open = async (mode, options = { page: 'editor-auto-import' }) => {
   const writes = [], values = new Map();
   const defaults = new Map([['javascript.suggest.autoImports', true], ['typescript.suggest.autoImports', true],
-    ['rocketbrain.java.staticImport.favorites', favorites], ['rocketbrain.java.autoImport.tooltipClasses', true]]);
+    ['rocketbrain.java.staticImport.favorites', favorites], ['rocketbrain.java.autoImport.tooltipClasses', true], ['rocketbrain.java.autoImport.tooltipStatics', true],
+    ['rocketbrain.java.autoImport.insertOnPaste', 'always'], ['rocketbrain.java.autoImport.unambiguous', false], ['rocketbrain.java.autoImport.optimize', false], ['rocketbrain.java.autoImport.exclude', []]]);
   const configurationService = {
     keys: () => ({ default: [...defaults.keys()] }),
     inspect: key => ({ defaultValue: defaults.get(key), userValue: values.get(key) }),
     async updateValue(key, value, ...rest) { writes.push([key, value, ...rest]); values.set(key, value); },
   };
   const workbench = createWorkbench(mode, false, 1, [], { configurationService });
-  const show = () => workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'editor-auto-import' });
+  const show = () => workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', options);
   await show();
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const all = () => descendants(workbench.root.querySelector('.rb-settings-backdrop').children[0]);
@@ -42,8 +43,8 @@ test('Auto Import has the groups of each original, with the recorded marks', asy
   assert.deepEqual(java.headings(), ['XML', 'TypeScript / JavaScript', 'Java', 'Kotlin', 'Ktor']);
   for (const [label, checked, disabled] of [['Show auto-import tooltip', true, true], ['Add JavaScript imports automatically', true, false],
     ['Add TypeScript imports automatically', true, false], ['On code completion', true, true], ['Unambiguous imports on the fly', false, true],
-    ['Classes', true, false], ['Static methods and fields', true, true], ['Add unambiguous imports on the fly', false, true],
-    ['Optimize imports on the fly', false, true], ['Add imports for Ktor modules automatically', false, true]]) {
+    ['Classes', true, false], ['Static methods and fields', true, false], ['Add unambiguous imports on the fly', false, false],
+    ['Optimize imports on the fly', false, false], ['Add imports for Ktor modules automatically', false, true]]) {
     assert.equal(java.control(label).checked, checked, label);
     assert.equal(java.control(label).disabled, disabled, label);
   }
@@ -55,9 +56,9 @@ test('Auto Import has the groups of each original, with the recorded marks', asy
   assert.deepEqual(java.entries(statics), favorites.map(entry => [entry, 'false']));
   assert.equal(java.tool(statics, 'Add').disabled, false);
   assert.equal(java.tool(statics, 'Remove').disabled, true, 'nothing is selected yet');
-  // The exclusion list is empty in the original, and Rocketbrain has nothing behind it.
+  // The exclusion list is empty at first, as in the original.
   assert.deepEqual(java.entries('Excluded from auto-import and completion'), []);
-  assert.equal(java.tool('Excluded from auto-import and completion', 'Add').disabled, true);
+  assert.equal(java.tool('Excluded from auto-import and completion', 'Add').disabled, false); assert.equal(java.tool('Excluded from auto-import and completion', 'Remove').disabled, true);
 
   // DataGrip shows only the XML group (orig-dg/settings-auto-import-0252.png).
   const database = await open('datagrip');
@@ -65,6 +66,14 @@ test('Auto Import has the groups of each original, with the recorded marks', asy
   assert.equal(database.control('Show auto-import tooltip').checked, true);
   assert.equal(database.control('Add JavaScript imports automatically'), undefined);
   assert.equal(database.control(statics), undefined);
+});
+
+test('the rows of Java stage their settings, and a name that is to be left out comes in with the page', async () => {
+  const java = await open('intellij'); java.change('Static methods and fields', false); java.change('Add unambiguous imports on the fly', true); java.change('Optimize imports on the fly', true);
+  const paste = java.control('Insert imports on paste:'); assert.equal(paste.value, 'always'); paste.value = 'ask'; paste.listeners.get('change')(); await java.press('Apply');
+  assert.deepEqual(java.writes, [['rocketbrain.java.autoImport.tooltipStatics', false, 2], ['rocketbrain.java.autoImport.unambiguous', true, 2], ['rocketbrain.java.autoImport.optimize', true, 2], ['rocketbrain.java.autoImport.insertOnPaste', 'ask', 2]]);
+  const other = await open('intellij', { page: 'editor-auto-import', settingKey: 'rocketbrain.java.autoImport.exclude', added: 'java.awt' }), list = 'Excluded from auto-import and completion', names = () => other.list(list).children.map(row => [row.children[0].textContent, row.attributes.get('aria-selected')]);
+  assert.deepEqual(names(), [['java.awt', 'true']]); assert.deepEqual(other.writes, [], 'Apply keeps it, not the window'); await other.press('Apply'); assert.equal(JSON.stringify(other.writes), JSON.stringify([['rocketbrain.java.autoImport.exclude', ['java.awt'], 2]]));
 });
 
 test('the JavaScript and TypeScript boxes turn completion imports off, and their rows follow them', async () => {

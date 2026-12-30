@@ -9,8 +9,10 @@ const { protocolRange } = require('./format-edits');
 const { javaFile } = require('./java-syntax');
 const { placeNames } = require('./quick-definition-vscode');
 const { hearDisk, isWithin } = require('../disk-events');
+const { excludable, isExcluded } = require('./auto-import');
+const { addedImports, excludedNames } = require('./auto-import-vscode');
 
-const UNDEFINED_TYPE = '16777218';
+const UNDEFINED_TYPE = '16777218', UNDEFINED_NAME = '570425394', UNRESOLVED_VARIABLE = '33554515', UNDEFINED_METHOD = '67108964';
 const candidatesId = 'rocketbrain.java.importHint.candidates', applyId = 'rocketbrain.java.importHint.apply', placesId = 'rocketbrain.java.importHint.places';
 const changedId = 'rocketbrain.desktop.importHint.refresh';
 // Packages of the JDK's own inside, which a project does not import.
@@ -18,7 +20,16 @@ const internal = /^(?:sun|com\.sun|jdk)\./u;
 const identifier = /^[\p{L}_$][\p{L}\p{N}_$]*$/u;
 const qualified = value => typeof value === 'string' && value.length < 1024 && value.split('.').length > 1 && value.split('.').every(part => identifier.test(part));
 const importTitle = /^Import ['‘]([^'’]+)['’] \(([^)]+)\)$/u;
-const notResolved = /^(\S+) cannot be resolved to a type$/u;
+const notResolved = /^(\S+) cannot be resolved to a type$/u, notNamed = /^(\S+) cannot be resolved(?: to a variable)?$/u, notCalled = /^The method ([^\s(]+)\([^\n]*\) is undefined for the type /u;
+const STATICS = 'rocketbrain.java.statics';
+
+/** What an unknown name can be: a class, also one that a dot follows, a static method or a static field. undefined for other problems. */
+function kindOf(code, message, name, before, after) {
+  if (code === UNDEFINED_TYPE) return notResolved.exec(message)?.[1] === name ? 'class' : undefined;
+  if (/\.\s*$/u.test(before)) return undefined;
+  if (code === UNDEFINED_METHOD) return notCalled.exec(message)?.[1] === name ? 'method' : undefined;
+  return (code === UNDEFINED_NAME || code === UNRESOLVED_VARIABLE) && notNamed.exec(message)?.[1] === name ? /^\s*\./u.test(after) ? 'class' : 'constant' : undefined;
+}
 
 /** The order of the candidates: the file's own package, java.lang, java.util, the other java packages, javax, then the rest; by name within. */
 function rankCandidates(names, ownPackage = '') {
@@ -89,17 +100,20 @@ function registerImportHint(vscode, { java, most = 8, settles = 3000, keeps = 30
   const files = new Map();
   let disposed = false, movedAt = -Infinity, lastState;
   const code = diagnostic => String(diagnostic.code?.value ?? diagnostic.code);
-  // The engine's "cannot be resolved to a type" problems whose words still stand where it found them.
-  const unresolved = (document, lines) => vscode.languages.getDiagnostics(document.uri).filter(diagnostic => {
-    const { start, end } = diagnostic.range;
-    if (diagnostic.source !== 'Java' || diagnostic.severity !== vscode.DiagnosticSeverity.Error || code(diagnostic) !== UNDEFINED_TYPE || start.line !== end.line) return false;
-    if (lines && (start.line < lines[0] || start.line > lines[1])) return false;
-    return notResolved.exec(String(diagnostic.message))?.[1] === document.getText(diagnostic.range);
-  });
+  // The engine's problems with unknown names whose words still stand where it found them.
+  const whatIs = (document, diagnostic) => {
+    const { start, end } = diagnostic.range; if (diagnostic.source !== 'Java' || diagnostic.severity !== vscode.DiagnosticSeverity.Error || start.line !== end.line) return undefined;
+    const beside = (from, to) => document.getText(new vscode.Range(start.line, from, start.line, to));
+    return kindOf(code(diagnostic), String(diagnostic.message), document.getText(diagnostic.range), code(diagnostic) === UNDEFINED_TYPE ? '' : beside(0, start.character), code(diagnostic) === UNDEFINED_TYPE ? '' : beside(end.character, end.character + 200));
+  };
+  const unresolved = (document, lines, kinds = ['class', 'method', 'constant']) => vscode.languages.getDiagnostics(document.uri).filter(({ range: { start } }) => !lines || start.line >= lines[0] && start.line <= lines[1]).filter(diagnostic => kinds.includes(whatIs(document, diagnostic)));
   const actionsAt = (uri, range, resolve) => vscode.commands.executeCommand('vscode.executeCodeActionProvider', uri, range,
     vscode.CodeActionKind.QuickFix.value, ...resolve ? [resolve] : []);
-  // The engine alone is asked: the actions of all others are worked out for nothing.
-  async function importsAt(opened, diagnostic, name, ownPackage) {
+  // The engine alone is asked: the actions of all others are worked out for nothing. For static members it knows only those of a few classes, so the inspector looks.
+  async function importsAt(opened, diagnostic, name, ownPackage, kind) {
+    if (kind !== 'class') {
+      const found = await vscode.commands.executeCommand(STATICS, opened.uri, opened.getText(), opened.offsetAt(diagnostic.range.start)); return (Array.isArray(found) ? found : []).filter(([what, owner]) => what === kind && qualified(`${owner}.${name}`) && !internal.test(owner)).map(([, owner]) => `${owner}.${name}`);
+    }
     if (!java?.typeImportActions) return importCandidates(await actionsAt(opened.uri, diagnostic.range), name, ownPackage);
     const { state = 'running' } = java.getState?.() ?? {}, range = protocolRange(diagnostic.range); if (state !== 'running') return [];
     return importCandidates(await java.typeImportActions({ uri: opened.uri.toString() }, range, { range, severity: 1, code: code(diagnostic), source: 'Java', message: diagnostic.message }), name, ownPackage);
@@ -123,13 +137,13 @@ function registerImportHint(vscode, { java, most = 8, settles = 3000, keeps = 30
     files.delete(uri); files.set(uri, known); if (files.size > FILES) files.delete(files.keys().next().value);
     return known;
   }
-  function classesFor(opened, diagnostic, name, ownPackage) {
+  function classesFor(opened, diagnostic, name, ownPackage, kind) {
     const { start } = diagnostic.range, { names, tokens, version } = knownOf(opened, canKeep()), standing = tokens && standingOf(tokens, opened.offsetAt(start)), now = clock();
-    const key = `${name}\n${standing ?? `${version}:${start.line}:${start.character}`}`, kept = names.get(key);
+    const key = `${kind} ${name}\n${standing ?? `${version}:${start.line}:${start.character}`}`, kept = names.get(key);
     // The engine looks at the place it was asked about in the text of the moment when it answers, and a line typed above has moved the name
     // away by then. So an answer counts for later texts only when nothing was typed before it came.
     if (kept && now - kept.asked < keeps && (kept.isSure || kept.version === version)) return kept.found;
-    const own = { asked: now, version, isSure: false, found: importsAt(opened, diagnostic, name, ownPackage) };
+    const own = { asked: now, version, isSure: false, found: importsAt(opened, diagnostic, name, ownPackage, kind) };
     if (now - movedAt < settles) return own.found;
     names.delete(key); names.set(key, own); if (names.size > NAMES) names.delete(names.keys().next().value);
     own.found.then(() => { own.isSure = opened.version === version; }, () => { if (names.get(key) === own) names.delete(key); });
@@ -142,22 +156,22 @@ function registerImportHint(vscode, { java, most = 8, settles = 3000, keeps = 30
     return found?.languageId === 'java' && !found.isClosed ? found : undefined;
   }
 
-  // { uri, lines: [first, last], caret } → { version, items }: the unresolved names on those lines that something can be imported for,
-  // with the candidates in order. Only the ones nearest the caret line are asked about.
+  // { uri, lines: [first, last], caret, kinds } → { version, items }: the unresolved names on those lines that something can be imported for,
+  // with the candidates in order. Only the ones nearest the caret line are asked about. An item without a kind is a class.
   async function candidates(request) {
     const opened = await document(request?.uri);
     if (!opened) return { version: -1, items: [] };
     const lines = Array.isArray(request.lines) && request.lines.length === 2 ? request.lines.map(Number) : undefined, caret = Number(request.caret) || 0;
-    const version = opened.version, ownPackage = packageOf(opened.getText()), items = [];
-    const near = unresolved(opened, lines).sort((a, b) => Math.abs(a.range.start.line - caret) - Math.abs(b.range.start.line - caret) ||
+    const version = opened.version, ownPackage = packageOf(opened.getText()), items = [], left = excludedNames(vscode), kinds = Array.isArray(request.kinds) ? request.kinds.flatMap(kind => kind === 'static' ? ['method', 'constant'] : [kind]) : undefined;
+    const near = unresolved(opened, lines, kinds).sort((a, b) => Math.abs(a.range.start.line - caret) - Math.abs(b.range.start.line - caret) ||
       a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character).slice(0, most);
     for (const diagnostic of near) {
-      const { start, end } = diagnostic.range, name = opened.getText(diagnostic.range);
+      const { start, end } = diagnostic.range, name = opened.getText(diagnostic.range), kind = whatIs(opened, diagnostic);
       if (!identifier.test(name)) continue;
       // Without an answer of the engine there is nothing to offer.
-      const found = await classesFor(opened, diagnostic, name, ownPackage).catch(() => []);
+      const found = (await classesFor(opened, diagnostic, name, ownPackage, kind).catch(() => [])).filter(candidate => !isExcluded(candidate, left));
       if (opened.version !== version || disposed) return { version: -1, items: [] };
-      if (found.length) items.push({ line: start.line, character: start.character, end: end.character, name, candidates: found });
+      if (found.length) items.push({ line: start.line, character: start.character, end: end.character, name, ...kind === 'class' ? {} : { kind }, candidates: found });
     }
     return { version, items: items.sort((a, b) => a.line - b.line || a.character - b.character) };
   }
@@ -182,8 +196,12 @@ function registerImportHint(vscode, { java, most = 8, settles = 3000, keeps = 30
     const opened = await document(request?.uri);
     if (!opened || !qualified(request.fqn) || internal.test(request.fqn)) return false;
     const range = new vscode.Range(Number(request.line), Number(request.character), Number(request.line), Number(request.end));
-    const name = opened.getText(range), at = request.fqn.lastIndexOf('.');
-    if (request.fqn.slice(at + 1) !== name || !unresolved(opened).some(item => item.range.isEqual(range))) return false;
+    const name = opened.getText(range), at = request.fqn.lastIndexOf('.'), problem = unresolved(opened).find(item => item.range.isEqual(range)), kind = problem && whatIs(opened, problem);
+    if (request.fqn.slice(at + 1) !== name || !problem) return false;
+    if (kind !== 'class') {
+      const { version } = opened, text = opened.getText(), edits = await addedImports(vscode, opened, text, [{ name: request.fqn, isStatic: true }]); if (!edits.length || opened.version !== version) return false;
+      const edit = new vscode.WorkspaceEdit(); for (const item of edits) edit.replace(opened.uri, new vscode.Range(opened.positionAt(item.start), opened.positionAt(item.end)), item.text); return vscode.workspace.applyEdit(edit);
+    }
     const owner = request.fqn.slice(0, at), wanted = item => {
       const match = importTitle.exec(typeof item?.title === 'string' ? item.title : '');
       return match?.[1] === name && match[2] === owner && !item.disabled;
@@ -211,4 +229,4 @@ function registerImportHint(vscode, { java, most = 8, settles = 3000, keeps = 30
   return { candidates, apply, places, dispose: () => { disposed = true; for (const item of subscriptions) item?.dispose(); files.clear(); } };
 }
 
-module.exports = { applyId, candidatesId, changedId, importCandidates, packageOf, placesId, rankCandidates, registerImportHint };
+module.exports = { STATICS, applyId, candidatesId, changedId, excludable, importCandidates, kindOf, packageOf, placesId, rankCandidates, registerImportHint };

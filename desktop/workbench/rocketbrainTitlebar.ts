@@ -149,7 +149,7 @@ import './rocketbrainTreeUndo.js';
 import './rocketbrainCodeFolds.js';
 import './rocketbrainFonts.js';
 import { connectIntentions } from './rocketbrainIntentionPopup.js';
-import { connectImportHint, importPopupsKey, type ImportHintEditor } from './rocketbrainImportHint.js';
+import { connectImportHint, createExcludedNames, excludedNamesKey, importPopupsKey, type ImportHintEditor } from './rocketbrainImportHint.js';
 import { createInspectionsPage } from './rocketbrainInspectionsPage.js';
 import { createIntentionsPage } from './rocketbrainIntentionsPage.js';
 import { createEditorBanner, setEditorInset, editorBannerHeight, gitConflictBanner, gitConflictBannerApplies, gitConflictFilesKey, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, runSqlDialectBanner, showDownloadJdkDialog, showSdkPopup, showSqlDialectsDialog, sqlDialectBanner, sqlDialectBannerApplies, sqlDialectBannerKey, sqlSchemaBanner, validSqlDialects } from './rocketbrainEditorBanner.js';
@@ -2954,7 +2954,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showSelectedChange', () => this.showSelectedChange()));
 		// The Conflicts dialog of the Git window (docs/desktop-03820-git-conflicts.md).
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resolveGitConflicts', () => this.commands.executeCommand('rocketbrain.desktop.git', 'conflicts')));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsDialog', (accessor, options?: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string; search?: string }) =>
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsDialog', (accessor, options?: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string; search?: string; added?: string }) =>
 			this.openSettingsDialog(accessor.get(IConfigurationService), accessor.get(IExtensionsWorkbenchService),
 				accessor.get(IExtensionGalleryService), accessor.get(IWorkbenchExtensionEnablementService),
 				accessor.get(IFileDialogService), accessor.get(IKeybindingService), options)));
@@ -6985,9 +6985,10 @@ class RocketbrainWorkbench {
 
 	// The auto-import hint over a Java class name the engine cannot resolve (rocketbrainImportHint.ts).
 	private connectImportHint(): void {
-		const popups = this.context.createKey<boolean>(importPopupsKey, true), key = 'rocketbrain.java.autoImport.tooltipClasses';
+		const popups = this.context.createKey<boolean>(importPopupsKey, true), key = 'rocketbrain.java.autoImport.tooltipClasses', statics = 'rocketbrain.java.autoImport.tooltipStatics';
 		const hint = connectImportHint({ root: this.root, popups: on => popups.set(on),
 			enabled: () => this.currentMode() === 'java' && this.configuration.getValue(key) !== false,
+			statics: () => this.currentMode() === 'java' && this.configuration.getValue(statics) !== false,
 			run: (command, argument) => this.commands.executeCommand(command, ...argument === undefined ? [] : [argument]).then(value => value as never, () => undefined),
 			editor: () => {
 				const control = this.editors.activeTextEditorControl as Partial<ImportHintEditor> | undefined;
@@ -6998,7 +6999,7 @@ class RocketbrainWorkbench {
 			const listener = changed?.call(this.editors, () => hint.refresh());
 			if (listener) this.disposables.add(listener);
 		}
-		const setting = this.configuration.onDidChangeConfiguration?.(event => { if (event.affectsConfiguration(key)) hint.refresh(); });
+		const setting = this.configuration.onDidChangeConfiguration?.(event => { if ([key, statics, excludedNamesKey].some(item => event.affectsConfiguration(item))) hint.refresh(); });
 		if (setting) this.disposables.add(setting);
 		// DataGrip mode has no hint.
 		const mode = this.context.onDidChangeContext?.(event => { if (event.affectsSome(new Set([modeKey]))) hint.refresh(); });
@@ -14131,7 +14132,7 @@ class RocketbrainWorkbench {
 
 	private async openSettingsDialog(configuration: IConfigurationService, extensions: IExtensionsWorkbenchService,
 		gallery: IExtensionGalleryService, enablement: IWorkbenchExtensionEnablementService,
-		fileDialog: IFileDialogService, keybindings: IKeybindingService, options: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string; search?: string } = {}): Promise<void> {
+		fileDialog: IFileDialogService, keybindings: IKeybindingService, options: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string; search?: string; added?: string } = {}): Promise<void> {
 		if (this.closeDialog || this.disposed) return;
 		const document = this.root.ownerDocument;
 		const window = document.defaultView!;
@@ -14274,7 +14275,7 @@ class RocketbrainWorkbench {
 		// Postfix Completion keeps its selected row, folded groups and tree scroll while the dialog is open.
 		const postfixState: { selected?: string; folded: Set<string>; scroll: number } = { folded: new Set(), scroll: 0 };
 		// Live Templates keeps its selected row, open groups and tree scroll the same way.
-		const liveTemplatesState: LiveTemplatesState = { open: new Set(), scroll: 0 }, userParametersState: { at?: number } = {};
+		const liveTemplatesState: LiveTemplatesState = { open: new Set(), scroll: 0 }, userParametersState: { at?: number } = {}, excludedNamesState: { at?: number; added?: string } = { added: options.added };
 		let liveTemplatesPage: ReturnType<typeof createLiveTemplates> | undefined;
 		// Query Files and Consoles: the preview follows the template as it is typed (rocketbrainTemplateField.ts).
 		const previews = new Map<string, (template: string) => void>();
@@ -16092,6 +16093,17 @@ class RocketbrainWorkbench {
 					// changed in the last).
 					if (field.lift && !fields[index + 1]?.inline) row.style.marginTop = `-${field.lift}px`;
 					continue;
+				}
+				if (field.excludedNames) {
+					// Names for the IDE and names for the project are two values of one setting (rocketbrainImportHint.ts).
+					const row = this.element('div', 'rb-settings-field'), inspected = configuration.inspect<unknown>(field.key), keyOf = (at: Target) => `${at}:${field.key}`, names = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []; row.dataset.kind = 'list';
+					const saved = (at: Target) => names(at === ConfigurationTarget.USER ? inspected?.userValue ?? inspected?.defaultValue : inspected?.workspaceValue), now = (at: Target) => { const draft = drafts.get(keyOf(at)); return draft ? names(draft.value) : saved(at); };
+					const stage = (at: Target, next: string[]) => { if (JSON.stringify(next) === JSON.stringify(saved(at))) drafts.delete(keyOf(at)); else drafts.set(keyOf(at), { field, value: (next.length ? next : undefined) as unknown as string, target: at }); };
+					const both = { value: () => ({ ide: now(ConfigurationTarget.USER), project: now(ConfigurationTarget.WORKSPACE) }), stage: (next: { ide: string[]; project: string[] }) => { stage(ConfigurationTarget.USER, next.ide); stage(ConfigurationTarget.WORKSPACE, next.project); message = ''; updateFooter(); } };
+					// What the list of classes to import wants left out comes in as a change that Apply keeps.
+					const { added } = excludedNamesState; excludedNamesState.added = undefined; if (added) { const { ide, project } = both.value(); if (!ide.includes(added)) both.stage({ ide: [...ide, added], project }); excludedNamesState.at = both.value().ide.indexOf(added); }
+					const box = createExcludedNames(this.root.ownerDocument, excludedNamesState, { label: field.label, height: field.height, usable: inspected?.policyValue === undefined, hasProject: this.workspace.getWorkspace().folders.length > 0, ...both });
+					row.append(box); container().append(row); if (field.key === options.settingKey) initialSettingFocus = box.querySelector<HTMLElement>('.rb-settings-list-items') ?? undefined; continue;
 				}
 				if (field.liveTemplates || field.externalTools || field.csvFormats || field.userParameters) {
 					// Lists that stage the whole setting (rocketbrainLiveTemplatesPage.ts, rocketbrainExternalTools.ts, rocketbrainCsvFormats.ts, rocketbrainUserParameters.ts).

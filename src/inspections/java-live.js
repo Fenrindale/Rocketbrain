@@ -12,6 +12,7 @@ const { InspectedFile, fixEdits, stateIn, suppressEdit, suppressPlaces, suppress
 const { LiveInspector, Superseded, compiledWith, inspectorEngine } = require('./java-inspector');
 const { inspections: catalog } = require('./profile');
 const { FACTS: IMPORT_FACTS } = require('../java/optimize-imports-vscode');
+const { STATICS } = require('../java/import-hint-vscode');
 const { SQL_CHECKS } = require('./sql-checks');
 const { showTypeInfo, typeInfoOffset } = require('../type-info');
 
@@ -273,6 +274,11 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
   subscriptions.push(vscode.commands.registerCommand(IMPORT_FACTS, async (uri, text) => {
     const document = vscode.workspace.textDocuments.find(item => item.uri.toString() === uri?.toString()); if (disposed || !document || vscode.workspace.isTrusted === false || typeof text !== 'string' || text.length > MOST_FILE) return undefined;
     const modules = await modulesFor(document); return Promise.resolve(live().imports?.({ path: document.uri.fsPath, text, modules })).catch(error => { note(error); return undefined; });
+  }));
+  /** The static members that the unknown name at a place could be (src/java/import-hint-vscode.js): [["method" or "constant", class]]. */
+  subscriptions.push(vscode.commands.registerCommand(STATICS, async (uri, text, at) => {
+    const document = vscode.workspace.textDocuments.find(item => item.uri.toString() === uri?.toString()); if (disposed || !document || vscode.workspace.isTrusted === false || typeof text !== 'string' || text.length > MOST_FILE || !Number.isInteger(at)) return [];
+    const modules = await modulesFor(document); return Promise.resolve(live().statics?.({ path: document.uri.fsPath, text, modules }, at)).then(found => found ?? []).catch(error => { note(error); return []; });
   }));
   /**
    * What Alt+Enter has for a place of a text that need not be the one of the document, for command completion: the repairs of the problems
