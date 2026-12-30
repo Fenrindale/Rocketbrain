@@ -779,7 +779,7 @@ export function createDialectPage(host: DialectHost, ctx: { content: HTMLElement
 			if (row.kind === 'combo') {
 				const key = at === 0 ? 'global' : 'project';
 				return { ...row, width: Math.max(80, data[key].length * 8 + 30), setting: { key, choices: [none, ...data.dialects],
-					read: () => data[key], write: choice => choice } };
+					read: () => data[key], write: (choice: string) => choice } };
 			}
 			if (row.kind !== 'table') return compact && row.kind === 'comment' ? { ...row, top: 223, width: 420 } : row;
 			const ready = selected >= 0 && !!data.rows[selected];

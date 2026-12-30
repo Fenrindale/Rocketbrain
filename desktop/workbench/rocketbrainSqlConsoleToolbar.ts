@@ -47,7 +47,7 @@ type SqlConsoleParameterRequest = { toString(): string } | {
 };
 
 export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
-	refresh(): void; showParameters(request?: SqlConsoleParameterRequest): Promise<boolean>;
+	refresh(): void; introspect(): Promise<void>; isUnread(resource?: { toString(): string }): boolean; showParameters(request?: SqlConsoleParameterRequest): Promise<boolean>;
 	chooseStatement(request?: SqlConsoleStatementRequest): Promise<number | undefined>;
 	chooseUnwrap(request?: CaretChoiceRequest): Promise<number | undefined>;
 	chooseRecentUsages(request?: CaretChoiceRequest): Promise<number | undefined>;
