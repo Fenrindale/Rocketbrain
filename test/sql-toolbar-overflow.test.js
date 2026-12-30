@@ -8,12 +8,12 @@ const path = require('node:path');
 const test = require('node:test');
 const { buildSync } = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
+const runtime = browserRuntime(), browserOnly = { skip: runtime.skip || false };
 
 const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench');
 const colors = { foreground: '#dfe1e5', 'menu-background': '#2b2d30', 'panel-border': '#43454a', 'editor-background': '#1e1f22', 'widget-border': '#43454a' };
 
 async function toolbarPage(t, width) {
-  const runtime = browserRuntime();
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } });
@@ -53,7 +53,7 @@ async function toolbarPage(t, width) {
 const consoleParts = ['Execute Ctrl+Enter', 'Explain', '|', 'Browse Query History Ctrl+Alt+E', 'View Parameters', 'Query Execution Settings', '|', 'In-Editor Results', '|',
   'Tx: Auto', '|', 'Cancel Running Statements Ctrl+F2', '|', 'Playground', 'Write, Explain, or Improve SQL with AI (Double Ctrl)'];
 
-test('a wide console toolbar shows every action and no ">"', async t => {
+test('a wide console toolbar shows every action and no ">"', browserOnly, async t => {
   const tab = await toolbarPage(t, 900);
   const wide = await tab.evaluate(() => { state.context['rocketbrain.dbFiles.managedConsoleActive'] = true; state.resource = file('/c/console.sql', 'rocketbrain-console'); bar.refresh(); return read('.rb-sql-console-toolbar'); });
   assert.deepEqual(wide.parts, [...consoleParts, '<->', '<schema>']);
@@ -61,7 +61,7 @@ test('a wide console toolbar shows every action and no ">"', async t => {
   assert.equal(wide.fits, true);
 });
 
-test('a narrow console toolbar hides its last actions behind ">" and keeps the schema at the right', async t => {
+test('a narrow console toolbar hides its last actions behind ">" and keeps the schema at the right', browserOnly, async t => {
   const tab = await toolbarPage(t, 330);
   const narrow = await tab.evaluate(() => { state.context['rocketbrain.dbFiles.managedConsoleActive'] = true; state.resource = file('/c/console.sql', 'rocketbrain-console'); bar.refresh(); return read('.rb-sql-console-toolbar'); });
   const at = narrow.parts.indexOf('More');
@@ -98,7 +98,7 @@ test('a narrow console toolbar hides its last actions behind ">" and keeps the s
   assert.equal(outside, false);
 });
 
-test('the toolbar of a file without a data source folds the same way, and widening it brings the actions back', async t => {
+test('the toolbar of a file without a data source folds the same way, and widening it brings the actions back', browserOnly, async t => {
   const tab = await toolbarPage(t, 300);
   const narrow = await tab.evaluate(async () => {
     state.context['rocketbrain.db.sqlFileToolbar'] = { '/d:/w/cte.sql': 'Generic SQL' }; state.resource = file('/D:/w/cte.sql'); bar.refresh();

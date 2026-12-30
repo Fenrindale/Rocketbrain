@@ -14,13 +14,13 @@ const { browserRuntime } = require('./helpers/browser-runtime');
 const { newBindings } = require('../desktop/keyboard-defaults.cjs');
 const { registerAttachDataSource, executeRows, EXECUTE_COMMAND, ALL } = require('../src/db/attach-data-source-vscode');
 const { registerSqlDialects, TOOLBAR_KEY, TOOLBAR_ACTIVE_KEY } = require('../src/db/sql-dialects-vscode');
+const runtime = browserRuntime(), browserOnly = { skip: runtime.skip || false };
 
 const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench');
 const colors = { foreground: '#dfe1e5', 'menu-background': '#2b2d30', 'panel-border': '#43454a', descriptionForeground: '#868a91',
   disabledForeground: '#6f737a', 'editor-background': '#1e1f22', 'widget-border': '#43454a' };
 
 async function page(t, entry) {
-  const runtime = browserRuntime();
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } });
@@ -38,7 +38,7 @@ async function page(t, entry) {
   return tab;
 }
 
-test('Execute on the toolbar of a file without a data source asks the extension, and is off in a folder that is not trusted', async t => {
+test('Execute on the toolbar of a file without a data source asks the extension, and is off in a folder that is not trusted', browserOnly, async t => {
   const tab = await page(t, 'rocketbrainSqlConsoleToolbar');
   const parts = await tab.evaluate(() => {
     const root = document.querySelector('.monaco-workbench');
@@ -64,7 +64,7 @@ test('Execute on the toolbar of a file without a data source asks the extension,
   assert.deepEqual(await tab.evaluate(() => state.errors), []);
 });
 
-test('a MariaDB row offers both schema actions and opens the second list at the caret', async t => {
+test('a MariaDB row offers both schema actions and opens the second list at the caret', browserOnly, async t => {
   const tab = await page(t, 'rocketbrainNewElement');
   const sources = [{ id: 'c', name: 'maria', engine: 'mariadb' }, { id: 'a', name: 'observe.sqlite', engine: 'sqlite' }];
   await tab.evaluate(rows => {

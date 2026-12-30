@@ -8,11 +8,11 @@ const path = require('node:path');
 const test = require('node:test');
 const { buildSync } = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
+const runtime = browserRuntime(), browserOnly = { skip: runtime.skip || false };
 
 const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench');
 
-test('the File Resolve Mode list and the Explain list keep the focus the editor group takes back', async t => {
-  const runtime = browserRuntime();
+test('the File Resolve Mode list and the Explain list keep the focus the editor group takes back', browserOnly, async t => {
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } });

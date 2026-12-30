@@ -7,12 +7,13 @@ const path = require('node:path');
 const test = require('node:test');
 const { buildSync } = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
+const runtime = browserRuntime(), browserOnly = { skip: runtime.skip || false };
 
 const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench');
 
 /** A page with the bar of a console that stands in the schema `stock`. `held` holds back the read of a schema until open(). */
 async function openConsole(t) {
-  const runtime = browserRuntime(), browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } });
   const script = buildSync({ stdin: { contents: `export * from './rocketbrainSqlConsoleToolbar'; export * from './rocketbrainEditorBanner';`, resolveDir: workbenchDir, loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'made' }).outputFiles[0].text;
   await tab.setContent(`<style>body{margin:0;font:13px "Segoe UI"}${fs.readFileSync(path.join(workbenchDir, 'rocketbrainWorkbench.css'), 'utf8')}</style>
@@ -52,7 +53,7 @@ async function openConsole(t) {
 }
 const LINE = ['Current schema is not introspected.', 'Introspect schema'];
 
-test('Introspect schema reads the schema of its console, and the line goes', async t => {
+test('Introspect schema reads the schema of its console, and the line goes', browserOnly, async t => {
   const tab = await openConsole(t), seen = await tab.evaluate(async () => {
     const { page } = window, seen = [page.line()]; page.held = true; page.press(); page.press(); await page.settle(); seen.push(page.line());
     // Another console in a schema nobody read has a button of its own.
@@ -61,7 +62,7 @@ test('Introspect schema reads the schema of its console, and the line goes', asy
   assert.deepEqual(seen, [[...LINE, false], [...LINE, true], [...LINE, false], null, [['schemaState', '/one'], ['introspectSchema', { profileId: 'source-a', schema: 'stock' }]], []]);
 });
 
-test('the line stands above the bar of the console, and the text gets its place back once the schema is read', async t => {
+test('the line stands above the bar of the console, and the text gets its place back once the schema is read', browserOnly, async t => {
   const tab = await openConsole(t), seen = await tab.evaluate(async () => {
     const { page } = window, seen = [page.places()], bar = document.querySelector('.rb-sql-console-toolbar'); page.press(); await page.settle();
     seen.push(page.places(), bar === document.querySelector('.rb-sql-console-toolbar') && bar.parentElement.className);
@@ -73,7 +74,7 @@ test('the line stands above the bar of the console, and the text gets its place 
   assert.deepEqual(seen, [unread, [null, [40, 28], [68, 372]], 'breadcrumbs-below-tabs rb-sql-console-host', unread, [null, null, [68, 372]], null]);
 });
 
-test('the color of the data source goes with the bar, and leaves the place it was in', async t => {
+test('the color of the data source goes with the bar, and leaves the place it was in', browserOnly, async t => {
   const tab = await openConsole(t), seen = await tab.evaluate(async () => {
     const { page } = window, places = page.painted.map(row => row && row.className); page.painted.length = 0; page.press(); await page.settle();
     return [places.at(-1), page.painted.at(-1).className, page.painted.at(-1) === document.querySelector('.rb-sql-console-toolbar').parentElement];
@@ -81,7 +82,7 @@ test('the color of the data source goes with the bar, and leaves the place it wa
   assert.deepEqual(seen, ['editor-container rb-editor-inset-top', 'breadcrumbs-below-tabs rb-sql-console-host', true]);
 });
 
-test('a read that failed, or a console that is not connected, leaves the line and its button', async t => {
+test('a read that failed, or a console that is not connected, leaves the line and its button', browserOnly, async t => {
   const tab = await openConsole(t), seen = await tab.evaluate(async () => {
     const { page } = window, seen = []; page.failure = 'The server does not answer.'; page.press(); await page.settle(); seen.push(page.line(), page.errors.splice(0));
     page.state = null; page.ran.length = 0; page.press(); await page.settle(); return [...seen, page.line(), page.ran, page.errors];
@@ -89,7 +90,7 @@ test('a read that failed, or a console that is not connected, leaves the line an
   assert.deepEqual(seen, [[...LINE, false], ['The server does not answer.'], [...LINE, false], [['schemaState', '/one']], []]);
 });
 
-test('the list of schemas has all that were read above the others', async t => {
+test('the list of schemas has all that were read above the others', browserOnly, async t => {
   const tab = await openConsole(t), rows = await tab.evaluate(async () => {
     const { page } = window; page.read = ['shop', 'garden']; document.querySelector('[aria-label="stock"]').click(); await page.settle();
     return [...document.querySelector('.rb-sql-console-schema-menu').children].map(row => [row.textContent, row.getAttribute('aria-checked')]);

@@ -12,6 +12,7 @@ const { buildSync } = require('esbuild');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 const { browserRuntime } = require('./helpers/browser-runtime');
 const { registerSqlDialects, shownPath, DIALOG, BANNER_KEY } = require('../src/db/sql-dialects-vscode');
+const runtime = browserRuntime(), browserOnly = { skip: runtime.skip || false };
 
 const listen = () => ({ dispose() {} });
 function editorIn(workbench, file) {
@@ -70,7 +71,6 @@ const colors = { foreground: '#dfe1e5', 'menu-background': '#2b2d30', 'panel-bor
   'editorWarning-foreground': '#f2c55c', 'dropdown-background': '#2b2d30', 'dropdown-border': '#4e5157' };
 
 async function page(t) {
-  const runtime = browserRuntime();
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } });
@@ -88,7 +88,7 @@ async function page(t) {
   return tab;
 }
 
-test('the banner puts the links after the text and the gear at the right end; the gear lists the options of the inspection', async t => {
+test('the banner puts the links after the text and the gear at the right end; the gear lists the options of the inspection', browserOnly, async t => {
   const tab = await page(t);
   const places = await tab.evaluate(() => {
     const clicks = [];
@@ -133,7 +133,7 @@ test('a row behind the gear is about the file of the banner, and the editor has 
   workbench.dispose();
 });
 
-test('SQL Dialects shows the two dialects at <None> off, the rows, and gives back only the rows whose dialect was picked again', async t => {
+test('SQL Dialects shows the two dialects at <None> off, the rows, and gives back only the rows whose dialect was picked again', browserOnly, async t => {
   const tab = await page(t);
   const dialects = ['Generic SQL', 'MySQL', 'PostgreSQL', 'SQLite'];
   const rows = [{ key: 'file:///w/cte.sql', path: '...\\cte.sql', dialect: 'Generic SQL' }, { key: 'file:///w/notes.sql', path: '...\\notes.sql', dialect: 'MySQL' }];
