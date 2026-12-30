@@ -148,7 +148,7 @@ function placeAfter(before, outer, isSqlite, isMysql = false) {
 }
 
 /** The first letters of the words of a table: rb of rel_box. */
-const initials = table => (table.match(/(?:^|_)([\p{L}])|[\p{Ll}\p{N}](\p{Lu})/gu) ?? ['t']).map(part => part.at(-1).toLowerCase()).join('') || 't';
+const initials = table => (table.match(/(?:^|_)([\p{L}])|[\p{Ll}\p{N}](\p{Lu})/gu) ?? ['t']).map(part => [...part].at(-1).toLowerCase()).join('') || 't';
 function freeAlias(table, taken) { const base = initials(table); if (!taken.has(base) && !ENDS.has(base.toUpperCase()) && !OPERATORS.has(base.toUpperCase())) return base; for (let number = 2; ; number++) if (!taken.has(`${base}${number}`)) return `${base}${number}`; }
 
 // The settings of Editor > General > Code Completion as DataGrip has them at first. The names say what is set before a name (alias, table, schema) and
@@ -379,4 +379,4 @@ function joinConditions(item, object, alias, write, there, style = STYLE) {
   return item.columns.filter(column => !column.primaryKey && !/^id$/iu.test(column.name) && object.columns?.some(other => sameName(other.name, column.name) && !other.primaryKey)).map(column => part(column.name, object.columns.find(other => sameName(other.name, column.name)).name));
 }
 
-module.exports = { PLACES, STYLE, initials, placeAfter, sqlWords, statementAround, suggestFrom, suggestSql };
+module.exports = { PLACES, STYLE, initials, freeAlias, joinConditions, levelOf, placeAfter, sqlWords, statementAround, suggestFrom, suggestSql };

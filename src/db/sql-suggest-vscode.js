@@ -1,6 +1,7 @@
 'use strict';
 
 const { STYLE, statementAround, suggestFrom, suggestSql } = require('./sql-suggest');
+const { postfixTemplates } = require('./sql-postfix');
 const { identifierFold } = require('./sql-names');
 const { analysisOf } = require('./sql-vscode');
 const { targetOf } = require('./source-contents');
@@ -62,6 +63,36 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
   const writing = new Map(), keepLater = (id, catalog) => { clearTimeout(writing.get(id)); const timer = setTimeout(() => { writing.delete(id); void structures.keep(id, catalog); }, 2000); timer.unref?.(); writing.set(id, timer); };
   /** What the settings page says, by the names of STYLE. Without a workspace, as in small tests, it is as at first. */
   const styleOf = () => { const read = vscode.workspace?.getConfiguration?.('rocketbrain.sql.completion'); return Object.fromEntries(Object.entries({ ...STYLE, sortAlphabetically: false }).map(([key, value]) => { const said = read?.get?.(key); return [key, typeof said === typeof value ? said : value]; })); };
+  function postfix(text, at, dialect, catalog, style) {
+    if (dialect !== 'sqlite' || !/\.[a-z]{0,5}$/u.test(text.slice(Math.max(0, at - 6), at))) return [];
+    const settings = vscode.workspace?.getConfiguration?.('rocketbrain.sql');
+    if (settings?.get('postfixCompletion') === false) return [];
+    const disabled = settings?.get('postfixDisabled');
+    return postfixTemplates(text, at, { dialect, catalog, style, disabled: Array.isArray(disabled) ? disabled : [] });
+  }
+  // The prefix edit targets one expression, so it cannot accompany a multi-cursor or selection edit.
+  const atCaret = (editor, document, position) => editor && editor === vscode.window.activeTextEditor &&
+    editor.document === document && !document.isClosed && editor.selections.length === 1 &&
+    editor.selection.isEmpty && editor.selection.active.isEqual(position);
+  const trigger = 'editor.action.triggerSuggest';
+  // Tab with the popup closed. Only consult the catalog of this document or its last saved structure.
+  async function expandPostfix() {
+    const editor = vscode.window.activeTextEditor, document = editor?.document;
+    if (document?.languageId !== 'sql' || editor.selections.length !== 1 || !editor.selection.isEmpty) return false;
+    const { active } = editor.selection, { version } = document, id = idOf(document);
+    const current = catalogOf(document);
+    const catalog = current ?? (structures && id ? await structures.read(id) : undefined);
+    if (!atCaret(editor, document, active) || document.version !== version || idOf(document) !== id ||
+      !current && catalogOf(document)) return false;
+    const dialect = catalog?.dialect ?? dialectOf(document);
+    const found = postfix(document.getText(), document.offsetAt(active), dialect, catalog, styleOf()).find(row => row.key === row.prefix);
+    if (!found) return false;
+    const applied = await editor.insertSnippet(new vscode.SnippetString(found.body), new vscode.Range(document.positionAt(found.start), active));
+    if (applied && found.suggest && vscode.window.activeTextEditor === editor && editor.document === document) {
+      try { await vscode.commands.executeCommand(trigger); } catch { /* The snippet was already applied. */ }
+    }
+    return applied;
+  }
   // The place where Ctrl+Space was pressed in the open list. Its list has the tables of every schema until another one is asked for.
   let wide; const wordStart = (document, position) => document.offsetAt(position) - /[\p{L}\p{N}_$]*$/u.exec(document.lineAt(position.line).text.slice(0, position.character))[0].length;
   async function provideCompletionItems(document, position, _token, context) {
@@ -69,8 +100,13 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
     if (context?.triggerKind !== 2) { if (wide?.isFresh) wide.isFresh = false; else wide = undefined; }
     let catalog, source = ''; try { catalog = catalogOf(document); source = sourceOf(document) ?? ''; } catch { /* Without a data source the keywords stay. */ }
     // The text as it is now, also for an answer that takes a moment: the editor fits the list to what was typed meanwhile. Without a list it would show none.
-    const whole = document.getText(), text = whole.replace(/\r\n/gu, '\n'), before = whole.slice(0, document.offsetAt(position)).replace(/\r\n/gu, '\n').length; let isLate = false;
-    if (structures) { const id = idOf(document); if (id && catalog) { if (catalog.coverage?.columns === 'partial') keepLater(id, catalog); else void structures.keep(id, catalog); } else if (id) catalog = await structures.read(id); }
+    const whole = document.getText(), actual = document.offsetAt(position), version = document.version;
+    const text = whole.replace(/\r\n/gu, '\n'), before = whole.slice(0, actual).replace(/\r\n/gu, '\n').length; let isLate = false;
+    const editor = vscode.window?.activeTextEditor, current = catalog, id = idOf(document);
+    if (structures && id) {
+      if (catalog) { if (catalog.coverage?.columns === 'partial') keepLater(id, catalog); else void structures.keep(id, catalog); }
+      else catalog = await structures.read(id);
+    }
     const others = await knownOf(document, structures); if (others) catalog = undefined;
     const dialect = others?.dialect ?? catalog?.dialect ?? dialectOf(document) ?? 'mysql';
     if (catalog?.coverage?.columns === 'partial') {
@@ -95,6 +131,21 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
       item.range = { inserting: new vscode.Range(start, end.isEqual(position) ? end.translate(0, swallow) : position), replacing: new vscode.Range(start, end.translate(0, swallow)) };
       item.sortText = style.sortAlphabetically ? `${value.label.toLowerCase()} ${String(index).padStart(5, '0')}` : `${late === undefined ? 1 : 0}${String(late ?? index).padStart(5, '0')}`; item.command = { command: CHOSEN, title: '', arguments: [keyOf(value)] }; return item;
     });
+    // Keep the prefix outside the filter range so columns still match and rank as before.
+    if (dialect === 'sqlite' && document.version === version && !_token?.isCancellationRequested && document.positionAt && vscode.TextEdit &&
+      atCaret(editor, document, position) && idOf(document) === id && catalogOf(document) === current) {
+      for (const row of postfix(whole, actual, dialect, catalog, style)) {
+        const key = document.positionAt(row.behind);
+        const item = new vscode.CompletionItem({ label: row.key, detail: `  ${row.example}` }, vscode.CompletionItemKind.Snippet);
+        item.range = new vscode.Range(key, position);
+        item.additionalTextEdits = [new vscode.TextEdit(new vscode.Range(document.positionAt(row.start), key), '')];
+        item.insertText = new vscode.SnippetString(row.body);
+        if (row.suggest) item.command = { command: trigger, title: '' };
+        item.filterText = row.key;
+        item.sortText = `~postfix:${String(items.length).padStart(5, '0')}`;
+        items.push(item);
+      }
+    }
     // At an empty place the first letter asks again: keywords follow its case. Columns that are still to come are there at the next letter.
     return new vscode.CompletionList(items, !found.isWhole || isLate);
   }
@@ -105,6 +156,7 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
     await closeSuggestions(vscode); await vscode.commands.executeCommand('editor.action.triggerSuggest');
   }
   const subscriptions = [vscode.commands.registerCommand(WIDER, widen), vscode.languages.registerCompletionItemProvider({ language: 'sql' }, { provideCompletionItems }, '.'),
+    vscode.commands.registerCommand('rocketbrain.sql.postfix.expand', () => expandPostfix().catch(() => false)),
     vscode.commands.registerCommand(CHOSEN, key => typeof key === 'string' ? globalState?.update(RECENT, [key, ...recent().filter(other => other !== key)].slice(0, KEPT)) : undefined)];
   return { provideCompletionItems, dispose() { for (const timer of writing.values()) clearTimeout(timer); for (const item of subscriptions.splice(0)) item.dispose(); } };
 }

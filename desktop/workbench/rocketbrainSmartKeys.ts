@@ -78,9 +78,16 @@ export function connectSmartKeys(host: SmartKeysHost): void {
 		const isBefore = isOn('tabOutOfBrackets') && selections.length === 1 && selections[0].isEmpty() && editor._getViewModel()?.getCursorAutoClosedCharacters().some(range => range.startLineNumber === caret.lineNumber && range.startColumn === caret.column);
 		if (isBefore) { editor.setPosition({ lineNumber: caret.lineNumber, column: caret.column + 1 }); return undefined; }
 		// Behind the key of a postfix template, as in name.sout, Tab writes the template.
-		const isKey = host.run && selections.length === 1 && selections[0].isEmpty() && smartLanguageOf(editor.getModel()) === 'java' && /[\p{L}\p{N}_$)\]"]\.[A-Za-z]+$/u.test(editor.getModel()!.getLineContent(caret.lineNumber).slice(0, caret.column - 1));
-		if (!isKey) { plain(editor, 'tab'); return undefined; }
-		return host.run!('rocketbrain.java.postfix.expand').catch(() => false).then(isDone => { if (!isDone) plain(editor, 'tab'); });
+		const model = editor.getModel(), language = smartLanguageOf(model);
+		const before = model && host.run && selections.length === 1 && selections[0].isEmpty() ? model.getLineContent(caret.lineNumber).slice(0, caret.column - 1) : '';
+		const isKey = language === 'sql' ? /\S\.(?:[ac]?from|cast|join)$/u.test(before) : language === 'java' && /[\p{L}\p{N}_$)\]"]\.[A-Za-z]+$/u.test(before);
+		if (!isKey || !host.run) { plain(editor, 'tab'); return undefined; }
+		const version = model?.getVersionId?.();
+		return host.run(`rocketbrain.${language}.postfix.expand`).catch(() => false).then(isDone => {
+			const now = editor.getPosition();
+			if (!isDone && host.active() === editor && editor.getModel() === model && model?.getVersionId?.() === version &&
+				now?.lineNumber === caret.lineNumber && now.column === caret.column && editor.getSelections()?.length === 1 && editor.getSelection()?.isEmpty()) plain(editor, 'tab');
+		});
 	}, editable);
 	host.on('rocketbrain.desktop.smart.end', 'Move Caret to Line End', () => {
 		const editor = host.active(); if (!editor) return; const place = isOn('endBlankLineIndent') ? read(editor) : undefined, line = editor.getPosition()?.lineNumber ?? 0;

@@ -141,9 +141,26 @@ function database() {
     script: ({ what, options }) => ({ script: sqliteScript(all, what, options) }),
     table: ({ name, options }) => ({ table: sqliteTable(all, name ?? undefined, options) }),
     // The tables and the columns of a schema are handed out in parts: `skip` says where one begins, and `next` where the one behind it does.
-    tables: ({ schema, skip = 0, limit }) => {
+    tables: ({ schema, skip = 0, limit, withLinks }) => {
       const found = listOf(schema, skip), end = skip + limit;
-      return { tables: found.slice(skip, end).map(item => ({ catalog: null, schema: item.schema, name: item.name, kind: item.type === 'view' ? 'VIEW' : 'TABLE', comment: '', ...(item.type === 'virtual' && { virtual: true }) })), ...(found.length > end && { next: end }) };
+      const tables = found.slice(skip, end).map(item => ({ catalog: null, schema: item.schema, name: item.name, kind: item.type === 'view' ? 'VIEW' : 'TABLE', comment: '', ...(item.type === 'virtual' && { virtual: true }) }));
+      // Send the keys with the one page of a small completion catalog. A keystroke must never
+      // issue a series of per-table requests. Broken references do not prevent listing the tables.
+      if (withLinks && !skip && found.length <= limit && found.length <= 2000) {
+        let left = 512 * 1024;
+        for (const [index, item] of found.entries()) {
+          if (item.type !== 'table') continue;
+          try {
+            const { links } = actions.links({ schema: item.schema, table: item.name });
+            if (!links.length) continue;
+            const keys = links.map(({ table, columns, referenced }) => ({ referencedTable: table, columns, referencedColumns: referenced }));
+            left -= Buffer.byteLength(JSON.stringify(keys));
+            if (left < 0) break;
+            tables[index].foreignKeys = keys;
+          } catch { /* A table with missing metadata stays usable without JOIN suggestions. */ }
+        }
+      }
+      return { tables, ...(found.length > end && { next: end }) };
     },
     // The foreign keys of a table, and with `incoming` those of other tables that point at it.
     links: ({ schema, table, incoming }) => {

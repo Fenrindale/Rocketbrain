@@ -17,7 +17,7 @@ const codeOss = { name: 'code-oss', setup(build) { build.onResolve({ filter: /^\
 const loaded = (async () => { const module = { exports: {} }, entry = "export * from './rocketbrainSmartKeys'; export { Range, Selection } from '../../editor/common/core/range.js';"; Function('module', 'exports', (await esbuild.build({ stdin: { contents: entry, resolveDir: path.join(__dirname, '..', 'desktop', 'workbench'), loader: 'ts' }, plugins: [codeOss], bundle: true, write: false, format: 'cjs', logLevel: 'silent' })).outputFiles[0].text)(module, module.exports); return module.exports; })();
 
 /** An editor whose text holds the caret at |, or a selection between two of them. moved: what the editor itself puts in front of a typed } that begins its line. */
-async function open(marked, { language = 'java', settings = {}, dialect = 'sqlite', eol = '\n', tabs = false, moved } = {}) {
+async function open(marked, { language = 'java', settings = {}, dialect = 'sqlite', eol = '\n', tabs = false, moved, run } = {}) {
   const { connectSmartKeys, Range, Selection } = await loaded, commands = new Map(), native = [], marks = [marked.indexOf('|'), marked.lastIndexOf('|') - (marked.split('|').length > 2 ? 1 : 0)];
   let text = marked.replaceAll('|', ''), typed, willType, closed = []; const forced = [];
   const placeOf = at => { const before = text.slice(0, at); return { lineNumber: before.split('\n').length, column: at - before.lastIndexOf('\n') }; }, offsetOf = ({ lineNumber, column }) => text.split('\n').slice(0, lineNumber - 1).reduce((sum, line) => sum + line.length + 1, 0) + column - 1;
@@ -30,7 +30,7 @@ async function open(marked, { language = 'java', settings = {}, dialect = 'sqlit
     executeEdits(_, [{ range, text: next }], after) { const at = from(range); text = text.slice(0, at) + next + text.slice(to(range)); selections = after ?? [selectionOf(at + next.length)]; },
     trigger(_, id, payload) { native.push(id); if (id === 'type') { const at = from(selections[0]); text = text.slice(0, at) + payload.text + text.slice(to(selections[0])); selections = [selectionOf(at + payload.text.length)]; } },
     _getViewModel: () => ({ getCursorAutoClosedCharacters: () => closed }), onWillType: run => { willType = run; return { dispose() {} }; }, onDidType: run => { typed = run; return { dispose() {} }; }, onDidDispose: () => ({ dispose() {} }) };
-  connectSmartKeys({ editors: { listCodeEditors: () => [editor], onCodeEditorAdd: () => ({ dispose() {} }) }, active: () => editor, setting: key => settings[key.replace('rocketbrain.editor.smartKeys.', '')], context: () => dialect, on: (id, _, run) => commands.set(id.split('.').at(-1), run), keep() {} });
+  connectSmartKeys({ editors: { listCodeEditors: () => [editor], onCodeEditorAdd: () => ({ dispose() {} }) }, active: () => editor, run, setting: key => settings[key.replace('rocketbrain.editor.smartKeys.', '')], context: () => dialect, on: (id, _, run) => commands.set(id.split('.').at(-1), run), keep() {} });
   const shown = () => { const [a, b] = [from(selections[0]), to(selections[0])]; return a === b ? `${text.slice(0, a)}|${text.slice(a)}` : `${text.slice(0, a)}«${text.slice(a, b)}»${text.slice(b)}`; };
   return { native, forced, shown, close: (...ranges) => { closed = ranges.map(range => new Range(...range)); }, press(id) { commands.get(id)(); return shown(); }, type(sign) { const [a, b] = [from(selections[0]), to(selections[0])], start = moved !== undefined && !text.slice(text.lastIndexOf('\n', a - 1) + 1, a).trim() ? text.lastIndexOf('\n', a - 1) + 1 : a, front = start < a ? moved : ''; willType(sign); if (a === b) { text = text.slice(0, start) + front + sign + text.slice(a); selections = [selectionOf(start + front.length + 1)]; } else { text = `${text.slice(0, a)}{${text.slice(a, b)}}${text.slice(b)}`; selections = [selectionOf(a + 1, b + 1)]; } typed(sign); return shown(); } };
 }
@@ -58,6 +58,21 @@ test('Backspace, Tab and End', async () => {
   assert.equal((await open('class A {\n            |int a;\n}', { settings: { unindentOnBackspace: 'disabled' } })).press('backspace'), 'class A {\n           |int a;\n}'); const near = await open('class A {\n            |int a;\n}', { settings: { unindentOnBackspace: 'nearest' } }); near.press('backspace'); assert.deepEqual(near.native, ['deleteLeft']);
   const tab = await open('run(|);'); tab.close([1, 5, 1, 6]); assert.equal(tab.press('tab'), 'run()|;'); tab.press('tab'); assert.deepEqual(tab.native, ['tab']); const off = await open('run(|);', { settings: { tabOutOfBrackets: false } }); off.close([1, 5, 1, 6]); off.press('tab'); assert.deepEqual(off.native, ['tab']);
   assert.equal((await open('class A {\n|\n}')).press('end'), 'class A {\n    |\n}'); assert.equal((await open('select id,\n|\nfrom a', { language: 'sql' })).press('end'), 'select id,\n    |\nfrom a'); const line = await open('int| a;'); line.press('end'); assert.deepEqual(line.native, ['cursorEnd']);
+});
+
+test('Tab uses only complete SQL postfix keys, with ordinary Tab on a declined edit', async () => {
+  for (const [text, language, accepted, command] of [
+    ['select crate.from|', 'sql', true, 'sql'], ["select 'text'.cast|", 'sql', true, 'sql'],
+    ['select "two words".afrom|', 'sql', true, 'sql'], ['select count(*).cast|', 'sql', true, 'sql'],
+    ['select crate.join|', 'sql', false, 'sql'], ['select crate.cfrom|', 'sql', true, 'sql'],
+    ['crate.from|', 'sql', false, 'sql'], ['select c.id|', 'sql'], ['select crate.fr|', 'sql'],
+    ['select crate.|from|', 'sql'], ['value.sout|', 'java', true, 'java'], ['a.from|', 'plaintext']
+  ]) {
+    const calls = [], page = await open(text, { language, run: async id => { calls.push(id); return accepted; } });
+    page.press('tab'); await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, command ? [`rocketbrain.${command}.postfix.expand`] : [], text);
+    assert.deepEqual(page.native, accepted ? [] : ['tab'], text);
+  }
 });
 
 test('the typed signs of Java', async () => {

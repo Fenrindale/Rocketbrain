@@ -79,7 +79,7 @@ async function openSqliteConnection({ file, autocommit = true, readOnly = false,
     script: async (what, options) => (await ask(['script', { what, options }], { timeoutMs: READ_MS })).script,
     /** What the Create and Modify window needs of the file and of one table. */
     table: async (name, options) => (await ask(['table', { name, options }], { timeoutMs: READ_MS })).table,
-    tables: ({ schema = '', limit = 2000 } = {}) => parts('tables', { schema }, limit),
+    tables: ({ schema = '', limit = 2000, withLinks = false } = {}) => parts('tables', { schema, withLinks }, limit),
     /** The columns of a table, or of all tables: whole ones then, as many as it takes for `limit` columns. */
     columns: async ({ schema = '', table = '', limit = 20000 } = {}) => {
       if (!table) return parts('columns', { schema }, limit);

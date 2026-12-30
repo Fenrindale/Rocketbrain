@@ -528,7 +528,8 @@ class LiveConsoleService {
   async metadata(database, { named = [], all: isWhole = false, diagram, verifyRows } = {}) {
     this._open();
     const connection = await this._reader(), { name, where } = this._place(connection, database, diagram);
-    const { tables: listed, truncated } = await connection.tables({ ...where, limit: MOST_TABLES }); if (this.dialect === 'hsqldb') listed.push(...await synonymsOf(connection, name));
+    const { tables: listed, truncated } = await connection.tables({ ...where, limit: MOST_TABLES, ...(this.dialect === 'sqlite' && { withLinks: true }) });
+    if (this.dialect === 'hsqldb') listed.push(...await synonymsOf(connection, name));
     // Firebird keeps its own tables beside those of the user, and its driver names them first.
     const isOfSystem = item => /^SYSTEM\b/u.test(item.kind ?? ''), system = listed.filter(isOfSystem), tables = system.length ? [...listed.filter(item => !isOfSystem(item)), ...system] : listed;
     const { columns, truncated: isCut } = isWhole || tables.length <= TABLES_AHEAD ? await connection.columns({ ...where, limit: isWhole ? MOST_COLUMNS : COLUMNS_AHEAD }) : { columns: [], truncated: true };
@@ -539,6 +540,7 @@ class LiveConsoleService {
     // Look at the JDBC qualifiers before grouping by name loses them and can hide duplicate rows.
     verifyRows?.(tables, columns);
     const objects = new Map(tables.map(item => [item.name, { name: item.name, kind: /VIEW/u.test(item.kind ?? '') ? 'view' : 'table', comment: item.comment, columns: [], indexes: [], foreignKeys: [], checks: [], ...(item.virtual && { virtual: true }), ...(isOfSystem(item) && { system: true }), ...(/SYNONYM/u.test(item.kind ?? '') && { synonym: true }) }]));
+    if (this.dialect === 'sqlite') for (const item of tables) if (item.foreignKeys) objects.get(item.name).foreignKeys = item.foreignKeys;
     // Which columns are the key decides in PostgreSQL what may stand beside a GROUP BY. Its driver tells the keys of a schema at once, the others would be asked for each table.
     const keys = this.dialect === 'postgresql' && !isCut && connection.schemaKeys ? await connection.schemaKeys(where).catch(error => { if (connection.closed()) throw error; }) : undefined;
     for (const column of columns) { const own = objects.get(column.table)?.columns; own?.push(columnOf(keys ? { ...column, primaryKey: Boolean(keys.get(column.table)?.includes(column.name)) } : column, own.length, this.dialect)); }

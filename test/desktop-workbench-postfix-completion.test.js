@@ -12,6 +12,7 @@ const { EXAMPLES } = require('../src/java/postfix-templates');
 const open = async (mode, stored = {}) => {
   const writes = [], values = new Map(Object.entries(stored));
   const defaults = new Map([['rocketbrain.java.postfixCompletion', true], ['rocketbrain.java.postfixAsCommands', require('../package.json').contributes.configuration.properties['rocketbrain.java.postfixAsCommands'].default], ['rocketbrain.java.postfixDisabled', []]]);
+  for (const key of ['rocketbrain.sql.postfixCompletion', 'rocketbrain.sql.postfixDisabled']) defaults.set(key, require('../package.json').contributes.configuration.properties[key]?.default);
   const configurationService = {
     keys: () => ({ default: [...defaults.keys()] }),
     inspect: key => ({ defaultValue: defaults.get(key), userValue: values.get(key) }),
@@ -60,11 +61,34 @@ test('Postfix Completion has each original\'s rows, groups and templates, with t
 
   const database = await open('datagrip');
   assert.equal(database.control('Show postfix completions as command completions'), undefined);
-  assert.deepEqual([database.control('Enable postfix completion').checked, database.control('Enable postfix completion').disabled], [true, true]);
+  assert.deepEqual([database.control('Enable postfix completion').checked, database.control('Enable postfix completion').disabled], [true, false]);
   assert.deepEqual(database.rows().map(row => row.name), ['SQL', 'afrom select [c1 as a1, ...] from authors',
     'cast CAST(\'foo\' as JSON)', 'cfrom select [all columns] from authors', 'from select | from authors',
     'join select * from authors join | on |']);
-  assert.ok(database.rows().every(row => row.disabled));
+  assert.ok(database.rows().every(row => row.checked && !row.disabled));
+});
+
+test('SQL postfix templates have a separate group, disabled keys and Cancel / Apply', async () => {
+  const page = await open('datagrip', { 'rocketbrain.java.postfixDisabled': ['cast'], 'rocketbrain.sql.postfixDisabled': ['join'] });
+  assert.deepEqual(page.rows().map(row => row.checked), [false, true, true, true, true, false]);
+  assert.equal(page.rows()[0].mixed, true);
+  page.key('ArrowDown'); page.key(' ');
+  assert.ok(page.rows().every(row => row.checked));
+  page.key(' ');
+  assert.ok(page.rows().every(row => !row.checked));
+  page.key('ArrowDown'); page.key(' ');
+  assert.equal(page.rows()[0].mixed, true);
+  page.change('Enable postfix completion', false);
+  await page.press('Apply');
+  assert.deepEqual(JSON.parse(JSON.stringify(page.writes.sort())), [
+    ['rocketbrain.sql.postfixCompletion', false, 2], ['rocketbrain.sql.postfixDisabled', ['cast', 'cfrom', 'from', 'join'], 2]
+  ]);
+  const again = await open('datagrip');
+  const box = again.rows()[2].box;
+  box.checked = false; box.listeners.get('change')();
+  assert.ok(again.rows()[0].mixed);
+  await again.press('Cancel');
+  assert.deepEqual(again.writes, []);
 });
 
 test('Selecting a template shows its code, the arrows fold and move, and Space turns a Rocketbrain template off until Apply', async () => {

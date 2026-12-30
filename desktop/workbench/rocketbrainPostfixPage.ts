@@ -4,7 +4,7 @@
 // orig-dg/settings-postfix-0257.png, .json and -rows-0257.json, with a template selected in orig-dg/settings-postfix-from-0257.*).
 // A bordered list with Add, Remove, Edit and Duplicate over a tree of language groups and their templates, each with a check box,
 // its key and an example; beside it a description over Before and After code. Selecting a template shows its code there.
-// The Java templates completed by Rocketbrain (src/java/postfix-templates.js) can be turned off one by one; the other rows show the recorded mark and are disabled. The descriptions and the code shown are Rocketbrain's own.
+// The implemented Java and SQL templates can be turned off one by one. A complete group can be toggled together.
 
 export type PostfixRow = readonly [key: string, example: string];
 export type PostfixGroup = readonly [name: string, rows: readonly PostfixRow[]];
@@ -192,7 +192,7 @@ export function createPostfixTemplates(host: any, ctx: PostfixTemplatesContext) 
 	const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] =>
 		host.element(tag, className);
 	const groups = postfixTemplateGroups[ctx.mode];
-	const live = (group: string, key: string) => ctx.mode === 'java' && group === 'Java' && rocketbrainJavaPostfix.has(key);
+	const live = (group: string, key: string) => ctx.mode === 'database' ? group === 'SQL' : group === 'Java' && rocketbrainJavaPostfix.has(key);
 	const checked = (group: string, key: string) => !live(group, key) || !ctx.disabled().includes(key);
 
 	const root = element('div', 'rb-postfix');
@@ -259,10 +259,13 @@ export function createPostfixTemplates(host: any, ctx: PostfixTemplatesContext) 
 		if (box.top < view.top) tree.scrollTop -= view.top - box.top;
 		else if (box.bottom > view.top + tree.clientHeight) tree.scrollTop += box.bottom - view.top - tree.clientHeight;
 	};
-	const toggle = (group: string, key: string, box: HTMLInputElement) => {
+	const toggle = (group: string, key: string | undefined, box: HTMLInputElement) => {
 		if (box.disabled) return;
 		const off = new Set(ctx.disabled());
-		if (box.checked) off.delete(key); else off.add(key);
+		for (const [name] of groups.find(([title]) => title === group)?.[1] ?? []) {
+			if (!live(group, name) || key !== undefined && name !== key) continue;
+			if (box.checked) off.delete(name); else off.add(name);
+		}
 		ctx.stage([...off].sort());
 		renderTree();
 	};
@@ -278,7 +281,8 @@ export function createPostfixTemplates(host: any, ctx: PostfixTemplatesContext) 
 			twisty.addEventListener('click', () => { if (folded) ctx.state.folded.delete(group); else ctx.state.folded.add(group); renderTree(); });
 			const groupBox = element('input', 'rb-postfix-box'); groupBox.type = 'checkbox'; groupBox.tabIndex = -1;
 			groupBox.checked = states.every(Boolean); groupBox.indeterminate = !groupBox.checked && states.some(Boolean);
-			groupBox.disabled = true; groupBox.setAttribute('aria-label', group);
+			groupBox.disabled = !ctx.usable || !rows.every(([key]) => live(group, key)); groupBox.setAttribute('aria-label', group);
+			groupBox.addEventListener('change', () => toggle(group, undefined, groupBox));
 			const name = element('span', 'rb-postfix-group-name'); name.textContent = group;
 			head.append(twisty, groupBox, name); tree.append(head);
 			visible.push({ id: group, row: head, group, box: groupBox });
@@ -304,7 +308,7 @@ export function createPostfixTemplates(host: any, ctx: PostfixTemplatesContext) 
 	tree.addEventListener('keydown', event => {
 		const at = visible.findIndex(item => item.id === ctx.state.selected);
 		const current = visible[at];
-		if (event.key === ' ' && current?.key !== undefined) {
+		if (event.key === ' ' && current) {
 			event.preventDefault();
 			if (!current.box.disabled) { current.box.checked = !current.box.checked; toggle(current.group, current.key, current.box); }
 			return;

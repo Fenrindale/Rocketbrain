@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.537.163",
+  "version": "0.538.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -5383,6 +5383,20 @@
             "removed": { "type": "array", "items": { "type": "string" }, "description": "Built-in templates that were taken away, as Group/abbreviation." },
             "off": { "type": "array", "items": { "type": "string" }, "description": "Templates that aren't offered, as Group/abbreviation." }
           }
+        },
+        "rocketbrain.sql.postfixCompletion": {
+          "type": "boolean",
+          "scope": "application",
+          "default": true,
+          "description": "Editor | General | Postfix Completion: offer SQL postfix templates in SQLite editors."
+        },
+        "rocketbrain.sql.postfixDisabled": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["afrom", "cast", "cfrom", "from", "join"] },
+          "uniqueItems": true,
+          "scope": "application",
+          "default": [],
+          "description": "Editor | General | Postfix Completion: the SQL postfix templates turned off."
         },
         "rocketbrain.java.postfixCompletion": {
           "type": "boolean",

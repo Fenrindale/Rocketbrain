@@ -649,18 +649,20 @@ const gutterIconsFields = (): SettingField[] => {
 // .json, orig-idea/settings-postfix-off-0257.png with the first box cleared; orig-dg/settings-postfix-0257.png and .json): Enable
 // postfix completion, in IntelliJ IDEA the command completion box under it, Expand templates with, and the template tree that
 // rocketbrainPostfixPage.ts draws. Clearing the first box disables the two rows under it and leaves the tree usable. The first box
-// turns Rocketbrain's Java postfix templates on and off; DataGrip mode has no SQL templates in Rocketbrain, so it keeps the mark.
+// turns the templates of the current mode on and off. Each mode keeps its own list of disabled keys.
 const postfixFields = (): SettingField[] => [
 	{ key: 'rocketbrain.java.postfixCompletion', label: 'Enable postfix completion', kind: 'checkbox', source: 'application',
 		mode: 'java', spaceBefore: 0, description: 'Offer templates such as .if and .for after a Java expression.' },
-	{ key: 'fixed:postfix.enabled.database', label: 'Enable postfix completion', kind: 'checkbox', fixed: true, mode: 'database',
-		spaceBefore: 0, description: '' },
+	{ key: 'rocketbrain.sql.postfixCompletion', label: 'Enable postfix completion', kind: 'checkbox', source: 'application', mode: 'database',
+		spaceBefore: 0, description: 'Offer postfix templates after SQL expressions in SQLite editors.' },
 	{ key: 'rocketbrain.java.postfixAsCommands', label: 'Show postfix completions as command completions', kind: 'checkbox', source: 'application',
 		indent: true, mode: 'java', requires: 'rocketbrain.java.postfixCompletion', description: 'Offer the Java postfix templates in the list of commands too.' },
 	{ key: 'fixed:postfix.expandWith', label: 'Expand templates with', kind: 'select', fixed: 'tab', unpunctuated: true,
 		requires: 'rocketbrain.java.postfixCompletion', description: '',
 		options: [{ value: 'tab', label: 'Tab' }, { value: 'space', label: 'Space' }, { value: 'enter', label: 'Enter' }] },
-	{ key: 'rocketbrain.java.postfixDisabled', label: 'Postfix templates', kind: 'list', templates: true, bare: true, source: 'application',
+	{ key: 'rocketbrain.java.postfixDisabled', label: 'Postfix templates', kind: 'list', templates: true, bare: true, source: 'application', mode: 'java',
+		description: '' },
+	{ key: 'rocketbrain.sql.postfixDisabled', label: 'Postfix templates', kind: 'list', templates: true, bare: true, source: 'application', mode: 'database',
 		description: '' },
 ];
 // Editor > Live Templates in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-live-templates-0261.json, orig-dg/
