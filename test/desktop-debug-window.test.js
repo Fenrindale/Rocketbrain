@@ -454,11 +454,13 @@ test('the connection tells every window of a test run, and shows the recent test
   await page.addScriptTag({ content: await connectBundle() });
   await page.evaluate(() => {
     const quiet = target => new Proxy(target, { get: (object, key) => key in object ? object[key] : () => ({ dispose() { } }) }), given = { IDebugService: quiet(maker.debug), ICodeEditorService: quiet({ listCodeEditors: () => [] }) }, asked = window.asked = [];
-    window.connected = connecting.connectDebug({ root: host.root, dialogs: host, run: async (id, ...values) => { asked.push([id, ...values]); return undefined; }, menu() { }, prompt() { }, copy() { }, mode: () => 'java', show() { }, pane: name => { const pane = document.createElement('div'); pane.dataset.pane = name; host.root.append(pane); return pane; }, changed() { }, setting: () => undefined, change() { }, read: () => null, write() { } });
+    window.connected = connecting.connectDebug({ root: host.root, dialogs: host, run: async (id, ...values) => { asked.push([id, ...values]); return id === 'rocketbrain.java.testRunner.state' && !values[0] ? { history: [{ id: 'cart.xml', title: 'CartTest', startedAt: 1 }] } : undefined; }, rows() { window.told = (window.told ?? 0) + 1; }, menu() { }, prompt() { }, copy() { }, mode: () => 'java', show() { }, pane: name => { const pane = document.createElement('div'); pane.dataset.pane = name; host.root.append(pane); return pane; }, changed() { }, setting: () => undefined, change() { }, read: () => null, write() { } });
     rbCommands['rocketbrain.desktop.debug.connect']({ get: id => given[id] ?? quiet({}) });
     maker.start('CartTest', { window: { icon: 'test', testRun: 'r7' } });
   }); await settle();
   assert.equal(await page.evaluate(() => typeof rbCommands['rocketbrain.desktop.debug.autoTests']), 'function');
+  // The extension told the earlier runs before the window was there, so the window asks for them, once.
+  assert.deepEqual(await page.evaluate(() => [asked.filter(([id, run]) => id === 'rocketbrain.java.testRunner.state' && run === '').length, window.told]), [1, 1]);
   const before = await page.evaluate(() => asked.filter(([id]) => id === 'rocketbrain.java.testRunner.state').length);
   await page.evaluate(() => { rbCommands['rocketbrain.desktop.debug.testRunner'](undefined, 'r7'); }); await settle();
   assert.deepEqual([before > 0, await page.evaluate(() => asked.filter(([id, run]) => id === 'rocketbrain.java.testRunner.state' && run === 'r7').length > 0)], [true, true]);

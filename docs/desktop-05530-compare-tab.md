@@ -21,7 +21,7 @@
 
 ## Settings 메뉴
 
-- **Show Diff in Separate Window** 비교 탭을 별도 창으로 옮긴다.
+- **Show Diff in Separate Window** 비교 탭을 별도 창으로 옮긴다. 도구와 이름은 주 창과 같다. 0.325.0부터는 비교 탭이나 편집기를 별도 창으로 옮기면 오류가 나고 내용이 보이지 않았다. 이제 열린다.
 - **Ignore Differences** None, Trim whitespaces, Ignore whitespaces, Ignore whitespaces and empty lines, Ignore imports and formatting.
 - **Highlighting Differences** Lines, Words, Split changes, Characters, None. None은 두 칸으로 볼 때만 있다.
 - **Appearance** 공백, 줄 번호, 들여쓰기 안내선, 줄 바꿈.

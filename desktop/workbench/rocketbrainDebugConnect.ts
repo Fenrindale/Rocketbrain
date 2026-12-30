@@ -245,6 +245,8 @@ export function connectDebug(workbench: DebugWorkbench) {
 			}
 		};
 		const page = workbench.root.ownerDocument; for (const type of ['mousedown', 'pointerdown', 'contextmenu']) { page.addEventListener(type, pressed as EventListener, true); drops.push(() => page.removeEventListener(type, pressed as EventListener, true)); } drops.push(() => popup?.close());
+		// The earlier test runs, for Run > Test History.
+		const testHistory = (rows: unknown) => { const known = Array.isArray(rows) ? (rows as TestRunnerPast[]).map(row => ({ id: row.id, title: testHistoryTitle(row) })) : []; nameTestHistoryRows(() => known); workbench.rows?.(); };
 		const commands: Record<string, (...args: never[]) => unknown> = {
 			// Ctrl+Shift+F8 in an editor: the breakpoint of the line, else the window with all of them.
 			breakpointHere: () => { const editor = code.getActiveCodeEditor(), line = editor?.getPosition()?.lineNumber; if (!editor || !line || !pointPopup(editor, line)) showDebugBreakpoints(host, points, undefined); },
@@ -260,14 +262,15 @@ export function connectDebug(workbench: DebugWorkbench) {
 			autoTests: tellAutoTests,
 			// Run Recent Tests: what the extension knows was tested last. The answer is the pressed row and how.
 			recentTests: (rows: RecentTest[]) => showRecentTests(workbench.root, Array.isArray(rows) ? rows : []),
-			// The earlier test runs, for Run > Test History.
-			testHistory: (rows: TestRunnerPast[]) => { const known = Array.isArray(rows) ? rows.map(row => ({ id: row.id, title: testHistoryTitle(row) })) : []; nameTestHistoryRows(() => known); workbench.rows?.(); },
+			testHistory,
 			exportTests: (asked: Partial<TestExport> & { name: string; folder: string }) => showTestExport(host, asked, options => workbench.run<string>('rocketbrain.desktop.pickPath', options)),
 			httpRun: (id: string) => { if (typeof id === 'string') for (const kind of ['run', 'services'] as const) windows?.side(kind).testChanged(id); },
 			actuator: (id: string) => windows?.actuator(typeof id === 'string' ? id : undefined),
 			stop: () => stop(), rerun: () => { const [last] = debugKinds.map(kind => windows!.side(kind)).filter(side => side.active).sort((a, b) => b.active!.order - a.active!.order); return last?.rerun(); },
 		};
 		for (const [name, action] of Object.entries(commands)) { const item = CommandsRegistry.registerCommand(`rocketbrain.desktop.debug.${name}`, (_: ServicesAccessor, ...args: unknown[]) => action(...args as never[])); drops.push(() => item.dispose()); }
+		// The extension tells them once it has read them. If that was before this window could hear it, they are asked for.
+		void Promise.resolve(workbench.run<{ history?: TestRunnerPast[] }>('rocketbrain.java.testRunner.state', '')).then(told => { if (told?.history?.length) testHistory(told.history); }, () => undefined);
 		for (const kind of debugTabKinds) for (const name of ['next', 'previous', 'close', 'closeAll', 'closeOthers'] as const) { const item = CommandsRegistry.registerCommand(`rocketbrain.desktop.${kind}Tab.${name}`, () => windows!.side(kind).tab(name)); drops.push(() => item.dispose()); }
 		// Appearance > Breakpoints Over Line Numbers of the menu beside the text.
 		const numbers = 'rocketbrain.desktop.editor.breakpointsOverLineNumbers', numberDrops = [CommandsRegistry.registerCommand(numbers, () => workbench.change(breakpointNumbersSetting, workbench.setting(breakpointNumbersSetting) === false)),

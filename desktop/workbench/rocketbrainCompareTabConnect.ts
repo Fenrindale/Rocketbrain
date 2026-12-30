@@ -19,7 +19,7 @@ import type { IEditorPane } from '../common/editor.js';
 import type { EditorInput } from '../common/editor/editorInput.js';
 import type { DiffEditorInput } from '../common/editor/diffEditorInput.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
-import { comparisonOptions, comparisonSetting, comparisonWrites, createCompareBar, markComparison } from './rocketbrainCompareTab.js';
+import { comparisonOptions, comparisonSetting, comparisonWrites, createCompareBar, dressWindow, markComparison } from './rocketbrainCompareTab.js';
 import type { CompareBar, CompareConfiguration, CompareSide } from './rocketbrainCompareTab.js';
 import { DiffRulesProvider } from './rocketbrainDiffRules.js';
 import type { HistoryDiffOptions } from './rocketbrainLocalHistory.js';
@@ -202,11 +202,7 @@ export class CompareTab extends Disposable {
 	/** The window of the pane. One that Code OSS opened for the tab alone gets the styles of the main one. */
 	private dressed(): HTMLElement {
 		const root = this.parent.closest<HTMLElement>('.monaco-workbench'); if (!root) return this.parent;
-		if (!root.classList.contains('rb-workbench')) {
-			const styles = mainWindow.document.querySelector('style.rb-workbench-style')?.textContent;
-			if (styles) { const style = root.ownerDocument.createElement('style'); style.className = 'rb-workbench-style'; style.textContent = styles; root.append(style); root.classList.add('rb-workbench'); }
-		}
-		return root;
+		dressWindow(root, mainWindow.document.querySelector<HTMLElement>('.monaco-workbench')); return root;
 	}
 }
 const fileKeys = new Set(['rocketbrain.vcs.comparePrevious', 'rocketbrain.vcs.compareNext', 'rocketbrain.vcs.compareFiles']);

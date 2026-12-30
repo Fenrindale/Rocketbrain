@@ -8,6 +8,13 @@ import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 // the tools with the count of the differences, the note over equal contents, and the names of the sides. rocketbrainCompareTabConnect.ts
 // ties it to the diff editor of Code OSS.
 
+/** Code OSS copies the classes of the main window to every window it opens for a tab, but not the styles that stand beside them (main: where they are).
+ *  Its title bar stays the one of Code OSS: the rules for ours are made for the main window, and they hide the title. */
+export function dressWindow(root: HTMLElement, main: HTMLElement | null): void {
+	const own = ':scope > style.rb-workbench-style', styles = root === main || root.querySelector(own) ? undefined : main?.querySelector(own)?.textContent; if (!styles) return;
+	const style = main!.ownerDocument.createElement('style'); style.className = 'rb-workbench-style'; style.textContent = styles.replaceAll('.part.titlebar', '.part.titlebar:not(*)'); root.append(style); root.classList.add('rb-workbench');
+}
+
 /** Which differences count and how they look, where Code OSS has no setting of its own for it. */
 export const comparisonSetting = 'rocketbrain.desktop.comparison';
 const ownIgnores = ['blanks', 'lines', 'formatting'] as const, ownWords = ['lines', 'split', 'characters', 'none'] as const;

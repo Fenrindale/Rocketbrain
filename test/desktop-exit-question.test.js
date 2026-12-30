@@ -170,6 +170,9 @@ test('the patched window waits for the answer, and Exit of the File menu is the 
   for (const source of [window, command, detached]) { esbuild.transformSync(source, { loader: 'ts', tsconfigRaw: { compilerOptions: { experimentalDecorators: true } } }); assert.doesNotMatch(source, /ModifierKeyEmitter/); }
   assert.doesNotMatch(window, /confirmOnShutdown|window\.confirmBeforeClose/); assert.match(window, /import \{ askBeforeShutdown \} from '\.\.\/browser\/rocketbrainExitQuestion\.js';/);
   assert.doesNotMatch(command, /confirmOnShutdown|NativeWindow|IConfigurationService/); assert.match(command, /id: 'rocketbrain\.desktop\.exit',\n\t\t\ttitle: localize\(\{ key: 'miExit'/); assert.match(command, /async handler\(accessor: ServicesAccessor\) \{\n\t\t\tconst nativeHostService = accessor\.get\(INativeHostService\);\n\n\t\t\tnativeHostService\.quit\(\);/);
+  // An element of a detached window comes from the main one, so nothing refuses to be shown there and instanceof is right.
+  assert.doesNotMatch(detached, /Not allowed to create elements/); const [making] = /auxiliaryWindow\.document\.createElement = [^\n]*;/.exec(detached), auxiliaryWindow = { document: {} }, mainWindow = { document: { own: 'main', createElement(tag) { return `${this.own} ${tag}`; } } };
+  new Function('auxiliaryWindow', 'mainWindow', making)(auxiliaryWindow, mainWindow); assert.equal(auxiliaryWindow.document.createElement('div'), 'main div');
   // The method of the window alone: it holds the end until the answer, and shows its progress only when the window ends.
   const method = /private onBeforeShutdown\(\{ veto, reason \}: BeforeShutdownEvent\): void \{([\s\S]*?)\n\t\}/.exec(window)[1], ran = new Function('askBeforeShutdown', 'veto', 'reason', method), shown = [], own = { progressOnBeforeShutdown: reason => shown.push(reason) };
   ran.call(own, () => undefined, () => assert.fail('nothing to wait for'), CLOSE); assert.deepEqual(shown.splice(0), [CLOSE]);

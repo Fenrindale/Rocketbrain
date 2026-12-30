@@ -90,7 +90,7 @@ const colors = { foreground: '#dfe1e5', 'panel-border': '#393b40', descriptionFo
 async function open(t, given) {
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1000, height: 600 } }), failures = []; page.on('pageerror', error => failures.push(String(error))); t.after(() => assert.deepEqual(failures, []));
-  await page.setContent(`<style>:root{${Object.entries(colors).map(([name, value]) => `--vscode-${name}:${value}`).join(';')}}body{margin:0;background:#1e1f22;color:#dfe1e5;font:13px Segoe UI}</style><style class="rb-workbench-style">${read('desktop/workbench/rocketbrainWorkbench.css')}</style><div class="monaco-workbench rb-workbench" style="height:600px;position:relative"><div id="pane" style="height:600px"></div></div>`);
+  await page.setContent(`<style>:root{${Object.entries(colors).map(([name, value]) => `--vscode-${name}:${value}`).join(';')}}body{margin:0;background:#1e1f22;color:#dfe1e5;font:13px Segoe UI}</style><div class="monaco-workbench rb-workbench" style="height:600px;position:relative"><style class="rb-workbench-style">${read('desktop/workbench/rocketbrainWorkbench.css')}</style><div id="pane" style="height:600px"></div></div>`);
   await page.addScriptTag({ content: await bundle() });
   await page.evaluate(async value => {
     const { CompareTab, Emitter, URI, Dimension, IDiffProviderFactoryService, DefaultLinesDiffComputer } = code, told = window.told = { layouts: [], options: [], writes: [], commands: [], opened: [], replaced: [] };
@@ -141,6 +141,17 @@ test('two files: names, count, arrows, the rules of the menu, and the other way 
   await button('Swap Sides').click(); await until(async () => (await told('replaced')).length, 1); assert.deepEqual((await told('opened')).at(-1), [{ resource: 'right', options: { pinned: true, inactive: true } }, { id: 4 }]);
   assert.deepEqual((await told('replaced'))[0], [{ original: { resource: 'right' }, modified: { resource: 'left' }, options: { pinned: true }, label: 'two.txt - one.txt' }, 4]);
   await page.evaluate(() => tab.open(undefined)); assert.deepEqual([await count(), await enabled(...arrows, 'Jump to Source (F4)')], ['', [false, false, false]]);
+});
+
+test('a window of its own gets the styles of the main one, once', options, async t => {
+  const { page } = await open(t, { sides: [{ at: '/p/a.txt', text: 'one\n' }, { at: '/p/b.txt', text: 'two\n' }], title: 'a.txt - b.txt' });
+  // Code OSS has copied the classes already.
+  const look = await page.evaluate(() => {
+    const frame = document.createElement('iframe'); document.body.append(frame); const apart = frame.contentDocument, container = apart.createElement('div'), pane = document.getElementById('pane'), row = () => frame.contentWindow.getComputedStyle(apart.querySelector('.rb-lh-tools')).display;
+    container.className = 'monaco-workbench rb-workbench'; container.innerHTML = '<div class="part titlebar"><div class="titlebar-container"><div class="titlebar-center"><div class="window-title">b.txt</div></div></div></div>'; apart.body.append(container); container.append(pane); const before = row(); for (let turn = 0; turn < 3; turn++) tab.inner(new code.Dimension(900, 500));
+    return [before, row(), container.querySelectorAll('style').length, document.querySelectorAll('style.rb-workbench-style').length, container.querySelector('style') instanceof HTMLStyleElement, container.querySelector('.window-title').getClientRects().length];
+  });
+  assert.deepEqual(look, ['block', 'flex', 1, 1, true, 1]);
 });
 
 test('equal texts, and folding only where both sides fold alike', options, async t => {

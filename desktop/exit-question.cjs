@@ -76,8 +76,16 @@ const commandEdits = [
 
 const detachedPath = 'src/vs/workbench/services/auxiliaryWindow/browser/auxiliaryWindowService.ts';
 const detachedSha256 = 'fce15cf3528fbb1618170a42682e7fc4da3161148eb3d2495d36e4218a45688a';
-// What is in a detached window goes back into the main one, so closing it ends nothing.
+// What is in a detached window goes back into the main one, so closing it ends nothing. Its document makes elements in the main window, where they
+// have to come from, and does not refuse: the empty editor and the comparison tab could not be shown in a window of their own.
 const detachedEdits = [
+  [`document.createElement = function () {
+\t\t\t// Disallow \`createElement\` because it would create
+\t\t\t// HTML Elements in the "wrong" context and break
+\t\t\t// code that does "instanceof HTMLElement" etc.
+\t\t\tthrow new Error('Not allowed to create elements in child window JavaScript context. Always use the main window so that "xyz instanceof HTMLElement" continues to work.');
+\t\t};
+`, 'document.createElement = mainWindow.document.createElement.bind(mainWindow.document);\n'],
   ['EventType, ModifierKeyEmitter, addDisposableListener', 'EventType, addDisposableListener'],
   ["confirmBeforeCloseSetting === 'always' || (confirmBeforeCloseSetting === 'keyboardOnly' && ModifierKeyEmitter.getInstance().isModifierPressed);", "confirmBeforeCloseSetting === 'always';"]
 ];
