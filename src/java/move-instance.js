@@ -1,6 +1,6 @@
 'use strict';
 const path=require('node:path');
-const {parseJavaFile,lexJava}=require('../spring/java'),S=require('./move-scope');
+const {parseJavaFile,lexJava,rangeAt}=require('../spring/java'),S=require('./move-scope');
 const primitive=new Set(['boolean','byte','short','int','long','char','float','double','String']);
 const literal=token=>token&&(['number','string','char'].includes(token.kind)||['true','false'].includes(token.text));
 const words=tokens=>tokens.map(token=>token.text).join(' ');
@@ -531,7 +531,18 @@ async function reviewReferenceDefinitions(model,sources,{vscode,send,cancellatio
  if(checked.size!==expected.size)throw Error('The Java engine did not cover every reviewed reference type definition.');
  return checked.size;
 }
-async function prepareInstanceMove(deps,document,range,targetDocument,{targetParameter,cancellation}={}){
+// The review lists the receiver accesses and invocations proven by the move.
+// Namesakes in other methods and the declaration itself are not references.
+function instanceMoveReferences({source,receiver,receiverUses,method,calls}){
+ const {uri,text}=source.parsed;
+ if(receiverUses.size+calls.length>4000)throw Error('Too many uses to preview this method move.');
+ const place=(start,name)=>{
+  if(text.slice(start,start+name.length)!==name)throw Error('A reviewed instance method reference changed.');
+  return {uri,range:rangeAt(text,start,start+name.length)};
+ };
+ return [...Array.from(receiverUses,start=>place(start,receiver.name)),...calls.map(start=>place(start,method.name))];
+}
+async function prepareInstanceMove(deps,document,range,targetDocument,{targetParameter,cancellation,includeReferences=false}={}){
  const {vscode,send,trusted,refactoring,runtime,synchronizeFiles,memberMoveParameters,protocolOffset}=deps;trusted(cancellation);for(const doc of [document,targetDocument])if(doc?.uri?.scheme!=='file'||doc.languageId!=='java'||doc.isDirty||doc.isClosed)throw Error('Open and save local source and target Java classes before Instance Move.');
  const sourceUri=document.uri.toString(),targetUri=targetDocument.uri.toString(),params=memberMoveParameters(sourceUri,range);
  const text=document.getText(),targetText=targetDocument.getText(),offset=protocolOffset(text,params.range.start);
@@ -565,6 +576,6 @@ async function prepareInstanceMove(deps,document,range,targetDocument,{targetPar
  const statefulContract=inspectStatefulResult(model,after.find(source=>source.uri===document.uri.toString()).text,after.find(source=>source.uri===targetDocument.uri.toString()).text),immutableState=model.immutableState&&!model.mutableState?statefulContract:null;
  for(const proof of [statefulContract.referenceGraph,statefulContract.referenceFlow])if(proof)proof.reviewedJavaSourceBindings=referenceDefinitionCount;
  const compiled=await S.validateCompilation(scope,sources,entries,null,runtime,cancellation),preApply=()=>{guard();compiled.validate();};preApply();const plan=await refactoring.previewWorkspaceEdit({documentChanges:entries},{title:'Move '+model.method.name+' to '+model.target.type.name,kind:'refactor.move.instanceMethod',anchorDocument:document,cancellation,guards:sources.map(source=>({uri:source.uri})),validate:async()=>{await S.validateScope(scope,vscode,send,document.uri,targetDocument.uri,cancellation);preApply();await reviewDefinitions();preApply();},preApply,warnings:['Saved source-owner calls may capture destination references through final carrier paths, reviewed mutable owner fields and exact destination-typed caller parameters. The receiver stays independently non-null. Field ownership, assignment and capture order, bounded constructor delegation and reviewed target updates are preserved.']});
- return {...plan,memberMove:{kind:'instance-method',member:model.method.name,source:model.source.type.fqn,destination:model.target.type.fqn,targetParameter,receiverKind:model.receiver.isField?'field':'parameter',immutableState,statefulContract,normalization:normalized.normalization,reviewedCalls:model.calls.length,reviewedFiles:sources.length,semantic:compiled.report,scope:'Final same-package owners with a fresh first target parameter or a private final target field. Reviewed wrapper assignments and call-time field reads and captures retain runtime references. Acyclic final carriers support allocation and getter paths up to four layers. Scalar captures, constructor delegation, shared identity, capture order and reviewed target updates are preserved.'}};
+  return {...plan,...includeReferences&&{places:instanceMoveReferences(model)},memberMove:{kind:'instance-method',member:model.method.name,source:model.source.type.fqn,destination:model.target.type.fqn,targetParameter,receiverKind:model.receiver.isField?'field':'parameter',immutableState,statefulContract,normalization:normalized.normalization,reviewedCalls:model.calls.length,reviewedFiles:sources.length,semantic:compiled.report,scope:'Final same-package owners with a fresh first target parameter or a private final target field. Reviewed wrapper assignments and call-time field reads and captures retain runtime references. Acyclic final carriers support allocation and getter paths up to four layers. Scalar captures, constructor delegation, shared identity, capture order and reviewed target updates are preserved.'}};
 }
-module.exports={inspectInstanceMove,inspectStatefulResult,restoreReceiverEncapsulation,prepareInstanceMove};
+module.exports={inspectInstanceMove,inspectStatefulResult,restoreReceiverEncapsulation,prepareInstanceMove,instanceMoveReferences};

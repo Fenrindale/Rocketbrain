@@ -428,6 +428,30 @@ test('a field, its radio groups, and the parameters of an extracted method', opt
 async function asked(t, kind, at) { const project = classProject(t, at); await project.run(kind, ...at.replies ?? []); return project.seen.windows.at(-1); }
 const sized = page => page.locator('.rb-rf').evaluate(dialog => dialog.offsetWidth);
 
+test('Move Instance Method focuses the instance list, with Visibility at its right', options, async t => {
+  const r = await open(t, text), { page } = r;
+  page.setDefaultTimeout(3500);
+  const file = 'shop/Source.java', own = {
+    [file]: 'package shop;\npublic final class Source { public int total(Target target, int n) { return target.base() + n; } public int run() { return total(new Target(), 40); } }',
+    'shop/Target.java': 'package shop;\npublic final class Target { public int base() { return 2; } }'
+  };
+  const request = await asked(t, 'move', { file, own, caret: 'total(', from: 1 });
+  assert.equal(request?.title, 'Move Instance Method');
+  await r.window(request, {});
+  const list = page.getByRole('listbox'), visibility = page.getByRole('group', { name: 'Visibility' });
+  assert.equal(await sized(page), 440);
+  assert.ok(await list.evaluate(node => node === document.activeElement));
+  assert.equal(await list.getByRole('option', { selected: true }).textContent(), 'Target target');
+  assert.ok((await visibility.boundingBox()).x > (await list.boundingBox()).x);
+  assert.ok(await visibility.getByLabel('Escalate').isChecked());
+  assert.ok(await visibility.getByLabel('Private').isDisabled());
+  assert.ok(!await page.getByLabel('Open in editor').isChecked());
+  await page.getByLabel('Open in editor').check();
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  const answer = await r.done();
+  assert.ok(answer.action === 'preview' && answer.values.open && answer.values.visibility === 'escalate');
+});
+
 test('F6 on a non-static inner class shows the outer instance and the parameter name', options, async t => {
   const r = await open(t, text), { page, see } = r;
   page.setDefaultTimeout(3500);

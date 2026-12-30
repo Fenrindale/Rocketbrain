@@ -13,6 +13,7 @@ const { changed, declarationAt } = require('./introduce');
 const { partsAround } = require('./java-syntax');
 const { canNest, identity, makeInnerClass, targetProblem } = require('./make-inner-class');
 const { moveInnerUpper } = require('./move-inner-upper');
+const { moveInstanceMethod } = require('./move-method-window');
 const { CHANGED, Hint } = require('./refactoring-flows');
 const { offsetAt, pointAt } = require('./usage-target');
 
@@ -200,7 +201,7 @@ function createMoveWindows(tools, shown, classes, { usages, withoutParameter }) 
       return moveStatic({ ...session, own: outer }, item);
     }
     if (here?.isStatic && at.caret >= here.start && (here.kind !== 'class' && here.kind !== 'interface')) return moveStatic(session, here);
-    if (here?.kind === 'method' && at.caret >= here.start && at.caret <= here.nameAt[1]) return tools.execute('rocketbrain.java.moveInstanceMethod');
+    if (here?.kind === 'method' && at.caret >= here.start && at.caret <= here.nameAt[1]) return moveInstanceMethod(tools, session, here, classByName);
     const top = M.classAt(at.text, at.caret, { ...session.file, parts: session.file.parts }), own_ = own.path.includes('.') ? M.classNamed(at.text, own.path.split('.')[0], session.file) : top;
     return moveClass({ ...session, own: own_ });
   }
