@@ -558,7 +558,7 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 					if (item.names?.length) { const names = gitPart(document, 'datalist'); names.id = `rb-rf-${item.id}`; names.append(...item.names.map(value => { const option = gitPart(document, 'option'); option.value = value; return option; })); input.setAttribute('list', names.id); body.append(names); }
 					if (item.more && (item.id === 'package' || item.chooseClass)) {
 						const { box, button } = destinationField(host, input, item.names ?? [], data => outer.run('rocketbrain.project.javaDestination', data),
-							{ root: () => item.packageRoot, classes: item.chooseClass });
+							{ root: () => item.packageRoot, classes: item.chooseClass, inner: item.id === 'inner' && item.chooseClass });
 						if (!item.off && !item.fixed) off.set(item.id, value => { input.disabled = button.disabled = value; });
 						return width(named(item.label, box, item.beside), item.width);
 					}
@@ -569,6 +569,16 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 				case 'radio': {
 					const box = gitPart(document, 'div', `rb-rf-radio${item.row ? ' rb-rf-across' : ''}`), made = item.options.map(option => { const choice = gitChoice(document, 'radio', option.label, option.id === item.value, `rb-rf-${item.id}`); choice.input.disabled = option.off === true; choice.input.addEventListener('change', changed); off.set(`${item.id}.${option.id}`, value => { choice.input.disabled = value || option.off === true; }); if (option.beside) { const pair = gitPart(document, 'div', 'rb-rf-beside rb-rf-choice'); pair.append(choice.row, build(option.beside)); return { ...choice, row: pair, id: option.id }; } return { ...choice, id: option.id }; });
 					if (item.options.some(option => option.beside)) box.classList.add('rb-rf-pairs');
+					if (item.id === 'target' && item.options.some(option => option.id === 'inner' && option.beside?.kind === 'field' && option.beside.chooseClass)) {
+						const select = (take: boolean) => {
+							for (const choice of made) {
+								off.get(choice.id)?.(!choice.input.checked);
+								if (take && choice.input.checked) focus.get(choice.id)?.focus();
+							}
+						};
+						select(false);
+						for (const choice of made) choice.input.addEventListener('change', () => select(true));
+					}
 					off.set(item.id, value => { box.classList.toggle('rb-rf-off', value); made.forEach((choice, index) => { choice.input.disabled = value || item.options[index].off === true; }); });
 					box.setAttribute('role', 'radiogroup'); if (item.label) { box.setAttribute('aria-label', item.label); box.append(gitPart(document, 'div', item.line ? 'rb-pd-scope' : 'rb-rf-caption', item.label)); }
 					box.append(...made.flatMap((choice, index) => { const { below } = item.options[index]; if (!below) return [choice.row]; const part = gitPart(document, 'div', 'rb-rf-below'); part.append(...below.map(build)); return [choice.row, part]; })); read.set(item.id, () => made.find(choice => choice.input.checked)?.id); const main = made.find(choice => choice.input.checked)?.input; if (main) focus.set(item.id, main); return box;

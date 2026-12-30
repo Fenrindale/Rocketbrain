@@ -106,6 +106,7 @@ function createRefactoringTools(vscode, { java, request: send, state, describe }
     }
     // The engine would change the texts once more for a file that gets another place.
     const moves = plan.resources.filter(item => item.kind === 'rename').map(item => [vscode.Uri.parse(item.oldUri), vscode.Uri.parse(item.newUri)]), guard = java.projectFiles?.guard, apply = () => vscode.workspace.applyEdit(edit, { isRefactoring: true });
+    if (plan.beforeApply) await plan.beforeApply();
     if (!await (moves.length && guard ? guard.during(moves, apply) : apply())) throw new Hint('The change could not be written.');
     return uri => written.get(String(uri));
   }

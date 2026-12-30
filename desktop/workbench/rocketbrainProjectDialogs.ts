@@ -248,9 +248,9 @@ function choosePackage(host: GitDialogHost, value: string, names: readonly strin
 	});
 }
 
-function chooseClass(host: GitDialogHost, value: string, names: readonly string[], run: Destination) {
+function chooseClass(host: GitDialogHost, value: string, names: readonly string[], run: Destination, title: string) {
 	const document = host.root.ownerDocument;
-	return gitDialog<string>(host, { title: 'Choose Destination Class', width: 541, height: 437 }, (body, frame) => {
+	return gitDialog<string>(host, { title, width: 541, height: 437 }, (body, frame) => {
 		const strip = gitPart(document, 'div', 'rb-rf-strip'), input = gitInput(document, value, 'Class name');
 		const pane = gitPart(document, 'div', 'rb-pd-class-search'), list = gitPart(document, 'div', 'rb-pd-class-list');
 		strip.setAttribute('role', 'tablist'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Matching classes');
@@ -327,14 +327,15 @@ function chooseClass(host: GitDialogHost, value: string, names: readonly string[
 }
 
 export function destinationField(host: GitDialogHost, input: HTMLInputElement, names: readonly string[], run: Destination,
-	options: { root?: () => string | undefined; classes?: boolean }) {
+	options: { root?: () => string | undefined; classes?: boolean; inner?: boolean }) {
 	const document = input.ownerDocument, box = gitPart(document, 'div', 'rb-pd-browse'), button = gitPart(document, 'button', 'rb-dialog-button rb-pd-more', '…');
 	button.type = 'button'; button.title = 'Shift+Enter'; button.disabled = input.disabled || input.readOnly;
-	button.setAttribute('aria-label', options.classes ? 'Choose Destination Class' : 'Choose Destination Package');
+	const title = options.inner ? 'Choose Class' : options.classes ? 'Choose Destination Class' : 'Choose Destination Package';
+	button.setAttribute('aria-label', title);
 	button.addEventListener('click', () => {
 		if (input.disabled || !input.isConnected) return;
 		const root = options.root?.(), previous = input.value;
-		const question = options.classes ? chooseClass(host, previous, names, run) : choosePackage(host, previous, names, root, run);
+		const question = options.classes ? chooseClass(host, previous, names, run, title) : choosePackage(host, previous, names, root, run);
 		void question.then(value => {
 			if (!input.isConnected || input.disabled || input.value !== previous || options.root?.() !== root) return;
 			input.focus();

@@ -11,6 +11,7 @@ const { deletionOf, placeAt } = require('./command-completion');
 const { javaPackageName, javaPackages, javaSourceRoot } = require('./copy-class');
 const { changed, declarationAt } = require('./introduce');
 const { partsAround } = require('./java-syntax');
+const { canNest, makeInnerClass, targetProblem } = require('./make-inner-class');
 const { Hint } = require('./refactoring-flows');
 const { offsetAt, pointAt } = require('./usage-target');
 
@@ -104,15 +105,29 @@ function createMoveWindows(tools, shown, classes, { usages, withoutParameter }) 
     if (!root) throw new Hint('This file doesn\'t stand in the folder of its package.');
     if (`${own.name}.java` !== name) throw new Hint(`'${own.name}' has no file of its own and can't be moved.`);
     const packages = (await javaPackages(root, file.package)).filter(Boolean), shownFolder = target => `[${workspace?.name ?? ''}] …${path.sep}${path.relative(workspace?.uri.fsPath ?? root, target)}`;
+    const inner = canNest(session), destination = async value => {
+      const name = value.trim(), found = inner && name && name !== own.fullName ? await classByName(session, name) : undefined;
+      const error = targetProblem(session, found);
+      return { found, error };
+    };
     const answer = await ask({ title: 'Move', width: 440, preview: true, focus: 'package', foot: { id: 'open', label: 'Open in editor' }, items: [{ kind: 'label', strong: true, text: `Move ${own.kind === 'class' ? 'class' : own.kind} ${own.fullName}` },
-      { kind: 'radio', id: 'target', value: 'package', options: [{ id: 'package', label: 'To package', beside: { kind: 'field', id: 'package', value: file.package, names: packages, more: true, packageRoot: root } }, { id: 'inner', label: 'Make inner class of', off: true, beside: { kind: 'field', id: 'inner', value: '', off: true, more: true } }] },
+      { kind: 'radio', id: 'target', value: 'package', options: [{ id: 'package', label: 'To package', beside: { kind: 'field', id: 'package', value: file.package, names: packages, more: true, packageRoot: root } }, { id: 'inner', label: 'Make inner class of', off: !inner, beside: { kind: 'field', id: 'inner', value: '', off: !inner, chooseClass: true, more: true } }] },
       { kind: 'row', gap: 10, items: [{ kind: 'check', id: 'comments', label: 'Search in comments and strings', on: true }, { kind: 'check', id: 'texts', label: 'Search for text occurrences', on: true }] },
       { kind: 'list', id: 'folder', label: 'Target destination directory:', value: 'same', options: [{ id: 'same', label: shownFolder(root) }], more: true }] }, async values => {
+      if (values.target === 'inner') {
+        const { error } = await destination(values.inner);
+        return { off: ['package', 'folder'], block: !!error, error: values.inner.trim() ? error : undefined };
+      }
       const next = values.package.trim(), target = path.join(root, ...next.split('.').filter(Boolean)), wrong = next && !javaPackageName(next) ? `'${next}' can't be a package.` : next !== file.package && (await typesIn(target)).has(own.name) ? `'${next}' already has a class '${own.name}'.` : undefined;
-      return { error: wrong, block: !!wrong || next === file.package };
+      return { off: ['inner'], error: wrong, block: !!wrong || next === file.package };
     });
     if (!answer) return;
     const { values } = answer, next = values.package.trim();
+    if (values.target === 'inner') {
+      const { found, error } = await destination(values.inner);
+      if (error) throw new Hint(error);
+      return makeInnerClass(tools, session, found, answer, { usages, shown });
+    }
     if (next === file.package || !javaPackageName(next)) throw new Hint('Choose a different Java package.');
     const uri = vscode.Uri.file(path.join(root, ...next.split('.').filter(Boolean), name)), full = [next, own.name].filter(Boolean).join('.');
     const { places, uses, hidden } = await usesOf(session), siblings = await typesIn(folder), made = R.moveFile(file, { toPackage: next, uses, siblings, taken: await typesIn(path.dirname(uri.fsPath)), hidden });

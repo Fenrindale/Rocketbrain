@@ -128,6 +128,31 @@ test('the package chooser updates the Move field and asks for validation without
   assert.equal(await page.getByRole('button', { name: 'Choose Destination Package' }).isDisabled(), true);
 });
 
+test('Make inner class of switches fields and opens Choose Class with Shift+Enter or the browse button', options, async t => {
+  const r = await open(t, text), { page, see } = r;
+  page.setDefaultTimeout(3500);
+  const request = { title: 'Move', width: 440, focus: 'package', check: 'check', token: '1', items: [
+    { kind: 'radio', id: 'target', value: 'package', options: [
+      { id: 'package', label: 'To package', beside: { kind: 'field', id: 'package', more: true, value: 'shop' } },
+      { id: 'inner', label: 'Make inner class of', beside: { kind: 'field', id: 'inner', more: true, chooseClass: true, value: '' } }
+    ] }] };
+  await r.window(request, { off: ['inner'], block: true });
+  const button = page.getByRole('button', { name: 'Choose Class', exact: true }), box = page.getByRole('dialog', { name: 'Choose Class', exact: true });
+  assert.ok(await button.isDisabled());
+  await see(() => { window.state = { off: ['package'], names: ['shop.Order'] }; });
+  await page.getByRole('radio', { name: 'Make inner class of' }).check(); await r.settle();
+  assert.ok(await page.getByRole('button', { name: 'Choose Destination Package' }).isDisabled());
+  assert.ok(await button.isEnabled());
+  await page.keyboard.press('Shift+Enter');
+  await box.getByRole('textbox').fill('order');
+  assert.deepEqual(await box.getByRole('tab').allTextContents(), ['Search by Name', 'Project']);
+  await page.keyboard.press('Enter'); await r.settle();
+  const values = { target: 'inner', package: 'shop', inner: 'shop.Order' };
+  assert.deepEqual(await see(() => ran.at(-1)), ['check', '1', values]);
+  await button.click(); await box.getByRole('textbox').fill('missing'); await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter'); assert.deepEqual(await r.done(), { action: 'refactor', values });
+});
+
 test('Move Static Members searches by name or chooses a class in the Project tree, keeping equal simple names distinct', options, async t => {
   const r = await open(t, text), { page, see } = r;
   page.setDefaultTimeout(3500);
