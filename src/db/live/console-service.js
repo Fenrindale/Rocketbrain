@@ -297,6 +297,18 @@ class LiveConsoleService {
     return Object.assign(first, { state: this._state(session), ...(messages.length && { messages }), ...(shown.length > 1 && { more: shown.slice(1).map(grid) }) });
   }
 
+  /** Copy Table reads the source schema inside the row snapshot, and occupied names under the destination write lock. */
+  async sqliteCopySchema(name, { sessionId, expectedConnectionId }) {
+    const { session, connection } = await this._ready(sessionId);
+    this._expect(session, expectedConnectionId);
+    if (this.engine !== 'sqlite' || expectedConnectionId == null || !connection.state().inTransaction ||
+        name !== undefined && !session.readOnly) throw Error('Copy Table needs an open SQLite transaction.');
+    const { table, names } = await connection.table(name);
+    if (name === undefined) return names;
+    if (!table || table.name !== name) throw Error('Select a SQLite table to copy its structure.');
+    return table;
+  }
+
   /** Import checks the destination on the same connection that will receive its rows. */
   async transferTables({ catalog, schema }, { sessionId, expectedConnectionId }) {
     const { session, connection } = await this._ready(sessionId);

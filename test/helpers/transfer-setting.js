@@ -22,7 +22,8 @@ async function setting(t, window) {
     with recursive n(i) as (select 1 union all select i + 1 from n where i < 1200) insert into item (id, box_id, label, data) select i, 1 + i % 2, case when i = 3 then null else 'no ' || i end, x'0aff' from n`);
   sql('other', 'create table item (n int); create index box_at on item (n)');
   const source = id => ({ family: 'sqlite', id, name: `${id}.sqlite`, names: namesOf({ family: 'sqlite', dialect: 'sqlite', current: 'main' }), script: target => readScript(files[id], target, {}), tableModel: async ({ name }) => sqliteTableModel(await readTable(files[id], name)),
-    async lend(work) { const service = new LiveConsoleService(createSqliteSource({ file: files[id] })); try { return await work(service); } finally { await service.dispose(); } } });
+    item: { route: () => ({ file: files[id] }) },
+    async lend(work) { const service = new LiveConsoleService(createSqliteSource({ file: files[id], existing: true })); try { return await work(service); } finally { await service.dispose(); } } });
   const told = [], memory = new Map(); let transfer, answer = 'Replace', finished;
   const note = kind => async (text, ...rest) => { told.push([kind, text]); finished?.(); return rest[0]?.modal ? answer : undefined; };
   const vscode = { Uri: { file: fsPath => ({ fsPath }) }, env: { clipboard: { writeText: async text => { told.push(['clipboard', text]); } } },

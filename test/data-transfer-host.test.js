@@ -72,7 +72,7 @@ test('Copy Table proposes a table, shows its statement and carries the rows', as
     const all = { ...from, dataOnly: false };
     assert.match((await ask('statement', { from, to })).text, /^create table item_2\n\(\n {4}id {5}integer,\n/iu);
     const whole = (await ask('statement', { from: all, to })).text;
-    assert.match(whole, /id {5}integer\n? *(?:not null)?\n {8}primary key/iu); assert.match(whole, /box_id int +not null\n {8}references box \(id\)\n {12}on delete cascade/iu); assert.match(whole, /unique/u);
+    assert.match(whole, /id {5}integer\n? *(?:not null)?\n {8}constraint item_2_pk\n {12}primary key/iu); assert.match(whole, /box_id int +not null\n {8}references box \(id\)\n {12}on delete cascade/iu); assert.match(whole, /unique/u);
     assert.match((await ask('statement', { from, to: { ...to, columns: [{ name: 'a', type: 'int); drop table x; --' }] } })).error, /a name and a type/u);
     return { list: [{ from, to }] };
   });
