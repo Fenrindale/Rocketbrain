@@ -59,7 +59,7 @@ test('DataGrip Quick Lists settings create and rearrange actions, apply, cancel,
   const treeRows = () => descendants(chooser()).find(element => element.attributes.get('role') === 'tree').children;
   assert.deepEqual(descendants(chooser()).find(element => element.className === 'rb-quick-list-action-toolbar').children
     .map(element => element.attributes.get('aria-label')), ['Expand All', 'Collapse All', 'Search actions', 'Find Actions by Shortcut']);
-  assert.equal(chooserField('Find Actions by Shortcut').disabled, true);
+  assert.ok(!chooserField('Find Actions by Shortcut').disabled);
   assert.deepEqual(treeRows().map(row => row.textContent).slice(0, 2), ['Editor Actions', 'Main Menu']);
   assert.ok(treeRows().every(row => row.attributes.get('aria-level') === '1'), 'categories start closed');
   assert.equal(chooserButton('OK').disabled, true);
@@ -115,38 +115,24 @@ test('DataGrip Quick Lists settings create and rearrange actions, apply, cancel,
   button('Cancel').click();
 });
 
-test('DataGrip Quick List has a Keymap action and invokes numbered actions from its popup', async () => {
+test('DataGrip Quick List is an action of its own, keeps its shortcut and invokes numbered actions from its popup', async () => {
   const setting = 'rocketbrain.workbench.quickLists';
   const list = { id: 'ql-sample-001', name: 'Launch Tools', description: '', items: [
     { command: 'workbench.action.files.openFolder' }, { separator: true }, { command: 'rocketbrain.desktop.focusProjectToolWindow' },
   ] };
   const keybindings = [];
-  const saved = [];
   const workbench = createWorkbench('datagrip', false, 1, [], {
     configurationService: { keys: () => ({ default: [] }), inspect: () => ({}), getValue: key => key === setting ? [list] : undefined,
       async updateValue() {} },
     keybindingService: { getKeybindings: () => keybindings, customKeybindingsCount: () => keybindings.length,
       resolveUserBinding: value => [{ getUserSettingsLabel: () => value }] },
-    keybindingEditingService: { async addKeybinding(item, key) {
-      saved.push([item.command, key]); keybindings.push({ command: item.command, isDefault: false,
-        resolvedKeybinding: { getUserSettingsLabel: () => key } });
-    } },
   });
   const commandId = 'rocketbrain.quickList.open.ql-sample-001';
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
-  const field = label => descendants(dialog()).find(element => element.attributes.get('aria-label') === label);
   const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
-  await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'keymap' });
-  const search = field('Search actions and shortcuts'); search.value = 'Launch Tools'; search.listeners.get('input')();
-  assert.ok(field(`Add Shortcut: ${commandId}`));
-  field(`Add Shortcut: ${commandId}`).click();
-  const shortcut = field(`Shortcut for ${commandId}`);
-  shortcut.listeners.get('keydown')({ key: 'q', ctrlKey: true, shiftKey: true, altKey: false, metaKey: false,
-    preventDefault() {}, stopPropagation() {} });
-  button('Apply').click(); await flush();
-  assert.deepEqual(saved, [[commandId, 'ctrl+shift+q']]);
-  button('Cancel').click();
+  // Settings > Keymap gave it a shortcut (desktop-keymap-page.test.js).
+  keybindings.push({ command: commandId, isDefault: false, resolvedKeybinding: { getUserSettingsLabel: () => 'ctrl+shift+q' } });
 
   await workbench.commands.executeCommand(commandId);
   const popup = () => workbench.root.querySelector('.rb-quick-list-backdrop');

@@ -44,6 +44,8 @@ import { accessibilityRows, dataEditorAppearanceRows, dataSharingRows, editorFon
 import { createCsvFormatsPage, createDatabaseMiscPage, keepTableFocus, databaseAiToolsRows, presentationAssistantRows, createDialectPage, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
+import { assignKeymapKeys, createKeymapPage, keymapAbbreviationRows, keymapAbbreviationsKey, keymapCategories, keymapCategory, keymapFinds, KeymapStore, showKeymapFind } from './rocketbrainKeymapPage.js';
+import type { KeymapHost } from './rocketbrainKeymapPage.js';
 import { createFileTemplatesPage } from './rocketbrainFileTemplatesPage.js';
 import { attachedFileColorsView, createDataSourceColorPainter, createFileColorPainter, createFileColorsPage, dataSourceColorSettings, dataSourceColorsCommand, dataSourceColorsView, dataSourceStatesCommand, fileColorHook, sourceBalloon, sourceBalloonCommand } from './rocketbrainFileColors.js';
 import { mergeSetting, recordedPageId, recordedSettingsPages, type RecordedPageContext } from './rocketbrainRecordedPages.js';
@@ -130,7 +132,8 @@ import { connectInspectionWidget } from './rocketbrainInspectionWidget.js';
 import { connectSyncChanges, syncChangesKey } from './rocketbrainSyncChanges.js';
 import type { ActiveTool } from './rocketbrainMenuCommands.js';
 import { lettersBeforeRecentFiles, recentToolNames, showRecentFiles } from './rocketbrainRecentFiles.js';
-import { connectSearchPreview, showSearchEverywhere } from './rocketbrainSearchEverywhere.js';
+import { connectSearchPreview, searchActions, showSearchEverywhere } from './rocketbrainSearchEverywhere.js';
+import type { SeHost } from './rocketbrainSearchEverywhere.js';
 import { showDatabaseViewOptions } from './rocketbrainDatabaseExplorer.js';
 import type { ExplorerOptions } from './rocketbrainDatabaseExplorer.js';
 import { createInlayHintsPage, inlayHintOptions, inlayHintsKey, storedInlayHints } from './rocketbrainInlayHintsPage.js';
@@ -165,7 +168,6 @@ import { IClipboardService } from '../../platform/clipboard/common/clipboardServ
 import { IConfigurationService, ConfigurationTarget } from '../../platform/configuration/common/configuration.js';
 import { IFileDialogService } from '../../platform/dialogs/common/dialogs.js';
 import { IKeybindingService } from '../../platform/keybinding/common/keybinding.js';
-import { ResolvedKeybindingItem } from '../../platform/keybinding/common/resolvedKeybindingItem.js';
 import { IExtensionGalleryService } from '../../platform/extensionManagement/common/extensionManagement.js';
 import { ISCMResource } from '../contrib/scm/common/scm.js';
 import { IExtension, IExtensionsWorkbenchService } from '../contrib/extensions/common/extensions.js';
@@ -179,7 +181,6 @@ import { IAuxiliaryWindow, IAuxiliaryWindowService } from '../services/auxiliary
 import { IViewsService } from '../services/views/common/viewsService.js';
 import { ILifecycleService } from '../services/lifecycle/common/lifecycle.js';
 import { IWorkingCopyHistoryEntry, IWorkingCopyHistoryService } from '../services/workingCopy/common/workingCopyHistory.js';
-import { IKeybindingEditingService } from '../services/keybinding/common/keybindingEditing.js';
 import { IOverlayWebview, IWebviewService } from '../contrib/webview/browser/webview.js';
 
 const workingCopyHistory = (accessor: ServicesAccessor) => accessor.get(IWorkingCopyHistoryService);
@@ -2947,8 +2948,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsDialog', (accessor, options?: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string; search?: string }) =>
 			this.openSettingsDialog(accessor.get(IConfigurationService), accessor.get(IExtensionsWorkbenchService),
 				accessor.get(IExtensionGalleryService), accessor.get(IWorkbenchExtensionEnablementService),
-				accessor.get(IFileDialogService), accessor.get(IKeybindingService),
-				accessor.get(IKeybindingEditingService), options)));
+				accessor.get(IFileDialogService), accessor.get(IKeybindingService), options)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.parametersDialog',
 			(_, request?: URI | { resource: URI; sql?: string; purpose?: 'execute' }) =>
 				this.sqlConsoleToolbarController?.showParameters(request) ?? Promise.resolve(false)));
@@ -13583,20 +13583,28 @@ class RocketbrainWorkbench {
 		updateContext(); updateFooter(); input.focus();
 	}
 
+	/** The rows as the main menu has them before Menus and Toolbars takes any away. Home has a File and a View of its own. */
+	private actionMenu(): Pick<SeHost, 'enabled' | 'menu'> {
+		// A command of the extension is in MenuRegistry before the extension starts and runs it.
+		const runs = (command: string) => !!(CommandsRegistry.getCommand(command) || MenuRegistry.getCommand(command)), home = this.context.getContextKeyValue(homeFileMenuKey) === true;
+		return { enabled: command => runs(command) && (MenuRegistry.getCommand(command)?.precondition?.evaluate(mainMenuContext(this.context.getContext(null))) ?? true),
+			menu: { runs, holds: condition => !condition || condition.evaluate(this.context.getContext(null) as never),
+				items: menu => defaultDesktopMenuItems(menu === undefined ? MenuId.MenubarMainMenu : !home ? menu as MenuId : menu === MenuId.MenubarFileMenu ? homeFileMenu : menu === MenuId.MenubarViewMenu ? homeViewMenu : menu as MenuId) } };
+	}
+	private keymapHost(): KeymapHost {
+		return { mode: () => this.currentMode(), run: <T>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args) as Promise<T>, configuration: this.configuration, dialogs: () => this.liveTemplatesHost().dialogs,
+			menu: () => { const { menu, enabled } = this.actionMenu(); return searchActions(this.currentMode(), menu, enabled); }, quickLists: () => this.quickLists.map(list => ({ command: quickListCommandPrefix + list.id, name: list.name })) };
+	}
 	private openSearchEverywhereDialog(options: { tab?: SearchEverywhereTab; query?: string } = {}): void {
 		if (this.closeDialog || this.disposed) return;
-		// A command of the extension is in MenuRegistry before the extension starts and runs it.
-		const menuRuns = (command: string) => !!(CommandsRegistry.getCommand(command) || MenuRegistry.getCommand(command)), home = this.context.getContextKeyValue(homeFileMenuKey) === true;
 		// The window of the originals (rocketbrainSearchEverywhere.ts); it is the open dialog of the title bar until it closes.
 		showSearchEverywhere({
 			root: this.root, mode: () => this.currentMode(), storage: this.layoutStorage,
 			run: <T>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args) as Promise<T>,
 			ready: async command => { await this.extensions.activateByEvent(`onCommand:${command}`); },
 			hold: close => { this.closeDialog = close; }, release: close => { if (this.closeDialog === close) this.closeDialog = undefined; },
-			enabled: command => menuRuns(command) && (MenuRegistry.getCommand(command)?.precondition?.evaluate(mainMenuContext(this.context.getContext(null))) ?? true),
-			// The rows as the main menu has them before Menus and Toolbars takes any away. Home has a File and a View of its own.
-			menu: { runs: menuRuns, holds: condition => !condition || condition.evaluate(this.context.getContext(null) as never),
-				items: menu => defaultDesktopMenuItems(menu === undefined ? MenuId.MenubarMainMenu : !home ? menu as MenuId : menu === MenuId.MenubarFileMenu ? homeFileMenu : menu === MenuId.MenubarViewMenu ? homeViewMenu : menu as MenuId) },
+			...this.actionMenu(), abbreviations: () => keymapAbbreviationRows(this.configuration.getValue(keymapAbbreviationsKey), command => { const title = MenuRegistry.getCommand(command)?.title; return typeof title === 'string' ? title : title?.value; }),
+			assign: (command, label) => assignKeymapKeys(this.keymapHost(), command, label).catch(error => this.notifications.error(error)),
 			pages: () => settingsPages,
 			setting: { has: key => this.configuration.keys().default.includes(key), get: key => this.configuration.getValue(key),
 				set: (key, value) => this.configuration.updateValue(key, value) },
@@ -14168,8 +14176,7 @@ class RocketbrainWorkbench {
 
 	private async openSettingsDialog(configuration: IConfigurationService, extensions: IExtensionsWorkbenchService,
 		gallery: IExtensionGalleryService, enablement: IWorkbenchExtensionEnablementService,
-		fileDialog: IFileDialogService, keybindings: IKeybindingService,
-		keybindingEditing: IKeybindingEditingService, options: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string; search?: string } = {}): Promise<void> {
+		fileDialog: IFileDialogService, keybindings: IKeybindingService, options: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string; search?: string } = {}): Promise<void> {
 		if (this.closeDialog || this.disposed) return;
 		const document = this.root.ownerDocument;
 		const window = document.defaultView!;
@@ -14262,12 +14269,6 @@ class RocketbrainWorkbench {
 		type Target = ConfigurationTarget.USER | ConfigurationTarget.WORKSPACE;
 		type SettingDraft = { field: SettingField; value: string | boolean; target: Target; override?: string };
 		type PluginDraft = { kind: 'enable' | 'disable' | 'install' | 'disk'; extension?: IExtension; uri?: URI };
-		type KeybindingDraft = { kind: 'add' | 'edit' | 'remove' | 'reset'; item: ResolvedKeybindingItem;
-			key?: string; when?: string; conflictReviewed?: boolean };
-		type ImportedKeymapEntry = { id: string; actionId: string; command: string; defaultKey: string;
-			key: string; label: string };
-		type ImportedKeymapPreview = { token: string; source: string; name: string;
-			entries: ImportedKeymapEntry[]; skipped: number };
 		type IdeaMapping = { directory: string; vcs: 'Git' | 'None'; valid?: boolean };
 		type IdeaMappingDraft = { mappings: IdeaMapping[]; ignoredRoots: string[] };
 		type DatabaseMappingDraft = { revision: string; mappings: IdeaMapping[]; ignoredRoots: string[] };
@@ -14275,7 +14276,6 @@ class RocketbrainWorkbench {
 		// What a settings row showed before its first change; a row changed back to it drops its draft.
 		const draftBaselines = new Map<string, string | boolean>();
 		const pluginDrafts = new Map<string, PluginDraft>();
-		const keybindingDrafts = new Map<string, KeybindingDraft>();
 		let toolbarDraft: ToolbarState | undefined;
 		let ideaMappingDraft: IdeaMappingDraft | undefined;
 		let ideaMappingSelection = -1;
@@ -14299,14 +14299,6 @@ class RocketbrainWorkbench {
 		let fileScopeSelectedId: string | undefined;
 		let fileScopeLoadGeneration = 0;
 		let closeFileScopeChildDialog: (() => void) | undefined;
-		let keymapSearch = '';
-		let expandedKeymapRow: string | undefined;
-		const collapsedKeymapCategories = new Set<string>();
-		let selectedKeymapTreeItem: string | undefined;
-		let keymapImportPreview: ImportedKeymapPreview | undefined;
-		let keymapImportSources: { id: string; label: string; older: boolean }[] | undefined;
-		const keymapImportSelected = new Set<string>();
-		let keymapImportSequence = 0;
 		const settingPage = pages.find(page => page.fields.some(field => field.key === options.settingKey && !field.override));
 		let lastPage: string | null | undefined;
 		try { lastPage = forNewProjects ? undefined : this.layoutStorage?.getItem(settingsLastPageKey); } catch { lastPage = undefined; }
@@ -14409,7 +14401,7 @@ class RocketbrainWorkbench {
 		const projectChanged = () => { terminalVariables.invalidate(); databaseDialectsPage.invalidate(); };
 		if (this.workspaceTrust.onDidChangeTrust) subscriptions.add(this.workspaceTrust.onDidChangeTrust(projectChanged));
 		if (this.workspace.onDidChangeWorkspaceFolders) subscriptions.add(this.workspace.onDidChangeWorkspaceFolders(projectChanged));
-		const hasPending = () => terminalVariables.dirty || drafts.size > 0 || pluginDrafts.size > 0 || keybindingDrafts.size > 0 ||
+		const hasPending = () => terminalVariables.dirty || drafts.size > 0 || pluginDrafts.size > 0 || keymapPage.changed() ||
 			Boolean(toolbarDraft) || Boolean(mainMenuDraft) || Boolean(ideaMappingDraft) || Boolean(databaseMappingDraft) ||
 			Boolean(quickListsPage.draft) || todoChanged() || fileScopeDraft?.dirty === true || Boolean(fileColorsPage.draft) ||
 			fileTypesController.dirty || httpProxyChoice() || trustedChanged();
@@ -14441,13 +14433,11 @@ class RocketbrainWorkbench {
 			if (closeGithubAccountDialog) void this.commands.executeCommand('rocketbrain.cancelCloneAuthentication').then(undefined, () => {});
 			closeGithubAccountDialog?.();
 			closed = true; this.closeDialog = undefined; this.settingsEscapeCapture = undefined;
-			keymapImportSequence++;
-			if (keymapImportPreview) void this.commands.executeCommand('rocketbrain.desktop.jetbrainsKeymap.cancel', keymapImportPreview.token);
-			keymapImportPreview = undefined;
+			keymapPage.close();
 			if (galleryTimer !== undefined) window.clearTimeout(galleryTimer);
 			galleryCancellation?.cancel(); galleryCancellation?.dispose(); subscriptions.dispose();
 			fileTypesController.dispose();
-			drafts.clear(); pluginDrafts.clear(); keybindingDrafts.clear(); toolbarDraft = undefined;
+			drafts.clear(); pluginDrafts.clear(); toolbarDraft = undefined;
 			mainMenuDraft = undefined; ideaMappingDraft = undefined; databaseMappingDraft = undefined;
 			quickListsPage.draft = undefined;
 			todoDraft = undefined;
@@ -14681,23 +14671,6 @@ class RocketbrainWorkbench {
 			} else renderPlugins();
 		});
 		renderPlugins();
-		};
-		const keymapCategories = ['Editor Actions', 'Main Menu', 'Tool Windows', 'External Tools',
-			'Version Control Systems', 'External Build Systems', 'Debugger Actions', 'Macros',
-			'Intentions', 'Quick Lists', 'Plugins', 'Other'];
-		const keymapCategory = (command: string): string => {
-			if (/^(quickfix|editor\.action\.quickfix|rocketbrain\.java\.intention)/i.test(command)) return 'Intentions';
-			if (/^(editor\.|type$|deleteLeft$|deleteRight$|cursor|select|undo$|redo$)/i.test(command)) return 'Editor Actions';
-			if (/^(workbench\.action\.(files|open|close|save|quickOpen|showCommands|navigate|goto|terminal)|rocketbrain\.desktop\.(open|settings))/i.test(command)) return 'Main Menu';
-			if (/^(workbench\.view\.|workbench\.action\.(toggle.*View|focus.*View)|rocketbrain\.desktop\.(focus|toggle.*Tool))/i.test(command)) return 'Tool Windows';
-			if (/^(git\.|scm\.|workbench\.view\.scm)/i.test(command)) return 'Version Control Systems';
-			if (/^(workbench\.action\.tasks|task\.|rocketbrain\.(maven|gradle|build))/i.test(command)) return 'External Build Systems';
-			if (/^(workbench\.action\.debug|editor\.debug|debug\.|rocketbrain\.debug)/i.test(command)) return 'Debugger Actions';
-			if (/macro/i.test(command)) return 'Macros';
-			if (/quicklist/i.test(command)) return 'Quick Lists';
-			if (/^(workbench\.action\.terminal|external)/i.test(command)) return 'External Tools';
-			if (/^(rocketbrain\.|extension\.)/i.test(command)) return 'Plugins';
-			return 'Other';
 		};
 		const keymapActionLabel = (command: string): string => {
 			if (command.startsWith(quickListCommandPrefix)) {
@@ -15026,6 +14999,11 @@ class RocketbrainWorkbench {
 			edited: () => { message = ''; updateFooter(); },
 			commands: () => [...CommandsRegistry.getCommands().keys()], actionLabel: keymapActionLabel, category: keymapCategory,
 			categories: keymapCategories, number: quickListActionNumber, prefix: quickListCommandPrefix,
+			byShortcut: (button, changed) => {
+				let close: (() => void) | undefined, isOver = false; const store = new KeymapStore(this.keymapHost());
+				void store.load().then(() => { if (!isOver) close = showKeymapFind(this.liveTemplatesHost().dialogs, store.code, button, find => changed(find && new Set(store.folderActions().filter(item => keymapFinds(find, store.keys(item.id), store.mouseOf(item))).map(item => item.command)))); }, error => { message = String(error); updateFooter(); });
+				return () => { isOver = true; close?.(); };
+			},
 		});
 		const fileColorsAvailable = () => Boolean(fileColorsProjectKey && fileColorsProjectKey === this.fileColorsStorageKey() && this.layoutStorage);
 		const fileColorsPage = createFileColorsPage(this, {
@@ -15263,405 +15241,8 @@ class RocketbrainWorkbench {
 			},
 		});
 
-		const keymapConflicts = (draft: KeybindingDraft): string[] => {
-			const label = draft.key?.trim().toLocaleLowerCase();
-			if (!label) return [];
-			const existing = keybindings.getKeybindings().filter(item => item.command && item.command !== draft.item.command &&
-				item.resolvedKeybinding?.getUserSettingsLabel()?.toLocaleLowerCase() === label)
-				.map(item => item.command!);
-			const staged = [...keybindingDrafts.values()].filter(other => other !== draft && other.item.command !== draft.item.command &&
-				(other.kind === 'add' || other.kind === 'edit') && other.key?.trim().toLocaleLowerCase() === label)
-				.map(other => other.item.command!);
-			return [...new Set([...existing, ...staged])];
-		};
-		const keymapImportTarget = (entry: ImportedKeymapEntry): ResolvedKeybindingItem | undefined => {
-			if (!CommandsRegistry.getCommand(entry.command)) return undefined;
-			const defaults = keybindings.getKeybindings().filter(item => item.command === entry.command && item.isDefault &&
-				item.resolvedKeybinding?.getUserSettingsLabel()?.toLocaleLowerCase() === entry.defaultKey);
-			return defaults.length === 1 ? defaults[0] : undefined;
-		};
-		const keymapImportProblem = (entry: ImportedKeymapEntry): string | undefined => {
-			if (!keymapImportTarget(entry)) return 'The matching Rocketbrain action is unavailable or ambiguous.';
-			// Code OSS removes a user binding by command and context. Keep this import additive
-			// only when no older user binding for the same action could be removed on rollback.
-			if (keybindings.getKeybindings().some(item => item.command === entry.command && !item.isDefault)) {
-				return 'This action already has a custom shortcut. Change it manually in Keymap.';
-			}
-			const resolved = keybindings.resolveUserBinding(entry.key);
-			if (resolved.length !== 1 || resolved[0].getUserSettingsLabel()?.toLocaleLowerCase() !== entry.key) {
-				return 'Rocketbrain cannot resolve this shortcut exactly.';
-			}
-			const collision = keybindings.getKeybindings().find(item => item.command && !item.command.startsWith('-') &&
-				(item.resolvedKeybinding?.getUserSettingsLabel()?.toLocaleLowerCase() === entry.key ||
-				 item.resolvedKeybinding?.getUserSettingsLabel()?.toLocaleLowerCase().startsWith(entry.key + ' ')));
-			if (collision) return collision.command === entry.command ? 'Already bound to this action.' : `Also bound to ${collision.command}.`;
-			const staged = [...keybindingDrafts.values()].find(draft => (draft.kind === 'add' || draft.kind === 'edit') &&
-				(draft.key?.trim().toLocaleLowerCase() === entry.key || draft.key?.trim().toLocaleLowerCase().startsWith(entry.key + ' ')));
-			if (staged) return `Pending shortcut for ${staged.item.command}.`;
-			return undefined;
-		};
-		const cancelKeymapImport = () => {
-			keymapImportSequence++;
-			if (keymapImportPreview) void this.commands.executeCommand('rocketbrain.desktop.jetbrainsKeymap.cancel', keymapImportPreview.token);
-			keymapImportPreview = undefined; keymapImportSelected.clear();
-			message = ''; renderPage(); updateFooter();
-		};
-		const previewKeymapImport = async (command: string, sourceId?: string) => {
-			const sequence = ++keymapImportSequence;
-			message = 'Reading the selected keymap…'; updateFooter();
-			try {
-				const preview = await this.commands.executeCommand<ImportedKeymapPreview | undefined>(command, sourceId);
-				if (closed || sequence !== keymapImportSequence) {
-					if (preview) void this.commands.executeCommand('rocketbrain.desktop.jetbrainsKeymap.cancel', preview.token);
-					return;
-				}
-				if (!preview) { message = ''; updateFooter(); return; }
-				if (keymapImportPreview) void this.commands.executeCommand('rocketbrain.desktop.jetbrainsKeymap.cancel', keymapImportPreview.token);
-				keymapImportPreview = preview; keymapImportSelected.clear(); message = '';
-			} catch (error) {
-				if (closed || sequence !== keymapImportSequence) return;
-				message = `Keymap could not be inspected: ${String(error)}`;
-			}
-			if (!closed && selectedPage === 'keymap') renderPage();
-			updateFooter();
-		};
-		const applyKeymapImport = async () => {
-			const preview = keymapImportPreview;
-			if (!preview || busy || !keymapImportSelected.size) return;
-			if (keybindingDrafts.size) {
-				message = 'Apply or cancel pending Keymap edits before importing.'; updateFooter(); return;
-			}
-			const selected = preview.entries.filter(entry => keymapImportSelected.has(entry.id));
-			if (selected.length !== keymapImportSelected.size ||
-				new Set(selected.map(entry => entry.key)).size !== selected.length ||
-				new Set(selected.map(entry => entry.command)).size !== selected.length) {
-				message = 'Select at most one new shortcut per action, without key conflicts.'; updateFooter(); return;
-			}
-			for (const entry of selected) {
-				const problem = keymapImportProblem(entry);
-				if (problem) { message = `${entry.label}: ${problem}`; updateFooter(); renderPage(); return; }
-			}
-			busy = true; message = 'Importing selected shortcuts…'; updateFooter();
-			const attempted: { entry: ImportedKeymapEntry; target: ResolvedKeybindingItem }[] = [];
-			try {
-				await this.commands.executeCommand('rocketbrain.desktop.jetbrainsKeymap.validate', preview.token);
-				for (const entry of selected) {
-					const target = keymapImportTarget(entry);
-					if (!target || keymapImportProblem(entry)) throw Error(`Shortcut changed after review: ${entry.label}.`);
-					attempted.push({ entry, target });
-					await keybindingEditing.addKeybinding(target, entry.key, target.when?.serialize());
-				}
-				void this.commands.executeCommand('rocketbrain.desktop.jetbrainsKeymap.cancel', preview.token);
-				keymapImportPreview = undefined; keymapImportSelected.clear();
-				message = `${selected.length} selected shortcuts imported. Existing shortcuts were preserved.`;
-			} catch (error) {
-				const rollbackFailures: string[] = [];
-				for (const { entry, target } of attempted.reverse()) {
-					const resolved = keybindings.resolveUserBinding(entry.key)[0];
-					if (resolved?.getUserSettingsLabel()?.toLocaleLowerCase() !== entry.key) {
-						rollbackFailures.push(entry.key); continue;
-					}
-					try {
-						await keybindingEditing.removeKeybinding({ command: entry.command, isDefault: false,
-							resolvedKeybinding: resolved, when: target.when, commandArgs: target.commandArgs,
-							systemWide: false } as ResolvedKeybindingItem);
-					} catch { rollbackFailures.push(entry.key); }
-				}
-				message = rollbackFailures.length
-					? `Keymap import failed: ${String(error)}. Could not restore: ${rollbackFailures.join(', ')}.`
-					: attempted.length
-						? `Keymap import failed; attempted shortcuts were restored: ${String(error)}`
-						: `Keymap import stopped without changing shortcuts: ${String(error)}`;
-			}
-			busy = false;
-			if (!closed && selectedPage === 'keymap') renderPage();
-			updateFooter();
-		};
-		const renderKeymapPage = () => {
-			const heading = this.element('h3', 'rb-settings-heading'); heading.textContent = 'Keymap'; content.append(heading);
-			const scheme = this.element('div', 'rb-settings-keymap-scheme');
-			scheme.textContent = `Keymap: Windows${keybindings.customKeybindingsCount() ? ' (custom shortcuts)' : ''}`;
-			content.append(scheme);
-			const importPanel = this.element('div', 'rb-settings-keymap-import');
-			const importButton = this.element('button', 'rb-clone-button'); importButton.type = 'button';
-			importButton.textContent = 'Import JetBrains Keymap…'; importButton.disabled = busy;
-			importButton.addEventListener('click', () => {
-				message = 'Looking for IntelliJ IDEA and DataGrip keymaps…'; updateFooter();
-				void this.commands.executeCommand<{ id: string; label: string; older: boolean }[]>(
-					'rocketbrain.desktop.jetbrainsKeymap.sources').then(sources => {
-						if (closed) return;
-						keymapImportSources = Array.isArray(sources) ? sources : [];
-						message = ''; if (selectedPage === 'keymap') renderPage(); updateFooter();
-					}, error => { if (closed) return; message = `Keymaps could not be found: ${String(error)}`; updateFooter(); });
-			});
-			importPanel.append(importButton);
-			if (keymapImportSources) {
-				const note = this.element('p', 'rb-settings-note');
-				note.textContent = keymapImportSources.length ? 'Choose a profile with one custom keymap, or an exported settings ZIP.'
-					: 'No local IDEA or DataGrip profiles were found. An exported settings ZIP can still be reviewed.';
-				importPanel.append(note);
-				for (const source of keymapImportSources) {
-					const button = this.element('button', 'rb-clone-button'); button.type = 'button';
-					button.textContent = source.label + (source.older ? ' (older)' : ''); button.disabled = busy;
-					button.addEventListener('click', () => void previewKeymapImport('rocketbrain.desktop.jetbrainsKeymap.previewProfile', source.id));
-					importPanel.append(button);
-				}
-				const zip = this.element('button', 'rb-clone-button'); zip.type = 'button';
-				zip.textContent = 'Choose Exported Settings ZIP…'; zip.disabled = busy;
-				zip.addEventListener('click', () => void previewKeymapImport('rocketbrain.desktop.jetbrainsKeymap.chooseArchiveAndPreview'));
-				importPanel.append(zip);
-			}
-			if (keymapImportPreview) {
-				const preview = keymapImportPreview;
-				const note = this.element('p', 'rb-settings-note');
-				note.textContent = `${preview.source}: only explicit shortcuts for mapped actions can be added. Existing shortcuts stay in place. ${preview.skipped} unsupported shortcuts skipped.`;
-				importPanel.append(note);
-				for (const entry of preview.entries) {
-					const problem = keymapImportProblem(entry);
-					const row = this.element('button', 'rb-clone-button'); row.type = 'button';
-					row.textContent = `${keymapImportSelected.has(entry.id) ? '☑' : '☐'} ${entry.label}: ${entry.key}${problem ? ` · ${problem}` : ''}`;
-					row.setAttribute('aria-pressed', keymapImportSelected.has(entry.id) ? 'true' : 'false');
-					row.disabled = busy || Boolean(problem);
-					row.addEventListener('click', () => {
-						if (keymapImportSelected.has(entry.id)) keymapImportSelected.delete(entry.id);
-						else keymapImportSelected.add(entry.id);
-						message = ''; renderPage(); updateFooter();
-					});
-					importPanel.append(row);
-				}
-				const importSelected = this.element('button', 'rb-clone-button rb-clone-primary'); importSelected.type = 'button';
-				importSelected.textContent = 'Import Selected Shortcuts';
-				importSelected.disabled = busy || !keymapImportSelected.size;
-				importSelected.addEventListener('click', () => void applyKeymapImport());
-				const cancelPreview = this.element('button', 'rb-clone-button'); cancelPreview.type = 'button';
-				cancelPreview.textContent = 'Cancel Keymap Preview'; cancelPreview.disabled = busy;
-				cancelPreview.addEventListener('click', cancelKeymapImport);
-				importPanel.append(importSelected, cancelPreview);
-			}
-			content.append(importPanel);
-			const toolbar = this.element('div', 'rb-settings-keymap-toolbar');
-			toolbar.setAttribute('role', 'toolbar'); toolbar.setAttribute('aria-label', 'Keymap action tree controls');
-			const expandAll = this.element('button', 'rb-clone-button'); expandAll.type = 'button';
-			expandAll.textContent = 'Expand All'; expandAll.setAttribute('aria-keyshortcuts', 'Control+NumpadAdd');
-			const collapseAll = this.element('button', 'rb-clone-button'); collapseAll.type = 'button';
-			collapseAll.textContent = 'Collapse All'; collapseAll.setAttribute('aria-keyshortcuts', 'Control+NumpadSubtract');
-			const editSelected = this.element('button', 'rb-clone-button'); editSelected.type = 'button';
-			editSelected.textContent = 'Edit Shortcut'; editSelected.setAttribute('aria-keyshortcuts', 'Enter');
-			editSelected.disabled = true;
-			toolbar.append(expandAll, collapseAll, editSelected); content.append(toolbar);
-			const filter = this.element('input', 'rb-settings-input rb-settings-keymap-search'); filter.type = 'search';
-			filter.placeholder = 'Search actions and shortcuts'; filter.setAttribute('aria-label', filter.placeholder);
-			filter.value = keymapSearch; content.append(filter);
-			const count = this.element('p', 'rb-settings-note'); content.append(count);
-			const rowsHost = this.element('div', 'rb-settings-keymap-list');
-			rowsHost.setAttribute('role', 'tree'); rowsHost.setAttribute('aria-label', 'Keymap actions');
-			content.append(rowsHost);
-			let keymapCaptureFocus: HTMLInputElement | undefined;
-			let treeItems = new Map<string, HTMLElement>();
-			let treeOrder: string[] = [];
-			let treeCategories = new Map<string, string>();
-			let keymapActions = new Map<string, () => void>();
-			const selectTreeItem = (id: string, focus = false) => {
-				if (!treeItems.has(id)) return;
-				selectedKeymapTreeItem = id;
-				for (const [itemId, element] of treeItems) {
-					element.tabIndex = itemId === id ? 0 : -1;
-					element.setAttribute('aria-selected', itemId === id ? 'true' : 'false');
-				}
-				editSelected.disabled = !keymapActions.has(id);
-				if (focus) treeItems.get(id)?.focus();
-			};
-			const renderRows = (focusSelection = false) => {
-				rowsHost.replaceChildren();
-				keymapCaptureFocus = undefined;
-				treeItems = new Map(); treeOrder = []; treeCategories = new Map(); keymapActions = new Map();
-				const rows: { id: string; item: ResolvedKeybindingItem; category: string; label: string; display: string }[] = [];
-				const boundCommands = new Set<string>();
-				keybindings.getKeybindings().forEach((item, index) => {
-					if (!item.command || item.command.startsWith('-')) return;
-					boundCommands.add(item.command);
-					rows.push({ id: `binding:${index}:${item.command}`, item, category: keymapCategory(item.command),
-						label: item.command, display: keymapActionLabel(item.command) });
-				});
-				for (const command of CommandsRegistry.getCommands().keys()) {
-					if (boundCommands.has(command) || command.startsWith('-')) continue;
-					const item = { command, resolvedKeybinding: undefined, when: undefined, isDefault: true } as unknown as ResolvedKeybindingItem;
-					rows.push({ id: `unbound:${command}`, item, category: keymapCategory(command),
-						label: command, display: keymapActionLabel(command) });
-				}
-				const term = keymapSearch.trim().toLocaleLowerCase();
-				const visible = rows.filter(row => `${row.label} ${row.display} ${row.category} ${row.item.resolvedKeybinding?.getUserSettingsLabel() || ''}`
-					.toLocaleLowerCase().includes(term));
-				const displayed = keymapCategories.flatMap(group => visible.filter(row => row.category === group)
-					.sort((a, b) => a.display.localeCompare(b.display)));
-				count.textContent = `${visible.length} actions and bindings`;
-				const registerTreeItem = (id: string, element: HTMLElement, category: string, isCategory: boolean) => {
-					treeItems.set(id, element); treeCategories.set(id, category); treeOrder.push(id);
-					element.tabIndex = -1; element.setAttribute('role', 'treeitem');
-					element.setAttribute('aria-level', isCategory ? '1' : '2');
-					element.addEventListener('click', event => {
-						if (event?.target && event.target !== element &&
-							(event.target as HTMLElement).closest?.('[role="treeitem"]') !== element) return;
-						selectTreeItem(id);
-						if (isCategory) {
-							if (collapsedKeymapCategories.has(category)) collapsedKeymapCategories.delete(category);
-							else collapsedKeymapCategories.add(category);
-							renderRows(true);
-						}
-					});
-					element.addEventListener('keydown', event => {
-						if (event.target !== element) return;
-						const numpadExpand = event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey &&
-							event.code === 'NumpadAdd';
-						const numpadCollapse = event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey &&
-							event.code === 'NumpadSubtract';
-						if (numpadExpand || numpadCollapse) {
-							event.preventDefault(); event.stopPropagation();
-							if (numpadExpand) collapsedKeymapCategories.clear();
-							else {
-								for (const name of keymapCategories) collapsedKeymapCategories.add(name);
-								selectedKeymapTreeItem = `category:${category}`;
-							}
-							renderRows(true); return;
-						}
-						if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
-						const index = treeOrder.indexOf(id);
-						let next: string | undefined;
-						if (event.key === 'ArrowDown') next = treeOrder[Math.min(index + 1, treeOrder.length - 1)];
-						else if (event.key === 'ArrowUp') next = treeOrder[Math.max(index - 1, 0)];
-						else if (event.key === 'Home') next = treeOrder[0];
-						else if (event.key === 'End') next = treeOrder[treeOrder.length - 1];
-						else if (event.key === 'ArrowLeft') {
-							if (isCategory && !collapsedKeymapCategories.has(category)) {
-								collapsedKeymapCategories.add(category); event.preventDefault(); renderRows(true); return;
-							}
-							next = `category:${category}`;
-						} else if (event.key === 'ArrowRight' && isCategory) {
-							if (collapsedKeymapCategories.has(category)) {
-								collapsedKeymapCategories.delete(category); event.preventDefault(); renderRows(true); return;
-							}
-							next = treeOrder[index + 1];
-						} else if (event.key === 'Enter' || (event.key === ' ' && isCategory)) {
-							event.preventDefault(); event.stopPropagation();
-							if (isCategory) {
-								if (collapsedKeymapCategories.has(category)) collapsedKeymapCategories.delete(category);
-								else collapsedKeymapCategories.add(category);
-								renderRows(true);
-							} else keymapActions.get(id)?.();
-							return;
-						}
-						if (next) { event.preventDefault(); event.stopPropagation(); selectTreeItem(next, true); }
-					});
-				};
-				for (const category of keymapCategories) {
-					const groupRows = displayed.filter(row => row.category === category);
-					if (!groupRows.length) continue;
-					const group = this.element('div', 'rb-settings-keymap-group');
-					const groupLabel = this.element('span', 'rb-settings-keymap-group-label');
-					groupLabel.textContent = `${category} (${groupRows.length})`;
-					const children = this.element('div', 'rb-settings-keymap-group-children');
-					children.setAttribute('role', 'group');
-					children.hidden = collapsedKeymapCategories.has(category);
-					group.append(groupLabel, children); rowsHost.append(group);
-					group.setAttribute('aria-label', category);
-					group.setAttribute('aria-expanded', collapsedKeymapCategories.has(category) ? 'false' : 'true');
-					registerTreeItem(`category:${category}`, group, category, true);
-					if (collapsedKeymapCategories.has(category)) continue;
-					for (const row of groupRows) {
-					const item = this.element('div', 'rb-settings-keymap-row');
-					const name = this.element('span', 'rb-settings-keymap-action'); name.textContent = row.display;
-					if (row.display !== row.label) name.setAttribute('title', row.label);
-					const currentKey = row.item.resolvedKeybinding?.getUserSettingsLabel() || 'No shortcut';
-					item.setAttribute('aria-label', `${row.display}, ${currentKey}`);
-					const draft = keybindingDrafts.get(row.id);
-					const key = this.element('span', 'rb-settings-keymap-key');
-					key.textContent = draft?.kind === 'remove' ? 'Pending removal' : draft?.kind === 'reset' ? 'Pending reset'
-						: draft?.key ? `${currentKey} → ${draft.key}` : currentKey;
-					item.append(name, key);
-					const stage = (kind: KeybindingDraft['kind']) => {
-						selectedKeymapTreeItem = row.id;
-						if (kind === 'remove' || kind === 'reset') {
-							keybindingDrafts.set(row.id, { kind, item: row.item }); expandedKeymapRow = undefined;
-						} else {
-							keybindingDrafts.set(row.id, { kind, item: row.item,
-								key: kind === 'edit' ? row.item.resolvedKeybinding?.getUserSettingsLabel() || '' : '',
-								when: row.item.when?.serialize() }); expandedKeymapRow = row.id;
-						}
-						message = ''; updateFooter(); renderRows(); keymapCaptureFocus?.focus();
-					};
-					keymapActions.set(row.id, () => stage(row.item.resolvedKeybinding ? 'edit' : 'add'));
-					registerTreeItem(row.id, item, category, false);
-					const add = this.element('button', 'rb-clone-button'); add.type = 'button'; add.textContent = 'Add Shortcut';
-					add.setAttribute('aria-label', `Add Shortcut: ${row.label}`); add.addEventListener('click', () => stage('add'));
-					item.append(add);
-					if (row.item.resolvedKeybinding) {
-						const edit = this.element('button', 'rb-clone-button'); edit.type = 'button'; edit.textContent = 'Change';
-						edit.setAttribute('aria-label', `Change Shortcut: ${row.label}`); edit.addEventListener('click', () => stage('edit'));
-						const remove = this.element('button', 'rb-clone-button'); remove.type = 'button'; remove.textContent = 'Remove';
-						remove.setAttribute('aria-label', `Remove Shortcut: ${row.label}`); remove.addEventListener('click', () => stage('remove'));
-						item.append(edit, remove);
-						if (!row.item.isDefault) {
-							const reset = this.element('button', 'rb-clone-button'); reset.type = 'button'; reset.textContent = 'Reset';
-							reset.setAttribute('aria-label', `Reset Shortcut: ${row.label}`); reset.addEventListener('click', () => stage('reset'));
-							item.append(reset);
-						}
-					}
-					if (draft && (draft.kind === 'remove' || draft.kind === 'reset')) {
-						const undo = this.element('button', 'rb-clone-button'); undo.type = 'button'; undo.textContent = 'Undo Change';
-						undo.setAttribute('aria-label', `Undo Shortcut Change: ${row.label}`);
-						undo.addEventListener('click', () => { keybindingDrafts.delete(row.id); updateFooter(); renderRows(); });
-						item.append(undo);
-					}
-					children.append(item);
-					if (draft && expandedKeymapRow === row.id && (draft.kind === 'add' || draft.kind === 'edit')) {
-						const editor = this.element('div', 'rb-settings-keymap-editor');
-						const input = this.element('input', 'rb-settings-input'); input.type = 'text'; input.value = draft.key || '';
-						input.setAttribute('aria-label', `Shortcut for ${row.label}`); input.placeholder = 'Press a shortcut or type one';
-						keymapCaptureFocus = input;
-						const updateKey = (value: string) => { draft.key = value; draft.conflictReviewed = false; message = ''; updateFooter(); renderRows(); keymapCaptureFocus?.focus(); };
-						input.addEventListener('input', () => updateKey(input.value));
-						input.addEventListener('keydown', event => {
-							if (['Control', 'Shift', 'Alt', 'Meta'].includes(event.key)) return;
-							event.preventDefault(); event.stopPropagation();
-							const keyName = ({ ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
-								' ': 'space' } as Record<string, string>)[event.key] || event.key.toLocaleLowerCase();
-							updateKey(`${event.ctrlKey ? 'ctrl+' : ''}${event.altKey ? 'alt+' : ''}${event.shiftKey ? 'shift+' : ''}${event.metaKey ? 'meta+' : ''}${keyName}`);
-						});
-						editor.append(input);
-						const conflicts = keymapConflicts(draft);
-						if (conflicts.length) {
-							const warning = this.element('p', 'rb-settings-note'); warning.textContent = `Also bound to: ${conflicts.join(', ')}`;
-							const review = this.element('label', 'rb-settings-keymap-review');
-							const checkbox = this.element('input', ''); checkbox.type = 'checkbox'; checkbox.checked = Boolean(draft.conflictReviewed);
-							checkbox.setAttribute('aria-label', `Keep conflicting shortcut for ${row.label}`);
-							checkbox.addEventListener('change', () => { draft.conflictReviewed = checkbox.checked; updateFooter(); });
-							const caption = this.element('span', ''); caption.textContent = 'Keep both bindings'; review.append(checkbox, caption);
-							editor.append(warning, review);
-						}
-						const discard = this.element('button', 'rb-clone-button'); discard.type = 'button'; discard.textContent = 'Discard Change';
-						discard.addEventListener('click', () => { keybindingDrafts.delete(row.id); expandedKeymapRow = undefined; updateFooter(); renderRows(); });
-						editor.append(discard); children.append(editor);
-					}
-					}
-				}
-				if (!selectedKeymapTreeItem || !treeItems.has(selectedKeymapTreeItem))
-					selectedKeymapTreeItem = treeOrder[0];
-				if (selectedKeymapTreeItem) selectTreeItem(selectedKeymapTreeItem, focusSelection);
-				else editSelected.disabled = true;
-			};
-			expandAll.addEventListener('click', () => { collapsedKeymapCategories.clear(); renderRows(); });
-			collapseAll.addEventListener('click', () => {
-				for (const category of keymapCategories) collapsedKeymapCategories.add(category);
-				if (selectedKeymapTreeItem && !selectedKeymapTreeItem.startsWith('category:')) {
-					const category = treeCategories.get(selectedKeymapTreeItem);
-					if (category) selectedKeymapTreeItem = `category:${category}`;
-				}
-				renderRows();
-			});
-			editSelected.addEventListener('click', () => keymapActions.get(selectedKeymapTreeItem || '')?.());
-			filter.addEventListener('input', () => { keymapSearch = filter.value; collapsedKeymapCategories.clear(); renderRows(); });
-			renderRows();
-		};
+		const keymapPage = createKeymapPage({ ...this.keymapHost(), content, update: text => { message = text ?? ''; updateFooter(); },
+			plugins: () => { pluginTab = 'marketplace'; pluginSearch = '@category:keymaps'; openPage('Plugins'); void searchMarketplace(); } });
 		const renderIdeaDirectoryMappingsPage = async () => {
 			const heading = this.element('h3', 'rb-settings-heading');
 			heading.textContent = 'Version Control › Directory Mappings';
@@ -16170,7 +15751,7 @@ class RocketbrainWorkbench {
 			if (Array.from(drafts.values()).some(draft => draftOn(page, draft))) return true;
 			switch (page.id) {
 				case 'plugins': return pluginDrafts.size > 0;
-				case 'keymap': return keybindingDrafts.size > 0;
+				case 'keymap': return keymapPage.changed();
 				case 'menus-toolbars': return Boolean(toolbarDraft || mainMenuDraft);
 				case 'version-control': return Boolean(ideaMappingDraft || databaseMappingDraft);
 				case 'quick-lists': return Boolean(quickListsPage.draft);
@@ -16191,7 +15772,7 @@ class RocketbrainWorkbench {
 			else for (const [id, draft] of Array.from(drafts)) if (draftOn(page, draft)) drafts.delete(id);
 			switch (page.id) {
 				case 'plugins': pluginDrafts.clear(); break;
-				case 'keymap': keybindingDrafts.clear(); break;
+				case 'keymap': keymapPage.revert(); break;
 				case 'menus-toolbars': toolbarDraft = undefined; mainMenuDraft = undefined; break;
 				case 'version-control':
 					ideaMappingDraft = undefined; databaseMappingDraft = undefined; ideaMappingSelection = -1; databaseMappingSelection = -1;
@@ -16303,7 +15884,7 @@ class RocketbrainWorkbench {
 			if (!page) { settingsTree.renderGroupPage(content, selectedPage); return; }
 			if (page.id === 'plugins') { renderPluginPage(); return; }
 			if (colorSchemePages.owns(page.id)) { colorSchemePages.render(page.id); return; }
-			if (page.id === 'keymap') { renderKeymapPage(); return; }
+			if (page.id === 'keymap') { keymapPage.render(); return; }
 			if (page.id === 'quick-lists') { quickListsPage.render(); return; }
 			if (page.id === 'editor-font') {
 				if (options.settingKey && !initialSettingFocus) fontPage.reveal(options.settingKey);
@@ -17163,16 +16744,6 @@ class RocketbrainWorkbench {
 					updateFooter(); return false;
 				}
 			}
-			for (const draft of keybindingDrafts.values()) {
-				if (draft.kind !== 'add' && draft.kind !== 'edit') continue;
-				const key = draft.key?.trim() || '';
-				if (!key || !keybindings.resolveUserBinding(key).length) {
-					message = `Choose a valid shortcut for ${draft.item.command}.`; updateFooter(); return false;
-				}
-				if (keymapConflicts(draft).length && !draft.conflictReviewed) {
-					message = `Review the shortcut conflict for ${draft.item.command}.`; updateFooter(); return false;
-				}
-			}
 			busy = true; message = 'Applying changes…'; updateFooter();
 			let applied = 0, failed = 0, pluginApplied = 0;
 			if (terminalVariables.dirty) {
@@ -17390,15 +16961,7 @@ class RocketbrainWorkbench {
 					pluginDrafts.delete(id); applied++; pluginApplied++;
 				} catch (error) { failed++; message = `${draft.extension?.displayName || draft.uri?.fsPath || id}: ${String(error)}`; }
 			}
-			for (const [id, draft] of [...keybindingDrafts]) {
-				try {
-					if (draft.kind === 'add') await keybindingEditing.addKeybinding(draft.item, draft.key!.trim(), draft.when);
-					else if (draft.kind === 'edit') await keybindingEditing.editKeybinding(draft.item, draft.key!.trim(), draft.when);
-					else if (draft.kind === 'remove') await keybindingEditing.removeKeybinding(draft.item);
-					else await keybindingEditing.resetKeybinding(draft.item);
-					keybindingDrafts.delete(id); applied++;
-				} catch (error) { failed++; message = `${draft.item.command}: ${String(error)}`; }
-			}
+			if (keymapPage.changed()) try { await keymapPage.apply(); applied++; } catch (error) { failed++; message = `Keymap: ${error instanceof Error ? error.message : String(error)}`; }
 			if (pluginApplied) {
 				try { installed = await extensions.queryLocal(); }
 				catch (error) { message = `Extensions changed, but the list could not refresh: ${String(error)}`; failed++; }

@@ -4,7 +4,7 @@ import { ITextModelService } from '../../editor/common/services/resolverService.
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import { IInstantiationService } from '../../platform/instantiation/common/instantiation.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
-import { datagripMainMenuSpec, intellijMainMenuSpec, type MainMenuSpecRow } from './rocketbrainTitlebarMenu.js';
+import { datagripMainMenuSpec, intellijMainMenuSpec, mainMenuAction, mainMenuSpecUnavailablePrefix, type MainMenuSpecRow } from './rocketbrainTitlebarMenu.js';
 import { previewServices } from './rocketbrainPreviewServices.js';
 import type { SettingField, SettingsPage } from './rocketbrainSettingsCatalog.js';
 import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
@@ -55,6 +55,10 @@ export interface SeHost {
 	menu: SeMenu;
 	pages(): readonly SettingsPage[];
 	setting: { has(key: string): boolean; get(key: string): unknown; set(key: string, value: unknown): Promise<void> };
+	/** The actions that Settings > Keymap gave abbreviations. */
+	abbreviations?(): readonly { words: readonly string[]; command: string; args: unknown[]; label: string }[];
+	/** The window that asks for a shortcut of the action. */
+	assign?(command: string, label: string): Promise<unknown>;
 }
 export type SeRow =
 	| { kind: 'found'; item: SeFound }
@@ -417,7 +421,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		path.textContent = message || (lost && isPartial ? 'Some files are too large, or too many, to be searched here. Find in Files searches all of them.' : row?.kind === 'found' ? row.item.type === 'text' ? row.item.description.replace(/:\d+$/u, '') : row.item.type === 'database' ? [row.item.container, row.item.label].filter(Boolean).join('.') : row.item.description : '');
 		link.hidden = false;
 		// An action row has Assign Shortcut in every tab, as in the originals.
-		if (row?.kind === 'action' || tab === 'actions' && !row) { link.textContent = 'Assign Shortcut Alt+Enter'; link.disabled = true; }
+		if (row?.kind === 'action' || tab === 'actions' && !row) { link.textContent = 'Assign Shortcut Alt+Enter'; link.disabled = !canAssign(row); }
 		else { link.textContent = 'Open In Right Split'; link.disabled = row?.kind !== 'found' || row.item.type === 'database'; }
 		showPreview(empty || isBare);
 	};
@@ -445,7 +449,12 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		const own = searchMatches(actions.filter(action => action.enabled || disabledActions), query, action => action.label);
 		const options = searchMatches([...fieldsNow().entries()].map(([, field]): SeRow => ({ kind: 'option', label: field.label.replace(/:\s*$/u, ''), field })), query, row => (row as { label: string }).label);
 		const pages = searchMatches(host.pages().filter(page => !page.mode || page.mode === mode).map((page): SeRow => ({ kind: 'page', label: page.path.at(-1) ?? page.id, where: 'Settings', page: page.id })), query, row => (row as { label: string }).label);
-		return [...own, ...options, ...pages];
+		// An abbreviation brings its action to the top, also one that no menu has.
+		const word = query.trim().toLocaleLowerCase(), named = (word ? host.abbreviations?.() ?? [] : []).filter(item => item.words.some(text => text.toLocaleLowerCase() === word)).map(item => {
+			const isOf = (action: { command: string }) => { const target = mainMenuAction(action.command); return target.command === item.command && JSON.stringify(target.args) === JSON.stringify(item.args[0]); };
+			return actions!.find(action => action.enabled && isOf(action)) ?? { kind: 'action' as const, label: item.label, group: '', enabled: host.enabled(item.command), command: item.command, args: item.args };
+		});
+		return [...named, ...own.filter(row => !named.includes(row)), ...options, ...pages];
 	};
 	const extensionTab = (): string | undefined => tab === 'actions' ? undefined : tab === 'symbols' && mode === 'database' ? 'symbols' : tab;
 	const collect = async (query: string, now: number, more: Record<string, unknown> = {}, as = extensionTab()): Promise<SeFound[]> => {
@@ -526,7 +535,13 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		await host.run('rocketbrain.searchEverywhere.openResult', { sessionId, id: row.item.id, side: true }).catch(() => undefined);
 		endSession(); giveBack();
 	};
-	link.addEventListener('click', () => { if (!link.disabled) void openSide(); });
+	// The window comes in the place of this one; a row that nothing runs yet has no action to give the keys to.
+	const canAssign = (row: SeRow | undefined): row is Extract<SeRow, { kind: 'action' }> => row?.kind === 'action' && !!host.assign && !!row.command && !row.command.startsWith(mainMenuSpecUnavailablePrefix);
+	const assign = async () => {
+		const row = rows[chosen]; if (!canAssign(row) || closed) return;
+		remember(field.value); close(false, true); await host.assign!(row.command, row.label); endSession(); giveBack();
+	};
+	link.addEventListener('click', () => { if (!link.disabled) void (rows[chosen]?.kind === 'action' ? assign() : openSide()); });
 	historyButton.addEventListener('click', () => openPopup(historyButton, target => {
 		const saved = history(); if (!saved.length) target.append(searchPart(document, 'div', 'rb-se-popup-empty', 'No recent searches'));
 		for (const text of saved) { const item = searchPart(document, 'button', 'rb-se-popup-row', text); item.type = 'button'; item.addEventListener('click', () => { field.value = text; closePopup(); search(true); field.focus(); }); target.append(item); }
@@ -544,6 +559,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		if (event.ctrlKey && event.key.toLowerCase() === 'n') { event.preventDefault(); event.stopPropagation(); turn(event.altKey ? 'symbols' : event.shiftKey ? 'files' : mode === 'java' ? 'classes' : 'database'); return; }
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); event.stopPropagation(); choose(event.ctrlKey ? event.key === 'ArrowDown' ? rows.length - 1 : 0 : chosen + (event.key === 'ArrowDown' ? 1 : -1)); return; }
 		if (event.key === 'PageDown' || event.key === 'PageUp') { event.preventDefault(); choose(chosen + (event.key === 'PageDown' ? 20 : -20)); return; }
+		if (event.key === 'Enter' && event.altKey && canAssign(rows[chosen])) { event.preventDefault(); event.stopPropagation(); void assign(); return; }
 		if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); void activate(event.shiftKey); }
 	});
 	field.value = options.query ?? searchRemembered[mode]; drawHead(); search(true); field.focus(); if (options.query === undefined) field.select?.();

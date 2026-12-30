@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.552.163",
+  "version": "0.553.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -5527,6 +5527,31 @@
               }
             }
           }
+        },
+        "rocketbrain.desktop.keymap": {
+          "type": "string",
+          "scope": "application",
+          "default": "Windows",
+          "description": "Keymap: the name of the keymap in use. Its shortcuts are in keybindings.json."
+        },
+        "rocketbrain.desktop.keymaps": {
+          "type": "array",
+          "scope": "application",
+          "default": [],
+          "description": "Keymap: the keymaps of one's own. Settings | Keymap changes them.",
+          "items": { "type": "object", "required": ["name"], "properties": {
+            "name": { "type": "string" },
+            "keybindings": { "type": "string", "description": "The text of keybindings.json while the keymap is not in use." },
+            "mouse": { "type": "array", "items": { "type": "object", "required": ["mouse", "command"], "properties": {
+              "mouse": { "type": "string", "description": "Such as ctrl+alt+click, middleclick, shift+doubleclick or ctrl+wheelup." },
+              "command": { "type": "string", "description": "With - in front, the click is taken away from the command." }, "args": {} } } } } }
+        },
+        "rocketbrain.desktop.abbreviations": {
+          "type": "object",
+          "scope": "application",
+          "default": {},
+          "description": "Keymap: abbreviations of commands. Search Everywhere shows the action for its abbreviation first.",
+          "additionalProperties": { "type": "array", "items": { "type": "string" } }
         },
         "rocketbrain.externalTools": {
           "type": "array",

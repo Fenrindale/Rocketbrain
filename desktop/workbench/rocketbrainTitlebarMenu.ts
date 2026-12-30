@@ -133,6 +133,12 @@ const newPlaceCondition = (place: 'source' | 'directory' | 'root' | 'place', tre
 	return `${inTree} && ${at('tree')} || !(${inTree}) && rocketbrain.lastPlace != databases && ${at('editor')}`;
 };
 export const mainMenuSpecUnavailablePrefix = 'rocketbrain.mainMenu.unavailable.';
+/** What a row of the main menu runs. A row with an argument, or with a key that its command does not have, has a command of its own. */
+export function mainMenuAction(id: string): { command: string; args?: unknown } {
+	const command = /^rocketbrain\.mainMenu\.key\.(.+)\.[^.]+$/.exec(id)?.[1] ?? id, row = /^rocketbrain\.mainMenu\.invoke\.(.+?)\.((?:%22|%7B|%5B|(?:true|false|null|-?\d+)$).*)$/.exec(command);
+	if (row) try { return { command: row[1], args: JSON.parse(decodeURIComponent(row[2])) }; } catch { /* It stays what it is. */ }
+	return { command };
+}
 export interface MainMenuSpecItem<M, E> {
 	submenu?: M; title?: unknown; when?: E; group?: string; order?: number; rocketbrainHomeOnly?: boolean;
 	command?: { id: string; title: unknown; precondition?: E; toggled?: unknown };

@@ -11,6 +11,8 @@ interface QuickListsPageContext {
 	rerender(): void; changed(): void; edited(): void;
 	commands(): string[]; actionLabel(command: string): string; category(command: string): string; categories: readonly string[];
 	number(index: number): string; prefix: string;
+	/** Find Shortcut below the button: the commands that have the shortcut, or undefined when none is asked for. */
+	byShortcut(button: HTMLElement, changed: (commands: ReadonlySet<string> | undefined) => void): () => void;
 }
 
 export function createQuickListsPage(host: any, ctx: QuickListsPageContext) {
@@ -136,8 +138,8 @@ export function createQuickListsPage(host: any, ctx: QuickListsPageContext) {
 				const expandAll = tool('Expand All', 'expand-all'), collapseAll = tool('Collapse All', 'collapse-all');
 				const filter = element('input', 'rb-settings-input rb-quick-list-action-filter'); filter.type = 'search';
 				filter.setAttribute('aria-label', 'Search actions');
-				// Rocketbrain has no shortcut search yet, so the recorded button stays in its place disabled.
-				const byShortcut = tool('Find Actions by Shortcut', 'record-keys'); byShortcut.disabled = true;
+				const byShortcut = tool('Find Actions by Shortcut', 'record-keys'); let withShortcut: ReadonlySet<string> | undefined, closeFind: (() => void) | undefined;
+				byShortcut.addEventListener('click', () => { closeFind?.(); closeFind = ctx.byShortcut(byShortcut, commands => { withShortcut = commands; byShortcut.setAttribute('aria-pressed', String(!!commands)); renderTree(); }); });
 				bar.append(expandAll, collapseAll, filter, byShortcut);
 				const tree = element('div', 'rb-actions-tree rb-quick-list-action-tree');
 				tree.setAttribute('role', 'tree'); tree.setAttribute('aria-label', 'Actions');
@@ -168,9 +170,9 @@ export function createQuickListsPage(host: any, ctx: QuickListsPageContext) {
 					const query = filter.value.trim().toLocaleLowerCase();
 					for (const category of ctx.categories) {
 						const actions = catalog.filter(row => row.category === category &&
-							(!query || (row.label + ' ' + row.command).toLocaleLowerCase().includes(query)));
-						if (query && !actions.length) continue;
-						const expanded = actions.length > 0 && (Boolean(query) || open.has(category));
+							(!query || (row.label + ' ' + row.command).toLocaleLowerCase().includes(query)) && (!withShortcut || withShortcut.has(row.command)));
+						const isFiltered = Boolean(query) || !!withShortcut; if (isFiltered && !actions.length) continue;
+						const expanded = actions.length > 0 && (isFiltered || open.has(category));
 						const row = element('button', 'rb-actions-tree-row'); row.type = 'button';
 						row.textContent = category; row.setAttribute('role', 'treeitem'); row.setAttribute('aria-level', '1');
 						row.dataset.key = `c:${category}`;
@@ -183,7 +185,7 @@ export function createQuickListsPage(host: any, ctx: QuickListsPageContext) {
 						row.prepend(twisty, icon);
 						row.addEventListener('click', () => {
 							cursor = row.dataset.key;
-							if (!actions.length || query) return;
+							if (!actions.length || isFiltered) return;
 							if (open.has(category)) open.delete(category); else open.add(category);
 							renderTree(); focusRow(cursor);
 						});
@@ -207,7 +209,7 @@ export function createQuickListsPage(host: any, ctx: QuickListsPageContext) {
 					}
 					showChosen();
 				};
-				const closeChooser = () => { chooserBackdrop.remove(); page.closePicker = undefined; };
+				const closeChooser = () => { closeFind?.(); chooserBackdrop.remove(); page.closePicker = undefined; };
 				page.closePicker = closeChooser;
 				cancelChooser.addEventListener('click', closeChooser);
 				expandAll.addEventListener('click', () => { for (const category of ctx.categories) open.add(category); renderTree(); });

@@ -666,12 +666,12 @@
           "symbol": "openSettingsDialog"
         },
         "surface": {
-          "file": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "renderKeymapPage"
+          "file": "desktop/workbench/rocketbrainKeymapPage.ts",
+          "symbol": "createKeymapPage"
         },
         "result": {
-          "file": "desktop/workbench/rocketbrainTitlebar.ts",
-          "symbol": "keybindingEditing.addKeybinding"
+          "file": "desktop/workbench/rocketbrainKeymapPage.ts",
+          "symbol": "_rocketbrain.keymap.write"
         }
       },
       "sourceGates": {

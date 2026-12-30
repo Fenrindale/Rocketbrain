@@ -37,7 +37,7 @@ async function codeOssBundle(contents, { own = /^$/u, patches = {}, plugins = []
  */
 async function workbenchBundle(contents, globalName = 'made', { loose = '', isReal = false } = {}) {
   const real = name => isReal && /^\.\.\/\.\.\/base\//u.test(name) && path.join(path.resolve(checkout), 'src', 'vs', name.slice(6).replace(/\.js$/u, '.ts'));
-  const { outputFiles: [{ text }] } = await esbuild.build({ stdin: { contents, resolveDir: path.join(__dirname, '..', '..', 'desktop', 'workbench'), loader: 'ts' }, bundle: true, format: 'iife', globalName, write: false, logLevel: 'silent', plugins: [{ name: 'around', setup(build) {
+  const { outputFiles: [{ text }] } = await esbuild.build({ stdin: { contents, resolveDir: path.join(__dirname, '..', '..', 'desktop', 'workbench'), loader: 'ts' }, bundle: true, format: 'iife', globalName, write: false, logLevel: 'silent', tsconfigRaw: { compilerOptions: { experimentalDecorators: true } }, plugins: [{ name: 'around', setup(build) {
     build.onResolve({ filter: /^\.\.\// }, args => { const file = real(args.path); return file ? { path: file } : args.resolveDir.endsWith('workbench') ? { path: args.path, namespace: 'loose' } : undefined; }); build.onLoad({ filter: /.*/, namespace: 'loose' }, () => ({ contents: 'module.exports = { CommandsRegistry: { registerCommand: () => ({ dispose() {} }) }, ' + loose + ' };', loader: 'js' }));
   } }] });
   return text;

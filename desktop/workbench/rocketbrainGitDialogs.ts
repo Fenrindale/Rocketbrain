@@ -30,6 +30,8 @@ export interface GitTreeRow {
 	isMixed?: boolean;
 	/** A link after the text, as Resolve after Merge Conflicts in the Commit tool window. */
 	link?: { readonly text: string; run(): void };
+	/** What stands at the right end, as the keys of an action. */
+	end?(): HTMLElement;
 }
 export const gitPart = <K extends keyof HTMLElementTagNameMap>(document: Document, tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
 	const element = elementDocument(document).createElement(tag);
@@ -233,6 +235,7 @@ export function createGitTree(document: Document, options: {
 			}
 			if (row.right || row.arrow) line.append(gitPart(document, 'span', 'rb-gitw-right-text', row.right));
 			if (row.arrow) line.append(gitPart(document, 'span', 'codicon codicon-chevron-right rb-gitw-more'));
+			if (row.end) line.append(row.end());
 			return line;
 		}));
 		if (!shown.length && options.empty) node.append(gitPart(document, 'div', 'rb-gitw-empty', options.empty));
