@@ -19,6 +19,7 @@ interface SqlConsoleToolbarOptions {
 	activeResource(): { scheme?: string; path?: string; query?: string; toString(): string } | undefined;
 	// The row the toolbar stands in and the console it serves, or none once it is gone: the color of the console's data source.
 	paint?(row: HTMLElement | undefined, resource: string | undefined): void;
+	onUnread?(): void;
 	globalExecute(): HTMLButtonElement | undefined;
 	onEditorChange(listener: () => void): { dispose(): void } | undefined;
 	execute<T = unknown>(command: string, ...args: unknown[]): Promise<T | undefined>;
@@ -68,8 +69,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	let resolveButton: HTMLButtonElement | undefined;
 	let schemaButton: HTMLButtonElement | undefined;
 	let sourceButton: HTMLButtonElement | undefined;
-	let schemaBanner: HTMLElement | undefined;
-	let introspectButton: HTMLButtonElement | undefined;
+	// The console, or the file with a data source, whose schema nobody read. The editor shows its banner (rocketbrainEditorBanner.ts).
+	let unread: string | undefined;
 	// The consoles whose schema is being read: the banner of the next one is free all the same.
 	const introspecting = new Set<string>();
 	let ddlToolbar: HTMLElement | undefined;
@@ -78,7 +79,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	let fileToolbar: HTMLElement | undefined;
 	let fileExecuteButton: HTMLButtonElement | undefined;
 	let fileHost: HTMLElement | undefined;
-	let dialectNotice: { node: HTMLElement; editor: HTMLElement } | undefined;
+	let notice: { node: HTMLElement; editor: HTMLElement; row: HTMLElement; bar: HTMLElement } | undefined;
 	let fileDialectButton: HTMLButtonElement | undefined;
 	let fileSourceButton: HTMLButtonElement | undefined;
 	let fileModeButton: HTMLButtonElement | undefined;
@@ -202,9 +203,9 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	const discard = () => {
 		closeMenu?.();
 		closeParametersDialog?.();
+		restoreRow();
 		consoleOverflow?.dispose(); consoleOverflow = undefined;
 		toolbar?.remove();
-		schemaBanner?.remove(); schemaBanner = introspectButton = undefined;
 		errorBar?.remove(); errorBar = undefined;
 		host?.classList.remove('rb-sql-console-host');
 		if (host) options.paint?.(undefined, undefined);
@@ -212,37 +213,37 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		executeButton = explainButton = parametersButton = transactionButton = commitButton = rollbackButton = resultsButton = cancelButton =
 			resolveButton = schemaButton = sourceButton = undefined;
 	};
-	// An SQL file has two places above its text: the existing header row and, when the dialect
-	// is missing, the space setEditorInset has reserved. Keep the notification first. Both
-	// controls keep their listeners and the editor continues to own the notification's lifetime.
-	const restoreFileRow = () => {
-		if (!dialectNotice) return;
-		const { node, editor } = dialectNotice;
-		dialectNotice = undefined;
-		if (node.parentElement === fileHost) editor.prepend(node);
-		if (fileToolbar) fileHost?.prepend(fileToolbar);
+	// An SQL editor has two places above its text: the existing header row and, when the dialect
+	// is missing or the schema was not read, the space setEditorInset has reserved. Keep the notification
+	// first. Both controls keep their listeners and the editor continues to own the notification's lifetime.
+	const restoreRow = () => {
+		if (!notice) return;
+		const { node, editor, row, bar } = notice;
+		notice = undefined;
+		if (node.parentElement === row) editor.prepend(node);
+		row.prepend(bar);
 	};
-	const orderFileRow = (row: HTMLElement, bar: HTMLElement) => {
+	const orderRow = (row: HTMLElement, bar: HTMLElement) => {
 		const group = row.closest?.('.editor-group-container');
 		const top = group && !row.classList.contains('rb-breadcrumbs-bottom');
-		if (dialectNotice) {
-			const { node, editor } = dialectNotice;
-			if (top && node.parentElement === row && bar.parentElement === editor && editor.classList.contains('rb-editor-inset-top') &&
+		if (notice) {
+			const { node, editor } = notice;
+			if (top && notice.row === row && notice.bar === bar && node.parentElement === row && bar.parentElement === editor && editor.classList.contains('rb-editor-inset-top') &&
 				editor.closest('.editor-group-container') === group && editor.getClientRects().length) return;
-			restoreFileRow();
+			restoreRow();
 		}
 		if (!group || !top || !row.getClientRects().length) return;
-		const notices = group.querySelectorAll<HTMLElement>('.rb-editor-inset-top > .rb-editor-banner[data-state="dialect"]');
+		const notices = group.querySelectorAll<HTMLElement>('.rb-editor-inset-top > .rb-editor-banner:is([data-state="dialect"], [data-state="schema"])');
 		const node = Array.from(notices).find(item => item.closest('.editor-group-container') === group && item.getClientRects().length);
 		const editor = node?.parentElement;
 		if (!node || !editor || !editor.getClientRects().length) return;
-		dialectNotice = { node, editor };
+		notice = { node, editor, row, bar };
 		node.replaceWith(bar);
 		row.prepend(node);
 	};
 	const discardFile = () => {
 		fileMenu?.close();
-		restoreFileRow();
+		restoreRow();
 		fileOverflow?.dispose(); fileOverflow = undefined;
 		fileToolbar?.remove();
 		fileHost?.classList.remove('rb-sql-console-host');
@@ -321,7 +322,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			button.title = mode; button.setAttribute('aria-label', mode);
 			button.querySelector<HTMLElement>('.rb-sql-file-label')!.textContent = mode;
 		}
-		orderFileRow(row, fileToolbar);
+		orderRow(row, fileToolbar);
 		fileOverflow?.layout();
 	};
 	/** The answer of the server to a statement it refused, in a bar under the editor, until it is closed or the text changes. */
@@ -347,6 +348,12 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		if (typeof request.message === 'string' && request.message) consoleErrors.set(request.resource, request.message.slice(0, 4000));
 		else consoleErrors.delete(request.resource);
 		if (host) drawError(host);
+	};
+	const readSchema = (isConsole: boolean) => {
+		const schema = options.context('rocketbrain.sqlToolbarSchema'), introspected = options.context('rocketbrain.sqlToolbarIntrospectedSchema');
+		const next = isConsole && typeof introspected === 'string' && typeof schema === 'string' && schema !== introspected ? options.activeResource()?.toString() : undefined;
+		if (next === unread) return;
+		unread = next; options.onUnread?.();
 	};
 	const refresh = () => {
 		const ddlRow = managedDdlActive() ? activeBreadcrumbRow() : undefined;
@@ -387,6 +394,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		if (fileHost !== fileRow) discardFile();
 		if (host !== row) discard();
 		if (fileRow) drawFile(fileRow, fileName!);
+		readSchema(Boolean(row));
 		if (!row) return;
 		if (!toolbar) {
 			toolbar = element('div', 'rb-sql-console-toolbar');
@@ -480,7 +488,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		transactionButton!.disabled = !ready || pending;
 		for (const button of [commitButton!, rollbackButton!]) { button.hidden = auto; button.disabled = !pending; }
 		drawError(row);
-		options.paint?.(row, options.activeResource()?.toString());
+		orderRow(row, toolbar);
+		options.paint?.(toolbar.parentElement ?? row, options.activeResource()?.toString());
 		const transactionLabel = auto ? 'Tx: Auto' : 'Tx: Manual';
 		transactionButton!.title = transactionLabel;
 		transactionButton!.setAttribute('aria-label', transactionLabel);
@@ -510,26 +519,12 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			sourceButton!.lastElementChild!.textContent = sourceLabel; sourceButton!.title = sourceLabel; sourceButton!.setAttribute('aria-label', sourceLabel);
 		}
 		consoleOverflow?.layout();
-		const introspected = options.context('rocketbrain.sqlToolbarIntrospectedSchema');
-		const needsIntrospection = typeof introspected === 'string' && typeof currentSchema === 'string' &&
-			currentSchema !== introspected;
-		if (!needsIntrospection) { schemaBanner?.remove(); schemaBanner = introspectButton = undefined; }
-		else if (!schemaBanner) {
-			const banner = element('div', 'rb-sql-console-schema-banner');
-			banner.setAttribute('role', 'status');
-			const message = element('span', ''); message.textContent = 'Current schema is not introspected.';
-			introspectButton = element<HTMLButtonElement>('button', 'rb-sql-console-introspect');
-			introspectButton.type = 'button'; introspectButton.textContent = 'Introspect schema';
-			introspectButton.addEventListener('click', () => { void introspectSchema(); });
-			banner.append(message, introspectButton);
-			row.parentElement?.insertBefore(banner, row.nextSibling);
-			schemaBanner = banner;
-		}
-		if (introspectButton) introspectButton.disabled = introspecting.has(options.activeResource()?.toString() ?? '');
+		for (const button of row.closest?.('.editor-group-container')?.querySelectorAll<HTMLButtonElement>('.rb-editor-banner[data-state="schema"] > button') ?? [])
+			button.disabled = introspecting.has(options.activeResource()?.toString() ?? '');
 		resultsButton!.setAttribute('aria-pressed', String(options.context('rocketbrain.sqlInEditorResults') === true));
 	};
 	/** Reads the schema the console stands in, and shows it in Database Explorer from then on. The banner goes once it was read. */
-	const introspectSchema = async (): Promise<void> => {
+	const introspect = async (): Promise<void> => {
 		const resource = options.activeResource(), key = resource?.toString();
 		if (!key || introspecting.has(key)) return;
 		introspecting.add(key); refresh();
@@ -1086,7 +1081,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			list.focus();
 		});
 	};
-	return { refresh, showParameters, chooseStatement, chooseUnwrap, chooseRecentUsages, showError, dispose() {
+	return { refresh, introspect, isUnread: (resource?: { toString(): string }) => unread !== undefined && resource?.toString() === unread, showParameters, chooseStatement, chooseUnwrap, chooseRecentUsages, showError, dispose() {
 		closeStatements?.();
 		editorChange?.dispose(); observer?.disconnect(); discard(); discardFile();
 		ddlToolbar?.remove(); ddlHost?.classList.remove('rb-ddl-source-host');

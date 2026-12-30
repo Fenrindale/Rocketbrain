@@ -18,7 +18,7 @@ export interface EditorBannerHost {
 	element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K];
 }
 // more: the links after the first one; gear: the button with the options at the right end.
-export interface EditorBannerSpec { readonly state: 'jdk' | 'conflict' | 'dialect'; readonly text: string; readonly link: string; readonly more?: readonly string[]; readonly gear?: boolean }
+export interface EditorBannerSpec { readonly state: 'jdk' | 'conflict' | 'dialect' | 'schema'; readonly text: string; readonly link: string; readonly more?: readonly string[]; readonly gear?: boolean }
 export interface SdkPopupJdk { readonly label: string; readonly path: string }
 export type SdkPopupChoice = { readonly kind: 'jdk'; readonly path: string } | { readonly kind: 'download' } | { readonly kind: 'disk' };
 export interface DownloadJdkInfo { readonly version: string; readonly vendor: string; readonly location: string }
@@ -49,6 +49,9 @@ export function sqlDialectBannerApplies(path: unknown, files: unknown, mode: str
 	const key = path.toLowerCase();
 	return files.includes(key) && !cancelled.has(key);
 }
+// Above a query console, or a file with a data source, that stands in a schema nobody read. The toolbar knows when, and puts itself under it
+// (rocketbrainSqlConsoleToolbar.ts).
+export const sqlSchemaBanner: EditorBannerSpec = { state: 'schema', text: 'Current schema is not introspected.', link: 'Introspect schema' };
 // The rows behind the gear, as DataGrip 2026.3 listed them for its inspection about the dialect. act: what a row does; one without it is off.
 // A comment above a statement does nothing to this inspection, in the original either, since it is about the whole file.
 export interface BannerOption { readonly label: string; readonly icon?: string; readonly act?: 'settings' | 'run' | 'quiet' | 'disable' | 'suppress' }
@@ -63,6 +66,19 @@ export async function runSqlDialectOption(act: BannerOption['act'], uri: string,
 	else if (act === 'run') await run('rocketbrain.java.runInspection', { inspection });
 	else if (act) await run('rocketbrain.java.inspections.live', { do: act, uri, id: inspection, ...act === 'suppress' ? { start: 0, where: 'file' } : {} });
 	return act === 'settings' || act === 'run';
+}
+/** What a press on the SQL dialect banner does (docs/desktop-04130-sql-dialect-banner.md): Change dialect to… opens SQL Dialects with the file first,
+ * Cancel takes the banner away from the file until the window closes, and the gear lists the options of the inspection. True as in runSqlDialectOption. */
+export async function runSqlDialectBanner(host: EditorBannerHost, press: { link: HTMLElement; banner: HTMLElement; index: number; uri: string }, act: {
+	cancel(): void; focus(): void; gone(): boolean; run(command: string, argument: unknown): Promise<unknown> }): Promise<boolean | void> {
+	const { link, banner, index, uri } = press;
+	if (index === 1) { act.cancel(); return; }
+	if (index !== -1) { await act.run('rocketbrain.db.sqlDialects.dialog', uri); return; }
+	const gear = link.getBoundingClientRect(), box = banner.getBoundingClientRect();
+	const row = await showBannerOptions(host, sqlDialectOptionRows, { right: Math.round(gear.right), y: Math.round(box.bottom + 1) });
+	if (!row || act.gone()) return;
+	act.focus();
+	return runSqlDialectOption(row.act, uri, act.run);
 }
 
 // The originals show it on Java files only, and only in an IntelliJ IDEA window.

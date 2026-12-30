@@ -4321,7 +4321,8 @@
 .monaco-workbench.rb-workbench .monaco-list-row[data-rb-folder-color] .custom-view-tree-node-item-icon { color: var(--rb-folder-color) !important; }
 .monaco-workbench.rb-workbench .monaco-list-row[data-rb-source-color]:not(.selected):not(:hover),
 .monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host[data-rb-source-color],
-.monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host[data-rb-source-color] > .rb-sql-console-toolbar { background-color: var(--rb-source-color); }
+.monaco-workbench.rb-workbench .breadcrumbs-below-tabs.rb-sql-console-host[data-rb-source-color] > .rb-sql-console-toolbar,
+.monaco-workbench.rb-workbench .rb-editor-inset-top[data-rb-source-color] > .rb-sql-console-toolbar { background-color: var(--rb-source-color); }
 .monaco-workbench.rb-workbench .tab[data-rb-source-color]:not(:has(> .tab-fill)),
 .monaco-workbench.rb-workbench .tab[data-rb-source-color] > .tab-fill { background-color: color-mix(in srgb, var(--rb-source-color) 55%, transparent) !important; }
 /* The state of a data source (rocketbrainFileColors.ts): a turning mark in place of its icon while it is connected or read, and a green dot at the
@@ -5254,9 +5255,6 @@
 .rb-sql-console-toolbar .rb-sql-console-schema-label { overflow: hidden; text-overflow: ellipsis; }
 .rb-sql-console-toolbar .rb-sql-console-source[aria-expanded="true"] { background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground)); }
 .rb-sql-console-schema-menu { width: 188px; min-width: 188px; max-width: 188px; }
-.rb-sql-console-schema-banner { min-height: 24px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 2px 10px; border-bottom: 1px solid var(--vscode-editorWarning-foreground, var(--vscode-widget-border)); background: var(--vscode-editorWarning-background, var(--vscode-editor-background)); color: var(--vscode-editorWarning-foreground, var(--vscode-foreground)); font-size: 12px; }
-.rb-sql-console-schema-banner button { border: 0; background: transparent; color: var(--vscode-textLink-foreground); cursor: pointer; }
-.rb-sql-console-schema-banner button:disabled { opacity: .6; cursor: default; }
 .rb-sql-console-menu { position: fixed; z-index: 3000; box-sizing: border-box; width: 180px; min-width: 180px; max-width: 180px; padding: 7px; border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border)); background: var(--vscode-menu-background); color: var(--vscode-menu-foreground); box-shadow: 0 5px 18px rgba(0,0,0,.3); }
 .rb-sql-console-menu .rb-sql-console-heading { font-size: 11px; opacity: .65; padding: 6px 5px 3px; }
 .rb-sql-statement-chooser { position: fixed; z-index: 3000; box-sizing: border-box; width: 352px; border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border)); background: var(--vscode-menu-background); color: var(--vscode-menu-foreground); box-shadow: 0 5px 18px rgba(0,0,0,.3); font-size: 12px; }
@@ -5426,10 +5424,10 @@
 	border-bottom: 1px solid color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 35%, transparent);
 }
 .monaco-workbench.rb-workbench .rb-editor-banner-icon { color: var(--vscode-editorWarning-foreground, #cca700); }
-.monaco-workbench.rb-workbench .rb-sql-console-host > .rb-editor-banner[data-state="dialect"] {
+.monaco-workbench.rb-workbench .rb-sql-console-host > .rb-editor-banner:is([data-state="dialect"], [data-state="schema"]) {
 	height: 100%; min-height: 22px; min-width: 0; line-height: normal; gap: 6px; padding-inline: 8px;
 }
-.monaco-workbench.rb-workbench .rb-editor-inset-top > .rb-sql-file-toolbar {
+.monaco-workbench.rb-workbench .rb-editor-inset-top > .rb-sql-console-toolbar {
 	height: var(--rb-editor-top); width: 100%; min-width: 0;
 }
 .monaco-workbench.rb-workbench .rb-editor-banner-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

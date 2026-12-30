@@ -165,7 +165,12 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   const observed = { id: 'profile-console-7', connectionEpoch: 4, connectionId: 29,
     autocommit: true, transactionIsolation: 'REPEATABLE READ', transactionIsolationSelection: 'database-default', inTransaction: false,
     outcomeUnknown: false, needsReconnect: false };
-  const settings = { activeEditor: { resource: { toString: () => 'console-a' } }, externalCommands: {
+  const container = { children: [], style: { setProperty() {} }, classList: { toggle() {} }, prepend(node) { this.children.unshift(node); node.remove = () => { this.children.splice(this.children.indexOf(node), 1); }; } };
+  let size = { width: 800, height: 600 };
+  const idle = () => ({ dispose() {} }), resource = { toString: () => 'console-a' };
+  const editor = { getModel: () => ({ uri: resource, getLanguageId: () => 'sql' }), getContainerDomNode: () => container, getLayoutInfo: () => size, layout(next) { if (next) size = next; }, focus() {},
+    onDidChangeModel: idle, onDidDispose: idle, onDidChangeModelLanguage: idle, onDidChangeModelContent: idle, onMouseDown: idle };
+  const settings = { activeEditor: { resource }, visibleTextEditorControls: [editor], externalCommands: {
     'rocketbrain.consoleToolbar.transactionState': () => delayedState || observed,
     'rocketbrain.consoleToolbar.setAutocommit': input => calls.push(input),
     'rocketbrain.consoleToolbar.setResolveMode': ({ mode }) => {
@@ -229,11 +234,12 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
     ['rocketbrain_fixture', 'Non-Introspected', 'information_schema']);
   schemaMenu.children[2].click(); await flush();
   assert.ok(button('information_schema'));
-  assert.equal(group.children[1].children[0].textContent, 'Current schema is not introspected.');
+  assert.deepEqual(container.children.map(node => [node.attributes.get('data-state'), node.children[1].textContent]), [['schema', 'Current schema is not introspected.']]);
+  assert.equal(size.height, 568, 'the text makes room for the banner');
   button('information_schema').click(); await flush();
   workbench.root.querySelector('.rb-sql-console-schema-menu').children[0].click(); await flush();
   assert.ok(button('rocketbrain_fixture'));
-  assert.equal(group.children.length, 1);
+  assert.deepEqual([group.children.length, container.children.length, size.height], [1, 0, 600]);
   assert.ok(row.classList.contains('rb-sql-console-host'));
   assert.equal(workbench.button('Run SQL').hidden, true, 'the global Execute action is replaced locally');
   assert.equal(button('Execute Ctrl+Enter').disabled, false);

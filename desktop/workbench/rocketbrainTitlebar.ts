@@ -142,7 +142,7 @@ import { connectIntentions } from './rocketbrainIntentionPopup.js';
 import { connectImportHint, importPopupsKey, type ImportHintEditor } from './rocketbrainImportHint.js';
 import { createInspectionsPage } from './rocketbrainInspectionsPage.js';
 import { createIntentionsPage } from './rocketbrainIntentionsPage.js';
-import { createEditorBanner, setEditorInset, editorBannerHeight, gitConflictBanner, gitConflictBannerApplies, gitConflictFilesKey, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, runSqlDialectOption, showBannerOptions, showDownloadJdkDialog, showSdkPopup, showSqlDialectsDialog, sqlDialectBanner, sqlDialectBannerApplies, sqlDialectBannerKey, sqlDialectOptionRows, validSqlDialects } from './rocketbrainEditorBanner.js';
+import { createEditorBanner, setEditorInset, editorBannerHeight, gitConflictBanner, gitConflictBannerApplies, gitConflictFilesKey, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, runSqlDialectBanner, showDownloadJdkDialog, showSdkPopup, showSqlDialectsDialog, sqlDialectBanner, sqlDialectBannerApplies, sqlDialectBannerKey, sqlSchemaBanner, validSqlDialects } from './rocketbrainEditorBanner.js';
 import type { DownloadJdkInfo, EditorBannerSpec, SdkPopupJdk, SqlDialectsRequest } from './rocketbrainEditorBanner.js';
 import { openStructureDialog, showBuildArtifacts } from './rocketbrainProjectStructure.js';
 import type { StructureActions } from './rocketbrainProjectStructure.js';
@@ -6926,6 +6926,7 @@ class RocketbrainWorkbench {
 			if (gitConflictBannerApplies(path, conflicts)) wanted.set(editor, gitConflictBanner);
 			else if (spec && javaSdkBannerApplies(path, mode)) wanted.set(editor, spec);
 			else if (sqlDialectBannerApplies(path, undialected, mode, this.cancelledDialectBanners)) wanted.set(editor, sqlDialectBanner);
+			else if (this.sqlConsoleToolbarController?.isUnread(editor.getModel()?.uri)) wanted.set(editor, sqlSchemaBanner);
 		}
 		for (const [editor, banner] of [...this.editorBanners]) {
 			if (wanted.get(editor)?.state === banner.state) continue;
@@ -7059,26 +7060,15 @@ class RocketbrainWorkbench {
 		// As in the original, the editor has the focus again once the list or the dialog closes, whatever was chosen. A window opened from the list keeps it.
 		let isAway: unknown;
 		try {
-			if (spec.state === 'dialect') isAway = await this.runDialectBannerChoice(link, banner, editor, index);
+			const uri = editor.getModel()?.uri;
+			if (spec.state === 'dialect') isAway = uri && await runSqlDialectBanner(this.fileActionsHost(), { link, banner, index, uri: uri.toString() }, {
+				cancel: () => { this.cancelledDialectBanners.add(uri.path.toLowerCase()); this.updateEditorBanners(); }, focus: () => editor.focus(),
+				gone: () => this.disposed, run: (command, argument) => this.commands.executeCommand(command, argument) });
+			// The read may take long, and the focus stays where the user goes meanwhile.
+			else if (spec.state === 'schema') { isAway = true; editor.focus(); await this.sqlConsoleToolbarController?.introspect(); }
 			else await this.runEditorBannerChoice(spec, link, banner);
 		}
 		finally { if (!this.disposed && !isAway) editor.focus(); }
-	}
-
-	// The SQL dialect banner (docs/desktop-04130-sql-dialect-banner.md): Change dialect to… opens SQL Dialects with the file first,
-	// Cancel takes the banner away from the file until the window closes, and the gear lists the options of the inspection.
-	private async runDialectBannerChoice(link: HTMLElement, banner: HTMLElement, editor: ICodeEditor, index: number): Promise<boolean | void> {
-		const uri = editor.getModel()?.uri;
-		if (!uri) return;
-		if (index === 1) { this.cancelledDialectBanners.add(uri.path.toLowerCase()); this.updateEditorBanners(); return; }
-		if (index === -1) {
-			const gear = link.getBoundingClientRect(), box = banner.getBoundingClientRect();
-			const row = await showBannerOptions(this.fileActionsHost(), sqlDialectOptionRows, { right: Math.round(gear.right), y: Math.round(box.bottom + 1) });
-			if (!row || this.disposed) return;
-			editor.focus();
-			return runSqlDialectOption(row.act, uri.toString(), (command, argument) => this.commands.executeCommand(command, argument));
-		}
-		await this.commands.executeCommand('rocketbrain.db.sqlDialects.dialog', uri.toString());
 	}
 
 	private async runEditorBannerChoice(spec: EditorBannerSpec, link: HTMLElement, banner: HTMLElement): Promise<void> {
@@ -7686,6 +7676,7 @@ class RocketbrainWorkbench {
 			context: key => this.context.getContextKeyValue(key),
 			activeResource: () => this.editors.activeEditor?.resource,
 			paint: (row, resource) => this.sourceColors.toolbar(row, resource),
+			onUnread: () => this.updateEditorBanners(),
 			globalExecute: () => this.toolbarButtons.get('database')?.get('Run SQL'),
 			onEditorChange: listener => this.editors.onDidActiveEditorChange?.(listener),
 			execute: <T = unknown>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args),
