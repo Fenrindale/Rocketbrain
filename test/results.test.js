@@ -1126,6 +1126,11 @@ test('actual result Webview renders database values as text and routes history/c
     await page.getByRole('button', { name: 'Export Data…' }).click();
     await page.waitForFunction(id => window.__completed.some(message => message.type === 'exportData' && message.id === id), firstId);
     assert.deepEqual(exported.map(({ name, shown, table, rows }) => [name, shown, table, rows.length]), [['result', `Result ${firstId}`, 'MY_TABLE', firstResult.rows.length]]);
+    // The button beside it takes the rows to a table.
+    host.copyGrid = grid => { exported.push(grid); };
+    await page.getByRole('button', { name: 'Copy to Database…' }).click();
+    await page.waitForFunction(id => window.__completed.some(message => message.type === 'copyDatabase' && message.id === id), firstId);
+    assert.deepEqual([exported.length, exported[1].rows.length, typeof exported[1].sql, exported[1].all], [2, firstResult.rows.length, 'string', !firstResult.truncated]);
   });
 
   await t.test('the grid toolbar and cell menu act on the current cell and captured row', async () => {
@@ -2206,7 +2211,7 @@ test('actual result Webview renders database values as text and routes history/c
       'Switch to Table', 'Switch to Chart', 'Reload Page (disabled)', 'Table Result Auto Refresh (disabled)',
       'Cancel Running Statements (disabled)', 'Pin Tab',
       'Find on Current Page', 'Table Result Local Filter', 'Record View', 'Table Coloring Options', 'Show Geo Viewer (disabled)',
-      'SQL', 'Open in Editor Tab', 'CSV', 'Export Data…', 'Copy to Database… (disabled)', 'Compare Data', 'Manage Columns…',
+      'SQL', 'Open in Editor Tab', 'CSV', 'Export Data…', 'Copy to Database…', 'Compare Data', 'Manage Columns…',
       'View as', 'Show Options Menu']);
     assert.equal(await button('Switch to Table').getAttribute('aria-pressed'), 'true');
     assert.equal(await page.locator('#result-toolbar').isVisible(), false);

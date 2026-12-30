@@ -120,6 +120,60 @@ test('Copy Table maps the columns and makes the table', { skip: runtime.skip }, 
   assert.equal(await page.locator('.rb-dialog').count(), 0);
 });
 
+test('Copy to Database starts with the rows of the result and runs its statement once that is changed', { skip: runtime.skip }, async t => {
+  const { page, dialog, field, button, row, transfer, until, shot, sql, told } = await open(t); let reads = 0;
+  const grid = { columns: ['size', 'id'], fields: [{ name: 'size' }, { name: 'id' }], rows: [[10, 1], [2.5, 2]], dialect: 'sqlite', title: 'Result 1', all: true, source: 'shop', schema: 'main', place: 'main [shop.sqlite]', sql: 'select size, id from box', read: async () => { reads++; } };
+  const start = async more => { const done = transfer.importData(transfer.gridRequest({ ...grid, ...more })); await dialog.waitFor(); return { done }; };
+  const choose = async (source, count = 0) => {
+    await button('Choose').click(); const popup = dialog.locator('.rb-dt-popup'), tree = popup.locator('.rb-gitw-tree'); await popup.locator('.rb-gitw-row', { hasText: source }).waitFor();
+    await popup.locator('.rb-gitw-row', { hasText: source }).click(); await tree.press('ArrowRight'); await popup.locator('.rb-gitw-row', { hasText: 'main' }).nth(count).dblclick();
+  };
+  let { done } = await start();
+  assert.deepEqual(await dialog.locator('.rb-te-left .rb-gitw-row').allTextContents(), ['from: Result 1main [shop.sqlite]', 'to: Result 1']);
+  await until(() => dialog.locator('.rb-dt-rows tr').count(), 3); await choose('other.sqlite');
+  await until(() => field('Table').inputValue(), 'Result_1'); assert.equal(await dialog.locator('.rb-dt-mark').textContent(), 'New: auto'); await shot('dt-result');
+
+  // A table that is there: the names decide, not the order.
+  sql('other', 'create table box (id integer primary key, Size numeric, note text)');
+  await field('Table').fill('box'); await until(() => dialog.locator('.rb-dt-mark').textContent(), 'Existing');
+  const mapping = dialog.locator('.rb-dt-mapping'), cell = (name, at) => mapping.getByLabel(`${name} ${at}`, { exact: true });
+  await until(async () => [await cell('from: Column', 1).locator('option').first().textContent(), await cell('from: Column', 2).locator('option').first().textContent(), await mapping.locator('tr').count()], ['<Auto> (id)', '<Auto> (size)', 4]); await shot('dt-result-existing');
+
+  // The page of the statement.
+  await row('from:').click();
+  assert.deepEqual([await field('Query').inputValue(), await field('Use cached data').isChecked(), await dialog.locator('.rb-dt-types tr').allTextContents()], ['select size, id from box', true, ['ColumnType', 'sizedouble precision', 'idbigint']]); await shot('dt-query');
+  await field('Query').fill('select id * 10 as id, size from box where id = 2'); assert.equal(await field('Use cached data').isVisible(), false); assert.equal(await field('Query').evaluate(node => node === document.activeElement), true);
+  await until(async () => (await dialog.locator('.rb-dt-rows tr').allTextContents()).length, 2); assert.deepEqual(await dialog.locator('.rb-dt-rows td').allTextContents(), ['20', '2.5']);
+  await field('Query').fill('delete from box'); await until(async () => /only reads rows/u.test(await dialog.textContent()), true); assert.equal(await button('OK').isDisabled(), true); await shot('dt-query-error');
+  await field('Query').fill('select id * 10 as id, size from box where id = 2'); await until(() => button('OK').isDisabled(), false);
+  await button('OK').click(); assert.deepEqual(await done, { state: 'applied', rows: 1, failed: 0 });
+  assert.deepEqual([reads, sql('other', 'select id, Size, note from box')], [0, [[20, 2.5, null]]]); assert.deepEqual(told.at(-1), ['info', '1 row was copied to box.']);
+
+  // The statement as it was has its rows again.
+  ({ done } = await start()); await until(() => dialog.locator('.rb-dt-rows tr').count(), 3); await row('from:').click();
+  await field('Query').fill('select id from box'); await until(() => dialog.locator('.rb-dt-rows td').count(), 2); await field('Query').fill(grid.sql); await until(() => dialog.locator('.rb-dt-rows td').count(), 4); assert.equal(await field('Use cached data').isVisible(), true);
+  await page.keyboard.press('Escape'); await until(async () => await page.locator('.rb-dialog').count() > 1 || await dialog.count() === 0, true);
+  if (await page.getByRole('alertdialog').count()) await page.getByRole('alertdialog').getByRole('button').first().click();
+  assert.deepEqual(await done, { state: 'cancelled' });
+
+  // Without a known source the statement can only be read, and without all rows there is nothing to take as it stands.
+  ({ done } = await start({ source: undefined, schema: undefined, place: '[elsewhere]', all: false, read: undefined })); await until(() => dialog.locator('.rb-dt-rows tr').count(), 3); await row('from:').click();
+  assert.equal(await field('Query').getAttribute('readonly'), ''); assert.equal(await field('Use cached data').isVisible(), false); assert.match(await dialog.textContent(), /Only the 2 rows that were read can be copied\./u);
+  await button('Cancel').click(); assert.deepEqual(await done, { state: 'cancelled' });
+});
+
+test('Query Source of the New list takes a place and a statement', { skip: runtime.skip }, async t => {
+  const { page, dialog, field, button, row, transfer, until, shot, sql } = await open(t), done = transfer.importData({ from: [{ kind: 'table', source: 'shop', schema: 'main', name: 'box', place: 'main [shop.sqlite]', dataOnly: true }], to: { source: 'other', schema: 'main' } });
+  await dialog.waitFor(); await until(() => field('Table').inputValue(), 'box');
+  await button('New').click(); await page.getByRole('menuitem', { name: 'Query Source', exact: true }).click();
+  await field('Query').waitFor(); assert.equal(await button('OK').isDisabled(), true);
+  await button('Choose').click(); const popup = dialog.locator('.rb-dt-popup'); await popup.locator('.rb-gitw-row', { hasText: 'shop.sqlite' }).click(); await popup.locator('.rb-gitw-tree').press('ArrowRight'); await popup.locator('.rb-gitw-row', { hasText: 'main' }).dblclick();
+  await field('Query').fill('select label from item where id < 6'); await until(() => dialog.locator('.rb-dt-rows td').count(), 5); await shot('dt-query-new');
+  await row('to: query').click(); await button('Choose').click(); await popup.locator('.rb-gitw-row', { hasText: 'other.sqlite' }).click(); await popup.locator('.rb-gitw-tree').press('ArrowRight'); await popup.locator('.rb-gitw-row', { hasText: 'main' }).dblclick();
+  await until(() => button('OK').isDisabled(), false); await button('OK').click(); assert.equal((await done).rows, 7);
+  assert.deepEqual(sql('other', 'select (select count(*) from box), (select count(*) from query)'), [[2, 5]]);
+});
+
 test('Edit Structure opens under the mappings, edits the copied names and rejects stale DDL', { skip: runtime.skip }, async t => {
   const { page, dialog, row, field, button, transfer, until } = await open(t);
   const { mysqlCopy } = require('../src/db/mysql-copy');

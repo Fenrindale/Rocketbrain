@@ -348,10 +348,12 @@ async function openWindow({ project, storage, kept, closed }) {
       }
       return row;
     }),
-    /** What the tree draws below a data source, as paths of labels, `depth` levels deep. A count or another note stands in brackets. */
+    /** What the tree draws below a data source, as paths of labels, `depth` levels deep. A count or another note stands in brackets.
+     * The collations and users of the server are left out: server-objects.integration.test.js is about them. */
     drawn: (name, depth = 3) => steady(async () => {
       const paths = [], walk = async (row, before, left) => {
         for (const child of left ? await view.children(row) : []) {
+          if (child.kind === 'serverFolder') continue;
           const { description } = await view.item(child), own = [...before, labelOf(child)];
           paths.push(own.join(' / ') + (description ? ` (${description})` : '')); await walk(child, own, left - 1);
         }

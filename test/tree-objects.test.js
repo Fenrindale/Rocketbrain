@@ -13,6 +13,7 @@ const { SchemaTree } = require('../src/db/database-explorer-tree');
 const { createSqliteProfileTree } = require('../src/db/sqlite-profile-tree');
 const { createLiveConsoles } = require('../src/db/live/live-consoles');
 const { createTreeObjects } = require('../src/db/tree-objects-vscode');
+const { createExplorerDrag } = require('../src/db/explorer-drag-vscode');
 const { treePlace, placeValue } = require('../src/db/tree-place');
 const { dropSql, truncateSql, renamer, template, namesOf, statements } = require('../src/db/tree-objects');
 const { runStatements } = require('../src/db/run-statements');
@@ -276,6 +277,32 @@ test('Export Data, Copy Table and Import Data open their windows about the selec
   await actions.importFiles(await at('table', 'item')); await actions.importFiles(await at('schema'));
   assert.deepEqual(asked.splice(0), [['C:\\in\\boxes.csv'], { source: 'lite', schema: 'main', table: 'item' }, ['C:\\in\\boxes.csv'], { source: 'lite', schema: 'main' }]);
   assert.deepEqual(await actions.transfer({ id: 'gone', action: 'places' }), { error: 'The window was closed.' });
+});
+
+test('rows of Database Explorer are dragged as their names, and tables and files are let go on a schema', async t => {
+  const { actions, answers, at, vscode } = await explorer(t), asked = [];
+  class DataTransferItem { constructor(value) { this.value = value; } async asString() { return typeof this.value === 'string' ? this.value : JSON.stringify(this.value); } }
+  vscode.DataTransferItem = DataTransferItem; vscode.Uri = { ...vscode.Uri, parse: text => { const url = new URL(text); return { scheme: url.protocol.slice(0, -1), fsPath: url.protocol === 'file:' ? fileURLToPath(url) : url.pathname }; } };
+  const drag = createExplorerDrag(vscode), dragged = rows => { const data = new Map(); drag.handleDrag(rows, data); return data; }, textOf = async (...rows) => { const item = dragged(rows).get('text/plain'); return item && item.asString(); };
+  assert.deepEqual([drag.dragMimeTypes, drag.dropMimeTypes], [['text/plain'], ['application/vnd.code.tree.rocketbrain.databases', 'text/uri-list', 'files']]);
+  assert.equal(await textOf(await at('table', 'item')), 'item'); assert.equal(await textOf(await at('schema')), 'main'); assert.equal(await textOf(await at('view', 'labels')), 'labels'); assert.equal(await textOf(await at('index', 'item_note')), 'item_note');
+  assert.equal(await textOf(await at('table', 'item'), await at('table', 'box')), 'item\nbox', 'in the order they were chosen');
+  // A folder is about the object that it belongs to.
+  assert.deepEqual([await textOf(await at('tables')), await textOf(await at('columns'))], ['main', 'box']);
+  const source = { kind: 'sqlite-profile', label: 'shop.sqlite' }; assert.equal(await textOf(source), undefined);
+  // What an editor asks of the rows is no text of them.
+  for (const item of dragged([await at('table', 'item')]).values()) assert.doesNotMatch(await item.asString(), /parent|kind/u);
+
+  for (const name of ['copyTable', 'dropInto']) answers[`rocketbrain.db.tree.${name}`] = (...values) => actions[name](...values);
+  answers['rocketbrain.desktop.importData'] = ({ from, to }) => { asked.push([from.map(item => item.name ?? item.path), to]); };
+  const drop = async (target, data) => { await drag.handleDrop(target, data); return asked.splice(0); }, here = { source: 'lite', schema: 'main' };
+  assert.deepEqual(await drop(await at('schema'), dragged([await at('table', 'item'), await at('view', 'labels')])), [[['item', 'labels'], here]]);
+  assert.deepEqual(await drop(await at('tables'), dragged([await at('table', 'box')])), [[['box'], here]]);
+  // A table takes no table, and what has no rows goes nowhere.
+  assert.deepEqual([await drop(await at('table', 'box'), dragged([await at('table', 'item')])), await drop(await at('schema'), dragged([await at('index', 'item_note')])), await drop(undefined, dragged([await at('table', 'item')])), await drop(source, dragged([await at('table', 'item')]))], [[], [], [], []]);
+  const list = (...lines) => new Map([['text/uri-list', new DataTransferItem(lines.join('\r\n'))]]), file = pathToFileURL(path.join(os.tmpdir(), 'two words.csv')).href;
+  assert.deepEqual(await drop(await at('table', 'item'), list('# from outside', file, 'untitled:one')), [[[path.join(os.tmpdir(), 'two words.csv')], { ...here, table: 'item' }]]);
+  assert.deepEqual([await drop(await at('schema'), list(file)), await drop(await at('schema'), list('untitled:one')), await drop(await at('schema'), new Map())], [[[[path.join(os.tmpdir(), 'two words.csv')], here]], [], []]);
 });
 
 test('Import Data from File(s) of the Run menu goes into the data source of the SQL editor in front', async t => {

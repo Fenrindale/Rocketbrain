@@ -11,7 +11,8 @@ const { kindOf, literal, quoteName } = require('./grid-statements');
 const { createExtractor, fieldKind, isNumber, keptColumns, listExtractors, resultColumns } = require('./result-extract');
 const { formatsOf, isUsual } = require('./csv-formats');
 const { workbookWriter } = require('./result-xlsx');
-const { createStatement, detectFormat, familyOf, fileColumns, newType, readerOf, transferRows } = require('./data-transfer');
+const { createStatement, detectFormat, familyOf, fileColumns, mysqlFieldType, newType, readerOf, seenType, transferRows } = require('./data-transfer');
+const { runsAgain } = require('./run-again');
 const jdbc = require('./jdbc-transfer');
 const { sqliteCopy } = require('./sqlite-copy');
 const { mysqlCopy, changed: mysqlCopyChanged } = require('./mysql-copy');
@@ -53,7 +54,7 @@ async function inSession(service, { readOnly, pin = false }, work) {
   const session = { sessionId: id, ...(pin && { expectedConnectionId: opened.connectionId }) };
   const run = (sql, rows = 1000) => service.query(sql, { ...service.consoleQueryLimits, ...session, maxRows: rows, allowUnboundedDml: !readOnly, direct: true });
   const known = async ({ schema, name }) => (await Promise.resolve(service.gridTable?.({ table: name, schema }, id)).catch(() => undefined))?.columns ?? [];
-  try { return await work({ id, run, known, session }); } finally { await Promise.resolve(service.closeSession(id)).catch(() => {}); }
+  try { return await work({ id, run, known, session, opened }); } finally { await Promise.resolve(service.closeSession(id)).catch(() => {}); }
 }
 
 // What the drivers of these do not tell of a column: DuckDB computes it, Firebird always numbers it.
@@ -71,7 +72,7 @@ async function columnsOf(source, { run, known }, { schema, name }) {
     found = result.rows
       // The width of a number says nothing about its values.
       .map(([column, type, nullable, key, extra]) => ({ name: column, type: String(type).replace(/^((?:tiny|small|medium|big)?int)\((?!1\)(?! unsigned))\d+\)/iu, '$1').replace(/^((?:small|medium|big)?int)\(1\)/iu, '$1').replace(/^year\(4\)/iu, 'year'),
-        notNull: nullable === 'NO', key: key === 'PRI', generated: /GENERATED|VIRTUAL|PERSISTENT/iu.test(extra) && !/DEFAULT_GENERATED/iu.test(extra) }));
+        notNull: nullable === 'NO', key: key === 'PRI', ...(/auto_increment/iu.test(extra) && { counts: true }), generated: /GENERATED|VIRTUAL|PERSISTENT/iu.test(extra) && !/DEFAULT_GENERATED/iu.test(extra) }));
   } else if (source.family === 'sqlite') {
     found = (await run(`select name, type, "notnull", pk, hidden from pragma_table_xinfo(${text(name)})`, 5000)).rows
       .filter(([, , , , hidden]) => Number(hidden) !== 1).map(([column, type, notNull, key, hidden]) => ({ name: column, type: type ?? '', notNull: Number(notNull) === 1, key: Number(key) > 0, generated: Number(hidden) > 1 }));
@@ -97,6 +98,29 @@ function whole({ fields, rows }) {
 
 /** The columns of a table with what its first rows tell of the ones without a type, such as those of SQLite's `create table … as`. */
 const toldOf = (columns, { fields }) => columns.map((column, at) => column.type || !fields?.[at]?.numeric ? column : { ...column, kind: fieldKind(fields[at]), ...(fields[at].jdbcType !== undefined && { jdbcType: fields[at].jdbcType }) });
+
+/** The columns of the result of a statement for the window: each name once, and with a type that a new table can have. */
+function queryColumns(result) {
+  const taken = new Set(), rows = whole(result);
+  return resultColumns(result).map((column, at) => {
+    const field = result.fields?.[at], wanted = column.name.trim() || `column_${at + 1}`; let name = wanted;
+    for (let next = 2; taken.has(fold(name)); next++) name = `${wanted}_${next}`;
+    taken.add(fold(name));
+    const type = typeof field?.type === 'number' ? mysqlFieldType(field) : field?.type ? column.type : field?.jdbcType === undefined ? seenType(rows.map(row => row[at])) : '';
+    return { name, type, kind: kindOf(type, column.jdbcType), ...(column.jdbcType !== undefined && { jdbcType: column.jdbcType }) };
+  });
+}
+/** The names of the columns of a new table. MySQL takes 64 characters, the others at least as many bytes. */
+function newNames(columns, dialect) {
+  const most = familyOf(dialect) === 'mysql' ? 64 : dialect === 'sqlite' ? Infinity : 63, taken = new Set(), size = text => most === 63 ? Buffer.byteLength(text) : text.length;
+  const cut = (text, room) => { while (size(text) > room) text = [...text].slice(0, -1).join(''); return text.trimEnd(); };
+  return columns.map(({ name: wanted }) => {
+    let name = cut(wanted, most);
+    for (let next = 2; taken.has(fold(name)); next++) name = `${cut(wanted, most - String(next).length - 1)}_${next}`;
+    taken.add(fold(name)); return name;
+  });
+}
+const aboutQuery = sql => { const text = sql.replace(/\s+/gu, ' ').trim(); return `query: ${text.length > 30 ? `${text.slice(0, 17)}...${text.slice(-10)}` : text}`; };
 
 /** Reads a text file in parts of rows, each as wide as its columns. */
 async function readFileRows(file, { charset, format, trim, header, rowHeader, width, formats }, each, signal) {
@@ -272,16 +296,60 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
     if (!source.destination) throw Error('Choose a connected PostgreSQL, H2, HSQLDB or Derby destination.');
     return source.destination(schema);
   }
-  /** `from`: [{ kind: 'table', source, schema, name } | { kind: 'file', path }], `to`: { source, schema, table } they go to at first. */
-  async function importData({ from, to }) {
-    const entry = { read: new Map(), sources: new Map(), targets: new Map(), copies: new Map() };
-    for (const id of [to?.source, ...from.map(({ source }) => source)]) if (id !== undefined) sourceIn(entry, id);
+  /**
+   * `from`: [{ kind: 'table', source, schema, name } | { kind: 'file', path } | { kind: 'query', source, schema, name, sql }], `to`: { source, schema, table } they go to at first.
+   * `grid`: the result behind a query with `grid`, whose rows need not be read again. The window drops that mark as soon as the statement or its place is changed.
+   */
+  async function importData({ from, to, grid }) {
+    const entry = { read: new Map(), sources: new Map(), targets: new Map(), copies: new Map(), grid };
+    for (const id of [to?.source, ...from.filter(item => !item.grid).map(({ source }) => source)]) if (id !== undefined) sourceIn(entry, id);
     const answer = await show('rocketbrain.desktop.importData', entry, { from, to, temporary: os.tmpdir(), charsets: CHARSETS, formats: formatsOf(vscode).map(({ id, name }) => [id, name]) });
     if (!answer?.list?.length) return { state: 'cancelled' };
     return carry(answer.list, entry.sources, entry);
   }
+  /** Copy to Database… of a result grid, as exportGrid gets one, with `title`, `sql`, `place`, and `source` and `schema` where they are known. `all`: there are no rows but these. */
+  const gridRequest = grid => ({ from: [{ kind: 'query', grid: true, name: grid.title, place: grid.place, sql: grid.sql ?? '', ...(grid.source !== undefined && grid.sql && { source: grid.source, schema: grid.schema }) }], grid });
+  // The rows of a grid are copied as they stand there when they are all of them and whole, or when its statement must not be run again.
+  const isWhole = grid => grid.all === true && !grid.cut?.length;
+  const fromGrid = (from, grid) => !grid.read || from.cached !== false && isWhole(grid);
+  /** Work with a session that is where a statement was written for. */
+  const inQuery = (service, source, { schema }, work) => inSession(service, { readOnly: true }, async on => {
+    if (source.family !== 'sqlite' && schema && on.opened.database !== schema) await service.setConsoleSchema(schema, { sessionId: on.id, expectedConnectionId: on.opened.connectionId, expectedDatabase: on.opened.database });
+    return work(on);
+  });
+  const querySource = (entry, from) => {
+    const source = sourceIn(entry, from.source);
+    if (!String(from.sql ?? '').trim()) throw Error('Enter a statement.');
+    if (!runsAgain(from.sql, source.names.dialect)) throw Error('Enter one statement that only reads rows.');
+    return source;
+  };
+  async function readQuery(entry, from) {
+    if (from.grid) {
+      const { grid } = entry, rows = whole(grid), known = queryColumns(grid);
+      return { columns: known, dialect: grid.dialect, rows: rows.slice(0, PREVIEW).map(row => row.map(shown)), ...(grid.read && isWhole(grid) && { cached: true }),
+        note: `${aboutQuery(from.sql)}${grid.read || isWhole(grid) ? '' : `  Only ${rows.length === 1 ? 'the row that was' : `the ${count(rows.length)} rows that were`} read can be copied.`}` };
+    }
+    const source = querySource(entry, from);
+    return source.lend(service => inQuery(service, source, from, async on => {
+      const result = await on.run(from.sql, PREVIEW);
+      if (!result.columns?.length) throw Error('This statement gives no rows.');
+      return { columns: queryColumns(result), dialect: source.names.dialect, rows: whole(result).map(row => row.map(shown)), note: aboutQuery(from.sql) };
+    }));
+  }
+  /** Every row of a query, in parts. */
+  async function eachOfQuery(entry, from, columns, signal, each) {
+    const take = part => {
+      const now = queryColumns({ ...part, rows: [] });
+      if (now.length !== columns.length || now.some(({ name }, at) => name !== columns[at].name)) throw Error('The source columns changed. Open Import again.');
+      return each(whole(part));
+    };
+    if (from.grid) return fromGrid(from, entry.grid) ? each(whole(entry.grid)) : entry.grid.read(signal, take);
+    const source = querySource(entry, from);
+    return source.lend(service => inQuery(service, source, from, on => service.readRows(from.sql, { ...on.session, signal }, take)));
+  }
   /** The columns and the first rows of a source: { columns, rows, note, dialect, format, header, trim }. */
   async function readSource(entry, from) {
+    if (from.kind === 'query') return readQuery(entry, from);
     if (from.kind === 'file') {
       const text = await sampleOf(from.path, from.charset), guess = detectFormat(text), formats = formatsOf(vscode), chosen = formats.find(({ id }) => id === from.format), format = chosen?.id ?? guess.format;
       // A format that was changed or added tells of its header and its blanks itself. The four as they are at first are looked up in the text.
@@ -299,7 +367,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
       return { columns, dialect: source.names.dialect, rows: result.rows.map(row => row.map(shown)), note: `table: ${from.name}`, keys: !!info || source.family !== 'jdbc', ...(info && { key: info.key }) };
     }));
   }
-  const keyOf = from => JSON.stringify([from.kind, from.source, from.schema, from.name, from.path, from.charset, from.format, from.header, from.rowHeader, from.trim]);
+  const keyOf = from => JSON.stringify([from.kind, from.source, from.schema, from.name, from.path, from.charset, from.format, from.header, from.rowHeader, from.trim, from.sql, from.grid === true]);
   /** A source is read once for the window, until it is asked to read it again. */
   function described(entry, from, again) {
     const key = keyOf(from);
@@ -334,14 +402,16 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
           if (entry.targets.has(key) && entry.targets.get(key) !== shape) throw changedColumns();
           entry.targets.set(key, shape);
         }
-        return { tables: all, table: there, existing: true, columns: columns.map(({ name: column, type, generated }) => ({ name: column, type, ...(generated && { generated }) })) };
+        return { tables: all, table: there, existing: true, columns: columns.map(({ name: column, type, generated, counts }) => ({ name: column, type, ...(generated && { generated }), ...(counts && { counts }) })) };
       }
       if (wanted && taken.has(same(wanted))) throw Error(`The schema has another object called ${wanted}.`);
     }
-    let table = wanted || name;
-    if (to.table === undefined) for (let next = 2; taken.has(same(table)); next++) table = `${name}_${next}`;
-    const read = from && await described(entry, from).catch(() => undefined);
-    return { tables: all, table, existing: false, columns: (read?.columns ?? []).map(column => ({ name: column.name, type: newType(column, read.dialect, source.names.dialect) })) };
+    // A result is called 'Result 1', which no table should be.
+    const own = from?.kind === 'query' ? name.replace(/[^\p{L}\p{N}_$]+/gu, '_') : name;
+    let table = wanted || own;
+    if (to.table === undefined) for (let next = 2; taken.has(same(table)); next++) table = `${own}_${next}`;
+    const read = from && await described(entry, from).catch(() => undefined), names = newNames(read?.columns ?? [], source.names.dialect);
+    return { tables: all, table, existing: false, columns: (read?.columns ?? []).map((column, at) => ({ name: names[at], type: newType(column, read.dialect, source.names.dialect), ...(names[at] !== column.name && { from: column.name }) })) };
   }
   const copyKey = (from, to) => JSON.stringify([keyOf(from), targetKey(to), to.columns.map(c => [c.from, c.name, c.type]), to.edits]);
   const copyChanged = () => Error('The SQLite definition or mapping changed. Review DDL Preview again.');
@@ -465,7 +535,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
 
   /** Copies the rows of every pair one after another, each in a transaction of its own. */
   async function carry(list, known = new Map(), previews) {
-    const entry = { read: new Map(), sources: known, targets: previews?.targets, copies: previews?.copies }, done = [];
+    const entry = { read: new Map(), sources: known, targets: previews?.targets, copies: previews?.copies, grid: previews?.grid }, done = [];
     let at = 0;
     try {
       const review = [];
@@ -483,7 +553,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
       // The PostgreSQL preference for reviewed grid edits grants no permission
       // to import a file or create a table. Ask for this operation separately.
       if (review.length && await warn('Import data into these JDBC destinations?', { modal: true, detail: review.join('\n') }, 'Import') !== 'Import') return { state: 'cancelled' };
-      await withProgress(list.some(({ from }) => from.kind === 'file') ? 'Import Data' : list.length > 1 ? 'Copy Tables' : 'Copy Table', async (signal, progress) => {
+      await withProgress(list.some(({ from }) => from.kind !== 'table') ? 'Import Data' : list.length > 1 ? 'Copy Tables' : 'Copy Table', async (signal, progress) => {
         for (const pair of list) {
           const preview = await previews?.read.get(keyOf(pair.from));
           done.push({ ...pair, ...await carryOne(entry, pair, signal, rows => progress(`${pair.to.table}: ${count(rows)} rows`), preview) });
@@ -496,8 +566,11 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
       void vscode.window.showErrorMessage(`${message}: ${error.message}${done.length ? ` ${count(done.length)} of ${count(list.length)} tables are complete.` : ''}`);
       return { state: 'failed' };
     }
-    const rows = done.reduce((sum, item) => sum + item.rows, 0), refused = done.filter(item => item.failed), text = `${rowsWere(rows)} copied to ${done.length === 1 ? done[0].to.table : `${done.length} tables`}.`;
-    if (!refused.length) void say(text);
+    const rows = done.reduce((sum, item) => sum + item.rows, 0), refused = done.filter(item => item.failed);
+    // The values of a grid whose statement must not run again can be shorter than those of the database.
+    const part = done.some(({ from }) => from.grid && fromGrid(from, entry.grid)) && partsOf([{ cut: entry.grid.cut?.length }]);
+    const text = [`${rowsWere(rows)} copied to ${done.length === 1 ? done[0].to.table : `${done.length} tables`}.`, part].filter(Boolean).join(' ');
+    if (!refused.length) void (part ? warn : say)(text);
     else void warn(`${text} ${rowsWere(refused.reduce((sum, item) => sum + item.failed, 0))} refused, see ${refused.map(item => path.basename(item.to.errors)).join(', ')}.`, 'Open File').then(async pressed => {
       if (pressed) await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(refused[0].to.errors)));
     });
@@ -505,10 +578,11 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   }
   async function carryOne(entry, { from, to }, signal, progress, preview) {
     const target = sourceIn(entry, to.source), source = from.kind === 'table' ? sourceIn(entry, from.source) : undefined, { dialect, naming } = target.names;
+    const query = from.kind === 'query', asked = query && !from.grid ? sourceIn(entry, from.source) : undefined;
     const place = destination(target, to.schema), table = destinationName(target, to), mysql = target.family === 'mysql';
     const guard = () => {
       if (signal?.aborted) throw Error('Import cancelled.');
-      target.assertCurrent?.(); source?.assertCurrent?.();
+      target.assertCurrent?.(); source?.assertCurrent?.(); asked?.assertCurrent?.();
       if (mysql && target.isReadOnly) throw Error('The destination is read-only.');
       target.destination?.current?.(); source?.destination?.current?.();
     };
@@ -541,7 +615,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
         if (server && JSON.stringify(context.sqlMode) !== JSON.stringify(reviewed.sqlMode)) throw mysqlCopyChanged();
         guard();
         // Writing a part of the rows early would have to wait for whoever reads the same file.
-        if (dialect === 'sqlite' && source) await run('pragma cache_spill = off');
+        if (dialect === 'sqlite' && (source || query)) await run('pragma cache_spill = off');
         await writer.setAutocommit(false, session);
         const stop = () => { void Promise.resolve(writer.cancel?.(id)).catch(() => {}); };
         if (pin) signal?.addEventListener('abort', stop, { once: true });
@@ -569,7 +643,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
             await run(create);
             made = true;
           };
-          if (!server && (!place || !source)) await createOnce();
+          if (!server && (!place || !source && !query)) await createOnce();
           if (mysql && !server) {
             // CREATE commits on its own. Acquire a metadata lock on the receiving table before checking its engine.
             guard();
@@ -637,6 +711,10 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
               }) });
             }));
             await createOnce();
+          } else if (query) {
+            moved = await transferRows({ ...about, columns: used.map(column => ({ ...column, at: read.columns.indexOf(column.from) })),
+              read: each => eachOfQuery(entry, from, read.columns, signal, async rows => { await createOnce(); await each(rows); }) });
+            await createOnce();
           } else moved = await transferRows({ ...about, columns: used.map(column => ({ ...column, at: read.columns.indexOf(column.from) })),
             read: each => readFileRows(from.path, { charset: from.charset, format: read.format, trim: read.trim, header: read.header, rowHeader: read.rowHeader, width: read.columns.length, formats: from.format && from.format === read.format ? formatsOf(vscode) : undefined }, each, signal) });
           guard();
@@ -685,7 +763,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   async function answer({ id, action, ...request } = {}) {
     try { return await (Object.hasOwn(actions, action) ? actions[action] : () => { throw Error('Unknown request.'); })(found(id), request); } catch (error) { return { error: error.message }; }
   }
-  return { answer, exportData, exportGrid, importData, carry };
+  return { answer, exportData, exportGrid, gridRequest, importData, carry };
 }
 
 module.exports = { columnsOf, createDataTransfer };

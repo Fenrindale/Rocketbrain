@@ -59,6 +59,20 @@ for (const engine of ['mariadb', 'mysql']) {
       assert.deepEqual(await copy({ kind: 'table', source: 'file', schema: 'main', name: 'tr_item', dataOnly: true }, { source: 'server', schema, table: 'tr_back' }), { state: 'applied', rows: 2, failed: 0 }, told.join('\n'));
       assert.deepEqual((await query('select box_id, price + 0, half, long_text, hex(data), kind from tr_back order by box_id')).rows.map(row => row.map(value => typeof value === 'string' && /^\d+\.\d+$/u.test(value) ? Number(value) : value)), [[1, 123456789.125, 0.5, 'a\\b', '00FF', 'a'], [2, null, null, null, '', null]]);
 
+      // The rows of a result: those that it holds, and those of its statement. A type holds all that the column does.
+      const names = 'id, price, half, long_text, taken, day, hour, data, flag, kind, doc, box_id + 1 as next, count(*) as many', asked = `select ${names} from tr_item group by id order by id`, held = await service.openSession('held', { readOnly: true }).then(() => service.query(asked, { sessionId: 'held', maxRows: 100 })).finally(() => service.closeSession('held'));
+      const copyResult = async (more, to) => {
+        window = async (ask, { from: [from] }) => { const read = await ask('read', { from }); assert.equal(read.error, undefined); const made = await ask('target', { from, to, name: from.name }); assert.equal(made.error, undefined); made.types = made.columns.map(({ name, type }) => `${name} ${type}`); assert.deepEqual([made.table, made.types], ['Result_1', types]);
+          return { list: [{ from, to: { ...to, table: made.table, columns: made.columns.map(column => ({ ...column, from: column.name })) } }] }; };
+        return transfer.importData(transfer.gridRequest({ ...held, dialect, title: 'Result 1', sql: asked, place: 'x', source: 'server', schema, all: true, ...more }));
+      };
+      const types = ['id bigint unsigned', 'price decimal(12,3)', 'half float', 'long_text text', 'taken datetime(3)', 'day date', 'hour time', 'data varbinary(8)', 'flag bit(1)', 'kind varchar(1)', `doc ${engine === 'mysql' ? 'json' : 'longtext'}`, 'next bigint', 'many bigint'];
+      const values = table => query(`select id, price, half, long_text, taken, day, hour, hex(data), flag + 0, kind, cast(doc as char), concat(next), concat(many) from ${table} order by id`).then(({ rows }) => rows), wanted = (await query(`select id, price, half, long_text, taken, day, hour, hex(data), flag + 0, kind, cast(doc as char), concat(box_id + 1), '1' from tr_item order by id`)).rows;
+      assert.deepEqual(await copyResult({}, { source: 'server', schema }), { state: 'applied', rows: 2, failed: 0 }, told.join('\n')); assert.deepEqual(await values('Result_1'), wanted); await connection.query('drop table Result_1');
+      assert.deepEqual(await copyResult({ all: false, rows: held.rows.slice(0, 1), read: (signal, each) => service.openSession('again', { readOnly: true }).then(() => service.readRows(asked, { sessionId: 'again', signal }, each)).finally(() => service.closeSession('again')) }, { source: 'server', schema }), { state: 'applied', rows: 2, failed: 0 }, told.join('\n')); assert.deepEqual(await values('Result_1'), wanted); await connection.query('drop table Result_1');
+      // A statement that was written in the window, into a SQLite file.
+      assert.deepEqual(await copy({ kind: 'query', source: 'server', schema, name: 'boxes', sql: 'select name, id * 10 as id from tr_box where id > 1' }, { source: 'file', schema: 'main' }), { state: 'applied', rows: 1, failed: 0 }, told.join('\n')); assert.deepEqual(sql('select id, name from boxes'), [[20, "it's 한글"]]);
+
       // Inside the server nothing of the types is lost, and what stands there stays when a copy fails.
       assert.deepEqual(await copy(server('tr_item'), { source: 'server', schema, table: 'tr_again' }), { state: 'applied', rows: 2, failed: 0 }, told.join('\n'));
       assert.deepEqual((await query('select id, price, taken, hour, hex(data), flag + 0, kind, double_price from tr_again order by box_id')).rows, (await query('select id, price, taken, hour, hex(data), flag + 0, kind, double_price from tr_item order by box_id')).rows);

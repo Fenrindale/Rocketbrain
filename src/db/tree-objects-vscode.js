@@ -574,28 +574,37 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     const { source, targets } = await dataOf(item, items);
     return transfer.exportData(source, targets.map(({ schema, name, kind }) => ({ schema, name, kind })));
   }
-  async function copyTable(item, items) {
+  // `to`: { source, schema } of the row that the tables were let go on.
+  async function copyTable(item, items, to) {
     const { source, targets } = await dataOf(item, items); source.assertCurrent();
     if (source.family === 'jdbc' && targets.some(target => target.node?.isCurrent?.() === false)) throw jdbcTransfer.changed();
-    return importData({ from: targets.map(({ schema, name, kind }) => ({ kind: 'table', source: source.id, schema, name, place: `${schema ? `${schema} ` : ''}[${source.name}]`, dataOnly: true, ...(kind === 'view' && { view: true }) })) });
+    return importData({ from: targets.map(({ schema, name, kind }) => ({ kind: 'table', source: source.id, schema, name, place: `${schema ? `${schema} ` : ''}[${source.name}]`, dataOnly: true, ...(kind === 'view' && { view: true }) })), ...(to?.source !== undefined && { to }) });
   }
-  async function importFiles(item) {
-    const row = selected(item), source = sourceOf(row), target = targetOf(row);
+  /** Where rows that are brought to a row of the tree go: { to: { source, schema, table }, assertCurrent }. */
+  function destinationOf(row) {
+    const source = sourceOf(row), target = targetOf(row);
     assertWritable([row], source);
     const schema = target?.schema ?? [...upwards(row)].map(node => node.schemaName ?? (node.kind === 'source-schema' ? node.label : undefined)).find(Boolean) ?? source.names.current;
-    if (source.family === 'jdbc') {
-      if (!source.destination) throw Error('Select a connected, writable PostgreSQL, H2, HSQLDB or Derby profile. Read-only PostgreSQL profiles cannot import data.');
+    if (source.family === 'jdbc' && !source.destination) throw Error('Select a connected, writable PostgreSQL, H2, HSQLDB or Derby profile. Read-only PostgreSQL profiles cannot import data.');
+    const isThere = () => {
+      if (!source.destination) return;
       if ([...upwards(row)].some(node => node.isCurrent?.() === false)) throw jdbcTransfer.changed();
       source.destination(schema);
-    }
+    };
+    isThere();
+    return { to: { source: source.id, schema, ...(target?.kind === 'table' && { table: target.name }) }, assertCurrent() { source.assertCurrent(); isThere(); } };
+  }
+  async function importFiles(item) {
+    const place = destinationOf(selected(item));
     const files = await vscode.window.showOpenDialog({ title: 'Import Data from File(s)', canSelectMany: true, openLabel: 'Open' });
     if (!files?.length) return { state: 'cancelled' };
-    source.assertCurrent();
-    if (source.destination) {
-      if ([...upwards(row)].some(node => node.isCurrent?.() === false)) throw jdbcTransfer.changed();
-      source.destination(schema);
-    }
-    return importData({ from: files.map(file => ({ kind: 'file', path: file.fsPath })), to: { source: source.id, schema, ...(target?.kind === 'table' && { table: target.name }) } });
+    place.assertCurrent();
+    return importData({ from: files.map(file => ({ kind: 'file', path: file.fsPath })), to: place.to });
+  }
+  /** What is let go on a schema or a table (db/explorer-drag-vscode.js): `rows` of tables and views, or the paths of `files`. */
+  async function dropInto(item, _items, { rows, files } = {}) {
+    const { to } = destinationOf(selected(item));
+    return rows ? execute('rocketbrain.db.tree.copyTable', rows[0], rows, { source: to.source, schema: to.schema }) : importData({ from: files.map(file => ({ kind: 'file', path: file })), to });
   }
   /** Run ▸ Import Data from File(s)… puts the files into the data source of the SQL editor in front, at the schema it works in. */
   async function importIntoEditor() {
@@ -866,12 +875,12 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
    * connected: the first would lose its connection in the middle. That is told before a table is made.
    */
   function answerTransfer(request) {
-    const { action, from, to } = request ?? {}, ids = [from?.kind === 'table' ? from.source : undefined, to?.source];
+    const { action, from, to } = request ?? {}, ids = [from?.kind === 'table' || from?.kind === 'query' && !from.grid ? from.source : undefined, to?.source];
     if (['target', 'statement'].includes(action) && ids[0] !== ids[1] && (sources.maxConnected ?? 1) < 2 && ids.every(id => id !== undefined && sources.has(id)))
       return { error: `Only one MySQL or MariaDB data source can be connected at a time, so the rows of ${sources.record(ids[0]).profile?.name} cannot be copied to ${sources.record(ids[1]).profile?.name}.` };
     return transfer.answer(request);
   }
-  const actions = { ...passed, ...adds, sqlGenerator, dumpDdl: item => execute('rocketbrain.db.ddl.dump', ...(item ? [item] : [])), findUsages: item => execute('rocketbrain.sql.findUsages', usable(item)), showUsages: item => execute('rocketbrain.sql.showUsages', usable(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: answerTransfer, exportData, copyTable, importFiles, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+  const actions = { ...passed, ...adds, sqlGenerator, dumpDdl: item => execute('rocketbrain.db.ddl.dump', ...(item ? [item] : [])), findUsages: item => execute('rocketbrain.sql.findUsages', usable(item)), showUsages: item => execute('rocketbrain.sql.showUsages', usable(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: answerTransfer, exportData, copyTable, importFiles, dropInto, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
     viewDefinition: item => write('viewDefinition', item),
     copyDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items))), copyOriginalDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items, { original: true }))),
@@ -886,7 +895,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     // The console of Generate DDL to Query Console for a row that has no place in a schema (db/server-objects-vscode.js).
     openConsole: { value: (id, text) => newConsole(places.ofId(id), text) },
     // The same by name, for a word of a console: { kind, schema, name, table } as Find Usages names it.
-    definitionOf: { value: async (id, target) => places.ofId(id).script(ofView(target), { original: false }) }, locateDefinition: { value: locateDefinition }, exportGrid: { value: transfer.exportGrid } });
+    definitionOf: { value: async (id, target) => places.ofId(id).script(ofView(target), { original: false }) }, locateDefinition: { value: locateDefinition }, exportGrid: { value: transfer.exportGrid }, copyGrid: { value: grid => importData(transfer.gridRequest(grid)) } });
 }
 
 // What these get is no row: a name in an editor, or a question of a window that is open.

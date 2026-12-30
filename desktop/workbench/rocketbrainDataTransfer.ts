@@ -8,13 +8,13 @@ import type { TableEditorWorkbench } from './rocketbrainTableEditor.js';
 // The Export Data and the Import window of Database Explorer, laid out as DataGrip 2026.3 shows them (_local/qa-0315/observed.md).
 // They ask the extension for previews, tables and statements, and it does the work after they close (src/db/data-transfer-vscode.js).
 
-export interface TransferFrom { kind: 'table' | 'file'; source?: string; schema?: string; name?: string; place?: string; dataOnly?: boolean; view?: boolean; path?: string; charset?: string; format?: string; header?: boolean; rowHeader?: boolean; trim?: boolean }
+export interface TransferFrom { kind: 'table' | 'file' | 'query'; sql?: string; grid?: boolean; cached?: boolean; source?: string; schema?: string; name?: string; place?: string; dataOnly?: boolean; view?: boolean; path?: string; charset?: string; format?: string; header?: boolean; rowHeader?: boolean; trim?: boolean }
 export interface TransferTo { source: string; schema: string; table: string; existing: boolean; columns: { name: string; type: string; from: string | null }[]; errors?: string; asNull: boolean; edits?: StructureEdit[] }
 export interface ImportRequest { from: TransferFrom[]; to?: { source: string; schema: string; table?: string }; temporary: string; charsets: readonly string[]; formats?: readonly (readonly [string, string])[] }
 export interface ExportRequest { sources: readonly string[]; names: readonly string[]; ddl?: boolean; directory: string; extractors: readonly { id: string; label: string; extension?: string; options?: readonly string[]; off?: boolean; on?: Record<string, boolean> }[]; extractor: string }
 interface SourceColumn { name: string; type: string; kind?: string }
-interface SourceRead { columns: SourceColumn[]; rows: (string | null)[][]; note: string; dialect?: string; format?: string; header?: boolean; trim?: boolean; rowHeader?: boolean; detected?: string; keys?: boolean }
-interface TargetRead { tables: string[]; table: string; existing: boolean; columns: { name: string; type: string; generated?: boolean }[] }
+interface SourceRead { columns: SourceColumn[]; rows: (string | null)[][]; note: string; dialect?: string; format?: string; header?: boolean; trim?: boolean; rowHeader?: boolean; detected?: string; keys?: boolean; cached?: boolean }
+interface TargetRead { tables: string[]; table: string; existing: boolean; columns: { name: string; type: string; generated?: boolean; counts?: boolean; from?: string }[] }
 export interface TransferAsk { <T = Record<string, unknown>>(action: string, request?: Record<string, unknown>): Promise<T & { error?: string }> }
 
 const optionNames: Record<string, string> = { transpose: 'Transpose', columnHeader: 'Add column header', rowHeader: 'Add row header', separateSheet: 'Output query to separate sheet' };
@@ -79,7 +79,7 @@ export function showExportData(host: GitDialogHost, request: ExportRequest, ask:
 }
 
 // Import Data from File(s)… and Copy Table to….
-interface From extends TransferFrom { id: string; read?: SourceRead; error?: string; shownError?: string }
+interface From extends TransferFrom { id: string; begun?: Pick<TransferFrom, 'sql' | 'source' | 'schema' | 'place'>; read?: SourceRead; error?: string; shownError?: string }
 interface Column { name: string; type: string; from?: string | null; auto: string | null; typed?: boolean; off?: boolean }
 interface To { id: string; from: string; source?: string; place?: string; schema?: string; table?: string; shown: string; existing: boolean; tables: string[]; columns: Column[]; mapped?: boolean; log: boolean; file?: string; asNull: boolean; error?: string; ddlError?: string; here?: number; structure?: CopyStructure; editing?: boolean; edits?: StructureEdit[] }
 interface Place { source: string; name: string; schema: string; table?: string }
@@ -128,8 +128,9 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 		const parts = new Map<string, StructureRow>();
 		let pencil: HTMLButtonElement | undefined;
 		let number = 0, chosen = '', follow = true, shown = '', history: string[] = [], at = -1, lower: 'data' | 'ddl' = 'data', names = new Map<string, string>();
-		const spec = (from: From): TransferFrom => ({ kind: from.kind, source: from.source, schema: from.schema, name: from.name, dataOnly: from.dataOnly, path: from.path, charset: from.charset, format: from.format, header: from.header, rowHeader: from.rowHeader, trim: from.trim });
-		const complete = (from: From) => from.kind === 'table' ? !!from.name : !!from.path?.trim(), nameOf = (from: From) => !complete(from) ? '<incomplete>' : from.kind === 'table' ? from.name! : stem(from.path!) || from.path!;
+		const spec = (from: From): TransferFrom => ({ kind: from.kind, source: from.source, schema: from.schema, name: from.name, dataOnly: from.dataOnly, path: from.path, charset: from.charset, format: from.format, header: from.header, rowHeader: from.rowHeader, trim: from.trim, ...(from.kind === 'query' && { sql: from.sql, grid: from.grid, cached: from.cached }) });
+		const complete = (from: From) => from.kind === 'query' ? from.grid === true || !!from.source && !!from.schema && !!from.sql?.trim() : from.kind === 'table' ? !!from.name : !!from.path?.trim(), nameOf = (from: From) => !complete(from) ? '<incomplete>' : from.kind !== 'file' ? from.name! : stem(from.path!) || from.path!;
+		const iconOf = (from: From) => from.kind === 'query' ? 'search' : from.kind;
 		const callOf = (from: From) => from.kind === 'file' && complete(from) ? from.path!.split(/[\\/]/u).at(-1) || from.path! : nameOf(from);
 		const byId = (id: string) => ({ from: froms.find(item => item.id === id), to: tos.find(item => item.id === id) }), place = () => byId(chosen), parent = (to: To) => froms.find(item => item.id === to.from)!, children = (from: From) => tos.filter(item => item.from === from.id);
 		const targetOf = () => { const { from, to } = byId(shown); return parts.get(shown)?.to ?? to ?? (from && children(from)[0]); };
@@ -144,7 +145,7 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 		// The tree: every source with the tables its rows go to.
 		const tree = createGitTree(document, { label: 'Sources', select: ([row], user) => { if (row && (follow || !user)) choose(row.key, user); else if (row) { chosen = row.key; tools(); } }, menu: (_rows, point) => add(point),
 			key: (event, [row]) => { if (event.key !== 'Enter' || !row || event.ctrlKey) return false; choose(row.key, true, true); return true; } });
-		const rows = (): GitTreeRow[] => froms.map(from => ({ key: from.id, text: `from: ${callOf(from)}`, icon: from.kind === 'table' ? 'table' : 'file', detail: from.place, className: complete(from) && !from.error ? '' : 'rb-dt-wrong',
+		const rows = (): GitTreeRow[] => froms.map(from => ({ key: from.id, text: `from: ${callOf(from)}`, icon: iconOf(from), detail: from.place, className: complete(from) && !from.error ? '' : 'rb-dt-wrong',
 			pieces: [{ text: 'from: ', className: 'rb-dt-word' }, { text: callOf(from), className: complete(from) ? 'rb-te-new' : '' }], ...(children(from).length ? { rows: children(from).map((to): GitTreeRow => ({ key: to.id, text: `to: ${to.shown}`, icon: 'link', detail: to.place, className: to.schema && !to.error ? '' : 'rb-dt-wrong', pieces: [{ text: 'to: ', className: 'rb-dt-word' }, { text: to.shown }] })) } : {}) }));
 		const draw = () => { tree.show([...rows(), ...structureTree(tos, parts)]); if (chosen) tree.select(chosen); title(); tools(); settle(); };
 		const settle = () => {
@@ -190,7 +191,7 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 			if (!current()) return;
 			loading.delete(from.id);
 			from.error = error; from.read = error ? undefined : read as SourceRead;
-			draw(); if (sourceOf() === from) { if (place().from === from && !(fields.contains(document.activeElement) && document.activeElement?.matches('input:not([type=checkbox])'))) page(); else filePart?.(); show(); }
+			draw(); if (sourceOf() === from) { if (place().from === from && !(fields.contains(document.activeElement) && document.activeElement?.matches('input:not([type=checkbox]), textarea'))) page(); else filePart?.(); show(); }
 			await Promise.all(children(from).map(to => { to.mapped = false; return readTo(to); }));
 		};
 		const readTo = async (to: To) => {
@@ -211,8 +212,14 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 			to.error = answer.error;
 			if (!answer.error) {
 				const changed = to.existing !== answer.existing; to.tables = answer.tables; to.shown = answer.table; to.existing = answer.existing;
-				if (answer.existing) { const sources = from.read?.columns ?? []; let next = 0; const held = to.mapped && !changed ? to.columns : []; to.columns = answer.columns.map(({ name, type, generated }): Column => { const auto = generated ? null : sources[next++]?.name ?? null, own = held.find(column => column.name === name); return { name, type, auto, off: generated, ...(own?.from !== undefined && { from: own.from }) }; }); }
-				else if (!to.mapped || changed) { to.mapped = false; to.columns = answer.columns.map(({ name, type }) => ({ name, type, auto: name })); }
+				if (answer.existing) {
+					// The columns of the same name belong together. The others take what is left in its order, without the ones that count by themselves.
+					const sources = from.read?.columns ?? [], named = new Map<string, string>(), held = to.mapped && !changed ? to.columns : [];
+					for (const { name } of answer.columns) { const same = sources.find(source => source.name === name) ?? sources.find(source => source.name.toLowerCase() === name.toLowerCase()); if (same) named.set(name, same.name); }
+					const taken = new Set(named.values()), left = sources.filter(source => !taken.has(source.name)); let next = 0;
+					to.columns = answer.columns.map(({ name, type, generated, counts }): Column => { const auto = generated ? null : named.get(name) ?? (counts ? null : left[next++]?.name ?? null), own = held.find(column => column.name === name); return { name, type, auto, off: generated, ...(own?.from !== undefined && { from: own.from }) }; });
+				}
+				else if (!to.mapped || changed) { to.mapped = false; to.columns = answer.columns.map(({ name, type, from: called }) => ({ name, type, auto: called ?? name })); }
 			}
 			preview(to); draw(); if (place().to === to) refresh(); if (targetOf() === to) show();
 		};
@@ -225,11 +232,11 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 		};
 		const step = (by: number) => { let next = at + by; const there = (key: string) => parts.has(key) || !!(byId(key).from ?? byId(key).to); while (history[next] !== undefined && !there(history[next])) next += by; if (history[next] === undefined) return; at = next; chosen = shown = history[at]; tree.select(chosen); title(); page(); tools(); show(); };
 		const addTo = (from: From, more: Partial<To> = {}): To => { const to: To = { id: `t${++number}`, from: from.id, shown: nameOf(from), existing: false, tables: [], columns: [], log: true, asNull: false, ...more }; const last = children(from).at(-1); tos.splice(last ? tos.indexOf(last) + 1 : tos.length, 0, to); return to; };
-		const addFrom = (from: TransferFrom, more?: Partial<To>) => { const item: From = { ...from, id: `f${++number}`, ...(from.kind === 'file' && { charset: from.charset ?? 'UTF-8' }) }; froms.push(item); addTo(item, more); return item; };
+		const addFrom = (from: TransferFrom, more?: Partial<To>) => { const item: From = { ...from, id: `f${++number}`, ...(from.kind === 'file' && { charset: from.charset ?? 'UTF-8' }), ...(from.grid && { begun: { sql: from.sql, source: from.source, schema: from.schema, place: from.place } }) }; froms.push(item); addTo(item, more); return item; };
 		const add = (point: { x: number; y: number }) => {
-			const source = sourceOf(), create = (kind: 'table' | 'file') => () => { const from = addFrom({ kind, dataOnly: true }); draw(); choose(from.id, false); void readFrom(from); };
+			const source = sourceOf(), create = (kind: TransferFrom['kind']) => () => { const from = addFrom({ kind, ...(kind === 'query' ? { name: 'query' } : { dataOnly: true }) }); draw(); choose(from.id, false); void readFrom(from); };
 			const entries: RecordedMenuEntry[] = [{ title: 'Mapping', ...(source && { run: () => { const to = addTo(source, { source: tos.at(-1)?.source, schema: tos.at(-1)?.schema, place: tos.at(-1)?.place }); draw(); choose(to.id, false); void readTo(to); } }) }, '-',
-				{ title: 'Table Source', run: create('table') }, { title: 'CSV Source', run: create('file') }, { title: 'Query Source' }, { title: 'Scripted Source' }];
+				{ title: 'Table Source', run: create('table') }, { title: 'CSV Source', run: create('file') }, { title: 'Query Source', run: create('query') }, { title: 'Scripted Source' }];
 			host.menu(point, 'New', entries);
 		};
 		const remove = () => {
@@ -279,7 +286,7 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 			const { from, to } = byId(shown), selected = parts.get(shown);
 			const chip = gitPart(document, 'span', 'rb-te-chip');
 			if (selected) chip.append(gitPart(document, 'span', `codicon codicon-${selected.icon}`), gitPart(document, 'span', selected.kind === 'table' ? 'rb-te-new' : '', selected.part.name));
-			else if (from || to) chip.append(gitPart(document, 'span', `codicon codicon-${to ? 'link' : from!.kind === 'table' ? 'table' : 'file'}`), gitPart(document, 'span', 'rb-dt-word', to ? 'to: ' : 'from: '), gitPart(document, 'span', from && complete(from) ? 'rb-te-new' : '', to ? to.shown : callOf(from!)));
+			else if (from || to) chip.append(gitPart(document, 'span', `codicon codicon-${to ? 'link' : iconOf(from!)}`), gitPart(document, 'span', 'rb-dt-word', to ? 'to: ' : 'from: '), gitPart(document, 'span', from && complete(from) ? 'rb-te-new' : '', to ? to.shown : callOf(from!)));
 			else { tab.replaceChildren(); return; }
 			tab.replaceChildren(chip);
 		};
@@ -296,7 +303,7 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 		const page = () => {
 			const { from, to } = byId(shown), selected = parts.get(shown), grid = gitPart(document, 'div', 'rb-te-fields'); refresh = () => { }; filePart = undefined; pencil = undefined; fields.scrollTop = 0;
 			fields.replaceChildren(grid);
-			if (selected) structurePage(selected, grid); else if (to) targetPage(to, grid); else if (from?.kind === 'table') tablePage(from, grid); else if (from) filePage(from, grid);
+			if (selected) structurePage(selected, grid); else if (to) targetPage(to, grid); else if (from?.kind === 'table') tablePage(from, grid); else if (from?.kind === 'query') queryPage(from, grid); else if (from) filePage(from, grid);
 		};
 		const structurePage = ({ to, kind, part }: StructureRow, grid: HTMLElement) => {
 			const original = part.original, column = kind === 'columns' ? to.columns.find(c => mapped(c) === original) : undefined;
@@ -331,8 +338,32 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 			const only = gitChoice(document, 'checkbox', 'Data Only', from.dataOnly !== false); only.input.disabled = from.view === true || from.read?.keys === false;
 			only.input.addEventListener('change', () => { from.dataOnly = only.input.checked; for (const to of children(from)) { forgetStructure(to); preview(to); } draw(); show(); }); grid.append(line('Table', table.holder), wide(only.row));
 		};
+		// The names and the types of a source below its fields.
+		const typesOf = (from: From) => {
+			const columns = gitPart(document, 'table', 'rb-te-grid rb-dt-types'), none = gitPart(document, 'div', 'rb-te-none', 'No Columns'), box = gitPart(document, 'div', 'rb-dt-types-box'); box.append(columns, none);
+			return { box, write: () => {
+				const head = gitPart(document, 'tr'); head.append(gitPart(document, 'th', '', 'Column'), gitPart(document, 'th', '', 'Type'));
+				columns.replaceChildren(head, ...(from.read?.columns ?? []).map(({ name, type }) => { const row = gitPart(document, 'tr'); row.append(gitPart(document, 'td', '', name), gitPart(document, 'td', 'rb-dt-guess', type)); return row; })); none.hidden = !!from.read?.columns.length;
+			} };
+		};
+		// A statement. That of a grid has its rows already; another text or another place makes it a statement to be run.
+		const queryPage = (from: From, grid: HTMLElement) => {
+			const text = gitPart(document, 'textarea', 'rb-dialog-input rb-dt-query'), types = typesOf(from), cached = gitChoice(document, 'checkbox', 'Use cached data', from.cached !== false);
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const offer = () => { cached.row.hidden = !from.grid || !from.read?.cached; };
+			const changed = () => {
+				const { begun } = from, isBegun = !!begun && from.sql === begun.sql && from.source === begun.source && from.schema === begun.schema;
+				from.grid = isBegun || undefined; if (isBegun) from.place = begun.place; from.name = isBegun ? request.from.find(item => item.grid)?.name ?? 'query' : from.name; offer();
+			};
+			const target = placeField('Target', () => ({ icon: 'symbol-namespace', text: from.schema ?? (from.grid ? from.place : undefined), detail: from.schema && from.place?.replace(/^.*?(?=\[)/u, ''), lost: '<Not Specified>' }), button => pickPlace(button, false, found => { Object.assign(from, { source: found.source, schema: found.schema, place: `${found.schema} [${found.name}]` }); changed(); target.write(); text.readOnly = false; void readFrom(from); }));
+			text.value = from.sql ?? ''; text.spellcheck = false; text.setAttribute('aria-label', 'Query'); text.readOnly = from.grid === true && !from.source;
+			text.addEventListener('input', () => { from.sql = text.value; changed(); turn(from.id); loading.add(from.id); clearTimeout(timer); draw(); timer = setTimeout(() => void readFrom(from), 400); });
+			cached.input.addEventListener('change', () => { from.cached = cached.input.checked; });
+			filePart = () => { offer(); types.write(); target.write(); };
+			filePart(); grid.append(line('Target', target.holder), wide(gitPart(document, 'div', 'rb-te-label', 'Query')), wide(text), wide(cached.row), wide(types.box));
+		};
 		const filePage = (from: From, grid: HTMLElement) => {
-			const path = gitInput(document, from.path ?? '', 'Path'), charset = gitPart(document, 'select', 'rb-dialog-input'), format = gitPart(document, 'select', 'rb-dialog-input'), holder = gitPart(document, 'span', 'rb-dt-path'), edit = gitButton(document, 'edit', 'Edit Format', () => undefined), columns = gitPart(document, 'table', 'rb-te-grid rb-dt-types');
+			const path = gitInput(document, from.path ?? '', 'Path'), charset = gitPart(document, 'select', 'rb-dialog-input'), format = gitPart(document, 'select', 'rb-dialog-input'), holder = gitPart(document, 'span', 'rb-dt-path'), edit = gitButton(document, 'edit', 'Edit Format', () => undefined), types = typesOf(from);
 			let timer: ReturnType<typeof setTimeout> | undefined;
 			path.addEventListener('input', () => { from.path = path.value.trim(); from.header = from.trim = undefined; turn(from.id); loading.add(from.id); clearTimeout(timer); draw(); timer = setTimeout(() => void readFrom(from), 250); });
 			const browse = browsing(document, path, 'Browse… (Shift+Enter)', async where => (await ask<{ path?: string }>('browse', { what: 'open', title: 'Import Data from File', at: where })).path);
@@ -343,13 +374,11 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 			const ticks = [tick('First row is header', 'header'), tick('First column is header', 'rowHeader'), tick('Trim whitespaces', 'trim')];
 			filePart = () => {
 				for (const item of ticks) item.write();
-				const head = gitPart(document, 'tr'); head.append(gitPart(document, 'th', '', 'Column'), gitPart(document, 'th', '', 'Type'));
-				columns.replaceChildren(head, ...(from.read?.columns ?? []).map(({ name, type }) => { const row = gitPart(document, 'tr'); row.append(gitPart(document, 'td', '', name), gitPart(document, 'td', 'rb-dt-guess', type)); return row; })); none.hidden = !!from.read?.columns.length;
+				types.write();
 			};
-			const none = gitPart(document, 'div', 'rb-te-none', 'No Columns');
 			const kinds = gitPart(document, 'div', 'rb-dt-kinds'), marks = gitPart(document, 'div', 'rb-te-ticks'); kinds.append(charset, gitPart(document, 'span', 'rb-te-label', 'Format'), holder); marks.append(...ticks.map(item => item.row));
-			const caption = gitPart(document, 'span', 'rb-te-label', 'Charset'), box = gitPart(document, 'div', 'rb-dt-types-box'); box.append(columns, none);
-			filePart(); grid.append(line('Path', browse.box), caption, kinds, wide(marks), wide(box));
+			const caption = gitPart(document, 'span', 'rb-te-label', 'Charset');
+			filePart(); grid.append(line('Path', browse.box), caption, kinds, wide(marks), wide(types.box));
 		};
 		const targetPage = (to: To, grid: HTMLElement) => {
 			const schema = placeField('Schema', () => ({ icon: 'symbol-namespace', text: to.schema, detail: to.source && `[${names.get(to.source) ?? to.place?.replace(/^.*\[(.*)\]$/u, '$1') ?? ''}]`, lost: '<Not Specified>' }), target => pickPlace(target, false, found => { forgetStructure(to); Object.assign(to, { source: found.source, schema: found.schema, place: `${found.schema} [${found.name}]`, mapped: false }); schema.write(); void readTo(to); draw(); }));

@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { setting } = require('./helpers/transfer-setting');
+const { mysqlFieldType } = require('../src/db/data-transfer');
 
 const item = { schema: 'main', name: 'item', kind: 'table' }, box = { schema: 'main', name: 'box', kind: 'table' };
 
@@ -84,6 +85,76 @@ test('Copy Table proposes a table, shows its statement and carries the rows', as
   other = 'shop';
   assert.deepEqual(await found.transfer.carry([{ from: from[0], to: { source: 'shop', schema: 'main', table: 'item_copy', columns: [{ name: 'id', type: 'integer', from: 'id' }, { name: 'extra', type: 'text', from: null }] } }]), { state: 'applied', rows: 1200, failed: 0 });
   assert.deepEqual(found.sql('shop', 'select count(*), count(extra) from item_copy'), [[1200, 0]]);
+});
+
+const typed = (names, rows, more) => ({ columns: names, fields: names.map(name => ({ name })), rows, dialect: 'sqlite', ...more });
+
+test('Copy to Database takes the rows that a result holds when they are all of them', async t => {
+  let reads = 0;
+  const found = await setting(t, async (command, { from: [from], to }, ask) => {
+    assert.equal(command, 'rocketbrain.desktop.importData'); assert.equal(to, undefined);
+    assert.deepEqual([from.kind, from.grid, from.source, from.schema, from.place, from.name], ['query', true, 'shop', 'main', 'main [shop.sqlite]', 'Result 1']);
+    const read = await ask('read', { from });
+    assert.deepEqual([read.cached, read.note, read.rows, read.columns.map(({ name, type }) => `${name} ${type}`)], [true, 'query: select id, size, ...m box b, x', [['1', 'a', null], ['2', 'b', '0x0aff']], ['id bigint', 'ID_2 text', 'column_3 blob']]);
+    const made = await ask('target', { from, to: { source: 'other', schema: 'main' }, name: from.name });
+    assert.deepEqual([made.table, made.existing, made.columns.map(({ name }) => name)], ['Result_1', false, ['id', 'ID_2', 'column_3']]);
+    return { list: [{ from, to: { source: 'other', schema: 'main', table: made.table, columns: made.columns.map(column => ({ ...column, from: column.name })) } }] };
+  });
+  const grid = typed(['id', 'ID', ''], [[1, 'a', null], [2, 'b', { hex: '0aff' }]], { title: 'Result 1', all: true, source: 'shop', schema: 'main', place: 'main [shop.sqlite]', sql: 'select id, size,\n  x from box b, x', read: async () => { reads++; } });
+  assert.deepEqual(await found.transfer.importData(found.transfer.gridRequest(grid)), { state: 'applied', rows: 2, failed: 0 });
+  assert.equal(reads, 0); assert.deepEqual(found.sql('other', 'select id, id_2, hex(column_3) from Result_1 order by id'), [[1, 'a', ''], [2, 'b', '0AFF']]);
+  assert.deepEqual(found.told.at(-1), ['info', '2 rows were copied to Result_1.']);
+});
+
+test('Copy to Database reads the statement again when rows are missing or the held ones are not wanted', async t => {
+  let cached, reads = 0;
+  const found = await setting(t, async (_command, { from: [from] }, ask) => {
+    const read = await ask('read', { from }); assert.equal(read.cached, cached);
+    return { list: [{ from: { ...from, cached: false }, to: { source: 'other', schema: 'main', table: `copy_${reads}`, columns: [{ name: 'id', type: 'integer', from: 'id' }] } }] };
+  });
+  const head = { columns: ['id'], fields: [{ name: 'id' }] }, read = async (_signal, each) => { reads++; for (const rows of [[[1], [2]], [[3]]]) await each({ ...head, rows }); };
+  const grid = typed(['id'], [[1], [2]], { title: 'Result 1', all: false, source: 'shop', schema: 'main', place: 'main [shop.sqlite]', sql: 'select id from box', read });
+  assert.deepEqual(await found.transfer.importData(found.transfer.gridRequest(grid)), { state: 'applied', rows: 3, failed: 0 });
+  cached = true; assert.deepEqual(await found.transfer.importData(found.transfer.gridRequest({ ...grid, all: true })), { state: 'applied', rows: 3, failed: 0 });
+  assert.equal(reads, 2);
+  // A value that was cut is read again as well, so nothing is offered to be taken as it stands.
+  cached = undefined; assert.deepEqual(await found.transfer.importData(found.transfer.gridRequest({ ...grid, all: true, cut: [[0, 0]] })), { state: 'applied', rows: 3, failed: 0 });
+  assert.deepEqual([reads, found.sql('other', 'select count(*), sum(id) from copy_2')], [3, [[3, 6]]]);
+  // Other columns than the window showed are not put into the table.
+  grid.read = async (_signal, each) => { reads++; await each({ columns: ['other'], fields: [{ name: 'other' }], rows: [[1]] }); };
+  assert.deepEqual(await found.transfer.importData(found.transfer.gridRequest(grid)), { state: 'failed' });
+  assert.match(found.told.at(-1)[1], /source columns changed/u); assert.deepEqual(found.sql('other', "select count(*) from sqlite_master where name = 'copy_3'"), [[0]]);
+});
+
+test('a result whose statement must not run again gives the rows that were read and says so', async t => {
+  const found = await setting(t, async (_command, { from: [from] }, ask) => {
+    const read = await ask('read', { from }); assert.deepEqual([read.cached, read.note], [undefined, 'query: insert into box s...turning id  Only the 2 rows that were read can be copied.']);
+    return { list: [{ from, to: { source: 'other', schema: 'main', table: 'some', columns: [{ name: 'id', type: 'integer', from: 'id' }] } }] };
+  });
+  await found.transfer.importData(found.transfer.gridRequest(typed(['id'], [[1], [2]], { title: 'Result 1', all: false, place: '[shop.sqlite]', sql: 'insert into box select 9, 9 returning id' })));
+  assert.deepEqual(found.sql('other', 'select count(*) from some'), [[2]]);
+});
+
+test('Query Source runs one reading statement on the source it names', async t => {
+  const found = await setting(t, async (_command, _request, ask) => {
+    const from = { kind: 'query', source: 'shop', schema: 'main', name: 'query', sql: 'select id, size * 2 as twice from box' };
+    assert.match((await ask('read', { from: { ...from, sql: '  ' } })).error, /Enter a statement/u);
+    assert.match((await ask('read', { from: { ...from, sql: 'delete from box' } })).error, /only reads rows/u);
+    assert.match((await ask('read', { from: { ...from, sql: 'select nothing from box' } })).error, /nothing/u);
+    const read = await ask('read', { from }); assert.deepEqual([read.cached, read.columns.map(({ name }) => name), read.rows], [undefined, ['id', 'twice'], [['1', '20'], ['2', '5.0']]]);
+    const made = await ask('target', { from, to: { source: 'shop', schema: 'main' }, name: 'query' });
+    return { list: [{ from, to: { source: 'shop', schema: 'main', table: made.table, columns: made.columns.map(column => ({ ...column, from: column.name })) } }] };
+  });
+  assert.deepEqual(await found.transfer.importData({ from: [{ kind: 'table', source: 'shop', schema: 'main', name: 'box' }] }), { state: 'applied', rows: 2, failed: 0 });
+  assert.deepEqual(found.sql('shop', 'select id, twice from query order by id'), [[1, 20], [2, 5]]); assert.equal(found.sql('shop', 'select count(*) from box')[0][0], 2);
+});
+
+test('the columns of a MySQL result name the types that a new table gets', () => {
+  const named = (type, length, more) => mysqlFieldType({ type, length, characterSet: 63, ...more }), text = (length, more) => mysqlFieldType({ type: 253, length, characterSet: 45, ...more });
+  assert.deepEqual([named(3, 11), named(8, 20, { flags: 32 }), named(1, 4), named(246, 12, { decimals: 2 }), named(246, 10, { flags: 32 }), named(246, 0), named(12, 19), named(12, 26, { decimals: 6 }), named(10, 10), named(16, 5), named(253, 8), named(254, 16, { flags: 128 }), named(245, 4294967295), named(252, 65535), named(5, 22, { decimals: 31 })],
+    ['integer', 'bigint unsigned', 'tinyint', 'decimal(10,2)', 'decimal(65,30)', 'decimal(65,30)', 'datetime', 'datetime(6)', 'date', 'bit(5)', 'varbinary(8)', 'binary(16)', 'json', 'blob', 'double']);
+  assert.deepEqual([text(80), text(20, { type: 254 }), text(20, { type: 254, flags: 256 }), text(1020, { type: 254 }), text(262140, { type: 252 }), text(4294967295, { type: 252 }), text(65532), text(70000), text(80, { characterSet: 33 }), text(undefined)],
+    ['varchar(20)', 'char(5)', 'varchar(5)', 'char(255)', 'text', 'longtext', 'varchar(16383)', 'text', 'varchar(27)', 'longtext']);
 });
 
 test('a large table is copied inside its own file', { timeout: 30000 }, async t => {

@@ -598,7 +598,7 @@
       openDataExtractors(button, rect.left, rect.bottom + 2);
     }, { popup: true, word: true });
     move(data, 'export', 'Export Data…', '⤓');
-    tool(data, 'output-copy-database', 'Copy to Database…', '⇉', () => {}).disabled = true;
+    tool(data, 'output-copy-database', 'Copy to Database…', '⇉', () => send('copyDatabase'));
     tool(data, 'output-compare', 'Compare Data', '⇆', () => { const record = current(); if (record) vscode.postMessage({ type: 'compareData', id: record.id }); });
     move(settings, 'result-columns', 'Manage Columns…', '☷');
     tool(settings, 'output-view-as', 'View as', '◑', (event, button) => openViewAsMenu(button), { popup: true });
@@ -1107,6 +1107,7 @@
     set('output-record', ready, sideOpen(record));
     set('output-coloring', ready);
     set('output-geo', available('map'), mode === 'map');
+    set('output-copy-database', ready && !$('export').disabled);
     set('output-compare', ready);
     set('output-view-as', ready);
     set('output-options', Boolean(record));
@@ -2308,7 +2309,7 @@
     const record = current(); if (!record) return;
     if (['copy', 'export', 'closeResult', 'openResultInEditor', 'openRelatedRows', 'returnToRelatedSource', 'documentResultCell', 'setResultPin', 'renameResult',
       'openScriptStatement', 'saveFilterPreset', 'removeFilterPreset', 'saveSortPreset', 'removeSortPreset',
-      'setDataExtractor', 'configureCsvFormats', 'copyAggregate', 'searchRows', 'exportData'].includes(type)) {
+      'setDataExtractor', 'configureCsvFormats', 'copyAggregate', 'searchRows', 'exportData', 'copyDatabase'].includes(type)) {
       vscode.postMessage({ type, id: record.id, ...payload }); return;
     }
     const item = draft(record);

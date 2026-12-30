@@ -196,6 +196,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     },
     datasetAction: (id, input) => tableEditor.stageDatasetChanges(id, input),
     compareData: id => dataCompare.compare(id), exportGrid: grid => exportRows(grid),
+    // Copy to Database… of a result: its statement can be changed there, for which its data source has to be known.
+    copyGrid: grid => copyRows(grid), sourceIdOf: record => liveTables?.sourceIdOf(record.id) ?? clientOf(record.sessionId)?.sourceId,
     streamImportAction: async record => {
       const context = tableEditor.contexts.get(record.id);
       if (!context || context.db !== state.db || context.epoch !== state.epoch ||
@@ -2283,7 +2285,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!vscode.workspace.isTrusted) throw Error('Trust the workspace before copying a result from Context Actions.');
     return results.copyResult(results.requireActionTarget(expected));
   });
-  let workspaceQueryRunner, dynamoDbLocalQueryRunner, exportRows = () => { throw Error('Export Data needs Rocketbrain Desktop.'); };
+  let workspaceQueryRunner, dynamoDbLocalQueryRunner, exportRows = () => { throw Error('Export Data needs Rocketbrain Desktop.'); }, copyRows = () => { throw Error('Copy to Database needs Rocketbrain Desktop.'); };
   command('rocketbrain.runQuery', resource => executeAtCaret(resource));
   command('rocketbrain.sql.execute2', resource => executeAtCaret(resource, { entry: 2 }));
   command('rocketbrain.sql.execute3', resource => executeAtCaret(resource, { entry: 3 }));
@@ -2908,7 +2910,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   function disposeDatabase(){if(disposePromise)return disposePromise;state.disposed=true;state.epoch++;schemaMigrations.clear();schemaRebuilds.clear();streamReviews.clear();streamTransactions.clear();const databases=new Set([state.db,...sources.records().map(({db})=>db).filter(Boolean),...state.candidates,...[...profileSessions.values()].map(item=>item.db)]);state.candidates.clear();bindings.clear();profileSessions.clear();profileBindings.clear();disposePromise=(async()=>{const settled=await Promise.allSettled([sqlDrafts.dispose(),...[...databases].map(closeDatabaseResources),sources.dispose()]);await activityLog.dispose();const failure=settled.find(item=>item.status==='rejected');if(failure)throw failure.reason;})();return disposePromise;}
   if (desktop) {
     const view = vscode.window.createTreeView('rocketbrain.databases',
-      { treeDataProvider: schemaTree, canSelectMany: true });
+      { treeDataProvider: schemaTree, canSelectMany: true, dragAndDropController: require('./db/explorer-drag-vscode').createExplorerDrag(vscode) });
     databaseTreeView = view;
     schemaTree.attachView?.(view);
     require('./db/explorer-selection-vscode').registerExplorerSelection(context, vscode, { state, sources, view, schemaTree, databaseTreeSelectionEvents, command });
@@ -3151,7 +3153,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     attachDuckDbSource(source) { schemaTree.attachDuckDbSource(source); },
     attachWorkspaceDataSource(source) { schemaTree.attachWorkspaceSource(source); },
     attachWorkspaceQueryRunner(runner) { workspaceQueryRunner = runner; },
-    attachRowExport(run) { exportRows = run; },
+    attachRowExport(run, copy) { exportRows = run; copyRows = copy; },
     attachSqlServerSource(source) { schemaTree.attachSqlServerSource(source); },
     attachOracleSource(source) { schemaTree.attachOracleSource(source); },
     attachH2Source(source) { schemaTree.attachH2Source(source); },

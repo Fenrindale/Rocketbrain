@@ -69,6 +69,8 @@ test('Export Data reads every row of an open MySQL or MariaDB table', async t =>
   assert.deepEqual([record.error, record.result.rows.length], [undefined, 10]);
   await host.exportedGrid(record).read(undefined, ({ rows }) => { parts.push(...rows.map(([id]) => id)); });
   assert.deepEqual([parts.length, parts.at(-1), sent.at(-1)], [1200, 1200, 'SELECT t.*\nFROM main.log t']);
+  // Copy to Database starts with the statement of the whole table and the name of the table.
+  const copied = host.copiedGrid(record); assert.deepEqual([copied.title, copied.all, copied.sql.replace(/\s+/gu, ' ')], ['log', false, 'SELECT t.* FROM main.log t']);
 });
 
 test('WHERE and ORDER BY are written into the statement, remembered, and a wrong one leaves the rows', async t => {

@@ -22,6 +22,15 @@ test('a result tells its table, its columns and whether its statement can run ag
   const free = grid('SELECT 1 n', { columns: ['n'], rows: [[1]], fields: [{ type: 3 }] }, {}); assert.deepEqual([free.name, free.table, free.read], ['result', 'MY_TABLE', undefined]); assert.match(free.shown, /^Result \d+$/u);
 });
 
+test('for Copy to Database a result tells its statement, its place and whether these are all of its rows', () => {
+  const view = new ResultsView({ workspace: {} }, { extensionUri: '/virtual', subscriptions: [] }, { sourceIdOf: record => record.sessionId === 'gone' ? undefined : 'shop' }), read = async () => {};
+  const grid = (sql, result = people, more = { fetchPage: async () => {}, readRows: read, outputSchema: 'app' }) => { const id = view.begin(sql, 'shop [root]', more); view.finish(id, result); return view.copiedGrid(view.history.find(record => record.id === id)); };
+  const one = grid('SELECT id, name FROM people'); assert.equal(one.title, 'app.people');
+  assert.deepEqual([one.sql, one.place, one.source, one.schema, one.all, one.read, one.rows], ['SELECT id, name FROM people', 'app [shop [root]]', 'shop', 'app', true, read, people.rows]);
+  assert.deepEqual([grid('SELECT id, name FROM people', { ...people, truncated: true }).all, grid('SELECT id, name FROM people', { ...people, startRow: 501 }).all], [false, false], 'a page is not all of it');
+  assert.deepEqual([grid('INSERT INTO people VALUES (3) RETURNING id').read, grid('INSERT INTO people VALUES (3) RETURNING id').all], [undefined, true]);
+});
+
 test('the window shows the rows that were read and writes all rows of the statement', async t => {
   let place, request; const parts = [];
   const found = await setting(t, async (_command, asked, ask) => {

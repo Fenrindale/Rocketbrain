@@ -84,7 +84,7 @@ const firstRowNumber = ({ browse, startRow }) => browse ? (browse.window?.firstP
 
 class ResultsView {
   constructor(vscode, context, { resultPaged, leaveGridChanges, canOpenDefinition, openDefinition, tableTransaction, editAction, relatedAction, relatedReturn, datasetAction, resultClosed, tablePanelClosed, focusQueryEditor, canFocusQueryEditor, clientSessions, querySessionForEditor,
-    revealObject, openObjectDefinition, streamImportAction, compareData, exportGrid } = {}) {
+    revealObject, openObjectDefinition, streamImportAction, compareData, exportGrid, copyGrid, sourceIdOf } = {}) {
     this.vscode = vscode; this.context = context; this.history = []; this.view = null; this.panelView = null;
     this.windowView = null; this.windowToken = crypto.randomBytes(32).toString('hex');
     this.retiredWindowViews = new Map();
@@ -98,7 +98,7 @@ class ResultsView {
     this.retiredQueryPanels = new Map();
     this.retiredTablePanels = new Map();
     this.externalTableLoads = new Map();
-    this.datasetAction = datasetAction; Object.assign(this, { compareData, exportGrid });
+    this.datasetAction = datasetAction; Object.assign(this, { compareData, exportGrid, copyGrid, sourceIdOf });
     this.comparisons = new WeakMap();
     this.queryEditors = new WeakMap();
     this.queryCancellations = new WeakMap();
@@ -1020,6 +1020,9 @@ class ResultsView {
       } else if (msg.type === 'exportData') {
         if (!liveSurface() || activeRecord() !== record) throw Error('Select the current result to export.');
         await this.exportGrid?.(this.exportedGrid(record));
+      } else if (msg.type === 'copyDatabase') {
+        if (!liveSurface() || activeRecord() !== record) throw Error('Select the current result to copy.');
+        await this.copyGrid?.(this.copiedGrid(record));
       } else if (msg.type === 'copy') {
         await this.copyResult(record, msg.extractor);
       } else if (msg.type === 'setSidePanel') {
@@ -1668,6 +1671,14 @@ class ResultsView {
     const { result } = record, target = this.statementTarget(record), table = target.table !== 'MY_TABLE' && [result.fields[0].schema, result.fields[0].originalTable].filter(Boolean), read = this.pageFetchers.get(record)?.read;
     return { name: table ? table.join('_') : 'result', shown: table ? table.join('.') : record.tabName || `Result ${record.id}`, ...target, columns: resultColumns(result), fields: result.fields, rows: result.rows,
       ...(read ? { read } : result.cut && { cut: result.cut }) };
+  }
+  /** What the Import window has to know of a result for Copy to Database…: what Export Data does, with its statement, its place and whether all of its rows are here. */
+  copiedGrid(record) {
+    const grid = this.exportedGrid(record), { result } = record, pager = this.pageFetchers.get(record), live = record.surface === 'table', schema = pager?.outputSchema || record.tableSchema || undefined;
+    // The statement of a table reads one page of it.
+    const sql = pager?.statement ? pager.statement(0) : record.sqlTruncated ? undefined : record.sql, source = this.sourceIdOf?.(record);
+    return { ...grid, edit: result.edit, title: live ? record.tableName : record.tabName || record.tableLabel || `Result ${record.id}`, sql, place: `${schema ? `${schema} ` : ''}[${record.sourceLabel}]`,
+      all: !result.truncated && !(result.startRow > 1), ...(source !== undefined && { source }), ...(schema && { schema }) };
   }
   /** What is said where rows are taken of which some values were read only in part, undefined for whole ones. `taken`: 'copied', 'saved'. `inside(row, column)` tells which values were taken. */
   cutNote(record, taken, inside = () => true) {

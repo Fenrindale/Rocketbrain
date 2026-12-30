@@ -66,6 +66,8 @@ function fieldChoices(dialect, columns) {
 const hasChanges = record => Boolean(record?.hasDraft || record?.review || record?.bulkDraft || record?.editBusy);
 
 class LiveTables {
+  /** The data source of an open table. */
+  sourceIdOf(id) { return this.tables.get(id)?.source.id; }
   constructor({ results, grid, trusted = () => true, pageSize = () => 500, memory = { read: () => undefined, write: () => {} }, sessionsChanged = () => {} }) {
     Object.assign(this, { results, grid, trusted, pageSize, memory, sessionsChanged });
     this.tables = new Map(); this.kept = new Map(); this.disposed = false; this.chosen = 0;

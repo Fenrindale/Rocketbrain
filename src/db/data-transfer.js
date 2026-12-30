@@ -161,6 +161,41 @@ function fileColumns(rows, { header, rowHeader } = {}) {
   }).slice(rowHeader ? 1 : 0);
 }
 
+// What the types of the MySQL protocol are called in a definition. The length of a text counts bytes of the character set that the rows come in.
+const PLAIN = new Map([[1, 'tinyint'], [2, 'smallint'], [9, 'mediumint'], [3, 'integer'], [8, 'bigint'], [4, 'float'], [5, 'double']]), CLOCKS = new Map([[7, 'timestamp'], [17, 'timestamp'], [11, 'time'], [19, 'time'], [12, 'datetime'], [18, 'datetime']]);
+const BYTES = new Map([[63, 1], [33, 3], [83, 3], [45, 4], [46, 4], [255, 4]]), bytesOf = set => BYTES.get(set) ?? (set >= 192 && set <= 215 ? 3 : set >= 224 && set <= 309 ? 4 : 1);
+/** The type of a column of a result of MySQL or MariaDB, for a new table. Not one of these holds less than the column does. */
+function mysqlFieldType({ type, length, flags = 0, characterSet, decimals }) {
+  const unsigned = flags & 32 ? ' unsigned' : '', long = Number.isSafeInteger(length) && length > 0 ? length : undefined;
+  if (PLAIN.has(type)) return PLAIN.get(type) + unsigned;
+  if (type === 13) return 'year';
+  if (type === 0 || type === 246) {
+    // The sign and the point are counted too.
+    const digits = Number.isSafeInteger(decimals) && long && long - (decimals > 0 ? 1 : 0) - (unsigned ? 0 : 1);
+    return digits >= 1 && digits <= 65 && decimals <= Math.min(30, digits) ? `decimal(${digits},${decimals})${unsigned}` : 'decimal(65,30)';
+  }
+  if (type === 10 || type === 14) return 'date';
+  if (CLOCKS.has(type)) return CLOCKS.get(type) + (decimals >= 1 && decimals <= 6 ? `(${decimals})` : '');
+  if (type === 16) return `bit(${long && long <= 64 ? long : 64})`;
+  if (type === 245) return 'json';
+  if (type === 255) return 'geometry';
+  if (![15, 247, 248, 249, 250, 251, 252, 253, 254].includes(type)) return type === 242 ? 'longblob' : 'text';
+  const binary = characterSet === 63, room = long && Math.ceil(long / bytesOf(characterSet));
+  if (type >= 249 && type <= 252 || !room || room > (binary ? 65535 : 16383)) {
+    const kind = binary ? 'blob' : 'text';
+    return !room || room > 16777215 ? `long${kind}` : room > 65535 ? `medium${kind}` : kind;
+  }
+  // A list of words arrives as a text of the length of the longest one.
+  const fixed = type === 254 && !(flags & (256 | 2048)) && room <= 255;
+  return `${fixed ? '' : 'var'}${binary ? 'binary' : 'char'}(${room})`;
+}
+/** The type of a column that names none, as a computed one of SQLite, told by its values. */
+function seenType(values) {
+  const there = values.filter(value => value != null);
+  if (there.some(value => typeof value.hex === 'string')) return 'blob';
+  return { INTEGER: 'bigint', 'DOUBLE PRECISION': 'double precision', TEXT: 'text' }[TYPE_OF(there.map(value => typeof value === 'object' ? JSON.stringify(value) : String(value)))];
+}
+
 // The rows.
 const numbers = new Set(['integer', 'decimal', 'float']);
 const DAY = /^\d{4}[-/.]?\d\d?[-/.]?\d\d?(?:[ T]\d\d?:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?)?$/u, HOUR = /^-?\d{1,3}:\d\d(?::\d\d(?:\.\d+)?)?$/u;
@@ -268,4 +303,4 @@ async function transferRows({ read, target, columns, errors, asNull = false, sig
   return { rows: done, failed };
 }
 
-module.exports = { FORMATS, createStatement, delimitedReader, detectFormat, familyOf, fileColumns, fits, newType, readerOf, transferRows };
+module.exports = { FORMATS, createStatement, delimitedReader, detectFormat, familyOf, fileColumns, fits, mysqlFieldType, newType, readerOf, seenType, transferRows };

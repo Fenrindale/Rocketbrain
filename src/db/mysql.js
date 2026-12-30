@@ -1532,6 +1532,7 @@ class MysqlService {
           target.fields = fields.map(field => ({ name: String(field.name), schema: field.schema || '', table: field.table || '',
             originalTable: field.orgTable || '', originalName: field.orgName || '', type: field.columnType ?? null, length: field.columnLength ?? null,
             flags: field.flags ?? 0,
+            ...(Number.isInteger(field.decimals) && field.decimals > 0 && field.decimals < 31 && { decimals: field.decimals }),
             characterSet: field.characterSet ?? null }));
           bytes += Buffer.byteLength(JSON.stringify(target.columns) + JSON.stringify(target.fields), 'utf8');
           if (bytes > MAX_RESULT_BYTES) this._lose(session, fail('ROCKETBRAIN_RESULT_LIMIT', 'The result column metadata exceeds 4 MiB.'), mayWrite);

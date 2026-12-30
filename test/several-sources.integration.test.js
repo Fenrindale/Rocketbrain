@@ -87,7 +87,7 @@ test('Several data sources in one window', { skip: process.env.ROCKETBRAIN_SEVER
 
     // Since 0.496 none of them is answered from A, which has a table of the same name, and since 0.498 B answers.
     const usages = await window.watch(() => window.run('rocketbrain.sql.findUsages', table));
-    assert.deepEqual([usages.said, usages.asked.map(({ args: [{ detail, places }] }) => [detail, places.map(({ unit }) => unit.title)])], [[], [['shop [B]', ['select id from orders']]]], 'the console of B');
+    assert.deepEqual([usages.said, usages.asked.map(({ args: [{ detail, places }] }) => [detail, places.map(({ unit }) => unit.title)])], [[], [['shop [B]', ['select id from orders', 'order_labels', 'order_labels']]]], 'the console of B and the view there');
     for (const row of [table, await window.row('B')]) {
       const search = await window.watch(() => window.run('rocketbrain.db.searchRows', row));
       const found = search.asked.filter(({ id }) => id === 'rocketbrain.desktop.findUsagesWindow').flatMap(({ args: [{ places }] }) => places.map(({ table: { source, schema, name } }) => `${source} / ${schema} / ${name}`));
@@ -116,7 +116,7 @@ test('Several data sources in one window', { skip: process.env.ROCKETBRAIN_SEVER
       [{ at: 'A / shop / orders', rows: [['1', 'A shop', '1']] }, { at: 'A / shop_test / orders', rows: [['1', 'A shop_test', '1']] }]);
     const usages = await window.watch(() => window.run('rocketbrain.sql.findUsages', twin));
     // The console works in shop. Since 0.496 its statement is not shown as a usage of the table in the other schema.
-    assert.deepEqual([usages.said, usages.asked.map(({ id, args: [{ heading }] }) => [id, heading])], [[], [['rocketbrain.desktop.findNothing', 'Usages of orders']]]);
+    assert.deepEqual([usages.said, usages.asked.map(({ id, args: [{ detail, places }] }) => [id, detail, places.map(({ unit }) => unit.title)])], [[], [['rocketbrain.desktop.findUsagesWindow', 'shop_test [A]', ['order_labels', 'order_labels']]]], 'only the view of its own schema');
 
     // The table stays in its schema. A new name without one would move it into the schema the connection works in.
     t.after(async () => { await A.ask('CREATE TABLE IF NOT EXISTS shop_test.notes LIKE shop.notes'); await A.ask('DROP TABLE IF EXISTS shop.remarks, shop_test.remarks'); });
@@ -255,6 +255,11 @@ test('Several data sources in one window', { skip: process.env.ROCKETBRAIN_SEVER
     const within = answers.get('rocketbrain.desktop.importData'); answers.set('rocketbrain.desktop.importData', request => within({ ...request, to: { source: window.idOf('B'), schema: 'shop_test' } }));
     const across = await window.watch(async () => window.onRow(tree + 'copyTable', await window.row('A', 'shop', 'tables', 'orders'))); answers.set('rocketbrain.desktop.importData', within);
     assert.deepEqual([across.said, await own('SELECT * FROM shop_test.arrivals'), ['A', 'B'].map(name => window.database.sources.isConnected(window.idOf(name)))], [['information: 1 row was copied to arrivals.'], [[1, 'A shop', 1]], [true, true]]);
+    await atB(tree + 'drop', () => inB('tables', 'arrivals'));
+    // The same table let go on the schema: the place is that of the row, also while only the other source is connected.
+    answers.set('rocketbrain.desktop.importData', ({ to, ...request }) => { assert.deepEqual(to, { source: window.idOf('B'), schema: 'shop_test' }); return within({ ...request, to }); });
+    const given = await window.row('A', 'shop', 'tables', 'orders'), target = await inB(), letGo = await window.watch(() => window.run(tree + 'dropInto', target, [target], { rows: [given] })); answers.set('rocketbrain.desktop.importData', within);
+    assert.deepEqual([letGo.said, await own('SELECT * FROM shop_test.arrivals')], [['information: 1 row was copied to arrivals.'], [[1, 'A shop', 1]]]);
     await atB(tree + 'drop', () => inB('tables', 'arrivals'));
     assert.deepEqual([await own('SELECT * FROM shop_test.customers ORDER BY id'), await own('SELECT * FROM shop.customers')], [[[1, 'first'], [2, 'second']], [[1, 'first']]]);
     pick('0'); await atB(tree + 'truncate', () => inB('tables', 'orders')); assert.deepEqual([await own('SELECT COUNT(*) FROM shop_test.orders'), await own('SELECT label FROM shop.orders')], [[[0]], [['B shop']]]);
