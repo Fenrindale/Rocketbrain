@@ -117,6 +117,86 @@ for (const engine of ['mariadb', 'mysql']) {
       assert.match(told.at(-1), /destination columns changed/iu);
       assert.deepEqual((await query('select * from tr_shape')).rows, []);
 
+      // The preview and the copy use independent, read-only source transactions.
+      await connection.query(`create table tr_shelf (
+          id int primary key auto_increment, title varchar(40) not null default 'untitled' comment 'Book title',
+          price int default 3, twice int generated always as (price * 2) stored,
+          box_id int, index by_title(title(10) desc) comment 'title prefix',
+          constraint valid_price check(price > 0), constraint shelf_box foreign key (box_id) references tr_box(id) on update cascade
+        ) engine=InnoDB comment 'Small shelf';
+        insert into tr_shelf(title,price,box_id) values ('Blue',2,1),('Green',5,null);
+        create trigger shelf_price before insert on tr_shelf for each row set new.price=9`);
+      const structure = async (table, after, name = 'tr_shelf') => {
+        const from = server(name, { dataOnly: false });
+        window = async ask => {
+          const to = { source: 'server', schema, table };
+          const read = await ask('read', { from });
+          assert.equal(read.error, undefined);
+          const made = await ask('target', { from, to, name });
+          assert.equal(made.existing, false, made.error);
+          const columns = made.columns.map(c => ({ ...c, from: c.name, name: c.name === 'price' ? 'cost' : c.name }));
+          const pair = { from, to: { ...to, existing: false, columns } };
+          const preview = await ask('statement', pair);
+          assert.equal(preview.error, undefined);
+          if (name === 'tr_shelf') {
+            for (const text of ['auto_increment', 'by_title', 'Book title', 'title prefix', table + '_valid_price', table + '_shelf_box', '`cost`']) {
+              assert.ok(preview.text.includes(text), text + ': ' + preview.text);
+            }
+            assert.doesNotMatch(preview.text, /trigger|shelf_price/iu);
+          }
+          await after?.(pair);
+          return { list: [pair] };
+        };
+        return transfer.importData({ from: [from] });
+      };
+      assert.deepEqual(await structure('tr_archive'), { state: 'applied', rows: 2, failed: 0 }, told.at(-1));
+      await connection.query('insert into tr_archive () values ()');
+      assert.deepEqual((await query('select id,title,cost,twice,box_id from tr_archive order by id')).rows,
+        [[1, 'Blue', 2, 4, 1], [2, 'Green', 5, 10, null], [3, 'untitled', 3, 6, null]]);
+      await assert.rejects(connection.query('insert into tr_archive(cost) values(0)'), /check constraint|constraint .*failed/iu);
+      await assert.rejects(connection.query('insert into tr_archive(box_id) values(99)'), /foreign key/iu);
+      const [[, actual]] = (await query('show create table tr_archive')).rows;
+      for (const text of ['Book title', 'Small shelf', 'by_title', 'title prefix', 'tr_archive_valid_price', 'tr_archive_shelf_box']) assert.ok(actual.includes(text));
+      assert.deepEqual(await structure('tr_remap', pair => { pair.to.columns[0].name = 'other_id'; }), { state: 'failed' });
+      assert.match(told.at(-1), /mapping changed/iu);
+      assert.deepEqual(await structure('tr_old', () => connection.query("alter table tr_shelf comment 'changed'")), { state: 'failed' });
+      assert.match(told.at(-1), /definition or mapping changed/iu);
+      await connection.query("alter table tr_shelf comment 'Small shelf'");
+      assert.deepEqual((await query("select table_name from information_schema.tables where table_schema=database() and table_name in ('tr_old','tr_remap')")).rows, []);
+      // A different table may exist by the time the recipient is locked.
+      const realQuery = service.query;
+      try {
+        service.query = async function (sql, options) {
+          const result = await realQuery.call(this, sql, options);
+          if (/^create table .*tr_swapped\b/iu.test(sql)) await connection.query("alter table tr_swapped comment 'another writer'");
+          return result;
+        };
+        assert.deepEqual(await structure('tr_swapped'), { state: 'failed' });
+        assert.match(told.at(-1), /definition or mapping changed.*before retrying/iu);
+        assert.deepEqual((await query('select * from tr_swapped')).rows, []);
+      } finally { service.query = realQuery; }
+      assert.deepEqual((await query('select title,price from tr_shelf order by id')).rows, [['Blue', 2], ['Green', 5]]);
+      await connection.query(`create table tr_node (id int primary key auto_increment, parent_id int,
+          constraint node_parent foreign key(parent_id) references tr_node(id)) engine=InnoDB;
+        insert into tr_node(parent_id) values (null),(1)`);
+      const tree = 'Tr_Branch';
+      assert.deepEqual(await structure(tree, undefined, 'tr_node'), { state: 'applied', rows: 2, failed: 0 }, told.at(-1));
+      await connection.query('insert into Tr_Branch(parent_id) values (2),(3)');
+      assert.deepEqual((await query('select id,parent_id from Tr_Branch order by id')).rows, [[1, null], [2, 1], [3, 2], [4, 3]]);
+      await assert.rejects(connection.query('insert into Tr_Branch(parent_id) values(10)'), /foreign key/iu);
+      await connection.query(`set @saved_mode = @@sql_mode;
+        set sql_mode=concat_ws(',',nullif(@@sql_mode,''),'NO_AUTO_VALUE_ON_ZERO');
+        insert into tr_node(id,parent_id) values (0,null);
+        set sql_mode=@saved_mode`);
+      assert.deepEqual(await structure('tr_zero', undefined, 'tr_node'), { state: 'failed' });
+      assert.match(told.at(-1), /NO_AUTO_VALUE_ON_ZERO.*before retrying/iu);
+      assert.deepEqual((await query('select * from tr_zero')).rows, []);
+      assert.deepEqual((await query('select id from tr_node order by id')).rows, [[0], [1], [2]]);
+      assert.deepEqual(await structure('tr_taken', () => connection.query(
+        'create table tr_collision(id int, constraint tr_taken_valid_price check(id > 0))')), { state: 'failed' });
+      assert.match(told.at(-1), /definition or mapping changed/iu);
+      assert.deepEqual((await query("show tables like 'tr_taken'")).rows, []);
+
       // A large table goes through in parts, and its file is as long as the table.
       await connection.query("create table tr_big (id int primary key, text varchar(60)); insert into tr_big with recursive n(i) as (select 1 union all select i + 1 from n where i < 900) select a.i * 1000 + b.i, concat('row ', a.i, ' ', b.i) from n a, n b where a.i <= 60");
       assert.deepEqual(await copy(server('tr_big'), { source: 'file', schema: 'main' }), { state: 'applied', rows: 54000, failed: 0 }, told.join('\n'));

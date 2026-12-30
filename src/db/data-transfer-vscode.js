@@ -13,6 +13,7 @@ const { workbookWriter } = require('./result-xlsx');
 const { FORMATS, createStatement, delimitedReader, detectFormat, familyOf, fileColumns, newType, transferRows } = require('./data-transfer');
 const jdbc = require('./jdbc-transfer');
 const { sqliteCopy } = require('./sqlite-copy');
+const { mysqlCopy, changed: mysqlCopyChanged } = require('./mysql-copy');
 const { sqliteFileId } = require('./live/sqlite-source');
 const { selectList } = require('../live-table');
 const { renameOver } = require('../replace-file');
@@ -153,9 +154,10 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   const extractorOf = id => id === 'xlsx' ? XLSX : extractors.get(id) ?? (() => { throw Error('Choose a supported extractor.'); })();
   // What can be exported, an item: { name (of its file), shown, dialect, table (its written name), ddl(), first(), rows(service, kept, signal, each) }.
   // `first` gives { columns, rows } for the preview; `each({ columns, rows })` is awaited for every part and is called at least once.
-  function selectOf(source, target, columns) {
+  function selectOf(source, target, columns, qualify) {
     const { dialect, naming } = source.names, list = selectList(dialect, columns, naming);
-    return list === 't.*' ? `select ${columns.map(column => quoteName(column.name, dialect, naming)).join(', ')}\nfrom ${label(source, target)}` : `select ${list}\nfrom ${label(source, target)} t`;
+    const table = label(source, target, qualify);
+    return list === 't.*' ? `select ${columns.map(column => quoteName(column.name, dialect, naming)).join(', ')}\nfrom ${table}` : `select ${list}\nfrom ${table} t`;
   }
   function tableItem(source, target) {
     const { names } = source, { schema, name } = target;
@@ -341,6 +343,47 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   const copyKey = (from, to) => JSON.stringify([keyOf(from), targetKey(to), to.columns.map(c => [c.from, c.name, c.type])]);
   const copyChanged = () => Error('The SQLite definition or mapping changed. Review DDL Preview again.');
   const copyStructure = (from, source, target) => from.kind === 'table' && from.dataOnly === false && source.family === 'sqlite' && target.family === 'sqlite';
+  const serverStructure = (from, source, target) => from.kind === 'table' && from.dataOnly === false && source.family === 'mysql' && target.family === 'mysql';
+  async function mysqlContext(service, { id, session }, schema) {
+    const context = await service.observeSqlExecutionContext(id);
+    if (!schema || !Number.isSafeInteger(session.expectedConnectionId) || context.connectionId !== session.expectedConnectionId ||
+        context.serverConnectionId !== String(session.expectedConnectionId) || !Array.isArray(context.sqlMode) ||
+        context.sqlMode.includes('NO_BACKSLASH_ESCAPES')) throw Error('Import requires a stable MySQL or MariaDB connection with standard backslash escapes.');
+    session.expectedSqlMode = context.sqlMode;
+    return context;
+  }
+  async function mysqlNames(on, context, to) {
+    const schema = literal(to.schema, { kind: 'text' }, context.dialect);
+    // With lower_case_table_names=1 (including Windows), SHOW CREATE and
+    // information_schema use the lower-case name even for a quoted CREATE.
+    let table = to.table;
+    if (table !== fold(table)) {
+      const mode = await on.run('select @@lower_case_table_names', 1);
+      const rule = String(mode.rows[0]?.[0]);
+      if (mode.truncated || mode.rows.length !== 1 || !['0', '1', '2'].includes(rule)) throw mysqlCopyChanged();
+      if (rule === '1') {
+        if (table.replace(/[A-Z]/gu, c => c.toLowerCase()) !== fold(table)) {
+          throw Error('Use a lowercase table name on this server.');
+        }
+        table = fold(table);
+      }
+    }
+    const result = await on.run('select distinct CONSTRAINT_NAME from information_schema.TABLE_CONSTRAINTS ' +
+      `where CONSTRAINT_SCHEMA = ${schema} and CONSTRAINT_TYPE in ('FOREIGN KEY','CHECK') limit 5001`, 5000);
+    if (result.truncated || result.rows.length > 5000) throw Error('Too many constraints in the target schema. Use Data Only.');
+    return { table, taken: result.rows.map(([name]) => name) };
+  }
+  async function serverPlan(reader, on, source, from, to, target, context, { table, taken }) {
+    const original = await mysqlContext(reader, on, from.schema);
+    if (original.dialect !== context.dialect || source.names.dialect !== original.dialect || target.names.dialect !== context.dialect ||
+        JSON.stringify(original.sqlMode) !== JSON.stringify(context.sqlMode)) throw Error('Choose the same engine and SQL mode, or use Data Only.');
+    await reader.begin(on.session);
+    const definition = await reader.mysqlCopyDefinition(from, on.session);
+    const columns = await columnsOf(source, on, from);
+    const plan = mysqlCopy({ ...definition, columns }, from, { ...to, table }, taken);
+    source.assertCurrent?.(); target.assertCurrent?.();
+    return plan;
+  }
   async function copyFiles(source, target, expected) {
     source.assertCurrent?.(); target.assertCurrent?.();
     const files = [source, target].map(item => item.item.route().file);
@@ -368,6 +411,19 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
     }
     if (from.kind !== 'table' || from.dataOnly !== false) return createStatement(about);
     const source = sourceIn(entry, from.source);
+    if (serverStructure(from, source, target)) {
+      const key = copyKey(from, to), review = {};
+      entry.copies.set(key, review);
+      const options = { readOnly: true, pin: true };
+      const { context, names } = await target.lend(service => inSession(service, options, async on => {
+        const context = await mysqlContext(service, on, to.schema);
+        return { context, names: await mysqlNames(on, context, to) };
+      }));
+      const { text } = await source.lend(reader => inSession(reader, options, on => serverPlan(reader, on, source, from, to, target, context, names)));
+      if (entry.copies.get(key) !== review) throw mysqlCopyChanged();
+      Object.assign(review, { text, sqlMode: context.sqlMode });
+      return text;
+    }
     if (copyStructure(from, source, target)) {
       const key = copyKey(from, to);
       const review = {};
@@ -455,10 +511,12 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
     const used = to.columns.filter(column => column.from != null).map(column => ({ ...column, at: -1, from: read.columns.find(item => item.name === column.from) ?? (() => { throw Error(`The source has no column ${column.from}.`); })() }));
     if (!used.length) throw Error('No column of the table has a source.');
     const structure = !to.existing && copyStructure(from, source, target);
-    const reviewed = structure && entry.copies?.get(copyKey(from, to));
+    const server = !to.existing && serverStructure(from, source, target);
+    const reviewed = (structure || server) && entry.copies?.get(copyKey(from, to));
+    if (server && !reviewed?.text) throw mysqlCopyChanged();
     if (structure && entry.copies && !reviewed?.text) throw copyChanged();
     const files = structure && await copyFiles(source, target, reviewed?.files);
-    const create = to.existing || structure ? undefined : await statementOf(entry, { from, to });
+    const create = server ? reviewed.text : to.existing || structure ? undefined : await statementOf(entry, { from, to });
     if (to.errors && !path.isAbsolute(to.errors)) throw Error('Enter the full path of the file for errors.');
     let errors;
     const write = async text => { errors ??= await fs.promises.open(to.errors, 'wx'); await errors.writeFile(text); };
@@ -466,16 +524,12 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
       guard();
       if (place) destination(target, to.schema);
       const pin = !!place || structure || mysql;
-      return await target.lend(writer => inSession(writer, { readOnly: false, pin }, async ({ id, run, session }) => {
+      return await target.lend(writer => inSession(writer, { readOnly: false, pin }, async receiver => {
+        const { id, run, session } = receiver;
         guard();
-        if (mysql) {
-          const context = await writer.observeSqlExecutionContext(id);
-          if (!to.schema || !Number.isSafeInteger(session.expectedConnectionId) || context.connectionId !== session.expectedConnectionId ||
-              context.serverConnectionId !== String(session.expectedConnectionId) || !Array.isArray(context.sqlMode) ||
-              context.sqlMode.includes('NO_BACKSLASH_ESCAPES')) throw Error('Import requires a stable MySQL or MariaDB connection with standard backslash escapes.');
-          session.expectedSqlMode = context.sqlMode;
-          guard();
-        }
+        const context = mysql && await mysqlContext(writer, receiver, to.schema);
+        if (server && JSON.stringify(context.sqlMode) !== JSON.stringify(reviewed.sqlMode)) throw mysqlCopyChanged();
+        guard();
         // Writing a part of the rows early would have to wait for whoever reads the same file.
         if (dialect === 'sqlite' && source) await run('pragma cache_spill = off');
         await writer.setAutocommit(false, session);
@@ -505,8 +559,8 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
             await run(create);
             made = true;
           };
-          if (!place || !source) await createOnce();
-          if (mysql) {
+          if (!server && (!place || !source)) await createOnce();
+          if (mysql && !server) {
             // CREATE commits on its own. Acquire a metadata lock on the receiving table before checking its engine.
             guard();
             await run(`select 1 from ${table} limit 0`, 1);
@@ -524,8 +578,27 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
           const about = { target: { service: writer, session: id, dialect, naming, table, guard, expectedConnectionId: session.expectedConnectionId, expectedSqlMode: session.expectedSqlMode }, asNull: to.asNull === true, signal, progress, ...(to.errors && { errors: { write } }) };
           let moved;
           if (source) {
-            moved = await source.lend(reader => inSession(reader, { readOnly: true, pin: !!source.destination || structure }, async on => {
-              let generated;
+            moved = await source.lend(reader => inSession(reader, { readOnly: true, pin: !!source.destination || structure || server }, async on => {
+              let generated, counter;
+              if (server) {
+                const names = await mysqlNames(receiver, context, to);
+                const plan = await serverPlan(reader, on, source, from, to, target, context, names);
+                if (plan.text !== reviewed.text) throw mysqlCopyChanged();
+                await createOnce();
+                guard();
+                // CREATE implicitly committed. Lock the new table and re-read
+                // its full definition before sending even the first INSERT.
+                await writer.begin(session);
+                const created = { schema: to.schema, name: names.table };
+                const definition = await writer.mysqlCopyDefinition(created, session);
+                const columns = await columnsOf(target, receiver, created);
+                const identity = columns.map(({ name, type }) => ({ name, type, from: name }));
+                const actual = mysqlCopy({ ...definition, columns }, created, { schema: to.schema, table: names.table, columns: identity });
+                if (actual.text !== plan.text) throw mysqlCopyChanged();
+                generated = plan.generated;
+                counter = plan.counter;
+                guard();
+              }
               if (structure) {
                 guard();
                 await run('begin immediate');
@@ -539,13 +612,17 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
               }
               const own = used.filter(column => !generated?.has(column.name)).map((column, at) => ({ ...column, at }));
               if (!own.length) throw Error('Map at least one writable column.');
-              const sql = selectOf(source, { schema: from.schema, name: from.name }, own.map(column => column.from));
+              const sql = selectOf(source, { schema: from.schema, name: from.name }, own.map(column => column.from), server ? 'always' : undefined);
               if (source.destination) {
                 const current = await jdbc.describe(reader, on.id, source.destination(from.schema), from.name);
                 if (shape(current) !== shape(read)) throw jdbc.changed();
               }
               return transferRows({ ...about, columns: own, read: each => reader.readRows(sql, { ...on.session, signal }, async part => {
                 await createOnce();
+                if (counter && !context.sqlMode.includes('NO_AUTO_VALUE_ON_ZERO')) {
+                  const at = own.findIndex(c => c.name === counter);
+                  if (part.rows.some(row => Number(row[at]) === 0)) throw Error('Use NO_AUTO_VALUE_ON_ZERO to preserve a zero auto-increment value.');
+                }
                 await each(whole(part));
               }) });
             }));

@@ -566,16 +566,51 @@ class MysqlService {
     });
   }
   /** Reads every row of a statement in parts: `each({ columns, fields, rows })` is awaited before more is read. Answers the number of rows. */
-  async readRows(sql, { sessionId, size = 500, signal } = {}, each) {
+  async readRows(sql, { sessionId, size = 500, signal, expectedConnectionId, expectedSqlMode } = {}, each) {
     const stop = () => { void this.cancel(sessionId).catch(() => {}); };
     if (signal?.aborted) throw fail('ROCKETBRAIN_CANCELLED', 'The statement was cancelled.');
     signal?.addEventListener('abort', stop, { once: true });
     // What went wrong with the rows is the reason, not the connection that had to be given up for it.
     let reason;
     const onRows = async part => { try { await each(part); } catch (error) { reason = error; throw error; } };
-    try { return { rowCount: (await this.query(sql, { ...this.consoleQueryLimits, sessionId, maxRows: size, direct: true, onRows })).given }; }
+    try { return { rowCount: (await this.query(sql, { ...this.consoleQueryLimits, sessionId, expectedConnectionId, expectedSqlMode, maxRows: size, direct: true, onRows })).given }; }
     catch (error) { throw reason ?? error; }
     finally { signal?.removeEventListener('abort', stop); }
+  }
+  /** SHOW CREATE is metadata here. The caller retains this transaction's
+   * metadata lock until all source rows have been read or written. */
+  async mysqlCopyDefinition({ schema, name }, { sessionId, expectedConnectionId, expectedSqlMode }) {
+    if (![schema, name].every(n => typeof n === 'string' && n && n.length <= 64 && !/[\0\r\n\\]/u.test(n))) throw Error('Select a table to copy.');
+    const session = this._session(sessionId);
+    return this._enqueue(session, async () => {
+      const check = () => {
+        if (!session.connected || !session.inTransaction || session.outcomeUnknown || session.temporaryNames ||
+            session.connectionId !== expectedConnectionId) throw Error('The table copy lost its transaction.');
+      };
+      check();
+      const context = await this._scriptContext(session);
+      if (context.serverConnectionId !== String(expectedConnectionId) || JSON.stringify(context.sqlMode) !== JSON.stringify(expectedSqlMode) ||
+          context.sqlMode.some(mode => ['ANSI_QUOTES', 'NO_BACKSLASH_ESCAPES', 'ORACLE', 'NO_FIELD_OPTIONS', 'NO_KEY_OPTIONS', 'NO_TABLE_OPTIONS'].includes(mode))) {
+        throw Error('Use standard MySQL or MariaDB quoting and table options to copy the structure.');
+      }
+      const read = async (sql, args = []) => {
+        check();
+        const result = await this._stream(session, sql, args, { maxRows: 2, timeoutMs: 10000 }, false,
+          { category: 'metadata', operation: operationOf(sql) });
+        await this._refreshState(session);
+        check();
+        if (result.truncated) throw Error('Incomplete definition for Copy Table.');
+        return result.rows;
+      };
+      const table = `${quoteIdentifier(schema)}.${quoteIdentifier(name)}`;
+      await read(`SELECT 1 FROM ${table} LIMIT 0`);
+      const info = await read("SELECT TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_TYPE='BASE TABLE' AND ENGINE='InnoDB' " +
+        'AND CAST(TABLE_SCHEMA AS BINARY)=CAST(? AS BINARY) AND CAST(TABLE_NAME AS BINARY)=CAST(? AS BINARY)', [schema, name]);
+      if (info.length !== 1 || !info[0][0]) throw Error('Choose a permanent InnoDB table to copy.');
+      const rows = await read(`SHOW CREATE TABLE ${table}`);
+      if (rows.length !== 1 || rows[0].length !== 2 || rows[0][0] !== name) throw Error('The table changed. Open Import again.');
+      return { sql: rows[0][1], collation: info[0][0], dialect: context.dialect };
+    });
   }
   async createCatalogObject({ sql, schema, name, kind, guard } = {}) {
     const { validateCreateSql } = require('./confirm-create');
