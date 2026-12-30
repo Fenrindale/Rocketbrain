@@ -39,3 +39,7 @@ IntelliJ IDEA 2026.3의 **Settings ▸ Tools ▸ CSV Formats**와 DataGrip의 **
 - 형식의 머리글 설정이 Export Data의 처음 값이 되는지는 원본에서 확인하지 못했다.
 - 가져올 때, 고치지 않은 네 형식은 파일을 보고 머리글과 빈칸을 짐작하는 지금까지의 방식을 그대로 쓴다. 고치거나 새로 만든 형식은 정한 대로 읽는다.
 - Import Data 창의 **Edit Format**은 원본의 동작을 보지 못해 비활성이다.
+
+## 설치본 확인
+
+이 버전은 0.557.0과 함께 묶어 공개한다. [Windows x64 빌드 52845628735](https://github.com/Fenrindale/Rocketbrain/actions/runs/52845628735)의 격리 설치본과 일회용 MySQL 8.4.13에서 **15건**을 확인했다. 형식을 더하고 고쳐 저장하는 것, 미리보기, 결과 창의 추출기 목록과 **Configure CSV Formats…** 창, **Export Data**에서 고른 형식과 실제로 쓰인 파일의 내용을 검사했다.
