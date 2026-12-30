@@ -1,7 +1,7 @@
 'use strict';
 
-// Whether a file of a project stands where its path says. The project itself may be opened over a junction, a mapped folder or a short name such as
-// C:\Users\RUNNER~1; below it nothing may lead to another place.
+// Whether a file of a project stands where its path says. The project itself may be opened over a junction, a mapped folder or a short name
+// (RUNNER~1); below it nothing may lead to another place.
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
