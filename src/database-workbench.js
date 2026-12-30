@@ -3320,20 +3320,38 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
      * whatever Database Explorer is connected to: `read(action)` gives a query on its metadata connection, and `run` changes objects with a
      * session of its own. Undefined for other editors, and when the console was not connected.
      */
-    async consoleObjects(document) {
-      if (!isQueryFile(document) || liveDialect(document) || lostSource(document) || !await connectConsole(document)) return undefined;
+    async consoleObjects(document, { connectedOnly = false, catalog } = {}) {
+      if (!isQueryFile(document) || liveDialect(document) || lostSource(document)) return undefined;
+      if (connectedOnly ? !catalogSession(document) : !await connectConsole(document)) return undefined;
       const binding = existingBinding(document), record = binding && profileSessions.get(binding.id);
       if (!record) return undefined;
-      const { connectionId, database } = record.db.getSessionState(binding.id);
+      const { connectionId, database, schemaRevision } = record.db.getSessionState(binding.id);
+      // A recent Explorer catalog can serve a console before it has a metadata
+      // connection. Only its exact reader may supply definitions for that page.
+      const readerOf = () => {
+        if (!catalog || catalog.database !== database) return;
+        if (record.db.isCurrentCatalog?.(catalog)) return record.db.documentationSession?.();
+        const tree = mysqlAnalysis(document)?.tree;
+        if (tree && sources.forConsole(tree, database) === catalog) return tree.db.documentationSession?.();
+      };
+      const reader = connectedOnly && readerOf();
+      if (connectedOnly && !reader) return;
       const assertCurrent = () => {
         const now = profileSessions.get(binding.id) === record && existingBinding(document) === binding ? record.db.getSessionState(binding.id) : undefined;
-        if (!vscode.workspace.isTrusted || state.disposed || !now?.connected || now.needsReconnect || now.connectionId !== connectionId || now.database !== database) {
+        if (!vscode.workspace.isTrusted || state.disposed || !now?.connected || now.needsReconnect || now.connectionId !== connectionId ||
+            now.database !== database || now.schemaRevision !== schemaRevision || reader && (!reader.current() || readerOf() !== reader)) {
           throw Error('The connection of this console changed. Choose the object again.');
         }
       };
-      const query = async (sql, values) => { assertCurrent(); const result = await record.db._metadataQuery(sql, values); assertCurrent(); return result; };
+      const query = async (sql, values) => {
+        assertCurrent();
+        const result = reader ? await reader.query(sql, values) : await record.db._metadataQuery(sql, values);
+        assertCurrent();
+        return result;
+      };
       assertCurrent();
       return { id: record.profile.id, name: record.profile.name, database, readOnly: record.readOnly === true, assertCurrent,
+        ...reader && { reader, login: JSON.stringify([record.profile.id, binding.id, record.epoch, connectionId, database, reader.login]) },
         read: action => sharedProfileCatalogRead(binding.id, `objects:${randomUUID()}`, () => action(query)),
         run: ({ statements, signal }) => withSession(binding.id, async (id, db) => {
           assertCurrent();

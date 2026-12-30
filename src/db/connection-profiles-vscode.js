@@ -460,6 +460,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  live.jdbcOutline=kept?.read;
  live.jdbcCatalog=driverSearch.catalog;
  const jdbcDocumentation=createJdbcDocumentation({live,search:driverSearch,sources,trusted:()=>!closed&&vscode.workspace.isTrusted});
+ const mysqlPreviews=require('./mysql-documentation-preview').createMysqlPreviews(()=>!closed&&vscode.workspace.isTrusted);
+ subscriptions.push(mysqlPreviews);
  live.diagramOutline=item=>item.engine==='sqlite'?sqliteTree?.diagramOutline(item.id,item.revision):live.jdbcOutline?.(item);
  live.openDiagramObject=target=>driverSearch.open(target);
  if(kept){
@@ -688,6 +690,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  // Show table preview and the count line of that window.
  command('rocketbrain.db.sourceDocumentationPreview',async target=>{
   if(closed||!vscode.workspace.isTrusted)return;
+  if(typeof target?.ticket==='string'&&target.ticket.startsWith('mysql:'))return mysqlPreviews.preview(target);
   if(typeof target?.ticket==='string')return jdbcDocumentation.preview(target).catch(()=>undefined);
   if(sqliteTree&&typeof target?.profileId==='string'&&typeof target.name==='string')
    return sqliteTree.tablePreview(target.profileId,target.name,{count:target.count===true});});
@@ -1705,7 +1708,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const api={...manager,savedSourceCount,connectSource,toldFailures,sqliteDialogAdapter:sqliteAdapter,duckDbDialogAdapter:duckDbAdapter,sqlServerDialogAdapter:sqlServerAdapter,
   localDbSetupAdapter:localDbAdapter,
   onDidChangeSources:events.event,
-  otherSourceOf,liveConsoles:live,ddlSources:ddl,jdbcDocumentation,
+  otherSourceOf,liveConsoles:live,ddlSources:ddl,jdbcDocumentation,mysqlPreviews,
   attachSqlFileDialect(read){sqlFileDialect=read;},
   attachSchemaCatalog(catalog){schemaCatalog=catalog;},
   attachDefinitions(open){openDefinition=open;},

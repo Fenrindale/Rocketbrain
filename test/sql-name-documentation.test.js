@@ -51,6 +51,36 @@ test('a name of SQL stands for the table, the view or the column the data source
   assert.equal(namedObject(long, long.indexOf('lamp') + 1, catalog()), undefined, 'a text too long to read');
 });
 
+test('USE, table and call qualifiers, functions and CALL resolve in the current MySQL or MariaDB schema', () => {
+  for (const dialect of ['mysql', 'mariadb']) {
+    const model = { ...catalog(), dialect, coverage: { routines: 'loaded' }, routines: [
+      { name: 'find_it', type: 'PROCEDURE' }, { name: 'find_it', type: 'FUNCTION', comment: 'Look up a lamp' },
+      { name: 'count', type: 'FUNCTION' }] };
+    const find = (sql, word, settings) => namedObject(sql, sql.indexOf(word) + 1, { ...model, ...settings });
+    const sql = 'select l.id, home.FIND_IT(l.id) from home.lamp l';
+    const routine = find(sql, 'FIND_IT');
+    assert.deepEqual(routine, { kind: 'function', name: 'find_it', schema: 'home' });
+    assert.deepEqual(namePage(routine, 'Store', undefined, model).lines, ['Look up a lamp']);
+    assert.equal(find('call home.find_it(1)', 'find_it').kind, 'procedure');
+    assert.equal(find('CALL find_it;', 'find_it').kind, 'procedure');
+    assert.equal(find('select find_it(1)', 'find_it').kind, 'function');
+    for (const statement of [sql, 'SELECT * FROM home.lamp', 'USE home', 'CALL home.find_it(1)']) {
+      assert.deepEqual(namePage(find(statement, 'home'), 'Store'), { title: 'home', rows: [['Data Source', 'Store'], ['Schema', 'home']], contents: [] });
+    }
+    assert.equal(find('select home.count(1)', 'count').kind, 'function');
+    assert.equal(find('select count(*) from lamp', 'count'), undefined);
+    assert.equal(find('select "find_it"(1)', 'find_it', { sqlMode: ['ANSI_QUOTES'] }).kind, 'function');
+    for (const other of ['select "find_it"', 'select 1 /* find_it() */', 'select other.find_it(1)', 'select find_it from lamp',
+      'select database_name.home.find_it(1)', 'select 1 as find_it', 'select 1 from lamp find_it']) assert.equal(find(other, 'find_it'), undefined, other);
+    assert.equal(find(sql, 'FIND_IT', { coverage: { routines: 'unavailable' } }), undefined);
+    assert.equal(find(sql, 'FIND_IT', { routines: [...model.routines, model.routines[1]] }), undefined);
+    assert.equal(find('select * from HOME.lamp', 'HOME', { tableNameCaseSensitive: true }), undefined);
+    assert.equal(find('select * from LAMP', 'LAMP', { tableNameCaseSensitive: true }), undefined);
+    assert.equal(find('select * from lamp', 'lamp', { tables: [{ schema: 'elsewhere', name: 'lamp' }] }), undefined);
+    assert.equal(find('with lamp as (select 1 as id) select * from lamp;', 'lamp;'), undefined);
+  }
+});
+
 test('the statement of a table and of a view is the one of the DDL editor, a column of a table has the one that adds it, and a column of a view has none', async () => {
   const of = async word => { const { asked, query } = server(); return [await objectStatement(namedObject(text, at(word), catalog()), query), asked]; };
   const [table, forTable] = await of('lamp l');
@@ -86,7 +116,7 @@ function host({ source, connected = false, explorer = 'store', dialect, sqlite }
   const database = {
     liveConsoleDialect: () => dialect, consoleSourceId: () => source, editorSource: () => source ? { profileId: source, ...connected && { database: 'home' } } : undefined,
     describeEditorFile: () => ({ label: 'cellar · home' }), activeConnectionProfile: () => explorer ? { id: explorer, name: 'Store' } : undefined, liveCatalogIdentity: () => state.identity,
-    async consoleObjects(given) { assert.equal(given, document); assert.ok(connected, 'a console that is not connected is left alone'); state.busy.push('console'); return { read: action => action(mysql.query) }; },
+    async consoleObjects(given, options) { assert.equal(given, document); assert.ok(connected, 'a console that is not connected is left alone'); assert.equal(options.connectedOnly, true); assert.equal(options.catalog, state.catalog); state.busy.push('console'); return { login: state.login, read: action => action(mysql.query) }; },
     async lendCatalogService(work, { assertSource, writes }) { assert.notEqual(writes, true); assertSource(); state.busy.push('explorer'); return work({ _metadataQuery: mysql.query }); },
     withDatabaseAdmin() { throw Error('The data source would be marked busy.'); },
   };
@@ -136,6 +166,22 @@ test('a console asks its own connection while it has one, and connects nothing f
   const unsaved = host({ source: 'attic' }); t.after(() => unsaved.controller.dispose()); assert.deepEqual((await unsaved.ask('lamp l')).rows[0], ['Data Source', 'cellar']);
 });
 
+test('a cached definition stays with its login and is never reused across a catalog, trust or SQL mode change', async t => {
+  const h = host({ source: 'cellar', connected: true }); t.after(() => h.controller.dispose());
+  h.state.login = 'old';
+  assert.ok((await h.ask('lamp l')).code);
+  const count = h.mysql.asked.length;
+  h.state.login = 'new';
+  assert.ok((await h.ask('lamp l')).code);
+  assert.ok(h.mysql.asked.length > count);
+  const original = h.mysql.query;
+  for (const change of [() => { h.state.catalog = catalog(); }, () => { h.state.catalog.sqlMode.push('ANSI_QUOTES'); }, () => { h.state.trusted = false; }]) {
+    h.state.catalog = catalog();
+    h.mysql.query = async (...args) => { change(); return original(...args); };
+    assert.equal(await h.ask('lamp l'), undefined);
+  }
+});
+
 test('a server that fails or is slow leaves the window without the statement, and is asked again the next time', async t => {
   const h = host(); t.after(() => h.controller.dispose());
   const usual = h.mysql.query; let fail = true;
@@ -144,7 +190,7 @@ test('a server that fails or is slow leaves the window without the statement, an
   fail = false; assert.match((await h.ask('lamp l')).code, /create table lamp/u);
   // The connection of Database Explorer changed while the statement was read.
   h.state.catalog = catalog(); h.mysql.query = async (...args) => { h.state.identity = { connection: 8, epoch: 2, database: 'home' }; return usual(...args); };
-  assert.equal((await h.ask('lamp l')).code, undefined);
+  assert.equal(await h.ask('lamp l'), undefined);
   // A slow server: the window does not wait for it longer than a moment.
   h.state.catalog = catalog(); h.mysql.query = usual; let release; const gate = new Promise(resolve => { release = resolve; });
   h.mysql.query = async (...args) => { await gate; return usual(...args); };

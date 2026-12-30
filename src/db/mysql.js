@@ -213,6 +213,7 @@ class MysqlService {
     this._metadataSession = this._sessionControl === MODES.SINGLE_SHARED
       ? this._sessions.get(this._sharedSessionId) : newSession(METADATA_ID, true, this._options.database);
     this._catalogConnections = new WeakMap();
+    this._documentationReaders = new WeakMap();
     this._disposed = false; this._revision = 0; this._stoppedReads = 0;
     this._editor = new TableEditor(this);
     this._schemaRenamer = new SchemaRenamer(this,{createSession:newSession});
@@ -1813,12 +1814,15 @@ class MysqlService {
     });
   }
   /** Asks on the metadata session when it is its turn: `ask(session)`. */
-  async _onMetadataSession(ask) {
+  async _onMetadataSession(ask, existing) {
     const session = this._metadataSession, isShared = session === this._sessions.get(this._sharedSessionId);
     if (session.needsReconnect && isShared) {
       throw fail('ROCKETBRAIN_RECONNECT_REQUIRED', 'The shared session lost its server connection. Reconnect it explicitly before refreshing metadata.');
     }
     const read = async () => {
+      if (existing && (session.connection !== existing || !session.connected || session.needsReconnect)) {
+        throw Error('The metadata connection changed.');
+      }
       // Introspection owns no user state or writes. A requested refresh may open a fresh metadata connection after loss; console sessions never
       // do this. The question before this one may have lost the connection, so it is looked at now that it is the turn of this one.
       if (session.needsReconnect && !isShared) { session.needsReconnect = false; session.inTransaction = false; session.transactionState = 'idle'; }
@@ -1829,13 +1833,69 @@ class MysqlService {
     const context = this._sessionContext.getStore();
     return context?.active && context.session === session ? read() : this._enqueue(session, read, { allowReconnect: !isShared });
   }
-  async _metadataQuery(sql, values = []) {
+  async _metadataQuery(sql, values = [], existing) {
     return this._onMetadataSession(async session => {
       const result = await this._stream(session, sql, parameters(values), { maxRows: 5000, timeoutMs: 10000 }, false,
         { category: 'metadata', operation: operationOf(sql) });
       if (result.truncated) throw new Error('The metadata exceeds the 5000-row or 4 MiB limit. Narrow the database scope.');
       return result;
-    });
+    }, existing);
+  }
+  // A documentation lookup must not reopen a lost metadata session, even if
+  // the connection is lost while the question waits in the session queue.
+  documentationSession() {
+    const session = this._metadataSession, { connection } = session;
+    const current = () => Boolean(connection && !this._disposed && this._metadataSession === session &&
+      session.connection === connection && session.connected && !session.closed && !session.needsReconnect && !session.temporaryNames);
+    if (!current()) return;
+    const reader = this._documentationReaders.get(connection);
+    if (reader) return reader;
+    const query = (sql, values) => this._metadataQuery(sql, values, connection);
+    const bound = { current, query, login: randomUUID(),
+      ...!this._initialization.length && session !== this._sessions.get(this._sharedSessionId) && {
+        preview: (request, guard, signal) => this._documentationPreview(request, () => current() && guard(), signal, query)
+      } };
+    this._documentationReaders.set(connection, bound);
+    return bound;
+  }
+  async _documentationPreview({ target, catalog, code, count }, guard, signal, metadataQuery) {
+    const { schema, name, kind } = target;
+    if (!guard() || signal.aborted || !code || !['table', 'view'].includes(kind) || schema !== catalog.database) return;
+    const source = await observeOrigin(metadataQuery, catalog);
+    if (!source || originOf(catalog) && source.stamp !== originOf(catalog).stamp) return;
+    const { objectStatement } = require('./sql-name-documentation');
+    return this._withRoutineSession(async (session, read, check) => {
+      check();
+      if (!session.readOnly || session.inTransaction || (await observeOrigin(read, catalog))?.stamp !== source.stamp) return;
+      // DDL rendering reads the server's full character set list. The limit
+      // for a procedure signature can truncate it and change the rendered DDL.
+      const query = async (sql, values = []) => {
+        check();
+        const result = await this._stream(session, sql, values, { maxRows: 256, timeoutMs: 5000 }, false,
+          { category: 'metadata', operation: operationOf(sql) });
+        if (result.truncated) throw Error('Incomplete metadata for the preview.');
+        return result;
+      };
+      check();
+      this._observe(session, await this._control(session, 'START TRANSACTION READ ONLY', 5000));
+      try {
+        if (await objectStatement(target, query) !== code) return;
+        check();
+        const table = `${quoteIdentifier(schema)}.${quoteIdentifier(name)}`;
+        const sql = count ? `SELECT COUNT(*) FROM ${table}` : `SELECT * FROM ${table} LIMIT 10`;
+        const result = await this._stream(session, sql, [], { maxRows: count ? 1 : 10, timeoutMs: 10000, mostBytes: 256 * 1024 },
+          false, { category: 'query', operation: 'SELECT' });
+        check();
+        if (result.truncated || result.more || !result.columns.length || result.rows.some(row => row.length !== result.columns.length) ||
+            await objectStatement(target, query) !== code) return;
+        check();
+        if (!count) return { columns: result.columns, rows: result.rows };
+        const value = result.rows[0]?.[0];
+        if (/^\d+$/u.test(String(value)) && Number.isSafeInteger(Number(value))) return { count: Number(value) };
+      } finally {
+        if (session.connected) this._observe(session, await this._control(session, 'ROLLBACK', 5000));
+      }
+    }, { guard, signal });
   }
   /**
    * Every row of a question about a whole schema. `_metadataQuery` is held to 5,000 rows and 4 MiB, which the columns of a few hundred tables exceed.

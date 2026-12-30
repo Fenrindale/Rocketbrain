@@ -103,14 +103,20 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
     return true;
   }
 
-  const documentationOf = database?.sources && createRowDocumentation({ sources: database.sources, wait: STATEMENT_WAIT });
+  const previews = dbConnections?.mysqlPreviews;
+  const documentationOf = database?.sources && createRowDocumentation({ sources: database.sources, wait: STATEMENT_WAIT, previews });
   /** Quick Documentation of a row of a MySQL or MariaDB source, for the popup below it: that of the chosen one without an argument. Undefined for other rows, which the window of a SQLite file asks for itself. */
   async function rowDocumentation(item) {
-    return closed || !vscode.workspace.isTrusted ? undefined : documentationOf?.(item ?? database.selectedDatabaseExplorerItem?.());
+    if (closed || !vscode.workspace.isTrusted || !documentationOf) return;
+    const row = item ?? database.selectedDatabaseExplorerItem?.();
+    const current = () => !closed && vscode.workspace.isTrusted && (item !== undefined || database.selectedDatabaseExplorerItem?.() === row);
+    const page = await documentationOf(row, current);
+    if (current()) return page;
   }
   /** The same as a page of the window. F4 there opens the definition of the row. */
-  async function pageOfRow(item = database?.selectedDatabaseExplorerItem?.()) {
-    const found = await rowDocumentation(item); if (!found) return undefined;
+  async function pageOfRow(given) {
+    const item = given ?? database?.selectedDatabaseExplorerItem?.();
+    const found = await rowDocumentation(given); if (!found) return undefined;
     return { ...madePage(found), ...found.code !== undefined && { sourceAction: () => vscode.commands.executeCommand(item.kind === 'table' || item.kind === 'column' ? 'rocketbrain.db.openObjectSource' : 'rocketbrain.db.tree.goToDdl', item) } };
   }
   const openExplorer = async item => openPage(await pageOfRow(item));
@@ -160,35 +166,57 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
   // The statement of an object is read once for each reading of what its data source holds.
   const statements = new WeakMap();
   /** Runs an action with a query on the server that holds the names of an editor. Nothing is connected for it and no console gets busy. */
-  function serverOf(document, ownId) {
-    // A console that is connected is asked over its own connection.
-    if (database.editorSource?.(document.uri)?.database) return async action => {
-      const own = await database.consoleObjects?.(document);
-      if (!own) throw Error('The console is not connected.');
-      return own.read(action);
-    };
+  async function serverOf(document, ownId, current, catalog) {
+    // Follow the connection that supplied this console's current catalog.
+    const editor = database.editorSource?.(document.uri);
+    if (editor?.database) {
+      const own = await database.consoleObjects?.(document, { connectedOnly: true, catalog });
+      if (!own || own.id && own.id !== editor.profileId || own.database && own.database !== editor.database) return;
+      return { reader: own.reader, login: ['console', editor.profileId, editor.database, own.login], check: () => { current(); own.assertCurrent?.(); },
+        read: action => own.read(action) };
+    }
     // Before that its names are the ones Database Explorer shows, as those of a file without a data source of its own are.
     const at = database.liveCatalogIdentity?.(), shown = database.activeConnectionProfile?.();
     if (!at || !shown || !database.lendCatalogService || ownId && String(shown.id).toLowerCase() !== String(ownId).toLowerCase()) return undefined;
-    const current = () => {
+    const db = database.sources?.record(shown.id).db, reader = db?.documentationSession?.();
+    if (db?.documentationSession && !reader) return;
+    const check = () => {
+      current();
       const now = database.liveCatalogIdentity?.();
-      if (!now || now.connection !== at.connection || now.epoch !== at.epoch || now.database !== at.database) throw Error('The connection of Database Explorer changed.');
+      if (!now || now.connection !== at.connection || now.epoch !== at.epoch || now.database !== at.database || reader && !reader.current() ||
+          database.activeConnectionProfile?.()?.id !== shown.id) throw Error('The connection of Database Explorer changed.');
+      database.sources?.assertPlace(shown.id);
     };
-    return action => database.lendCatalogService(db => action(async (sql, values) => { current(); const result = await db._metadataQuery(sql, values); current(); return result; }), { sourceId: shown.id, assertSource: current });
+    return { reader, login: ['explorer', shown.id, at.connection, at.epoch, at.database, reader?.login], check,
+      read: action => database.lendCatalogService(service => action(reader?.query ?? ((sql, values) => service._metadataQuery(sql, values))), { sourceId: shown.id, assertSource: check }) };
   }
-  function statementOf(document, catalog, target, ownId) {
+  async function statementOf(document, catalog, target, ownId, current) {
+    if (target.kind === 'schema' || target.kind === 'column' && target.tableKind === 'view') return;
+    const server = await serverOf(document, ownId, current, catalog);
+    if (!server) return;
+    server.check();
     let known = statements.get(catalog);
     if (!known) statements.set(catalog, known = new Map());
-    if (!known.has(target.key)) {
-      const ask = serverOf(document, ownId);
-      if (!ask) return undefined;
-      const reading = Promise.resolve().then(() => ask(query => objectStatement(target, query))).catch(() => undefined);
-      known.set(target.key, reading);
+    const key = JSON.stringify([server.login, target.schema, target.kind, target.tableKind, target.table, target.name]);
+    if (!known.has(key)) {
+      const reading = Promise.resolve().then(() => server.read(query => objectStatement(target, async (sql, values) => {
+        server.check();
+        const result = await query(sql, values);
+        server.check();
+        return result;
+      }))).then(text => { server.check(); return text; }).catch(() => undefined);
+      if (known.size >= 32) known.delete(known.keys().next().value);
+      known.set(key, reading);
       // What could not be read is asked for again at the next look.
-      void reading.then(text => { if (text === undefined && known.get(target.key) === reading) known.delete(target.key); });
+      void reading.then(text => { if (text === undefined && known.get(key) === reading) known.delete(key); });
     }
     let timer;
-    return Promise.race([known.get(target.key), new Promise(resolve => { timer = setTimeout(resolve, STATEMENT_WAIT); timer.unref?.(); })]).finally(() => clearTimeout(timer));
+    try {
+      const result = await Promise.race([known.get(key), new Promise(resolve => { timer = setTimeout(resolve, STATEMENT_WAIT); timer.unref?.(); })]);
+      server.check();
+      const preview = result && previews?.offer(server.reader, target, catalog, result, () => { server.check(); return true; });
+      return { code: result, preview };
+    } finally { clearTimeout(timer); }
   }
   function sourceName(document, ownId) {
     if (!ownId) return database.activeConnectionProfile?.()?.name;
@@ -212,15 +240,30 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
         return current() ? found : undefined;
       }
     } catch { return undefined; }
+    const initialVersion = document?.version;
     try {
       const ofFile = await vscode.commands.executeCommand('rocketbrain.db.editorDocumentation', uri, offset);
+      if (closed || !vscode.workspace.isTrusted || document?.isClosed || document?.version !== initialVersion) return;
       if (ofFile) return ofFile;
     } catch { /* No SQLite file answers for this editor. */ }
     try {
+      if (closed || !vscode.workspace.isTrusted || document?.version !== initialVersion) return;
       const catalog = namesOf(document), target = catalog && namedObject(document.getText(), offset, catalog);
       if (!target) return undefined;
-      const { version } = document, ownId = database.consoleSourceId?.(document), code = await statementOf(document, catalog, target, ownId);
-      return closed || document.isClosed || document.version !== version ? undefined : namePage(target, sourceName(document, ownId), code);
+      const ownId = database.consoleSourceId?.(document), editor = database.editorSource?.(document.uri);
+      const source = ownId ?? database.activeConnectionProfile?.()?.id, mode = JSON.stringify([catalog.dialect, catalog.sqlMode, catalog.database]);
+      const check = () => {
+        if (closed || !vscode.workspace.isTrusted || document.isClosed || document.version !== initialVersion || namesOf(document) !== catalog ||
+            database.consoleSourceId?.(document) !== ownId || !ownId && database.activeConnectionProfile?.()?.id !== source ||
+            JSON.stringify([catalog.dialect, catalog.sqlMode, catalog.database]) !== mode) throw Error('The SQL editor changed.');
+        const now = database.editorSource?.(document.uri);
+        if (editor?.profileId !== now?.profileId || editor?.database !== now?.database) throw Error('The console changed.');
+      };
+      const { code, preview } = await statementOf(document, catalog, target, ownId, check) ?? {};
+      check();
+      const page = namePage(target, sourceName(document, ownId), code, catalog);
+      if (preview) page.preview = preview;
+      return page;
     } catch { return undefined; }
   }
 

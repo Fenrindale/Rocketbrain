@@ -41,9 +41,9 @@ test('a table, its column and a schema without a connection', async t => {
 
 test('every kind of row has the page of its place, and a folder none', async t => {
   const window = start(t); await window.keep('a', 'b'); isQuiet(window); const page = (...way) => window.page('A', 'depot', ...way), items = ['Table', 'items'], notKept = ['The definition is shown while the data source is connected.'];
-  assert.deepEqual(await page('tables', 'items', 'keys', 'PRIMARY'), { title: 'PRIMARY', rows: where('A', 'depot', items), contents: [] });
-  assert.deepEqual(await page('tables', 'items', 'foreign keys', 'items_fk'), { title: 'items_fk', rows: where('A', 'depot', items), contents: [] });
-  assert.deepEqual(await page('tables', 'items', 'checks', 'positive'), { title: 'positive', rows: where('A', 'depot', items), contents: [] });
+  assert.deepEqual(await page('tables', 'items', 'keys', 'PRIMARY'), { title: 'PRIMARY', rows: where('A', 'depot', items, ['Key', 'PRIMARY']), contents: [] });
+  assert.deepEqual(await page('tables', 'items', 'foreign keys', 'items_fk'), { title: 'items_fk', rows: where('A', 'depot', items, ['Foreign Key', 'items_fk']), contents: [] });
+  assert.deepEqual(await page('tables', 'items', 'checks', 'positive'), { title: 'positive', rows: where('A', 'depot', items, ['Check', 'positive']), contents: [] });
   assert.deepEqual(await page('tables', 'items', 'indexes', 'by_note'), { title: 'by_note', rows: where('A', 'depot', items, ['Index', 'by_note']), contents: [] });
   // The texts of these are not kept, so the page says when they are there.
   assert.deepEqual(await page('tables', 'items', 'triggers', 'before_items'), { title: 'before_items', rows: where('A', 'depot', items, ['Trigger', 'before_items']), contents: [], lines: notKept });
@@ -64,6 +64,41 @@ test('a connected source is asked for the statement, and what was read is shown 
 test('a console that is connected does not make the tree connect', async t => {
   const window = start(t); await window.keep('a'); window.sessions.push({ sourceId: window.ids.a, id: 'one', kind: 'console', db: {} }); isQuiet(window);
   assert.match((await window.page('A', 'crm', 'tables', 'orders')).code, /a_crm/u); assert.deepEqual(window.questions('a'), []);
+});
+
+test('a saved row must still be a member of its table or routine list, with its original kind', async t => {
+  const w = start(t); await w.keep('a'); isQuiet(w);
+  const catalog = w.sources.peek(w.ids.a, 'depot'), table = catalog.tables[0];
+  const show = row => w.run('rocketbrain.sql.rowDocumentation', row);
+  const item = await w.row('A', 'depot', 'tables', 'items'), col = await w.row('A', 'depot', 'tables', 'items', 'columns', '<note>');
+  const routine = await w.row('A', 'depot', 'routines', 'count_items');
+  const index = await w.row('A', 'depot', 'tables', 'items', 'indexes', 'by_note');
+  table.comment = 'Inventory';
+  table.columns[1].comment = '<b>Title</b>';
+  catalog.routines[0].comment = 'Count items';
+  assert.deepEqual((await show(item)).lines, ['Inventory']);
+  assert.deepEqual((await show(col)).lines, ['<b>Title</b>']);
+  assert.equal((await show(routine)).lines[0], 'Count items');
+  table.columns.pop();
+  table.indexes = table.indexes.filter(key => key.name !== 'by_note');
+  catalog.routines[0].type = 'FUNCTION';
+  for (const row of [col, routine, index]) assert.equal(await show(row), undefined);
+  catalog.tables = []; catalog.views.push({ name: 'items', kind: 'view' });
+  assert.equal(await show(item), undefined);
+  assert.deepEqual(isQuiet(w), nothing);
+});
+
+test('the documentation request loses its row on selection change or loss of workspace trust', async t => {
+  const w = start(t); await w.keep('a'); isQuiet(w);
+  const a = await w.row('A', 'shop', 'tables', 'orders'), b = await w.row('A', 'crm', 'tables', 'orders');
+  w.view.select(a);
+  const pending = w.run('rocketbrain.sql.rowDocumentation');
+  w.view.select(b);
+  assert.equal(await pending, undefined);
+  const trusted = w.run('rocketbrain.sql.rowDocumentation');
+  w.vscode.workspace.isTrusted = false;
+  assert.equal(await trusted, undefined);
+  assert.deepEqual(isQuiet(w), nothing);
 });
 
 test('the Documentation window has the page of the chosen row, and F4 there opens its definition', async t => {
