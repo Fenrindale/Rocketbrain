@@ -6,6 +6,7 @@ const { mysqlName, parseTable } = require('./mysql-ddl');
 const { constraint, createTable, keyColumns } = require('./table-ddl');
 const { tokenize } = require('./syntax/tokens');
 const { validateQuery } = require('./sql-policy');
+const { quoteText } = require('./engine-values');
 
 const fold = value => value.toLowerCase();
 const unsupported = () => Error('This table definition cannot be copied safely. Use Data Only or simplify the definition.');
@@ -59,11 +60,49 @@ function expression(text, column) {
   return out;
 }
 
+// The dialog can rename a named key or change a comment. It never sends
+// clauses. Resolve each change against the original part on every review.
+function changes(edits = []) {
+  const pending = new Map();
+  const invalid = () => { throw Error('Review the names and comments in Edit Structure.'); };
+  if (!Array.isArray(edits) || edits.length > 2048) invalid();
+  for (const edit of edits) {
+    if (!edit || typeof edit.original !== 'string' || !edit.original || Object.keys(edit).length !== 3) invalid();
+    const { kind, original } = edit;
+    const key = `${kind}:${original}`;
+    if (pending.has(key)) invalid();
+    if (kind === 'table' || kind === 'columns') {
+      if (typeof edit.comment !== 'string' || /[\x00-\x1f\x7f\uD800-\uDFFF]/u.test(edit.comment) ||
+          edit.comment.length > (kind === 'table' ? 2048 : 1024)) invalid();
+    } else {
+      if (!['checks', 'foreignKeys', 'indexes', 'keys'].includes(kind)) invalid();
+      try { identifier(edit.name); } catch { invalid(); }
+    }
+    pending.set(key, edit);
+  }
+  return {
+    take(kind, original) {
+      const key = `${kind}:${original}`, edit = pending.get(key);
+      pending.delete(key);
+      return edit;
+    },
+    verify() { if (pending.size) throw changed(); }
+  };
+}
+
+const escapes = { n: '\n', r: '\r', t: '\t', b: '\b', 0: '\0', Z: '\x1a' };
+const commentText = sql => sql ? string(sql).slice(1, -1).replace(/''|\\(.)/gsu, (_, c) => c === undefined ? "'" : escapes[c] ?? c) : '';
+const conflict = () => Error('That name is already in use. Choose another name in Edit Structure.');
 function available(taken, table) {
   const used = new Set(taken.map(fold));
-  return name => {
+  return (name, requested) => {
     if (!name) return undefined;
     identifier(name);
+    if (requested !== undefined) {
+      if (used.has(fold(requested))) throw conflict();
+      used.add(fold(requested));
+      return requested;
+    }
     let next = name;
     for (let i = 1; used.has(fold(next)); i++) {
       const suffix = i === 1 ? '' : `_${i}`;
@@ -99,6 +138,12 @@ function mysqlCopy({ sql, collation, columns, dialect }, from, to, taken = []) {
   const column = name => { const found = renamed.get(fold(name)); requirePart(found); return found; };
   const expr = text => expression(text, column);
   const byName = new Map(rows.map(row => [row.name, row]));
+  const edits = changes(to.edits);
+  const tableEdit = edits.take('table', name);
+  const structure = {
+    table: { name: to.table, original: name, engine: 'InnoDB', collation, comment: tableEdit?.comment ?? commentText(comment) },
+    columns: [], keys: [], indexes: [], foreignKeys: [], checks: []
+  };
   const generated = new Set();
   let counter;
   const parts = to.columns.map(c => {
@@ -111,7 +156,9 @@ function mysqlCopy({ sql, collation, columns, dialect }, from, to, taken = []) {
     const charset = row.collation === collation ? '' : join(set && `character set ${simple(set)}`, row.collation && `collate ${row.collation}`);
     const part = { label: label(c.name), type: join(type(row.type), charset),
       below: row.checks.map(check => `        check ${expr(check)}`) };
-    const note = row.comment && `comment ${string(row.comment)}`;
+    const edit = edits.take('columns', c.from);
+    const description = edit?.comment ?? commentText(row.comment);
+    const note = edit ? description && `comment ${quoteText(description, dialect)}` : row.comment && `comment ${string(row.comment)}`;
     if (row.generated) {
       requirePart(!row.counted && !row.initial && !row.onUpdate);
       generated.add(c.name);
@@ -132,10 +179,18 @@ function mysqlCopy({ sql, collation, columns, dialect }, from, to, taken = []) {
       part.mark = row.notNull ? 'not null' : 'null';
       part.tail = join(row.onUpdate && `on update ${row.onUpdate}`, note);
     }
+    structure.columns.push({ original: c.from, name: c.name, comment: description, type: row.type,
+      counted: !!row.counted, expression: row.generated ? expr(row.generated).slice(1, -1) : part.initial ?? '' });
     return part;
   });
   const list = [];
-  const index = (key, prefix) => {
+  const indexes = new Set(['primary']);
+  const index = (key, kind) => {
+    const original = key === primary ? 'PRIMARY' : key.name;
+    const name = key === primary ? original : edits.take(kind, original)?.name ?? original;
+    if (key !== primary && indexes.has(fold(name))) throw conflict();
+    indexes.add(fold(name));
+    const prefix = key === primary ? 'primary key' : `${kind === 'keys' ? 'unique key' : 'index'} ${label(name)}`;
     requirePart(!key.using || key.using === 'btree');
     const more = key.more.map(option => {
       requirePart(option.startsWith('comment '));
@@ -149,17 +204,22 @@ function mysqlCopy({ sql, collation, columns, dialect }, from, to, taken = []) {
     });
     const single = key === primary && fields.length === 1 && !fields[0].order && !more.length &&
       parts.find(part => part.label === fields[0].text);
+    structure[kind].push({ original, name, primary: key === primary, detail: keyColumns(fields) });
     if (single) single.below.unshift('        primary key');
     else list.push([`    ${join(prefix, keyColumns(fields), ...more)}`]);
   };
-  if (primary) index(primary, 'primary key');
-  for (const key of keys.unique) index(key, `unique key ${label(key.name)}`);
+  if (primary) index(primary, 'keys');
+  for (const key of keys.unique) index(key, 'keys');
   for (const key of keys.plain) {
     requirePart(!key.kind);
-    index(key, `index ${label(key.name)}`);
+    index(key, 'indexes');
   }
   const free = available(taken, to.table);
-  const add = (name, lines) => list.push(constraint(name ? label(free(name)) : undefined, lines, 4));
+  const add = (kind, original, lines, detail) => {
+    const name = original && free(original, edits.take(kind, original)?.name);
+    structure[kind].push({ original, name: name ?? '', ...detail });
+    list.push(constraint(name ? label(name) : undefined, lines, 4));
+  };
   for (const link of keys.foreign) {
     requirePart(!link.schema || link.schema === from.schema);
     const self = link.table === from.name;
@@ -170,17 +230,21 @@ function mysqlCopy({ sql, collation, columns, dialect }, from, to, taken = []) {
       requirePart(['update', 'delete'].includes(when) && ['cascade', 'set null'].includes(what));
       return `    on ${when} ${what}`;
     });
-    add(link.name, [`foreign key ${names(link.columns, true)} references ${target} ${names(link.referenced, self)}`, ...actions]);
+    const detail = `${names(link.columns, true)} references ${target} ${names(link.referenced, self)}`;
+    add('foreignKeys', link.name, [`foreign key ${detail}`, ...actions], { detail });
   }
   for (const check of keys.checks) {
     requirePart(check.text.startsWith('check '));
-    add(check.name, [`check ${expr(check.text.slice(6))}`]);
+    const predicate = expr(check.text.slice(6));
+    add('checks', check.name, [`check ${predicate}`], { predicate: predicate.slice(1, -1) });
   }
+  edits.verify();
   const tail = [`engine = InnoDB default charset = ${options.charset} collate = ${collation}`];
-  if (comment) tail.push(`comment = ${string(comment)}`);
+  const note = tableEdit ? tableEdit.comment && quoteText(tableEdit.comment, dialect) : comment;
+  if (note) tail.push(`comment = ${string(note)}`);
   const text = createTable(title, { rows: parts, list, options: tail }).trimEnd();
   validateQuery(text, { readOnly: false, sqlMode: [] });
-  return { text, generated, counter };
+  return { text, generated, counter, structure };
 }
 
 module.exports = { mysqlCopy, changed };

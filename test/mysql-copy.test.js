@@ -82,6 +82,50 @@ test('long names stay within the server limit on subsequent collisions', () => {
   assert.match(plan(['valid_price', to.table, 'x'.repeat(62) + '_2']).text, /constraint x{62}_3\n/u);
 });
 
+test('Edit Structure shows the mapped definition and accepts only names and plain comments', () => {
+  const { to, plan } = shelf();
+  to.columns[2].name = 'amount';
+  const before = plan(['valid_price']);
+  assert.equal(before.structure.table.comment, 'Small shelf');
+  assert.equal(before.structure.columns[1].comment, 'Book title');
+  assert.equal(before.structure.columns[2].name, 'amount');
+  assert.equal(before.structure.keys[0].name, 'PRIMARY');
+  assert.equal(before.structure.indexes[0].name, 'by_title');
+  assert.equal(before.structure.checks[0].name, 'shelf_2_valid_price');
+  assert.match(before.structure.checks[0].predicate, /`amount` > 0/u);
+  to.edits = [
+    { kind: 'table', original: 'shelf', comment: "Reader's edition" },
+    { kind: 'columns', original: 'price', comment: "Sale; 'quoted' /* note */" },
+    { kind: 'indexes', original: 'by_title', name: 'book`name' },
+    { kind: 'checks', original: 'valid_price', name: 'positive amount' }
+  ];
+  const after = plan(['valid_price']);
+  assert.match(after.text, /comment = 'Reader''s edition'/u);
+  assert.match(after.text, /comment 'Sale; ''quoted'' \/\* note \*\/'/u);
+  assert.match(after.text, /index `book``name` \(title\)/u);
+  assert.match(after.text, /constraint `positive amount`\n +check \(\(`amount` > 0\)\)/u);
+  assert.equal(after.structure.checks[0].original, 'valid_price');
+  assert.equal(after.structure.checks[0].name, 'positive amount');
+  assert.equal(after.structure.columns[2].comment, to.edits[1].comment);
+  delete to.edits;
+  assert.deepEqual(plan(['valid_price']), before);
+});
+
+test('Edit Structure rejects unknown, invalid or conflicting changes', () => {
+  const { to, plan } = shelf();
+  const check = { kind: 'checks', original: 'valid_price', name: 'amount_positive' };
+  for (const edits of [
+    {}, [null], [check, check], [{ ...check, name: '' }], [{ ...check, name: 'x'.repeat(65) }],
+    [{ ...check, name: 'TAKEN' }], [{ ...check, kind: 'foreignKeys' }], [{ ...check, original: 'old' }],
+    [{ ...check, predicate: 'true' }], [{ kind: 'keys', original: 'PRIMARY', name: 'new_pk' }],
+    [{ kind: 'table', original: 'shelf', comment: '\0' }], [{ kind: 'columns', original: 'price', comment: 'a'.repeat(1025) }],
+    [{ kind: 'indexes', original: 'by_title', name: 'primary' }]
+  ]) {
+    to.edits = edits;
+    assert.throws(() => plan(['taken']), /Edit Structure|already in use|mapping changed/u);
+  }
+});
+
 test('a server may spell out the character set but may not change the column collation', () => {
   const { definition, plan } = shelf();
   const original = plan();

@@ -144,7 +144,7 @@ for (const engine of ['mariadb', 'mysql']) {
             }
             assert.doesNotMatch(preview.text, /trigger|shelf_price/iu);
           }
-          await after?.(pair);
+          await after?.(pair, () => ask('statement', pair), preview.structure);
           return { list: [pair] };
         };
         return transfer.importData({ from: [from] });
@@ -157,6 +157,48 @@ for (const engine of ['mariadb', 'mysql']) {
       await assert.rejects(connection.query('insert into tr_archive(box_id) values(99)'), /foreign key/iu);
       const [[, actual]] = (await query('show create table tr_archive')).rows;
       for (const text of ['Book title', 'Small shelf', 'by_title', 'title prefix', 'tr_archive_valid_price', 'tr_archive_shelf_box']) assert.ok(actual.includes(text));
+      const reviewEdits = async (pair, refresh, model) => {
+        assert.equal(model.table.comment, 'Small shelf');
+        assert.equal(model.columns[2].name, 'cost');
+        assert.equal(model.checks[0].original, 'valid_price');
+        assert.match(model.checks[0].predicate, /`cost`/u);
+        assert.equal(model.foreignKeys[0].original, 'shelf_box');
+        assert.equal(model.keys[0].name, 'PRIMARY');
+        const name = pair.to.table;
+        pair.to.edits = [
+          { kind: 'table', original: 'tr_shelf', comment: "Reader's copy" },
+          { kind: 'columns', original: 'price', comment: 'Price; final' },
+          { kind: 'checks', original: 'valid_price', name: 'valid_price' },
+          { kind: 'foreignKeys', original: 'shelf_box', name: name + '_box' },
+          { kind: 'indexes', original: 'by_title', name: 'by_book' }
+        ];
+        assert.match((await refresh()).error, /already in use/u);
+        pair.to.edits[2].name = name + '_cost';
+        const updated = await refresh();
+        assert.equal(updated.error, undefined);
+        assert.equal(updated.structure.checks[0].name, name + '_cost');
+        assert.equal(updated.structure.columns[2].comment, 'Price; final');
+        assert.match(updated.text, /index by_book/u);
+        assert.match(updated.text, /comment = 'Reader''s copy'/u);
+      };
+      assert.deepEqual(await structure('tr_review', reviewEdits), { state: 'applied', rows: 2, failed: 0 }, told.at(-1));
+      const [[, edited]] = (await query('show create table tr_review')).rows;
+      for (const text of ["Reader''s copy", 'Price; final', 'by_book', 'tr_review_cost', 'tr_review_box']) assert.ok(edited.includes(text), text);
+      assert.deepEqual((await query('select title,cost,twice from tr_review order by id')).rows, [['Blue', 2, 4], ['Green', 5, 10]]);
+      await assert.rejects(connection.query('insert into tr_review(cost) values(-1)'), /tr_review_cost/u);
+      await assert.rejects(connection.query('insert into tr_review(box_id) values(99)'), /tr_review_box/u);
+      assert.deepEqual(await structure('tr_unseen', async (...args) => {
+        await reviewEdits(...args);
+        args[0].to.edits[2].name = 'unseen';
+      }), { state: 'failed' });
+      assert.match(told.at(-1), /definition or mapping changed/iu);
+      assert.deepEqual(await structure('tr_covered', async (...args) => {
+        await reviewEdits(...args);
+        await connection.query("alter table tr_shelf comment 'changed under draft'");
+      }), { state: 'failed' });
+      assert.match(told.at(-1), /definition or mapping changed/iu);
+      await connection.query("alter table tr_shelf comment 'Small shelf'");
+      assert.deepEqual((await query("select TABLE_NAME from information_schema.tables where table_schema=database() and table_name in ('tr_unseen','tr_covered')")).rows, []);
       assert.deepEqual(await structure('tr_remap', pair => { pair.to.columns[0].name = 'other_id'; }), { state: 'failed' });
       assert.match(told.at(-1), /mapping changed/iu);
       assert.deepEqual(await structure('tr_old', () => connection.query("alter table tr_shelf comment 'changed'")), { state: 'failed' });

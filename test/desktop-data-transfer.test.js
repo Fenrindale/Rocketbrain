@@ -120,6 +120,94 @@ test('Copy Table maps the columns and makes the table', { skip: runtime.skip }, 
   assert.equal(await page.locator('.rb-dialog').count(), 0);
 });
 
+test('Edit Structure opens under the mappings, edits the copied names and rejects stale DDL', { skip: runtime.skip }, async t => {
+  const { page, dialog, row, field, button, transfer, until } = await open(t);
+  const { mysqlCopy } = require('../src/db/mysql-copy');
+  const answer = transfer.answer, calls = [];
+  const columns = [{ name: 'id', type: 'int', generated: false, notNull: true }, { name: 'price', type: 'int', generated: false, notNull: false }];
+  const sql = "CREATE TABLE `box` (`id` int NOT NULL, `price` int DEFAULT '3', PRIMARY KEY (`id`), KEY `by_price` (`price`), " +
+    "CONSTRAINT `valid_price` CHECK ((`price` > 0))) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Books'";
+  const old = Promise.withResolvers();
+  let started = false;
+  transfer.answer = async request => {
+    const { action, to, from } = request;
+    if (action === 'read') return { columns, rows: [['1', '3']], keys: true };
+    if (action === 'target') return { tables: ['box'], table: 'box_2', existing: false, columns };
+    if (action !== 'statement') return answer(request);
+    calls.push(to);
+    if (from.dataOnly) return { text: 'create table box_2 (id int, price int)' };
+    try {
+      const { text, structure } = mysqlCopy({ sql, dialect: 'mysql', columns, collation: 'utf8mb4_bin' }, from, to, ['valid_price']);
+      if (to.edits?.some(e => e.name === 'delayed')) { started = true; await old.promise; }
+      return { text, structure };
+    } catch (error) { return { error: error.message }; }
+  };
+  const done = transfer.importData({ from: [{ kind: 'table', name: 'box', schema: 'main', source: 'shop', dataOnly: false }],
+    to: { source: 'shop', schema: 'main' } });
+  const ddl = field('DDL Preview'), edit = button('Edit Structure');
+  await until(() => edit.isEnabled(), true);
+  await edit.click();
+  await until(() => field('Name').inputValue(), 'box_2');
+  assert.ok(await field('Name').evaluate(el => el === document.activeElement));
+  assert.equal(await field('Comment').inputValue(), 'Books');
+  assert.equal(await field('Engine').isEditable(), false);
+  assert.equal(await dialog.getByRole('tab', { name: 'Data Preview' }).count(), 0);
+  assert.equal(await dialog.getByRole('tab', { name: 'DDL Preview' }).getAttribute('aria-selected'), 'true');
+  assert.equal(await dialog.locator('.rb-te-left .rb-gitw-row', { hasText: 'PRIMARY' }).count(), 2);
+  await field('Name').fill('box');
+  assert.ok(await button('OK').isDisabled());
+  assert.equal(await ddl.inputValue(), '');
+  await field('Name').fill('box_3');
+  await until(async () => (await ddl.inputValue()).includes('create table main.box_3'), true);
+  await field('Comment').fill("Reader's copy");
+  await until(async () => (await ddl.inputValue()).includes("Reader''s copy"), true);
+  await row('box_3_valid_price').click();
+  assert.match(await field('Predicate').inputValue(), /`price` > 0/u);
+  assert.equal(await field('Predicate').isEditable(), false);
+  await field('Name').fill('valid_price');
+  await dialog.getByText(/already in use/u).waitFor({ timeout: 4000 });
+  assert.ok(await button('OK').isDisabled());
+  assert.equal(await ddl.inputValue(), '');
+  await field('Name').fill('delayed');
+  await until(async () => started, true);
+  await field('Name').fill('book_price');
+  await until(() => button('OK').isEnabled(), true);
+  old.resolve();
+  await until(async () => (await ddl.inputValue()).includes('constraint book_price'), true);
+  assert.ok(await row('book_price').isVisible());
+  await row('by_price').click();
+  await field('Name').fill('by_cost');
+  await until(async () => (await ddl.inputValue()).includes('index by_cost (price)'), true);
+  await button('Back').click();
+  assert.equal(await field('Name').inputValue(), 'book_price');
+  await row(/^priceint/u).click({ timeout: 4000 });
+  await field('Name').fill('amount');
+  await until(async () => (await ddl.inputValue()).includes('`amount` > 0'), true);
+  await field('Comment').fill('Amount paid');
+  await until(async () => (await ddl.inputValue()).includes("comment 'Amount paid'"), true);
+  await row('to:').click();
+  assert.equal(await field('Table').inputValue(), 'box_3');
+  assert.equal(await field('to: Column 2').inputValue(), 'amount');
+  await field('to: Column 2').fill('cost');
+  await until(async () => (await ddl.inputValue()).includes('`cost` > 0'), true);
+  assert.deepEqual(calls.at(-1).edits, [
+    { kind: 'table', original: 'box', comment: "Reader's copy" },
+    { kind: 'checks', original: 'valid_price', name: 'book_price' },
+    { kind: 'indexes', original: 'by_price', name: 'by_cost' },
+    { kind: 'columns', original: 'price', comment: 'Amount paid' }
+  ]);
+  await row('from:').click();
+  await field('Data Only').check();
+  await until(() => button('OK').isEnabled(), true);
+  assert.equal(await row('book_price').count(), 0);
+  assert.equal(calls.at(-1).edits, undefined);
+  await row('to:').click();
+  assert.ok(await edit.isDisabled());
+  await page.keyboard.press('Escape');
+  await page.locator('.rb-gitd-message').getByRole('button', { name: 'OK', exact: true }).click({ timeout: 4000 });
+  assert.deepEqual(await done, { state: 'cancelled' });
+});
+
 test('JDBC Import chooses source, database and schema and waits for the new target before enabling OK', { skip: runtime.skip }, async t => {
   const { page, dialog, field, button, transfer, until } = await open(t);
   const answer = transfer.answer;
