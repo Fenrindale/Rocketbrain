@@ -14,7 +14,7 @@ const { browserRuntime } = require('./helpers/browser-runtime');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const part = (file, mark) => new RegExp(`^// BEGIN ROCKETBRAIN ${mark}\\r?\\n([\\s\\S]+?)^// END ROCKETBRAIN ${mark}`, 'm')
   .exec(fs.readFileSync(path.join(__dirname, '..', 'desktop', 'workbench', file), 'utf8'))[1];
-const code = [['rocketbrainFileStatusColorsPage.ts', 'FILE STATUS COLORS PAGE'], ['rocketbrainColorSchemeData.ts', 'COLOR SCHEME DATA'],
+const code = [['rocketbrainFontPage.ts', 'FONT PAGE'], ['rocketbrainFileStatusColorsPage.ts', 'FILE STATUS COLORS PAGE'], ['rocketbrainColorSchemeData.ts', 'COLOR SCHEME DATA'],
   ['rocketbrainColorSchemeSamples.ts', 'COLOR SCHEME SAMPLES'], ['rocketbrainColorSchemePages.ts', 'COLOR SCHEME PAGES']]
   .map(([file, mark]) => transformSync(part(file, mark).replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code).join('\n');
 const page = new Function(`${code}

@@ -1,0 +1,9 @@
+{
+  "upstream": "https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip",
+  "reason": "The desktop app brings four web fonts of this archive along (desktop/bundled-font.cjs). They are unchanged. The license text is its OFL.txt without the blanks at the end of some lines.",
+  "name": "JetBrains Mono",
+  "version": "2.304",
+  "license": "OFL-1.1",
+  "archiveSha256": "6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf",
+  "sha256": "60d55f23c6ce05a81099a762cb67ca2c9b6ea251c7912720998b4c89ebfd4faa"
+}

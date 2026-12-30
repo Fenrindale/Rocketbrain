@@ -11,15 +11,16 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 
-const requests = []; let starts = 0, ends = 0;
-children.execFile = (_file, _args, _options, done) => { setImmediate(done, null, '', ''); };
-children.spawn = () => {
-  starts++; const child = new EventEmitter(), stream = () => Object.assign(new EventEmitter(), { setEncoding() { return this; } }); Object.assign(child, { stdout: stream(), stderr: stream(), stdin: Object.assign(new EventEmitter(), { write(text) { requests.push(text); const number = /^offer\t(\d+)/u.exec(text)?.[1]; setImmediate(() => child.stdout.emit('data', number ? `offers\t${number}\noffered\n` : 'part\nend\n')); } }), kill() { ends++; } }); return child;
+const requests = [], agents = []; let starts = 0, ends = 0;
+children.execFile = (_file, args, _options, done) => { fs.writeFileSync(path.join(args[args.indexOf('-d') + 1], 'Inspector.class'), ''); setImmediate(done, null, '', ''); };
+children.spawn = (_file, args) => {
+  starts++; agents.push(args.filter(arg => arg.startsWith('-javaagent:'))); const child = new EventEmitter(), stream = () => Object.assign(new EventEmitter(), { setEncoding() { return this; } }); Object.assign(child, { stdout: stream(), stderr: stream(), stdin: Object.assign(new EventEmitter(), { write(text) { requests.push(text); const number = /^offer\t(\d+)/u.exec(text)?.[1]; setImmediate(() => child.stdout.emit('data', number ? `offers\t${number}\noffered\n` : 'part\nend\n')); } }), kill() { ends++; } }); return child;
 };
 const { LiveInspector } = require('../src/inspections/java-inspector');
+const { lombokJar, sha256, temporary, write } = require('./helpers/lombok-fixture');
 
-function inspector(t, more) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-asked-')), engine = { javaHome: path.join(root, 'jdk'), serverPath: path.join(root, 'server') }; fs.mkdirSync(engine.javaHome); fs.mkdirSync(path.join(engine.serverPath, 'plugins'), { recursive: true });
+function inspector(t, { lombok, ...more } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-asked-')), engine = { javaHome: path.join(root, 'jdk'), serverPath: path.join(root, 'server'), ...lombok && { lombok } }; fs.mkdirSync(engine.javaHome); fs.mkdirSync(path.join(engine.serverPath, 'plugins'), { recursive: true });
   fs.writeFileSync(path.join(engine.javaHome, 'release'), 'JAVA_VERSION="25"\n'); fs.writeFileSync(path.join(engine.serverPath, 'plugins', 'org.eclipse.jdt.core_1.jar'), ''); requests.length = 0; const live = new LiveInspector({ engine, storage: path.join(root, 'made'), ...more }); t.after(() => { live.dispose(); fs.rmSync(root, { recursive: true, force: true }); }); return live;
 }
 const at = name => path.resolve('/work/shop', name), moduleOf = name => ({ level: 21, sources: [at(`${name}/src`)], classpath: [at(`lib/${name}.jar`)], roots: [at(`${name}/src`)] }), lines = (text, what) => text.split('\n').filter(line => line.startsWith(`${what}\t`)).map(line => line.slice(what.length + 1));
@@ -49,4 +50,18 @@ test('the process stays while the bulb asks about the caret, and ends when nobod
   for (let stop = 0; stop < 8; stop++) { await pause(100); await live.offers(source, 5); }
   assert.deepEqual([starts, ends], before, 'the caret has moved for twice that time');
   await pause(700); assert.deepEqual([starts, ends], [before[0], before[1] + 1]);
+});
+
+test('a project that uses Lombok is inspected with the Lombok of the Java engine, whatever version it has itself', async t => {
+  const root = temporary(t), own = lombokJar('1.18.90'), sum = sha256(own), copies = path.join(root, 'home'), bundled = { path: path.join(root, 'engine', 'lombok-1.18.90.jar'), version: '1.18.90', sha256: sum };
+  write(root, { 'engine/lombok-1.18.90.jar': own, 'a/lombok-1.18.28.jar': 'old', 'b/lombok-1.18.36.jar': 'another', 'named/mine.jar': lombokJar('1.18.80') }); agents.length = 0;
+  const using = name => ({ ...moduleOf('one'), classpath: [path.join(root, name)] }), ask = (live, module) => live.inspect({ path: at('one/src/A.java'), text: 'class A {}', checks: [], modules: [module] }), jar = ([argument]) => /^-javaagent:(.+)=ECJ$/u.exec(argument)[1];
+  const live = inspector(t, { lombok: { override: undefined, bundled, places: [copies] } }); await ask(live, using('a/lombok-1.18.28.jar')); await ask(live, using('b/lombok-1.18.36.jar'));
+  assert.equal(agents.length, 1, 'one process for both projects'); assert.deepEqual([path.dirname(jar(agents[0])), sha256(fs.readFileSync(jar(agents[0])))], [fs.realpathSync.native(copies), sum], 'a copy, so that an update can replace the one of the app');
+  // A project without Lombok gets a process without it.
+  await ask(live, moduleOf('one')); assert.deepEqual(agents[1], []);
+  // The jar of the settings goes first.
+  await ask(inspector(t, { lombok: { override: path.join(root, 'named', 'mine.jar'), bundled, places: [copies] } }), using('a/lombok-1.18.28.jar')); assert.match(jar(agents[2]), /lombok-agent-1\.18\.80-/u);
+  // An engine without Lombok leaves the one of the project, one process for each.
+  const plain = inspector(t); await ask(plain, using('a/lombok-1.18.28.jar')); await ask(plain, using('b/lombok-1.18.36.jar')); assert.deepEqual(agents.slice(3).map(jar).map(file => path.basename(file)), ['lombok-1.18.28.jar', 'lombok-1.18.36.jar']);
 });

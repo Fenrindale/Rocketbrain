@@ -75,6 +75,10 @@ function writeRuntimeNotices() {
     blocks.push('='.repeat(78), `${info.name}@${info.version}`, `Declared license: ${typeof info.license === 'string' ? info.license : JSON.stringify(info.license)}`, '');
     for (const file of files) blocks.push(`--- ${file} ---`, fs.readFileSync(path.join(folder, file), 'utf8').trimEnd(), '');
   }
+  // The desktop app brings this font along (desktop/bundled-font.cjs). It isn't a package of npm.
+  const font = fs.readFileSync(path.join(root, 'third-party/licenses/JetBrainsMono-2.304-OFL.txt'), 'utf8');
+  if (crypto.createHash('sha256').update(font).digest('hex') !== '60d55f23c6ce05a81099a762cb67ca2c9b6ea251c7912720998b4c89ebfd4faa') throw new Error('The pinned license of JetBrains Mono changed.');
+  blocks.push('='.repeat(78), 'JetBrains Mono 2.304', 'Declared license: OFL-1.1', '', '--- OFL.txt ---', font.trimEnd(), '');
   fs.writeFileSync(path.join(root, 'THIRD-PARTY-LICENSES.txt'), `${blocks.join('\n')}\n`, 'utf8');
   console.log(`Collected license texts for ${packages.length} runtime dependency packages.`);
 }

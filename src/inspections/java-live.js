@@ -4,13 +4,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { hearDisk } = require('../disk-events');
 const { createSourceScopes, key, same, unique } = require('../java/source-scope');
-const { bundledEngine } = require('../java/bundled-engine');
 const { changed, smallChange } = require('../java/introduce');
 const { contained } = require('../project-files');
 const { problemTable } = require('./checks');
 const { chosenOptions, engineOptions } = require('./inspections-vscode');
 const { InspectedFile, fixEdits, stateIn, suppressEdit, suppressPlaces, suppressStatement, waysOf } = require('./inspection-run');
-const { LiveInspector, Superseded, compiledWith } = require('./java-inspector');
+const { LiveInspector, Superseded, compiledWith, inspectorEngine } = require('./java-inspector');
 const { inspections: catalog } = require('./profile');
 const { FACTS: IMPORT_FACTS } = require('../java/optimize-imports-vscode');
 const { SQL_CHECKS } = require('./sql-checks');
@@ -39,7 +38,7 @@ function checksOf({ tools }) {
  * quiet: how long nothing more happens to the project before the shown files are inspected again; settled: when the Java engine has surely
  * taken over what a file of a module says.
  */
-function registerLiveInspections(context, vscode, { java, inspections, output, engine = bundledEngine, delay = 300, quiet = 1000, settled = 5000, create = options => new LiveInspector(options) }) {
+function registerLiveInspections(context, vscode, { java, inspections, output, engine = inspectorEngine, delay = 300, quiet = 1000, settled = 5000, create = options => new LiveInspector(options) }) {
   const subscriptions = [], rows = new Map(catalog('java').map(row => [row.id, row])), found = new Map(), timers = new Map(), running = new Map(), taken = new Set();
   const names = Object.entries(problemTable()).filter(([code]) => code.startsWith('java:')).map(([code, id]) => [code.slice(5), id]);
   const execute = (...args) => vscode.commands.executeCommand(...args), note = error => output?.appendLine?.(`Live inspections: ${error.message}`);
@@ -49,7 +48,7 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
 
   const address = document => document.uri.toString(), isWanted = document => document.languageId === 'java' && document.uri.scheme === 'file' && !document.isClosed && inspections.mode() === 'java' && vscode.workspace.isTrusted !== false;
   const shown = () => [...new Set((vscode.window.visibleTextEditors ?? []).map(editor => editor.document).filter(isWanted))];
-  const live = () => inspector ??= create({ engine: engine(), storage, onReady: () => { clearTimeout(waits.get('look')); for (const document of shown()) later(document, 0); } });
+  const live = () => inspector ??= create({ engine: engine(vscode, storage), storage, onReady: () => { clearTimeout(waits.get('look')); for (const document of shown()) later(document, 0); } });
 
   // What the project is gets read when somebody asks for the first time, and again only once something tells that it is another one: a text
   // that is typed reads nothing but itself. isOld: the engine has to say anew what its projects are. round counts what happened around the

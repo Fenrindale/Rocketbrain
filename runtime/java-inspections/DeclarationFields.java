@@ -22,10 +22,10 @@ final class DeclarationFields {
     for (Object member : members) if (member instanceof FieldDeclaration n && !own.isInterface() && !own.isAnnotation()) for (Object item : n.fragments()) {
       VariableDeclarationFragment f = (VariableDeclarationFragment) item; IVariableBinding v = f.resolveBinding(); if (v == null || r.isMade(f)) continue; int modifiers = v.getModifiers(); boolean isPrivate = Modifier.isPrivate(modifiers);
       if (!Modifier.isFinal(modifiers) && (isPrivate || isHidden || isEnum) && r.on("FieldMayBeFinal", "NonFinalFieldInEnum")) {
-        boolean isSet = canBeFinal(members, f, v, uses(v)); if (isSet && (isPrivate || isHidden)) edits.makeFinal(r.add("FieldMayBeFinal", f.getName(), "The field '" + v.getName() + "' may be 'final'"), n, f);
+        boolean isSet = !LombokUses.isWritten(v, f.getInitializer() != null) && canBeFinal(members, f, v, uses(v)); if (isSet && (isPrivate || isHidden)) edits.makeFinal(r.add("FieldMayBeFinal", f.getName(), "The field '" + v.getName() + "' may be 'final'"), n, f);
         if (isEnum && isSet && isNear(v)) edits.makeFinal(r.add("NonFinalFieldInEnum", f.getName(), loose(v.getName(), own.getName())), n, f); else if (isEnum && !isSet && r.on("NonFinalFieldInEnum.!onlyWarnWhenQuickFix")) r.add("NonFinalFieldInEnum", f.getName(), "The field '" + v.getName() + "' of the enum '" + own.getName() + "' can change");
       }
-      if (isPrivate && !Modifier.isVolatile(modifiers) && !(Modifier.isStatic(modifiers) && Modifier.isFinal(modifiers)) && r.on("FieldCanBeLocal")) local(n, f, v);
+      if (isPrivate && !Modifier.isVolatile(modifiers) && !(Modifier.isStatic(modifiers) && Modifier.isFinal(modifiers)) && r.on("FieldCanBeLocal") && !LombokUses.isRead(v, f.getInitializer() != null)) local(n, f, v);
     }
   }
 

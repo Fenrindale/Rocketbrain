@@ -27,7 +27,7 @@ test('a text field keeps the keys that the browser does itself, and every other 
 });
 
 test('the frame is changed only where the pinned text has the places once, and the build writes it', () => {
-  const page = "<meta content=\"script-src 'sha256-OLD='\"><script async type=\"module\">\n\t\tconst handleInnerKeydown = (e) => {\n\t\t};\n\t\t/**\n\t\t * @param {'did-keydown' | 'did-keyup'} channel\n\t\t */\n" + `${scrollBars.map(([before]) => before).join('')}</script>`;
+  const page = "<meta content=\"script-src 'sha256-OLD='\"><script async type=\"module\">\n\t\tconst handleInnerKeydown = (e) => {\n\t\t};\n\t\t\t\t\t\tcontentDocument.open();\n\t\t/**\n\t\t * @param {'did-keydown' | 'did-keyup'} channel\n\t\t */\n" + `${scrollBars.map(([before]) => before).join('')}</script>`;
   const pinned = page.replace("'sha256-OLD='", () => scriptHash(page)), patched = patchText(pinned);
   assert.ok(patched.includes(`content="script-src ${scriptHash(patched)}"`), 'the page allows its changed script'); assert.notEqual(scriptHash(patched), scriptHash(pinned));
   assert.throws(() => patchText(page), /missing or repeated/u, 'a hash that is not that of the script'); assert.throws(() => patchText(patched.replaceAll('rocketbrainFieldKey(e)', '').replace('handleInnerKeydown', 'other')), /missing or repeated/u);
@@ -35,6 +35,21 @@ test('the frame is changed only where the pinned text has the places once, and t
   const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
   assert.ok(read('scripts/source-patch-manifest.cjs').includes(`'${sourcePath}'`));
   assert.match(read('desktop/patch-workbench.cjs'), /webviewFramePatched = patchWebviewFrameSource\([\s\S]+fs\.writeFileSync\(webviewFrameFile, webviewFramePatched\);/u);
+});
+
+test('a page has the editor font that the app brings along before its first script runs, though it may fetch nothing', real, async t => {
+  const { openWebview } = require('./helpers/webview-frame');
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+  // Twenty letters at 100 px: this font has 60 for each of them. In a page without it the next family of the list has another width.
+  const html = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"></head><body>
+    <span id="plain" style="font:100px 'JetBrains Mono',serif">iiiiiiiiiiWWWWWWWWWW</span><b id="bold" style="font:700 100px 'JetBrains Mono',serif">iiiiiiiiiiWWWWWWWWWW</b>
+    <script>const pen = document.createElement('canvas').getContext('2d'); pen.font = "100px 'JetBrains Mono', serif"; window.first = [pen.measureText('iiiiiiiiiiWWWWWWWWWW').width, document.getElementById('plain').getBoundingClientRect().width];</script></body></html>`;
+  const widths = view => view.frame.evaluate(() => [...window.first, ...['plain', 'bold'].map(id => document.getElementById(id).getBoundingClientRect().width)].map(Math.round));
+  const view = await openWebview(browser, checkout, html); assert.deepEqual(await widths(view), [1200, 1200, 1200, 1200]);
+  assert.deepEqual(await view.frame.evaluate(() => [...document.fonts].map(face => [face.family, face.weight, face.style, face.status])), [['JetBrains Mono', '400', 'normal', 'loaded'], ['JetBrains Mono', '700', 'normal', 'loaded']]);
+  // The next content is another document in the same frame.
+  await view.page.evaluate(html => window.again(html), html.replace('id="plain"', 'id="plain" title="again"')); const later = await view.settled('[title=again]'); assert.deepEqual(await widths({ frame: later }), [1200, 1200, 1200, 1200]);
+  assert.deepEqual(view.errors, []);
 });
 
 const FIELDS = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'"></head><body>

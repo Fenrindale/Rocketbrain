@@ -13,8 +13,8 @@ const classes = element => typeof element.className === 'string' ? element.class
 const open = async ({ mode = 'datagrip', values = new Map(), options = { page: 'editor-font' } } = {}) => {
   // Values made inside the workbench context have that context's objects, so writes are kept as plain JSON.
   const writes = [];
-  const defaults = new Map([['editor.fontFamily', "Consolas, 'Courier New', monospace"], ['editor.fontSize', 14],
-    ['editor.lineHeight', 0], ['editor.fontLigatures', false], ['editor.fontWeight', 'normal'], ['editor.wordWrap', 'off']]);
+  const defaults = new Map([['editor.fontFamily', "'JetBrains Mono', monospace"], ['editor.fontSize', 13],
+    ['editor.lineHeight', 1.6923], ['editor.fontLigatures', false], ['editor.fontWeight', 'normal'], ['editor.wordWrap', 'off']]);
   const configurationService = {
     keys: () => ({ default: [...defaults.keys()] }),
     inspect: key => ({ defaultValue: defaults.get(key), userValue: values.get(key) }),
@@ -39,15 +39,16 @@ const open = async ({ mode = 'datagrip', values = new Map(), options = { page: '
   const flush = () => new Promise(resolve => setImmediate(resolve));
   return { workbench, writes, values, all, byClass, one, button, labelled, change, type, toggle, active, flush };
 };
+const consolas = () => new Map([['editor.fontFamily', "Consolas, 'Courier New', monospace"]]);
 const optionTexts = select => descendants(select).filter(element => element.tag === 'option').map(option => option.textContent);
 
 test('Editor > Font shows the font, size, line height, ligatures, the Reader mode note and a closed Typography Settings', async () => {
   const view = await open();
   await view.flush();
   assert.equal(view.one('rb-settings-heading').textContent, 'Editor › Font');
-  assert.equal(view.labelled('Font:').value, 'Consolas');
-  assert.equal(view.labelled('Size:').value, '14.0');
-  assert.equal(view.labelled('Line height:').value, '1.35', 'the editor default line height is 1.35 times the font size');
+  assert.equal(view.labelled('Font:').value, 'JetBrains Mono');
+  assert.equal(view.labelled('Size:').value, '13.0');
+  assert.equal(view.labelled('Line height:').value, '1.2', 'a factor of the 18 pixels that a line of the font has by itself');
   const ligatures = view.byClass('rb-font-ligatures')[0];
   assert.equal(descendants(ligatures).find(element => element.tag === 'input').checked, false);
   assert.equal(descendants(ligatures).find(element => element.tag === 'span' && element.textContent).textContent, 'Enable ligatures');
@@ -61,19 +62,19 @@ test('Editor > Font shows the font, size, line height, ligatures, the Reader mod
   assert.equal(view.byClass('rb-font-typography-body').length, 0);
   const sample = view.one('rb-font-sample');
   assert.equal(sample.contentEditable, 'plaintext-only');
-  assert.equal(sample.style.fontFamily, "Consolas, 'Courier New', monospace");
-  assert.equal(sample.style.fontSize, '14px');
-  assert.equal(sample.style.lineHeight, '19px');
+  assert.equal(sample.style.fontFamily, "'JetBrains Mono', monospace");
+  assert.equal(sample.style.fontSize, '13px');
+  assert.equal(sample.style.lineHeight, '22px');
   assert.ok(sample.children.some(line => line.children.some(run => run.tag === 'b' && run.textContent === 'Bold:')));
   assert.equal(view.one('rb-font-preview-note').textContent, 'Type here to try the font');
   const tree = view.byClass('rb-settings-page');
   assert.equal(tree.find(row => row.attributes.get('aria-label') === 'Editor > Font').attributes.get('aria-selected'), 'true');
-  assert.equal(optionTexts(view.labelled('Font:')).includes('Consolas'), true);
+  assert.deepEqual(optionTexts(view.labelled('Font:')), ['JetBrains Mono'], 'the font that comes along is there on every computer');
 });
 
 test('picking fonts with the keyboard keeps the fallback fonts, also after passing one of them', async () => {
   // Installed 0.245.0: going down the list through Courier New dropped it from the fallback fonts.
-  const view = await open();
+  const view = await open({ values: consolas() });
   view.change(view.labelled('Font:'), 'Courier New');
   view.change(view.labelled('Font:'), 'Cascadia Mono');
   view.button('Apply').click(); await view.flush();
@@ -81,18 +82,36 @@ test('picking fonts with the keyboard keeps the fallback fonts, also after passi
 });
 
 test('the font, size, line height and ligatures stage editor settings and Apply writes them', async () => {
-  const view = await open();
+  const view = await open({ values: consolas() });
   view.change(view.labelled('Font:'), 'Cascadia Mono');
-  view.type(view.labelled('Size:'), '13');
-  view.type(view.labelled('Line height:'), '1.2');
+  view.type(view.labelled('Size:'), '14');
+  view.type(view.labelled('Line height:'), '1.1');
   view.toggle(descendants(view.one('rb-font-ligatures')).find(element => element.tag === 'input'));
   assert.equal(view.one('rb-font-sample').style.fontFamily, "'Cascadia Mono', 'Courier New', monospace");
-  assert.equal(view.one('rb-font-sample').style.lineHeight, '16px');
+  assert.equal(view.one('rb-font-sample').style.lineHeight, '22px', '1.1 times the 20 pixels that a line has at 14');
   assert.deepEqual(view.writes, []);
   view.button('Apply').click();
   await view.flush();
-  assert.deepEqual(view.writes, [['editor.fontFamily', "'Cascadia Mono', 'Courier New', monospace", 2], ['editor.fontSize', 13, 2],
-    ['editor.lineHeight', 1.2, 2], ['editor.fontLigatures', true, 2]]);
+  assert.deepEqual(view.writes, [['editor.fontFamily', "'Cascadia Mono', 'Courier New', monospace", 2], ['editor.fontSize', 14, 2],
+    ['editor.lineHeight', 1.5714, 2], ['editor.fontLigatures', true, 2]]);
+});
+
+test('the line height stays the same factor when the size changes', async () => {
+  const view = await open();
+  view.type(view.labelled('Size:'), '20');
+  assert.deepEqual([view.labelled('Line height:').value, view.one('rb-font-sample').style.lineHeight], ['1.2', '33px']);
+  view.button('Apply').click(); await view.flush();
+  // 21 above the line and 6 below it make 27, and 1.2 times that are 33 pixels.
+  assert.deepEqual(view.writes, [['editor.fontSize', 20, 2], ['editor.lineHeight', 1.65, 2]]);
+});
+
+test('the font that comes along has its weights and variants without being installed, and no fallback font', async () => {
+  const view = await open({ options: { settingKey: 'editor.fontWeight' } }); await view.flush();
+  // Drawn once more, now that the installed fonts are known.
+  view.one('rb-font-typography').click(); view.one('rb-font-typography').click();
+  assert.deepEqual(optionTexts(view.labelled('Main weight:')), ['Regular', 'Bold']); assert.equal(view.labelled('Fallback font:').value, '');
+  const variants = view.byClass('rb-font-variant').map(label => descendants(label).find(element => element.tag === 'span').textContent);
+  assert.deepEqual([variants.length, ...variants.slice(0, 7)], [26, 'Stylistic Set 1', 'Stylistic Set 2', 'Stylistic Set 19', 'Stylistic Set 20', 'Slashed Zero', 'Case Sensitive Forms', 'Character Variant 1']);
 });
 
 test('a size or line height outside the original ranges is marked and not staged', async () => {
@@ -107,7 +126,7 @@ test('a size or line height outside the original ranges is marked and not staged
 });
 
 test('Typography Settings sets the main weight and the fallback font; Bold weight has no setting', async () => {
-  const view = await open();
+  const view = await open({ values: consolas() });
   view.one('rb-font-typography').click();
   assert.equal(view.one('rb-font-typography').attributes.get('aria-expanded'), 'true');
   assert.ok(view.active() === view.one('rb-font-typography'));

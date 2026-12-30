@@ -7,7 +7,7 @@ import { IFileService } from '../../platform/files/common/files.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { IThemeService } from '../../platform/theme/common/themeService.js';
 import { ITextFileService } from '../services/textfile/common/textfiles.js';
-import { fontFamilies, installedFonts } from './rocketbrainFontPage.js';
+import { fontFamilies, installedFonts, ownFont } from './rocketbrainFontPage.js';
 import { gitChoice, gitDialog, gitInput, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 
@@ -233,7 +233,7 @@ export async function printWith(accessor: ServicesAccessor, host: PrintWindowHos
 		}
 		if (!parts.length) return;
 		const document = host.dialogs.root.ownerDocument, frame = document.createElement('iframe'); frame.className = 'rb-print-frame'; frame.setAttribute('aria-hidden', 'true');
-		document.body.append(frame); fillPrintPages(frame.contentDocument!, parts, options);
+		document.body.append(frame); ownFont.addTo(frame.contentWindow as Window & typeof globalThis); fillPrintPages(frame.contentDocument!, parts, options);
 		frame.contentWindow!.addEventListener('afterprint', () => { document.defaultView!.setTimeout(() => frame.remove(), 1000); });
 		host.print(frame);
 	} catch (error) { host.fail(error); }

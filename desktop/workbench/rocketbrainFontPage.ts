@@ -37,12 +37,51 @@ export function withFallback(value: unknown, fallback: string | undefined): stri
 	return fontFamilyValue([font, ...(fallback && fallback !== font ? [fallback] : []), ...tail.filter(name => name !== fallback)]);
 }
 
-// Line height as the original shows it: a factor of the font size. Rocketbrain's editor takes a factor below 8, a height in
-// pixels from 8, and 0 for its own default of 1.35.
-export function lineHeightFactor(lineHeight: unknown, fontSize: unknown): number {
-	const height = Number(lineHeight) || 0, size = Number(fontSize) || 14;
-	const factor = height <= 0 ? 1.35 : height < 8 ? height : height / size;
-	return Math.round(factor * 100) / 100;
+// The font that comes with Rocketbrain (rocketbrainFonts.ts), so it is there on every computer: its weights, the features of its files that
+// this page offers, its height above and below the line as parts of the size, and how a window of its own gets it.
+export const ownFont = {
+	family: 'JetBrains Mono', styles: ['Regular', 'Bold', 'Italic', 'Bold Italic'], ascent: 1.02, descent: 0.3,
+	features: ['ss01', 'ss02', 'ss19', 'ss20', 'zero', 'case', 'cv01', 'cv02', 'cv03', 'cv04', 'cv05', 'cv06', 'cv07', 'cv08', 'cv09', 'cv10', 'cv11', 'cv12',
+		'cv14', 'cv15', 'cv16', 'cv17', 'cv18', 'cv19', 'cv20', 'cv99'],
+	addTo: (_window: Window & typeof globalThis): void => { },
+};
+
+// Line height as the original shows it: a factor of the height that a line of the font has by itself, which is its ascent and its descent,
+// each up to the next whole pixel. JetBrains Mono at 13 has 14 and 4, and 1.2 times 18 makes the lines of 22 pixels in
+// orig-idea/terminal-0219.png. The setting of the editor knows no font: it takes a factor of the font size below 8, pixels from 8, and 0
+// for 1.35 times the size.
+const fontShapes = new Map<string, { ascent: number; descent: number }>();
+const fontShape = (value: unknown) => {
+	const family = fontFamilyValue(fontFamilies(value)) || 'monospace';
+	let shape = fontShapes.get(family);
+	if (!shape) {
+		const pen = typeof document === 'undefined' ? null : (document.createElement('canvas') as HTMLCanvasElement).getContext?.('2d');
+		if (pen) pen.font = `1000px ${family}`;
+		const measured = pen?.measureText('x'), ascent = measured?.fontBoundingBoxAscent, descent = measured?.fontBoundingBoxDescent;
+		shape = ascent && descent ? { ascent: ascent / 1000, descent: descent / 1000 } : { ascent: ownFont.ascent, descent: ownFont.descent };
+		fontShapes.set(family, shape);
+	}
+	return shape;
+};
+const plainHeight = (fontSize: unknown, family: unknown): number => {
+	const size = Number(fontSize) || 13, { ascent, descent } = fontShape(family);
+	return Math.floor(ascent * size + 0.95) + Math.floor(descent * size + 0.95);
+};
+export function linePixels(lineHeight: unknown, fontSize: unknown): number {
+	const height = Number(lineHeight) || 0, size = Number(fontSize) || 13;
+	return Math.round(height <= 0 ? size * 1.35 : height < 8 ? height * size : height);
+}
+export function lineHeightFactor(lineHeight: unknown, fontSize: unknown, family: unknown): number {
+	const plain = plainHeight(fontSize, family), pixels = linePixels(lineHeight, fontSize);
+	// The shortest number that makes these pixels.
+	for (const steps of [10, 100]) {
+		const factor = Math.floor(pixels / plain * steps + 1e-9) / steps;
+		if (Math.ceil(plain * factor - 1e-9) === pixels) return factor;
+	}
+	return Math.round(pixels / plain * 100) / 100;
+}
+export function lineHeightValue(factor: number, fontSize: unknown, family: unknown): number {
+	return Math.round(Math.ceil(plainHeight(fontSize, family) * factor - 1e-9) / (Number(fontSize) || 13) * 10000) / 10000;
 }
 export const formatSize = (value: number): string => Number.isInteger(value) ? value.toFixed(1) : String(value);
 
@@ -105,17 +144,20 @@ const weightValue = (value: unknown): string => {
 	return text === '400' ? 'normal' : text === '700' ? 'bold' : text;
 };
 
-export interface LocalFont { family: string; style: string; blob(): Promise<Blob> }
+export interface LocalFont { family: string; style: string; features?: readonly string[]; blob?(): Promise<Blob> }
 export interface FontList { monospaced: string[]; proportional: string[]; fonts: LocalFont[] }
 let fontList: Promise<FontList> | undefined;
 // The installed fonts, with the monospaced ones apart as the original lists them. Code OSS lets the workbench read them.
 export function installedFonts(): Promise<FontList> {
 	return fontList ??= (async () => {
 		const query = (globalThis as any).queryLocalFonts as (() => Promise<LocalFont[]>) | undefined;
-		const fonts = query ? await query.call(globalThis).catch(() => [] as LocalFont[]) : [];
+		const installed = query ? await query.call(globalThis).catch(() => [] as LocalFont[]) : [];
+		const fonts: LocalFont[] = installed.some(font => font.family === ownFont.family) ? installed
+			: [...installed, ...ownFont.styles.map(style => ({ family: ownFont.family, style, features: ownFont.features }))];
 		const families = [...new Set(fonts.map(font => font.family))].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
-		const canvas = families.length ? document.createElement('canvas').getContext('2d') : null;
+		const canvas = installed.length ? document.createElement('canvas').getContext('2d') : null;
 		const monospaced = (family: string) => {
+			if (family === ownFont.family) return true;
 			if (!canvas) return false;
 			canvas.font = `20px "${family.replace(/"/g, '')}"`;
 			return Math.abs(canvas.measureText('iiiiiiiiii').width - canvas.measureText('WWWWWWWWWW').width) < 0.5;
@@ -167,28 +209,32 @@ export function createFontPage(host: any, ctx: FontContext) {
 		line.append(caption, control);
 		return line;
 	};
-	const number = (key: string, text: string, valid: (value: number) => boolean, write: (value: number) => unknown) => {
+	const number = (key: string, text: string, valid: (value: number) => boolean, write: (value: number) => unknown, then?: () => void) => {
 		const input = element('input', 'rb-settings-input rb-font-number'); input.type = 'text'; input.value = text;
 		input.addEventListener('input', () => {
 			const value = Number(input.value.trim());
 			const ok = input.value.trim() !== '' && Number.isFinite(value) && valid(value);
 			input.classList.toggle('rb-font-invalid', !ok);
-			if (ok) { ctx.stage(key, write(value)); styleSample(); }
+			if (ok) { ctx.stage(key, write(value)); then?.(); styleSample(); }
 		});
 		page.controls.set(key, input);
 		return input;
 	};
+	// The factor stays when the font or its size changes, and the height follows it. The editor does that by itself with 0.
+	let factor = 0;
+	const heightNow = () => lineHeightValue(factor, ctx.value('editor.fontSize'), ctx.value('editor.fontFamily'));
+	const keepFactor = () => { if (Number(ctx.value('editor.lineHeight')) && linePixels(heightNow(), ctx.value('editor.fontSize')) !== linePixels(ctx.value('editor.lineHeight'), ctx.value('editor.fontSize'))) ctx.stage('editor.lineHeight', heightNow()); };
 	let sample: HTMLElement | undefined;
 	let typographyToggle: HTMLButtonElement | undefined;
 	// The preview follows the staged values.
 	const styleSample = () => {
 		if (!sample) return;
 		const families = fontFamilies(ctx.value('editor.fontFamily'));
-		const size = Number(ctx.value('editor.fontSize')) || 14;
+		const size = Number(ctx.value('editor.fontSize')) || 13;
 		const features = fontFeatures(ctx.value('editor.fontLigatures'));
 		sample.style.fontFamily = fontFamilyValue(families.length ? families : ['monospace']);
 		sample.style.fontSize = `${size}px`;
-		sample.style.lineHeight = `${Math.round(size * lineHeightFactor(ctx.value('editor.lineHeight'), size))}px`;
+		sample.style.lineHeight = `${linePixels(ctx.value('editor.lineHeight'), size)}px`;
 		sample.style.fontWeight = weightValue(ctx.value('editor.fontWeight'));
 		sample.style.fontFeatureSettings = typeof ctx.value('editor.fontLigatures') === 'string'
 			? String(ctx.value('editor.fontLigatures')) : features.ligatures ? 'normal' : ligatureOff;
@@ -206,16 +252,16 @@ export function createFontPage(host: any, ctx: FontContext) {
 		const font = element('select', 'rb-clone-select rb-font-family');
 		options(font, families[0], false);
 		font.addEventListener('change', () => {
-			ctx.stage('editor.fontFamily', withFont(ctx.value('editor.fontFamily'), font.value));
+			ctx.stage('editor.fontFamily', withFont(ctx.value('editor.fontFamily'), font.value)); keepFactor();
 			variantsOf = undefined; styleSample();
 			refreshTypography?.();
 		});
 		page.controls.set('editor.fontFamily', font);
 		form.append(row('Font:', font, 'rb-font-first'));
-		const size = Number(ctx.value('editor.fontSize')) || 14;
-		const sizeInput = number('editor.fontSize', formatSize(size), value => value >= 6 && value <= 100, value => value);
-		const height = number('editor.lineHeight', formatSize(lineHeightFactor(ctx.value('editor.lineHeight'), size)),
-			value => value >= 0.6 && value <= 3, value => value);
+		const size = Number(ctx.value('editor.fontSize')) || 13;
+		factor = lineHeightFactor(ctx.value('editor.lineHeight'), size, ctx.value('editor.fontFamily'));
+		const sizeInput = number('editor.fontSize', formatSize(size), value => value >= 6 && value <= 100, value => value, keepFactor);
+		const height = number('editor.lineHeight', formatSize(factor), value => value >= 0.6 && value <= 3, value => { factor = value; return heightNow(); });
 		const sizes = row('Size:', sizeInput, 'rb-font-sizes');
 		const heightLabel = element('label', 'rb-font-label rb-font-height'); heightLabel.textContent = 'Line height:';
 		height.id = 'rb-font-line-height'; heightLabel.htmlFor = height.id;
@@ -332,7 +378,8 @@ export function createFontPage(host: any, ctx: FontContext) {
 			if (!family || !list) return;
 			const file = list.fonts.find(font => font.family === family && /^(regular|normal|book|roman)$/i.test(font.style))
 				?? list.fonts.find(font => font.family === family);
-			void file?.blob().then(blob => blob.arrayBuffer()).then(bytes => {
+			if (file?.features) { variantsOf = { family, tags: orderVariants(file.features) }; drawVariants(variantsOf.tags); return; }
+			void file?.blob?.().then(blob => blob.arrayBuffer()).then(bytes => {
 				variantsOf = { family, tags: orderVariants(openTypeFeatures(bytes)) };
 				if (section.isConnected && chosen() === family) drawVariants(variantsOf.tags);
 			}, () => undefined);

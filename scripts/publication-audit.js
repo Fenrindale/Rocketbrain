@@ -22,11 +22,18 @@ const reviewedGradleJars = new Map([
   ['test/fixtures/gradle-offline-mirror/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar',
     '66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9'],
 ]);
+// The editor font of the desktop app (desktop/bundled-font.cjs).
+const reviewedFonts = new Map([
+  ['desktop/fonts/JetBrainsMono-Regular.woff2', 'a9cb1cd82332b23a47e3a1239d25d13c86d16c4220695e34b243effa999f45f2'],
+  ['desktop/fonts/JetBrainsMono-Bold.woff2', 'c503cc5ec5f8b2c7666b7ecda1adf44bd45f2e6579b2eba0fc292150416588a2'],
+  ['desktop/fonts/JetBrainsMono-Italic.woff2', 'cb6a1b246318ed3885d7dffa14a2609297fe80e9b8e500bea33b52fa312a36a4'],
+  ['desktop/fonts/JetBrainsMono-BoldItalic.woff2', '3a013466c0eee979fb9d42c2d7a8887cd3645dc8b897cfc5b71781cf982efc5a'],
+]);
 function publicPath(name) {
   if (!name || name.includes('\\') || name.startsWith('/') || name.split('/').includes('..')) return false;
   if (/(?:^|\/)(?:node_modules|dist|target|build|bin|\.gradle|\.idea|\.settings|\.git)(?:\/|$)/i.test(name)) return false;
   if (/(?:^|\/)(?:\.env(?:\..*)?|\.classpath|\.project|application-local\.[^/]+|connection[^/]*\.local\.json)$/i.test(name)) return false;
-  if (top.has(name)) return true;
+  if (top.has(name) || reviewedFonts.has(name)) return true;
   if (name === 'media/jdbc.tmLanguage.json' || name === 'media/scala.tmLanguage.json' || name === 'media/jpql.tmLanguage.json' ||
       name === 'media/java-regex.tmLanguage.json') return true;
   // The colors of .http files and the example requests that come with them.
@@ -234,6 +241,12 @@ for (const name of files) {
   if (reviewedGradleJars.has(name)) {
     const digest = crypto.createHash('sha256').update(bytes).digest('hex');
     if (digest !== reviewedGradleJars.get(name)) failures.push({ file: name, rule: 'reviewed-gradle-jar-hash' });
+    entries.push({ path: name, bytes: bytes.length, sha256: digest });
+    continue;
+  }
+  if (reviewedFonts.has(name)) {
+    const digest = crypto.createHash('sha256').update(bytes).digest('hex');
+    if (digest !== reviewedFonts.get(name)) failures.push({ file: name, rule: 'reviewed-font-hash' });
     entries.push({ path: name, bytes: bytes.length, sha256: digest });
     continue;
   }

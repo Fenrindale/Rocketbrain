@@ -4,6 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
+const { withFontFiles } = require('../desktop/bundled-font.cjs');
 
 const repository = path.resolve(__dirname, '..');
 const verifier = path.join(repository, 'scripts/verify-source-contributions.cjs');
@@ -17,7 +18,7 @@ const modules = [
   'rocketbrainSettingsCatalog.ts', 'rocketbrainProjectStructure.ts', 'rocketbrainSqlConsoleToolbar.ts',
   'rocketbrainToolWindowLayouts.ts', 'rocketbrainHomeRecentGroups.ts', 'rocketbrainHomeRecentIcons.ts',
   'rocketbrainCloneRepository.ts', 'rocketbrainFileActions.ts', 'rocketbrainEditorBanner.ts', 'rocketbrainCodeVision.ts', 'rocketbrainInlayHintsPage.ts', 'rocketbrainGitDialogs.ts', 'rocketbrainGitMenus.ts', 'rocketbrainGitWindow.ts', 'rocketbrainGitBranches.ts', 'rocketbrainSyncChanges.ts', 'rocketbrainBreakpointLook.ts', 'rocketbrainJavaCodeStyle.ts', 'rocketbrainDebugText.ts', 'rocketbrainConsoleFolds.ts', 'rocketbrainDebugConsole.ts', 'rocketbrainDebugTree.ts', 'rocketbrainTestRunner.ts', 'rocketbrainDebugWindow.ts', 'rocketbrainDebugDialogs.ts', 'rocketbrainStackTrace.ts', 'rocketbrainDebugConnect.ts', 'rocketbrainInspectionProblems.ts', 'rocketbrainInspectionOptions.ts', 'rocketbrainInspectionsPage.ts', 'rocketbrainIntentionsPage.ts', 'rocketbrainIntentionFilter.ts', 'rocketbrainIntentionPopup.ts', 'rocketbrainRunWidget.ts', 'rocketbrainProjectDialogs.ts', 'rocketbrainDatabaseDialogs.ts', 'rocketbrainDataSourceFields.ts', 'rocketbrainTableEditor.ts', 'rocketbrainDataTransfer.ts', 'rocketbrainLocalHistory.ts', 'rocketbrainPreviewServices.ts', 'rocketbrainDiffRules.ts', 'rocketbrainLocalHistoryConnect.ts', 'rocketbrainGitSelectionHistory.ts', 'rocketbrainGitChanges.ts', 'rocketbrainGitChangelists.ts', 'rocketbrainGitShelf.ts', 'rocketbrainGitConflicts.ts', 'rocketbrainGitMerge.ts', 'rocketbrainIdeWindows.ts', 'rocketbrainPrintWindow.ts', 'rocketbrainMigrationMaps.ts', 'rocketbrainEmptyEditor.ts', 'rocketbrainTypeMigration.ts', 'rocketbrainFindWindow.ts', 'rocketbrainFindConnect.ts', 'rocketbrainDefinitionPopup.ts', 'rocketbrainTargetList.ts', 'rocketbrainBuildWindow.ts', 'rocketbrainHierarchyWindow.ts', 'rocketbrainCoverageWindow.ts', 'rocketbrainCoverageConnect.ts', 'rocketbrainEndpointsWindow.ts', 'rocketbrainDatabaseChangesWindow.ts', 'rocketbrainServicesWindow.ts', 'rocketbrainHttpResponses.ts', 'rocketbrainHttpViewer.ts', 'rocketbrainHttpToolbar.ts', 'rocketbrainHttpConnect.ts', 'rocketbrainMessagesWindow.ts', 'rocketbrainMarkupWindows.ts', 'rocketbrainMarkupConnect.ts', 'rocketbrainDependencyWindow.ts', 'rocketbrainDependencyConnect.ts', 'rocketbrainInspectionRuns.ts', 'rocketbrainInspectionResults.ts', 'rocketbrainInspectionConnect.ts', 'rocketbrainCodeTools.ts', 'rocketbrainProjectWizard.ts', 'rocketbrainFullTextSearch.ts', 'rocketbrainRefactoring.ts', 'rocketbrainLiveTemplates.ts', 'rocketbrainMacros.ts', 'rocketbrainStatusWidgets.ts', 'rocketbrainRecentFiles.ts', 'rocketbrainMenuCommands.ts', 'rocketbrainJavaDocumentation.ts', 'rocketbrainDocumentation.ts', 'rocketbrainDatabaseExplorer.ts', 'rocketbrainDatabaseTreeMenu.ts', 'rocketbrainInspectionWidget.ts', 'rocketbrainImportHint.ts', 'rocketbrainUsagesPopup.ts', 'rocketbrainSearchEverywhere.ts', 'rocketbrainSmartKeysJava.ts', 'rocketbrainSmartKeysSql.ts', 'rocketbrainSmartKeys.ts', 'rocketbrainCompletionKeys.ts', 'rocketbrainAskWindows.ts', 'rocketbrainTreeKeys.ts', 'rocketbrainTreeSearch.ts', 'rocketbrainNavigationList.ts', 'rocketbrainCodeFolds.ts', 'rocketbrainEditKeys.ts', 'rocketbrainGutterMarks.ts', 'rocketbrainExitQuestion.ts', 'rocketbrainConsoleMarks.ts', 'rocketbrainTreeUndo.ts', 'rocketbrainFileStep.ts', 'rocketbrainMenusToolbars.ts',
-  'rocketbrainQuickListsPage.ts', 'rocketbrainSettingsTree.ts', 'rocketbrainCodeStylePage.ts', 'rocketbrainActionsOnSavePage.ts', 'rocketbrainFontPage.ts', 'rocketbrainFileEncodingsPage.ts', 'rocketbrainCodeStyleLanguagePages.ts', 'rocketbrainNewElement.ts', 'rocketbrainFileTemplatesPage.ts', 'rocketbrainSqlCodeStylePage.ts', 'rocketbrainPostfixPage.ts', 'rocketbrainTemplateField.ts', 'rocketbrainRunConfigurations.ts', 'rocketbrainLiveTemplatesPage.ts', 'rocketbrainHttpProxyPage.ts', 'rocketbrainFileStatusColorsPage.ts', 'rocketbrainCommitPage.ts', 'rocketbrainIssueNavigationPage.ts', 'rocketbrainDatabaseMiscPages.ts', 'rocketbrainAppearancePages.ts', 'rocketbrainFileColors.ts', 'rocketbrainRecordedPages.ts', 'rocketbrainColorSchemeData.ts', 'rocketbrainColorSchemeSamples.ts', 'rocketbrainColorSchemePages.ts', 'rocketbrainSystemSettingsPages.ts', 'rocketbrainFormatSample.ts',
+  'rocketbrainQuickListsPage.ts', 'rocketbrainSettingsTree.ts', 'rocketbrainCodeStylePage.ts', 'rocketbrainActionsOnSavePage.ts', 'rocketbrainFontPage.ts', 'rocketbrainFileEncodingsPage.ts', 'rocketbrainCodeStyleLanguagePages.ts', 'rocketbrainNewElement.ts', 'rocketbrainFileTemplatesPage.ts', 'rocketbrainSqlCodeStylePage.ts', 'rocketbrainPostfixPage.ts', 'rocketbrainTemplateField.ts', 'rocketbrainRunConfigurations.ts', 'rocketbrainLiveTemplatesPage.ts', 'rocketbrainHttpProxyPage.ts', 'rocketbrainFileStatusColorsPage.ts', 'rocketbrainCommitPage.ts', 'rocketbrainIssueNavigationPage.ts', 'rocketbrainDatabaseMiscPages.ts', 'rocketbrainAppearancePages.ts', 'rocketbrainFileColors.ts', 'rocketbrainRecordedPages.ts', 'rocketbrainColorSchemeData.ts', 'rocketbrainColorSchemeSamples.ts', 'rocketbrainColorSchemePages.ts', 'rocketbrainSystemSettingsPages.ts', 'rocketbrainFormatSample.ts', 'rocketbrainFonts.ts',
   'rocketbrainTerminalEnvironment.ts',
 ];
 
@@ -59,6 +60,7 @@ test('source contribution proof covers copied helpers and injected styles', t =>
     if (name === 'rocketbrainTitlebar.ts') {
       body = body.replace("const shellStyles = ''; // ROCKETBRAIN WORKBENCH CSS", `const shellStyles = ${JSON.stringify(css)};`);
     }
+    if (name === 'rocketbrainFonts.ts') body = withFontFiles(body);
     fs.writeFileSync(path.join(copied, name), body);
   }
   const verify = () => spawnSync(process.execPath, [verifier, repository, checkout], { encoding: 'utf8' });
@@ -69,7 +71,7 @@ test('source contribution proof covers copied helpers and injected styles', t =>
   assert.notEqual(proof.modules['rocketbrainTitlebar.ts'].templateSha256,
     proof.modules['rocketbrainTitlebar.ts'].checkoutSha256);
 
-  for (const name of ['rocketbrainHomeRecentIcons.ts', 'rocketbrainConnectionTestFeedback.ts']) {
+  for (const name of ['rocketbrainHomeRecentIcons.ts', 'rocketbrainConnectionTestFeedback.ts', 'rocketbrainFonts.ts']) {
     const file = path.join(copied, name);
     const original = fs.readFileSync(file);
     fs.appendFileSync(file, '\n// changed after build\n');

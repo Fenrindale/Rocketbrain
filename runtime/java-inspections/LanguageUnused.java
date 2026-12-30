@@ -6,7 +6,7 @@ import org.eclipse.jdt.core.dom.*;
 final class LanguageUnused extends ASTVisitor {
   private static final String ID = "unused";
   /** Frameworks call and fill what carries their annotations. */
-  private static final Pattern MANAGED = Pattern.compile("(jakarta|javax|picocli|lombok|io|org\\.(springframework|junit|testng|mockito|hibernate|aspectj|apache)|com\\.(google\\.inject|fasterxml))\\..+");
+  private static final Pattern MANAGED = Pattern.compile("(jakarta|javax|picocli|io|org\\.(springframework|junit|testng|mockito|hibernate|aspectj|apache)|com\\.(google\\.inject|fasterxml))\\..+");
   private final Report r; private final LanguageRemoval removal; private final LanguageMaking making;
   private final Map<IBinding, List<ASTNode>> uses = new HashMap<>(); private final Set<IBinding> overridden = new HashSet<>(), referred = new HashSet<>(); private final Set<String> unknown = new HashSet<>();
   LanguageUnused(Report report) { r = report; removal = new LanguageRemoval(report); making = new LanguageMaking(report); }
@@ -82,8 +82,8 @@ final class LanguageUnused extends ASTVisitor {
     if (r.on("unused.!members.FIELD")) return true;
     for (Object item : n.fragments()) {
       VariableDeclarationFragment f = (VariableDeclarationFragment) item; IVariableBinding own = f.resolveBinding(); String name = f.getName().getIdentifier(); if (own == null || own.getDeclaringClass() == null || unknown.contains(name)) continue; boolean isPrivate = Modifier.isPrivate(n.getModifiers()); if (!isPrivate && !isHidden(own.getDeclaringClass()) || isManaged(own)) continue;
-      if ((name.equals("serialVersionUID") || name.equals("serialPersistentFields")) && isKept(own.getDeclaringClass())) continue; List<ASTNode> all = uses(own); boolean read = all.stream().anyMatch(LanguageUnused::isRead), set = all.stream().anyMatch(at -> Code.isWritten((SimpleName) at));
-      if (!isPrivate) { if (all.isEmpty()) r.add(ID, f.getName(), "Nothing uses the field '" + name + "'"); continue; }
+      if ((name.equals("serialVersionUID") || name.equals("serialPersistentFields")) && isKept(own.getDeclaringClass())) continue; List<ASTNode> all = uses(own); boolean read = all.stream().anyMatch(LanguageUnused::isRead), set = all.stream().anyMatch(at -> Code.isWritten((SimpleName) at)); int made = LombokUses.of(own, f.getInitializer() != null); read |= (made & LombokUses.READ) != 0; set |= (made & LombokUses.WRITE) != 0;
+      if (!isPrivate) { if (all.isEmpty() && made == 0) r.add(ID, f.getName(), "Nothing uses the field '" + name + "'"); continue; }
       if (read && (set || f.getInitializer() != null)) continue; Report.Problem p = r.add(ID, f.getName(), read ? "The field '" + name + "' is read, but nothing gives it a value" : set ? "The field '" + name + "' gets values that nothing reads" : "Nothing uses the field '" + name + "'");
       LanguageMaking.Ways ways = new LanguageMaking.Ways(p); if (!read) removal.offer(ways, f, all); making.accessors(ways, n, f, read); if (!set && f.getInitializer() == null) making.constructors(ways, n, f);
     }

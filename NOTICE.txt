@@ -7,6 +7,8 @@ Craft Anything was used locally through its CLI for investigation and build evid
 
 Original project code: redistribution license not yet selected by the owner.
 Third-party runtime component notices are in THIRD-PARTY-LICENSES.txt.
+The desktop app brings the open-source font JetBrains Mono 2.304 along, unchanged and under the SIL Open Font License 1.1. Its license text is in THIRD-PARTY-LICENSES.txt.
+The Java engine of the desktop app holds Project Lombok 1.18.48, unchanged and under the MIT license. Its license text is lombok/LICENSE in the folder java-engine.
 The WebSocket client uses ws 8.23.0 under the MIT license. graphql 16.15.0 is used by the owned integration fixture and is excluded from the VSIX. The DuckDB workflow calls a separately installed official DuckDB CLI 1.5.6 or later in read-only safe mode. The DuckDB executable is excluded from the VSIX.
 The gRPC workbench bundles @grpc/grpc-js 1.14.7, @grpc/proto-loader 0.8.1 and protobufjs 7.6.6. Exact runtime license texts and notices are in THIRD-PARTY-LICENSES.txt. The JDBC workbench runs an approved local vendor driver JAR in a separate installed JDK process. Vendor JDBC JARs and the Spring Security verification fixture are excluded from the VSIX.
 Password and encrypted OpenSSH key authentication use ssh2 1.17.0 under the MIT license with its bundled JavaScript dependencies. Optional SSH native addons and the system OpenSSH executable are excluded from the VSIX.

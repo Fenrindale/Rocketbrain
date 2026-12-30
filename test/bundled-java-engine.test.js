@@ -167,6 +167,20 @@ test('an engine folder names its Lombok only when the jar is there', t => {
   assert.throws(() => read({ path: '../lombok.jar', version: '1', sha256: sum }), /record is invalid/u);
 });
 
+test('the inspections get the Lombok of the engine folder or the jar of the settings, and none when it is off', t => {
+  const { inspectorEngine } = require('../src/inspections/java-inspector'), sum = 'a'.repeat(64), storage = path.join(os.tmpdir(), 'rb-none'), ask = values => inspectorEngine(vscodeWith(values), storage);
+  bundledEngine.useBundledEngine(undefined); assert.equal(ask({}), undefined);
+  const extension = engine(folder(t), before => ({ ...before, lombok: { path: 'lombok/lombok-1.18.90.jar', version: '1.18.90', sha256: sum } })), jar = path.join(extension, bundledEngine.FOLDER, 'lombok', 'lombok-1.18.90.jar');
+  fs.mkdirSync(path.dirname(jar)); fs.writeFileSync(jar, 'fixture'); const found = bundledEngine.useBundledEngine(extension), places = [path.join(os.homedir(), '.rocketbrain-desktop'), storage];
+  const usual = ask({}); assert.equal(usual.javaHome, found.javaHome); assert.deepEqual({ ...usual.lombok, bundled: { ...usual.lombok.bundled } }, { override: undefined, bundled: { path: jar, version: '1.18.90', sha256: sum }, places });
+  assert.equal(ask({ 'annotationProcessing.lombokJar': 'D:\\mine.jar' }).lombok.override, 'D:\\mine.jar'); assert.equal('lombok' in ask({ 'annotationProcessing.lombok': 'off' }), false);
+});
+
+test('the lock names the Lombok that the installer carries', () => {
+  assert.deepEqual(lock.lombok, { name: 'Project Lombok', version: '1.18.48', url: 'https://repo1.maven.org/maven2/org/projectlombok/lombok/1.18.48/lombok-1.18.48.jar',
+    sha256: '85477a4655ebb2c074a9099cfb749be454449fee564d4282610df1b85f7c508b', license: 'MIT' });
+});
+
 test('Lombok comes into the folder with its license and its line in the notices, when the lock names it', async t => {
   const root = folder(t), cache = path.join(root, 'cache'), out = path.join(root, 'lombok'), saved = lock.lombok, bytes = lombokJar('1.18.90'); fs.mkdirSync(cache);
   t.after(() => { if (saved) lock.lombok = saved; else delete lock.lombok; });

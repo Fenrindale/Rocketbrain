@@ -139,6 +139,7 @@ import './rocketbrainGutterMarks.js';
 import './rocketbrainConsoleMarks.js';
 import './rocketbrainTreeUndo.js';
 import './rocketbrainCodeFolds.js';
+import './rocketbrainFonts.js';
 import { connectIntentions } from './rocketbrainIntentionPopup.js';
 import { connectImportHint, importPopupsKey, type ImportHintEditor } from './rocketbrainImportHint.js';
 import { createInspectionsPage } from './rocketbrainInspectionsPage.js';

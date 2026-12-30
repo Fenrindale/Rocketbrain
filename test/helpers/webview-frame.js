@@ -35,7 +35,8 @@ const windowPage = extension => `<!doctype html><title>window</title><style>body
     window.release = () => { for (const command of window.waiting.splice(0)) { window.ran.push(command); send('execCommand', command); } };
     window.toPage = message => send('message', { message });
     send('styles', { styles: { 'vscode-scrollbarSlider-background': '#79797966', 'vscode-editor-background': '#1e1f22' }, activeTheme: 'vscode-dark', themeId: 'dark', themeLabel: 'Dark', reduceMotion: false, screenReader: false });
-    send('content', { contents, title: 'view', options: { allowScripts: true, allowForms: true }, cspSource: '', confirmBeforeClose: 'never' });
+    window.again = contents => send('content', { contents, title: 'view', options: { allowScripts: true, allowForms: true }, cspSource: '', confirmBeforeClose: 'never' });
+    window.again(contents);
   };
 </script>`;
 
@@ -54,9 +55,11 @@ async function openWebview(browser, checkout, html, { patched = true, assets = {
   await page.goto(`${WINDOW}/`); await page.evaluate(contents => window.show(contents), html);
   const inner = async () => { for (let i = 0; i < 200; i++) { for (const item of page.frames()) if (item.url().includes('/fake.html') && await item.evaluate(() => document.readyState === 'complete' && !!document.body.className).catch(() => false)) return item; await page.waitForTimeout(25); } throw Error(`The page did not come up. ${errors.join(' ')}`); };
   const inside = await inner();
+  /** The frame whose page has something that the selector finds. */
+  const settled = async selector => { for (let i = 0; i < 200; i++) { for (const item of page.frames()) if (item.url().includes('/fake.html') && await item.evaluate(selector => !!document.querySelector(selector) && !!document.body.className, selector).catch(() => false)) return item; await page.waitForTimeout(25); } throw Error(`The page did not come up. ${errors.join(' ')}`); };
   // Every message of the page on its way to the window has come, then the answers, and the page has carried them out.
   const release = async () => { await page.waitForTimeout(60); await page.evaluate(() => window.release()); await page.waitForTimeout(60); };
-  return { page, frame: inside, errors, release };
+  return { page, frame: inside, errors, release, settled };
 }
 
 module.exports = { openWebview };

@@ -1,4 +1,5 @@
 import { hexText } from './rocketbrainFileStatusColorsPage.js';
+import { formatSize, lineHeightFactor } from './rocketbrainFontPage.js';
 import { colorSchemeEffects, colorSchemeMarks, colorSchemePageOrder, colorSchemeRows } from './rocketbrainColorSchemeData.js';
 import { colorSchemeDiffSample, colorSchemeGutterSamples, colorSchemeSamples } from './rocketbrainColorSchemeSamples.js';
 // BEGIN ROCKETBRAIN COLOR SCHEME PAGES
@@ -900,7 +901,7 @@ export function createColorSchemePages(host: any, ctx: ColorSchemeContext) {
 	};
 	const renderFontPage = (body: HTMLElement) => {
 		const family = String(ctx.value('editor.fontFamily') || '').split(',')[0].replace(/['"]/g, '').trim() || 'monospace';
-		const size = Number(ctx.value('editor.fontSize')) || 14;
+		const size = Number(ctx.value('editor.fontSize')) || 13;
 		const use = element('div', 'rb-cs-font-use');
 		// Rocketbrain draws every editor and console with the font of Editor > Font, so the box stays clear.
 		const box = check(`Use ${current === 'Console Font' ? 'console' : 'color scheme'} font instead of the`, false, false);
@@ -914,10 +915,10 @@ export function createColorSchemePages(host: any, ctx: ColorSchemeContext) {
 			control.value = value; wrap.append(control);
 			return wrap;
 		};
-		const factor = Number(ctx.value('editor.lineHeight')) || 0;
+		const factor = lineHeightFactor(ctx.value('editor.lineHeight'), size, ctx.value('editor.fontFamily'));
 		const first = element('div', 'rb-cs-font-line'), sizes = element('div', 'rb-cs-font-line');
 		first.append(field('Font:', family, 'rb-cs-font-family', true), field('Fallback font:', '<None>', 'rb-cs-font-fallback', true));
-		sizes.append(field('Size:', size.toFixed(1), 'rb-cs-font-size', false), field('Line height:', String(factor > 8 ? Math.round(factor / size * 100) / 100 : factor || 1.35), 'rb-cs-font-size', false));
+		sizes.append(field('Size:', size.toFixed(1), 'rb-cs-font-size', false), field('Line height:', formatSize(factor), 'rb-cs-font-size', false));
 		const options = element('div', 'rb-cs-font-options');
 		options.append(check('Show only monospaced fonts', true, false), element('span', 'rb-cs-font-note', 'Draws the characters the font above does not have'));
 		const ligatures = check('Enable ligatures', ctx.value('editor.fontLigatures') === true, false, undefined, 'rb-cs-font-ligatures');

@@ -21,7 +21,7 @@ final class Usage {
   }
   /** upper: the outermost class of the method that this one repeats. starts: a main method. bare: overrides without @Override. vast: the name stands in so many files that nobody looked who uses the member; crowded: the same for one that only its package can use. */
   static final class Member {
-    String key, name, kind, type, result, always, parent; int file, start, end, modifiers, ownWrites; boolean entry, starts, implicit, hidden, overrides, bare, accessor, empty, wanted, deprecated, logical, chain, setOnce, loose, vast, crowded; String[] parameters; int[][] places; String shape, repeats, upper, face = ""; boolean[] record; List<String> notes = List.of(), above = List.of();
+    String key, name, kind, type, result, always, parent; int file, start, end, modifiers, ownWrites, lombok; boolean entry, starts, implicit, hidden, overrides, bare, accessor, empty, wanted, deprecated, logical, chain, setOnce, loose, vast, crowded; String[] parameters; int[][] places; String shape, repeats, upper, face = ""; boolean[] record; List<String> notes = List.of(), above = List.of();
   }
   final Map<String, Member> members = new HashMap<>(); private final Map<String, String> shapes = new HashMap<>(); private final Map<String, Refs> refs = new HashMap<>(); private final Set<String> overridden = new HashSet<>(), listed = new HashSet<>(), shown = new HashSet<>(); private final Map<String, List<String>> below = new HashMap<>(); private final Map<String, Set<Integer>> bare = new HashMap<>();
   private static final Set<String> NEUTRAL = Set.of("Override", "Deprecated", "SuppressWarnings", "FunctionalInterface", "SafeVarargs", "Nullable", "NotNull", "NonNull", "Nonnull", "CheckForNull", "Contract", "Generated", "Serial", "VisibleForTesting", "ApiStatus", "Immutable", "ThreadSafe", "NotThreadSafe", "GuardedBy");
@@ -39,7 +39,7 @@ final class Usage {
   /** A key can hold the file of its class, whose name is not written the same way everywhere. */
   private static String own(String key) { return key.indexOf('~') < 0 ? key : FILE.matcher(key).replaceAll("$1"); }
   private static final java.util.regex.Pattern FILE = java.util.regex.Pattern.compile("(/|(?:^|[;<()\\[*+BCDFIJSZ-])L)[^/;~]*~");
-  private static boolean isEntry(IBinding b) { for (IAnnotationBinding a : b.getAnnotations()) { ITypeBinding t = a.getAnnotationType(); if (t != null && !NEUTRAL.contains(t.getName()) && !Code.name(t).startsWith("java.lang.")) return true; } return false; }
+  private static boolean isEntry(IBinding b) { for (IAnnotationBinding a : b.getAnnotations()) { ITypeBinding t = a.getAnnotationType(); if (t != null && !NEUTRAL.contains(t.getName()) && !Code.name(t).startsWith("java.lang.") && !Code.name(t).startsWith("lombok.")) return true; } return false; }
   /** A value that is the same wherever it stands: a literal, null or a constant. */
   private static String constant(Expression e) {
     e = Code.bare(e); if (e instanceof NullLiteral) return "null"; boolean[] fixed = { true }; e.accept(new ASTVisitor() { @Override public boolean visit(SimpleName n) { if (n.resolveBinding() instanceof IVariableBinding v && !Modifier.isStatic(v.getModifiers())) fixed[0] = false; return false; } }); if (!fixed[0]) return null;
@@ -51,9 +51,9 @@ final class Usage {
   void read(CompilationUnit unit, int file, boolean wanted, java.util.function.Predicate<ASTNode> made) {
     unit.accept(new ASTVisitor() {
       private final List<String> inside = new ArrayList<>();
-      private Member add(IBinding b, SimpleName name, String kind, int modifiers) { Member m = put(b, name, kind, modifiers); if (made.test(name)) { m.wanted = false; m.entry = true; } return m; }
+      private Member add(IBinding b, SimpleName name, String kind, int modifiers) { Member m = put(b, name, kind, modifiers); if (made.test(name)) m.wanted = false; return m; }
       private Member put(IBinding b, SimpleName name, String kind, int modifiers) {
-        Member m = new Member(); m.key = key(b); m.name = name.getIdentifier(); m.kind = kind; m.file = file; m.start = name.getStartPosition(); m.end = Code.end(name); m.modifiers = modifiers; m.wanted = wanted; m.entry = isEntry(b); m.deprecated = b.isDeprecated();
+        Member m = new Member(); m.key = key(b); m.name = name.getIdentifier(); m.kind = kind; m.file = file; m.start = name.getStartPosition(); m.end = Code.end(name); m.modifiers = modifiers; m.wanted = wanted; m.entry = isEntry(b); if (b instanceof IVariableBinding v && v.isField()) m.lombok = LombokUses.of(v, name.getParent() instanceof VariableDeclaration d && d.getInitializer() != null); m.deprecated = b.isDeprecated();
         m.parent = inside.isEmpty() ? null : inside.get(inside.size() - 1); if (m.key != null) members.put(m.key, m); return m;
       }
       private void type(AbstractTypeDeclaration n, String kind) {
@@ -107,7 +107,7 @@ final class Usage {
       @Override public boolean visit(FieldDeclaration n) {
         ASTNode top = n; while (top.getParent() != null && !(top.getParent() instanceof CompilationUnit)) top = top.getParent();
         for (Object item : n.fragments()) { VariableDeclarationFragment f = (VariableDeclarationFragment) item; IVariableBinding own = f.resolveBinding(); if (own == null || own.getDeclaringClass() == null || own.getDeclaringClass().isAnonymous() || own.getDeclaringClass().isLocal()) continue; Member m = add(own, f.getName(), "field", n.getModifiers() | (n.getParent() instanceof TypeDeclaration t && t.isInterface() ? Modifier.PUBLIC | Modifier.STATIC | Modifier.FINAL : 0)); if (m.name.equals("serialVersionUID") || m.name.equals("serialPersistentFields")) m.entry = true;
-          List<SimpleName> uses = Code.uses(top, own); m.ownWrites = (int) uses.stream().filter(Code::isWritten).count(); m.setOnce = n.getParent() instanceof AbstractTypeDeclaration t && DeclarationFields.canBeFinal(t.bodyDeclarations(), f, own, uses); m.loose = m.setOnce && own.getDeclaringClass().isEnum() && !Modifier.isFinal(m.modifiers) && !DeclarationFields.isNear(own); }
+          List<SimpleName> uses = Code.uses(top, own); m.ownWrites = (int) uses.stream().filter(Code::isWritten).count(); m.setOnce = (m.lombok & LombokUses.WRITE) == 0 && n.getParent() instanceof AbstractTypeDeclaration t && DeclarationFields.canBeFinal(t.bodyDeclarations(), f, own, uses); m.loose = m.setOnce && own.getDeclaringClass().isEnum() && !Modifier.isFinal(m.modifiers) && !DeclarationFields.isNear(own); }
         return true;
       }
       @Override public boolean visit(EnumConstantDeclaration n) { if (n.resolveVariable() != null) add(n.resolveVariable(), n.getName(), "constant", Modifier.PUBLIC | Modifier.STATIC | Modifier.FINAL); made(n.resolveConstructorBinding(), n, n.arguments().size()); return true; }
@@ -240,9 +240,9 @@ final class Usage {
         Refs all = whole(m); if ((all.calls > 0 || all.referred) && !all.taken && !all.told) sink.add("UnusedReturnValue", m.file, m.start, m.end, "Nobody uses the result of the method '" + m.name + "()'", free ? "" : null);
       }
       if (m.hidden) continue; if (on.contains("unused") && isAsked(on, m, parent) && !isPrivate && !m.overrides && !m.implicit && !started.contains(m.key) && !(maker && parent != null && (parent.entry || mentioned.contains(parent.type))) && !(m.kind.equals("constant") && listed.contains(m.parent)) && !(isOpen && maker && parent != null && makers.get(m.parent) == 1 && refs.get(parent.key) instanceof Refs in && in.outside > 0)) {
-        boolean used = own.outside > 0 || own.referred || own.named || shown.contains(m.name) || parent != null && shown.contains(parent.name + "." + m.name); for (String key : below.getOrDefault(m.key, List.of())) { Refs other = refs.get(key); used |= other != null && (other.outside > 0 || other.referred); }
+        boolean used = (m.lombok & LombokUses.READ) != 0 || own.outside > 0 || own.referred || own.named || shown.contains(m.name) || parent != null && shown.contains(parent.name + "." + m.name); for (String key : below.getOrDefault(m.key, List.of())) { Refs other = refs.get(key); used |= other != null && (other.outside > 0 || other.referred); }
         String what = switch (m.kind) { case "constant" -> "enum constant"; case "annotation" -> "annotation interface"; default -> m.kind; };
-        if (!used) sink.add("unused", m.file, m.start, m.end, "The " + what + " '" + m.name + (method || maker ? "()" : "") + "' is never used"); else if (!isOpen && m.kind.equals("field") && own.reads == 0 && own.writes > 0) sink.add("unused", m.file, m.start, m.end, "The field '" + m.name + "' gets values, but is never read");
+        if (!used && m.lombok == LombokUses.WRITE) sink.add("unused", m.file, m.start, m.end, "The field '" + m.name + "' gets values, but is never read"); else if (!used) sink.add("unused", m.file, m.start, m.end, "The " + what + " '" + m.name + (method || maker ? "()" : "") + "' is never used"); else if (!isOpen && m.kind.equals("field") && own.reads == 0 && own.writes > 0 && (m.lombok & LombokUses.READ) == 0) sink.add("unused", m.file, m.start, m.end, "The field '" + m.name + "' gets values, but is never read");
       }
       if (on.contains("CanBeFinal") && m.kind.equals("field") && !m.entry && !isPrivate && !Modifier.isFinal(m.modifiers) && !Modifier.isVolatile(m.modifiers) && m.setOnce && own.writes == m.ownWrites && own.reads > 0) sink.add("CanBeFinal", m.file, m.start, m.end, "The field '" + m.name + "' can be 'final'");
       if (on.contains("NonFinalFieldInEnum") && m.loose) { boolean isChanged = own.writes != m.ownWrites; if (!isChanged || on.contains("NonFinalFieldInEnum.!onlyWarnWhenQuickFix")) sink.add("NonFinalFieldInEnum", m.file, m.start, m.end, DeclarationFields.loose(m.name, parent.name), isChanged ? null : ""); }

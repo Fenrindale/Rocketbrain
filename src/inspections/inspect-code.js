@@ -3,12 +3,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createSourceScopes, key, local, unique, written } = require('../java/source-scope');
-const { bundledEngine } = require('../java/bundled-engine');
 const { CHECKS, problemTable } = require('./checks');
 const { exportHtml, exportSarif, exportXml, readOffline } = require('./inspection-export');
 const { engineOptions } = require('./inspections-vscode');
 const { ANNOTATOR, InspectedFile, LEVEL_WORDS, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, wantedTools, waysIn, waysOf } = require('./inspection-run');
-const { compiledWith, inspectJava } = require('./java-inspector');
+const { compiledWith, inspectJava, inspectorEngine } = require('./java-inspector');
 const { PANELS, changedOptions, chosenOptions, usableOptions, withOptions } = require('./options');
 const { shownInspections: catalog } = require('./profile');
 const { statementAround, suppressEdit: suppressSqlEdit } = require('./sql/suppress');
@@ -40,7 +39,7 @@ function maskTest(value) {
 }
 
 /** engine: () => { javaHome, serverPath }; inspections: what registerInspections answers; live: the inspections of open Java files (java-live.js). */
-function registerInspectCode(context, vscode, { java, inspections, live, output, read = inspectJava, engine = bundledEngine, settle = 900, git }) {
+function registerInspectCode(context, vscode, { java, inspections, live, output, read = inspectJava, engine = inspectorEngine, settle = 900, git }) {
   const runs = new Map(), subscriptions = [], modeNow = () => inspections.mode?.() ?? 'java', rows = new Map([...catalog('database'), ...catalog('java')].map(row => [row.id, row]));
   const names = Object.entries(problemTable()).filter(([code]) => code.startsWith('java:')).map(([code, id]) => [code.slice(5), id]);
   // The tabs outlive the extension when it starts again, so the numbers go on from the time.
@@ -95,7 +94,7 @@ function registerInspectCode(context, vscode, { java, inspections, live, output,
     const checks = [...Object.keys(tools).filter(id => !SQL_CHECKS[id]), ...chosenOptions(tools)];
     // A class that a configuration file names is used.
     const texts = tools.unused || tools.HardCodedStringLiteral ? (await sources.allFiles(modules)).filter(file => NAMING.test(file)).slice(0, MOST_TEXTS) : [];
-    const answer = await read({ checks, names, options: engineOptions({ tools }), texts, modules: jobs }, { engine: engine(), storage: storage(), signal, progress });
+    const answer = await read({ checks, names, options: engineOptions({ tools }), texts, modules: jobs }, { engine: engine(vscode, storage()), storage: storage(), signal, progress });
     for (const [number, problems] of answer.files) if (wanted.has(key(all[number]))) found.set(key(all[number]), { problems, owners: answer.owners });
     return found;
   }

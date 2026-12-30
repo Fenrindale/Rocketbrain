@@ -21,5 +21,12 @@
       { "name": "gradle-wrapper.jar", "url": "https://raw.githubusercontent.com/gradle/gradle/v9.9.4/gradle/wrapper/gradle-wrapper.jar", "sha256": "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8" },
       { "name": "LICENSE", "url": "https://raw.githubusercontent.com/gradle/gradle/v9.9.4/LICENSE", "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594" }
     ]
+  },
+  "lombok": {
+    "name": "Project Lombok",
+    "version": "1.18.48",
+    "url": "https://repo1.maven.org/maven2/org/projectlombok/lombok/1.18.48/lombok-1.18.48.jar",
+    "sha256": "85477a4655ebb2c074a9099cfb749be454449fee564d4282610df1b85f7c508b",
+    "license": "MIT"
   }
 }

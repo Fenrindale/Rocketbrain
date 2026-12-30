@@ -6,6 +6,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { clean, escaped, prepareClasses, program, unescaped } = require('../java/own-java');
 const { importSettings } = require('../java/import-layout');
+const { lombokAgent } = require('../java/annotation-processing');
+const { bundledEngine } = require('../java/bundled-engine');
 const { inspectorSources } = require('./inspector-sources');
 
 // Runs the Java inspector (runtime/java-inspections) beside the Java engine: it uses the engine's JDK and its compiler, and is compiled
@@ -31,7 +33,16 @@ const FLAGS = ['-Dfile.encoding=UTF-8', '-Duser.language=en', '--enable-native-a
 // The editor asks with the same modules and the same list of files after every key, so what is made of them is made once.
 const keep = () => { const kept = new WeakMap(); return (item, make) => { if (!kept.has(item)) kept.set(item, make(item)); return kept.get(item); }; }, lomboks = keep(), written = keep();
 // The agent of Lombok lets the compiler see what its annotations make.
-const lombokOf = modules => modules.flatMap(item => lomboks(item, ({ classpath }) => classpath.filter(file => /^lombok-\d[\w.-]*\.jar$/iu.test(path.basename(file))))).find(file => fs.existsSync(file)), agent = lombok => lombok ? [`-javaagent:${lombok}=ECJ`] : [];
+const lombokOf = modules => modules.flatMap(item => lomboks(item, ({ classpath }) => classpath.filter(file => /^lombok-\d[\w.-]*\.jar$/iu.test(path.basename(file))))).find(file => fs.existsSync(file)), agent = file => file ? [`-javaagent:${file}=ECJ`] : [];
+// A project only says that it uses Lombok. The one that runs is that of the Java engine where it has one: an old one of a project doesn't know the compiler.
+const agentFor = (used, engine) => agent(used && engine.lombok?.places ? lombokAgent(engine.lombok).file : used);
+/** The engine of the app for the inspector, with the Lombok that the Java engine loads: { override, bundled, places } as for lombokAgent. */
+function inspectorEngine(vscode, storage) {
+  const engine = bundledEngine(), settings = vscode.workspace.getConfiguration?.('rocketbrain.java'), override = settings?.get?.('annotationProcessing.lombokJar') || undefined;
+  if (!engine) return engine; const { lombok: bundled, ...rest } = engine;
+  if (settings?.get?.('annotationProcessing.lombok') === 'off' || !override && !bundled) return rest;
+  return { ...rest, lombok: { override, bundled, places: [path.join(os.homedir(), '.rocketbrain-desktop'), storage] } };
+}
 const settings = ({ level, preview, system, sources, classpath }) => ['module', `level\t${level}`, ...preview ? ['preview'] : [], ...system ? [`system\t${plain(system)}`] : [], ...sources.map(item => `sources\t${plain(item)}`), ...classpath.map(item => `classpath\t${plain(item)}`)];
 const settingsOf = module => written(module, item => [...settings(item), ...item.roots?.map(root => `root\t${plain(root)}`) ?? []].join('\n'));
 
@@ -76,7 +87,7 @@ async function inspectJava({ checks, names = [], options, texts = [], modules },
     for (const item of modules) lines.push(...settings(item), ...item.files.map(file => `file\t${file.number}\t${plain(file.path)}\t${file.wanted ? 1 : 0}`));
     await fs.promises.writeFile(request, `${lines.join('\n')}\n`);
     await new Promise((resolve, reject) => {
-      const child = spawn(path.join(engine.javaHome, 'bin', program('java')), ['-Xmx2g', ...FLAGS, ...agent(lombokOf(modules)), '-cp', classpath.join(path.delimiter), 'Inspector', request], { cwd: work, env: clean(), windowsHide: true, signal });
+      const child = spawn(path.join(engine.javaHome, 'bin', program('java')), ['-Xmx2g', ...FLAGS, ...agentFor(lombokOf(modules), engine), '-cp', classpath.join(path.delimiter), 'Inspector', request], { cwd: work, env: clean(), windowsHide: true, signal });
       let errors = '', rest = ''; child.stderr.setEncoding('utf8').on('data', part => { if (errors.length < 65536) errors += part; });
       child.stdout.setEncoding('utf8').on('data', part => { const all = (rest + part).split(/\r?\n/u); rest = all.pop(); const at = all.findLast(line => line.startsWith('at ')); if (at) progress?.(...at.split(' ').slice(1).map(Number)); });
       child.on('error', reject); child.on('close', code => code === 0 ? resolve() : reject(signal?.aborted ? signal.reason : Error(`The code could not be inspected. ${errors.trim().split(/\r?\n/u).find(line => !/^WARNING|^Picked up/u.test(line)) ?? ''}`.trim())));
@@ -93,7 +104,7 @@ class LiveInspector {
   constructor({ engine, storage, onReady = () => {}, onError = () => {}, rest = 15 * 60_000 }) { Object.assign(this, { engine, storage, onReady, onError, rest }); this.waiting = []; this.asked = new Map(); this.offer = 0; }
   async #start() {
     const classpath = await prepareInspector(this.engine, this.storage); if (this.isDisposed) throw Error('The inspector was closed.');
-    const child = this.child = spawn(path.join(this.engine.javaHome, 'bin', program('java')), [...FLAGS, '-Xmx768m', '-XX:+UseSerialGC', ...agent(this.lombok), '-cp', classpath.join(path.delimiter), 'Inspector', 'live'], { env: clean(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = this.child = spawn(path.join(this.engine.javaHome, 'bin', program('java')), [...FLAGS, '-Xmx768m', '-XX:+UseSerialGC', ...agentFor(this.lombok, this.engine), '-cp', classpath.join(path.delimiter), 'Inspector', 'live'], { env: clean(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     let rest = '', errors = ''; child.stderr.setEncoding('utf8').on('data', part => { if (errors.length < 65536) errors += part; }); child.stdin.on('error', () => {});
     child.stdout.setEncoding('utf8').on('data', part => { const lines = (rest + part).split(/\r?\n/u); rest = lines.pop(); for (const line of lines) this.#line(line); });
     const ended = error => { if (this.child !== child) return; this.#forget(); this.child = this.starting = undefined; const job = this.job; this.job = undefined; if (job) job.reject(error ?? Error(errors.trim().split(/\r?\n/u).find(line => !/^WARNING/u.test(line)) || 'The inspector ended.')); this.#next(); };
@@ -111,7 +122,8 @@ class LiveInspector {
   #next() {
     clearTimeout(this.timer); if (this.job || this.isDisposed) return; const job = this.waiting.shift();
     if (!job) { this.#untilRest(); return; }
-    if (this.starting && this.lombok !== job.lombok) this.#stop();
+    // With the Lombok of the engine it is one for all projects.
+    if (this.starting && (this.engine.lombok?.places ? !this.lombok !== !job.lombok : this.lombok !== job.lombok)) this.#stop();
     this.job = job; this.lombok = job.lombok; this.starting ??= this.#start(); this.starting.then(() => { this.child?.stdin.write(job.text); }, error => { this.starting = undefined; if (this.job === job) this.job = undefined; job.reject(error); this.#next(); });
   }
   #untilRest() { clearTimeout(this.timer); this.timer = setTimeout(() => this.#stop(), this.rest); this.timer.unref?.(); }
@@ -151,4 +163,4 @@ function readOffers(lines) {
 /** A newer text of the same file is waiting. */
 class Superseded extends Error { constructor() { super('A newer text is inspected instead.'); } }
 
-module.exports = { INSPECTOR_FOLDER, LiveInspector, Superseded, compiledWith, inspectJava, prepareInspector, readInspection };
+module.exports = { INSPECTOR_FOLDER, LiveInspector, Superseded, compiledWith, inspectJava, inspectorEngine, prepareInspector, readInspection };

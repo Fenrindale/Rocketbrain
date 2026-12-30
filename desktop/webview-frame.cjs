@@ -3,6 +3,7 @@
 // The page that Code OSS puts around every web view.
 
 const crypto = require('node:crypto');
+const { family, files, fontFiles } = require('./bundled-font.cjs');
 
 // The frame of a web view hands every key on to the window. For Ctrl+A and its like the window answers with a command that the frame then
 // carries out on the page. In a text field that answer is too late: the browser has selected the text already, and what has been typed
@@ -33,6 +34,20 @@ const passFocus = `		// The focus that comes to this page belongs to the web vie
 			}
 		}, 50));`;
 
+// The editor font that the app brings along (bundled-font.cjs) isn't installed on the computer, and a web view may neither fetch a file nor see
+// the fonts of the window. So this page has the two upright faces, and each document that it makes gets them before its own text is written.
+const withFonts = `		/** @type {{ weight: string, style: string, data: string | Uint8Array }[]} */
+		const rocketbrainFonts = ${JSON.stringify(fontFiles(files.filter(file => file.style === 'normal')))};
+		function rocketbrainAddFonts(contentDocument) {
+			const { FontFace } = contentDocument.defaultView;
+			for (const font of rocketbrainFonts) {
+				if (typeof font.data === 'string') {
+					font.data = Uint8Array.from(atob(font.data), letter => letter.charCodeAt(0));
+				}
+				contentDocument.fonts.add(new FontFace('${family}', font.data, { weight: font.weight, style: font.style }));
+			}
+		}`;
+
 const indented = text => text.split('\n').map(line => line.replace(/^( {2})*/u, spaces => '\t'.repeat(2 + spaces.length / 2))).join('\n');
 // The scroll bars of a web view are thin and dim without arrows, as those of our windows (rocketbrainWorkbench.css). Chromium draws arrows
 // with the standard scrollbar-color and passes over ::-webkit-scrollbar.
@@ -51,8 +66,9 @@ const edits = [
   ...scrollBars,
   ['\t\tconst handleInnerKeydown = (e) => {\n',
     '\t\tconst handleInnerKeydown = (e) => {\n\t\t\tif (rocketbrainFieldKey(e)) {\n\t\t\t\treturn;\n\t\t\t}\n\n'],
+  ['\t\t\t\t\t\tcontentDocument.open();\n', '\t\t\t\t\t\tcontentDocument.open();\n\t\t\t\t\t\trocketbrainAddFonts(contentDocument);\n'],
   ["\t\t/**\n\t\t * @param {'did-keydown' | 'did-keyup'} channel\n",
-    `${indented(rocketbrainFieldKey.toString())}\n\n${passFocus}\n\n\t\t/**\n\t\t * @param {'did-keydown' | 'did-keyup'} channel\n`],
+    `${indented(rocketbrainFieldKey.toString())}\n\n${passFocus}\n\n${withFonts}\n\n\t\t/**\n\t\t * @param {'did-keydown' | 'did-keyup'} channel\n`],
 ];
 
 function replaceOnce(source, before, after) {

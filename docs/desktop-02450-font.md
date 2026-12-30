@@ -40,8 +40,8 @@ Editor › Font 페이지가 없었다. Rocketbrain이 만든 Editor › General
 
 ## 남은 차이
 
-- Font 목록에는 설치된 글꼴만 있다. 원본이 함께 가진 JetBrains Mono, Fira Code, Source Code Pro 같은 제품 글꼴과 Java 논리 글꼴은 없다.
-- Rocketbrain 편집기 기본값은 Consolas, 14, 1.35배다. 원본 기본값은 JetBrains Mono, 13.0, 1.2다.
+- Font 목록에는 설치된 글꼴과, [0.544.0](desktop-05440-bundled-lombok-font.md)부터 함께 든 JetBrains Mono가 있다. 원본이 가진 Fira Code, Source Code Pro 같은 다른 제품 글꼴과 Java 논리 글꼴은 없다.
+- 편집기 기본값은 0.543.0까지 Consolas, 14, 1.35배였다. 0.544.0부터 원본과 같은 JetBrains Mono, 13.0, 1.2다. Line height도 그때부터 글꼴이 스스로 갖는 줄 높이의 배수다.
 - Bold weight는 Rocketbrain에 따로 정할 설정이 없어 Bold로 꺼져 있다.
 - Reader mode 링크는 Rocketbrain에 Reader Mode 페이지가 없어 꺼져 있다.
 - 미리보기는 처음 글의 빈칸만 점으로 보이고, 새로 넣은 글의 빈칸은 점 없이 보인다.

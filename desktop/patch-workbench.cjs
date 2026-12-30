@@ -166,6 +166,9 @@ const colorSchemePagesSource = path.join(__dirname, 'workbench', 'rocketbrainCol
 const systemSettingsPagesModule = 'browser/rocketbrainSystemSettingsPages.ts';
 const formatSampleModule = 'browser/rocketbrainFormatSample.ts';
 const formatSampleSource = path.join(__dirname, 'workbench', 'rocketbrainFormatSample.ts');
+const fontsModule = 'browser/rocketbrainFonts.ts';
+const fontsSource = path.join(__dirname, 'workbench', 'rocketbrainFonts.ts');
+const { withFontFiles } = require('./bundled-font.cjs');
 const systemSettingsPagesSource = path.join(__dirname, 'workbench', 'rocketbrainSystemSettingsPages.ts');
 const terminalEnvironmentModule = 'browser/rocketbrainTerminalEnvironment.ts';
 const terminalEnvironmentSource = path.join(__dirname, 'workbench', 'rocketbrainTerminalEnvironment.ts');
@@ -575,6 +578,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(path.join(path.dirname(entry), colorSchemePagesModule), fs.readFileSync(colorSchemePagesSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), systemSettingsPagesModule), fs.readFileSync(systemSettingsPagesSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), formatSampleModule), fs.readFileSync(formatSampleSource, 'utf8'), { flag: 'wx' });
+  fs.writeFileSync(path.join(path.dirname(entry), fontsModule), withFontFiles(fs.readFileSync(fontsSource, 'utf8')), { flag: 'wx' });
   fs.writeFileSync(path.join(path.dirname(entry), terminalEnvironmentModule), fs.readFileSync(terminalEnvironmentSource, 'utf8'), { flag: 'wx' });
   fs.writeFileSync(terminalManager, terminalManagerText);
   fs.writeFileSync(browserFile, browserPatched);
