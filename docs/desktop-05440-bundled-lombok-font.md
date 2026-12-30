@@ -50,3 +50,7 @@ Lombok이 만드는 메서드도 필드를 읽고 쓴다. 검사는 IntelliJ IDE
 - 함께 든 글꼴의 굵기는 Regular와 Bold, 그리고 각각의 기울임이다. 원본은 여덟 굵기를 고를 수 있다. 컴퓨터에 JetBrains Mono 전체가 설치되어 있으면 나머지 굵기도 쓸 수 있다.
 - 원본이 함께 가진 Fira Code와 Source Code Pro 같은 다른 글꼴은 들어 있지 않다.
 - 표 같은 화면에서는 기울임 글자를 Regular와 Bold에서 만들어 그린다.
+
+## 설치본 확인
+
+이 버전은 0.547.0과 함께 묶어 공개한다. [Windows x64 빌드 52752261277](https://github.com/Fenrindale/Rocketbrain/actions/runs/52752261277)의 격리 설치본에서 **13건**을 확인했다. 편집기와 터미널의 글꼴·크기·줄 간격, 네 가지 글꼴 모양, Lombok이 만든 getter와 builder를 쓰는 코드에 오류가 없는 것, 편집기 검사가 함께 든 Lombok을 쓰는 것을 검사했다.

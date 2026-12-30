@@ -43,3 +43,7 @@ Commit 도구 창의 **Stash** 탭과 **Shelf** 탭에서 꺼져 있던 메뉴�
 - Stash 탭의 Group By는 아직 꺼져 있다.
 - 되돌리다 충돌하면 Git의 말을 알림으로 보여 준다. 원본의 충돌 해결 흐름은 확인하지 못했다.
 - 원본은 shelf를 프로젝트의 `.idea/shelf`에 두고, Rocketbrain은 Git 폴더 안에 둔다. 서로의 shelf는 보이지 않는다.
+
+## 설치본 확인
+
+이 버전은 0.547.0과 함께 묶어 공개한다. [Windows x64 빌드 52752261277](https://github.com/Fenrindale/Rocketbrain/actions/runs/52752261277)의 격리 설치본에서 **36건**을 확인했다. **Unstash…** 창과 새 브랜치, **Drop**과 **Clear**의 질문, shelf의 이름 바꾸기·지우기·**Undo**·**Restore**, 파일 하나만 지우고 되살리기, **Already Unshelved**와 **Group By**를 검사했다.
