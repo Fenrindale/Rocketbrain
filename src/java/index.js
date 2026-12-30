@@ -50,6 +50,7 @@ const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require(
 const { ownImportsOf, registerOptimizeImports } = require('./optimize-imports-vscode');
 const { engineFilters, engineStatics, staticMembers } = require('./auto-import');
 const { excludedNames, registerAutoImport } = require('./auto-import-vscode');
+const { CHANGED } = require('./compiler-settings-vscode');
 const { jdtCommand, markJdtCompletions, resolveJdtCompletion,
   runOriginalCompletionCommand, showParametersLater, bracketsLater } = require('./jdt-completion-acceptance');
 const { asksForCommands } = require('./command-completion-vscode');
@@ -378,7 +379,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   // Every build goes to the engine through here, because of the annotation processors that fail in it or never end.
   const engineBuilds = createEngineBuilds(vscode, { server: () => client, memory: context.workspaceState, output, restart: () => javaModeActive() ? api.restart() : api.stop(),
     programsRun: () => debuggerController?.hasActiveSessions() || api.workbench?.hasActiveRunsOrTasks(), gradleWanted: () => config().get('annotationProcessing.gradleEnabled', true) === true,
-    built: (answer, uris) => { buildStart?.built(answer, uris); if (!uris && client) processors.built(client, answer); },
+    built: (answer, uris) => { buildStart?.built(answer, uris); api.compilerOptions?.built(answer, uris); if (!uris && client) processors.built(client, answer); },
     async ownBuilding(enabled) {
       if (!client?.isRunning() || !lastSettings || disposed || lastSettings.java.autobuild?.enabled === enabled) return;
       await tellSettings({ java: { ...lastSettings.java, autobuild: { ...lastSettings.java.autobuild, enabled } } });
@@ -1024,7 +1025,10 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   async function readyToBuild(cancellation, uris) {
     await buildStart?.filesAreKnown(cancellation);
     await engineBuilds.wait(processors.settled(cancellation), cancellation);
-    return { uncompiled: buildStart?.uncompiled(uris) ?? [], isStale: processors.isStale() };
+    await api.compilerOptions?.ready(uris);
+    // Classes that were compiled with other options are as good as none. why: said in the build where that is the only reason.
+    const gone = buildStart?.uncompiled(uris) ?? [], changed = (api.compilerOptions?.changed(uris) ?? []).filter(one => !gone.some(({ id }) => id === one.id));
+    return { uncompiled: [...gone, ...changed], isStale: processors.isStale(), why: gone.length ? undefined : CHANGED };
   }
   const api = {
     /** The log of the Java part, for what counts and asks from outside of it. */
@@ -1299,7 +1303,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       if (!client || state.state !== 'running') throw new Error(state.message);
       return client.sendRequest(method, params, ...(cancellation ? [cancellation] : []));
     },
-    // onUncompiled: told when the classes of a project are gone and everything is compiled again for that reason.
+    // onUncompiled: told when the classes of a project are gone, or were compiled with other options, and everything is compiled again for that reason.
     buildWorkspace: async (cancellation,{refreshTestSources=false,full=refreshTestSources,onUncompiled}={}) => {
       await api.start();if(!client||state.state!=='running')throw new Error(state.message);
       if(refreshTestSources){
@@ -1310,8 +1314,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         for(const uri of sources){if(cancellation?.isCancellationRequested)throw new Error('Java test preparation cancelled.');if(!vscode.workspace.isTrusted)throw new Error('Trust the workspace before loading test sources.');await vscode.workspace.openTextDocument(uri);}
       }
       if(!vscode.workspace.isTrusted)throw new Error('Trust the workspace before building Java tests.');
-      const {uncompiled,isStale}=await readyToBuild(cancellation);if(!client||state.state!=='running')throw new Error(state.message);
-      if(uncompiled.length&&!full)onUncompiled?.();
+      const {uncompiled,isStale,why}=await readyToBuild(cancellation);if(!client||state.state!=='running')throw new Error(state.message);
+      if(uncompiled.length&&!full)onUncompiled?.(why);
       full||=uncompiled.length>0||isStale;
       buildStarted?.();
       return engineBuilds.run(client,{full,cancellation,onEverything:onUncompiled});
@@ -1320,9 +1324,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     buildProjects: async (uris, { full = false, cancellation, onUncompiled } = {}) => {
       await api.start(); if (!client || state.state !== 'running') throw new Error(state.message);
       if (!vscode.workspace.isTrusted) throw new Error('Trust the workspace before building Java modules.');
-      const { uncompiled, isStale } = await readyToBuild(cancellation, uris); if (!client || state.state !== 'running') throw new Error(state.message);
+      const { uncompiled, isStale, why } = await readyToBuild(cancellation, uris); if (!client || state.state !== 'running') throw new Error(state.message);
       full ||= isStale;
-      if (uncompiled.length && !full) { full = true; uris = [...new Set([...uris, ...uncompiled.map(project => project.uri)])]; onUncompiled?.(); }
+      if (uncompiled.length && !full) { full = true; uris = [...new Set([...uris, ...uncompiled.map(project => project.uri)])]; onUncompiled?.(why); }
       buildStarted?.();
       return engineBuilds.run(client, { full, uris, cancellation, onEverything: onUncompiled });
     },

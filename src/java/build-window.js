@@ -2,6 +2,7 @@
 
 const path = require('node:path');
 const { isWithin } = require('../disk-events');
+const { meaningFor, readCompiler } = require('./compiler-settings');
 
 // The builds behind the Build tool window: each one is told to the window when it starts, what it writes, and the problems it left
 // (desktop/workbench/rocketbrainBuildWindow.ts draws it).
@@ -9,10 +10,12 @@ const { isWithin } = require('../disk-events');
 const WINDOW = 'rocketbrain.desktop.buildWindow', VIEW = 'rocketbrain.java.buildOutput';
 const SOURCES = '**/*.{java,kt,kts,groovy,gradle,xml,properties,yml,yaml,json,toml}';
 const OUTPUT = ['target', 'build', 'out', 'bin', 'node_modules', '.git', '.gradle', '.idea', '.settings'];
-// Of its warnings a Java compiler tells of its own accord only the use of what will be removed. The others belong to the
-// inspections, which show them in the editor and in Problems.
-const REMOVED = new Set([1400, 1401, 1402, 1403, 1404, 1410, 1411, 1412, 1413, 1414, 1427, 1428, 1431, 1432]);
+// Of its warnings a Java compiler tells those that its settings ask for (compiler-settings.js). The others belong to the inspections,
+// which show them in the editor and in Problems.
+const USUAL = meaningFor(readCompiler(), ''), usual = { tells: number => USUAL.tells(number), isStrict: () => false };
 const PROBLEMS = 2000;
+// The engine checks a file that is open against its own JDK, and only the build against the version that the module is compiled for.
+const UNSEEN = 'The build found errors that the editor does not show. A file that is open may use something that the version it is compiled for does not have.';
 
 const problemNumber = code => Number(typeof code === 'object' && code ? code.value : code) & 0x1FFFFF;
 
@@ -59,8 +62,9 @@ function stateOf(answer, token, reason = () => undefined) {
   throw Object.assign(Error(reason() ?? 'The Java engine could not finish the build. Its message is in the Java output.'), { isInLog: true });
 }
 
-// reason: says for a build that the engine could not finish which module it was, or nothing.
-function registerBuilds(vscode, { output, backgroundTasks, reason, quiet = 250, longest = 2000 } = {}) {
+// reason: says for a build that the engine could not finish which module it was, or nothing. judge: answers which warnings a build tells and
+// where one ends it, by the settings of the moment.
+function registerBuilds(vscode, { output, backgroundTasks, reason, judge = () => usual, quiet = 250, longest = 2000 } = {}) {
   let number = 0, current, last, changed = true, disposed = false;
   const root = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   const title = () => vscode.workspace.name || (root() ? path.basename(root()) : 'Project');
@@ -78,16 +82,19 @@ function registerBuilds(vscode, { output, backgroundTasks, reason, quiet = 250, 
     function done() { clearTimeout(timer); clearTimeout(end); heard.dispose(); resolve(); }
   });
   function compilerProblems(inside) {
-    const found = [];
+    const found = [], { tells, isStrict } = judge(); let strict;
     for (const [uri, list] of vscode.languages.getDiagnostics()) {
       if (uri.scheme !== 'file' || inside && !inside(uri.fsPath)) continue;
       for (const item of list) {
         if (item.source !== 'Java' || found.length === PROBLEMS) continue;
         const error = item.severity === vscode.DiagnosticSeverity.Error;
-        if (error || item.severity === vscode.DiagnosticSeverity.Warning && REMOVED.has(problemNumber(item.code)))
-          found.push({ path: uri.fsPath, uri: uri.toString(), severity: error ? 'error' : 'warning', text: item.message, line: item.range.start.line + 1, column: item.range.start.character + 1 });
+        if (!error && (item.severity !== vscode.DiagnosticSeverity.Warning || !tells(problemNumber(item.code), uri.fsPath))) continue;
+        if (!error && isStrict(uri.fsPath)) strict ??= { path: uri.fsPath, uri: uri.toString() };
+        found.push({ path: uri.fsPath, uri: uri.toString(), severity: error ? 'error' : 'warning', text: item.message, line: item.range.start.line + 1, column: item.range.start.character + 1 });
       }
     }
+    // As javac says it: once, at the head of the first file with a warning.
+    if (strict) found.push({ ...strict, severity: 'error', text: 'The parameter -Werror makes warnings end the build', line: 1, column: 1 });
     return found;
   }
 
@@ -121,7 +128,8 @@ function registerBuilds(vscode, { output, backgroundTasks, reason, quiet = 250, 
         const full = path.isAbsolute(file) ? file : path.join(root() ?? '', file);
         problems.push({ ...problem, path: full, uri: vscode.Uri.file(full).toString() });
       }
-      if (state === 'succeeded' && problems.some(problem => problem.severity === 'error')) state = 'errors';
+      const hasError = problems.some(problem => problem.severity === 'error'); if (state === 'succeeded' && hasError) state = 'errors';
+      if (state === 'errors' && engine && !hasError) line(UNSEEN);
     } catch (error) {
       state = source.token.isCancellationRequested ? 'cancelled' : 'failed';
       if (state === 'failed') { failure = error.message; isInLog = error.isInLog === true; output?.appendLine('Build: ' + error.message); }

@@ -351,4 +351,4 @@ async function endProcess(child, { patience = 2000, longest = 5000 } = {}) {
   child.kill(); if (!isOver(child)) await gone(longest);
 }
 
-module.exports = { createEngineBuilds, endProcess };
+module.exports = { createEngineBuilds, endProcess, stampOf };

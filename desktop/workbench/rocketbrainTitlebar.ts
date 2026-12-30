@@ -53,6 +53,7 @@ import type { ToolWindowSizes } from './rocketbrainToolWindowSizes.js';
 import { createMenuSearch } from './rocketbrainMenuSearch.js';
 import { createFileTemplatesPage } from './rocketbrainFileTemplatesPage.js';
 import { attachedFileColorsView, createDataSourceColorPainter, createFileColorPainter, createFileColorsPage, dataSourceColorSettings, dataSourceColorsCommand, dataSourceColorsView, dataSourceStatesCommand, fileColorHook, sourceBalloon, sourceBalloonCommand } from './rocketbrainFileColors.js';
+import { createJavaCompilerPage } from './rocketbrainJavaCompilerPage.js';
 import { mergeSetting, recordedPageId, recordedSettingsPages, type RecordedPageContext } from './rocketbrainRecordedPages.js';
 import { colorSchemePagePrefix, createColorSchemePages, type SchemeRule } from './rocketbrainColorSchemePages.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
@@ -14396,7 +14397,7 @@ class RocketbrainWorkbench {
 			child: () => this.closeDialog,
 			status: (text, redraw) => { message = text; if (redraw) renderPage(); updateFooter(); }
 		});
-		const projectChanged = () => { terminalVariables.invalidate(); databaseDialectsPage.invalidate(); };
+		const projectChanged = () => { terminalVariables.invalidate(); databaseDialectsPage.invalidate(); compilerPage.invalidate(); };
 		if (this.workspaceTrust.onDidChangeTrust) subscriptions.add(this.workspaceTrust.onDidChangeTrust(projectChanged));
 		if (this.workspace.onDidChangeWorkspaceFolders) subscriptions.add(this.workspace.onDidChangeWorkspaceFolders(projectChanged));
 		const hasPending = () => terminalVariables.dirty || drafts.size > 0 || pluginDrafts.size > 0 || keymapPage.changed() ||
@@ -15195,7 +15196,10 @@ class RocketbrainWorkbench {
 			run: (command, ...args) => this.commands.executeCommand(command, ...args),
 			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
 			open: page => openPage(page === 'scopes' ? 'Appearance & Behavior > Scopes' : 'Editor > Color Scheme > General'), openPage });
-		trustedChanged = () => trustedLocationsPage.changed() || inspectionsPage.changed() || databaseDialectsPage.changed();
+		const compilerPage = createJavaCompilerPage(this.fileActionsHost(), { content, width: 611, run: (id, arg) => this.commands.executeCommand(id, arg),
+			active: () => !closed && selectedPage === compilerPage.id, accept: () => ok.click(), update: text => { message = text ?? ''; updateFooter(); } });
+		if (systemPages[compilerPage.id]) systemPages[compilerPage.id] = compilerPage;
+		trustedChanged = () => trustedLocationsPage.changed() || inspectionsPage.changed() || databaseDialectsPage.changed() || compilerPage.changed();
 		const databaseAiToolsPage = createDatabaseMiscPage(this, { content, title: 'Database › AI Tools', rows: databaseAiToolsRows, className: 'rb-dbmisc-ai-tools', height: 380 });
 		const databaseDialectsPage = createDialectPage(this.fileActionsHost(), { content, run: (id, arg) => this.commands.executeCommand(id, arg),
 			active: () => !closed && selectedPage === 'database-sql-dialects', accept: () => ok.click(),
@@ -15742,6 +15746,7 @@ class RocketbrainWorkbench {
 		const pageChanged = (page: (typeof pages)[number]): boolean => {
 			if (page.id === 'tools-terminal' && terminalVariables.dirty) return true;
 			if (page.id === 'database-sql-dialects') return databaseDialectsPage.changed();
+			if (page.id === compilerPage.id) return compilerPage.changed();
 			if (colorSchemePages.owns(page.id)) return colorSchemePages.changed(page.id);
 			if (page.id === 'vcs-file-status-colors') return fileStatusColorsPage.changed();
 			if (Array.from(drafts.values()).some(draft => draftOn(page, draft))) return true;
@@ -15782,6 +15787,7 @@ class RocketbrainWorkbench {
 				case 'trusted-locations': trustedLocationsPage.reset(); break;
 				case 'tools-terminal': terminalVariables.reset(); break;
 				case 'database-sql-dialects': databaseDialectsPage.reset(); break;
+				case compilerPage.id: compilerPage.reset(); break;
 				case 'editor-inspections': inspectionsPage.revert(); break;
 				case 'file-templates': fileTemplatesPage.reset(); break;
 				case 'editor-live-templates': liveTemplatesState.model = undefined; break;
@@ -16925,6 +16931,9 @@ class RocketbrainWorkbench {
 			if (databaseDialectsPage.changed()) {
 				try { await databaseDialectsPage.apply(); applied++; }
 				catch { failed++; message = 'Could not save SQL dialects. Check project paths, trust and settings changes in other windows.'; }
+			}
+			if (compilerPage.changed()) {
+				try { await compilerPage.apply(); applied++; } catch (error) { failed++; message = `Java Compiler: ${error instanceof Error ? error.message : String(error)}`; }
 			}
 			if (inspectionsPage.changed()) {
 				try { await inspectionsPage.apply(); applied++; } catch (error) { failed++; message = `Inspections: ${error instanceof Error ? error.message : String(error)}`; }

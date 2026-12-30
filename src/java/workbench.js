@@ -20,6 +20,7 @@ const { levelSettings, moduleFileLevel } = require('./iml-language-level');
 const { registerModuleFromExisting } = require('./module-from-existing-vscode');
 const { createModelRenewal } = require('./model-renewal');
 const { addressesFor } = require('./engine-client');
+const { createCompilerOptions } = require('./compiler-settings-vscode');
 // CONFIRM_MS: how long the engine may take to list a project that it has just imported.
 const IMPORT_BUDGET_MS=180000,CONFIRM_MS=20000;
 const CONFIG_KEY='rocketbrain.java.workbench.configurations.v18',SELECTED_CONFIG_KEY='rocketbrain.java.workbench.selectedConfiguration.v1',SECRET_PREFIX='rocketbrain.java.workbench.environment.',RUN_MARKER=Spring.marker,SPRING_SECRET_PREFIX='rocketbrain.java.workbench.spring.';
@@ -42,7 +43,9 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  };
  const tasks=new BuildTasks({runner:runner||nativeTaskRunner(vscode,{output,backgroundTasks}),storagePath:storage,roots,tools:toolsOf});
  // Builds started by runs and tests use the same window.
- const builds=java.builds=registerBuilds(vscode,{output,backgroundTasks,reason:()=>java.engineBuilds?.failureText()});subscriptions.push(builds);
+ const builds=java.builds=registerBuilds(vscode,{output,backgroundTasks,reason:()=>java.engineBuilds?.failureText(),judge:()=>java.compilerOptions.judge()});subscriptions.push(builds);
+ const compilerOptions=java.compilerOptions=createCompilerOptions(vscode,{projects:()=>snapshot.projects,roots,memory:context.workspaceState,output,jdkOf:one=>inspectJdk(one.jdk)?.major,tell:text=>builds.tell(text),
+  request:(name,args)=>java.requestWorkspaceCommand(name,args)});subscriptions.push(compilerOptions);
  if(java.engineBuilds)subscriptions.push(java.engineBuilds.onDidSay(text=>builds.tell(text)));
  async function requestOnce(name,args,cancellation,operation){if(disposed)throw M.fail('Java project operation cancelled.');trusted();if(!ALLOWED.has(name))throw M.fail('Unsupported Java project command.');if(M.cancelled(cancellation))throw M.fail('Java project operation cancelled.');const explicit=operation?.kind==='explicit-project-configuration',timeout=operation?.isWatched?Infinity:explicit?Math.min(IMPORT_BUDGET_MS,operation.deadline-Date.now()):M.LIMITS.metadataMs,timeoutError=()=>M.fail(explicit?'Java project configuration exceeded its 180-second limit. Its job may still be running. Check Java output, then refresh project metadata instead of replaying import.':'Java project metadata timed out. Wait for import to finish and refresh again.');if(timeout<=0)throw timeoutError();const source=new vscode.CancellationTokenSource();let sub,timer,rejectCancelled;const interrupted=new Promise((_,reject)=>{rejectCancelled=reject;}),cancel=()=>{source.cancel();rejectCancelled(M.fail(explicit?'Java project configuration wait cancelled. Its job may still be running; inspect Java output and refresh metadata instead of replaying import.':'Java project operation cancelled.'));};if(cancellation?.onCancellationRequested)sub=cancellation.onCancellationRequested(cancel);else if(cancellation?.addEventListener){cancellation.addEventListener('abort',cancel,{once:true});sub={dispose:()=>cancellation.removeEventListener('abort',cancel)};}waits.add(cancel);try{return await Promise.race([java.requestWorkspaceCommand?java.requestWorkspaceCommand(name,args,source.token):java.executeWorkspaceCommand(name,...args),interrupted,new Promise((_,reject)=>{if(timeout!==Infinity)timer=setTimeout(()=>{source.cancel();if(!explicit)java.engineBuilds?.unanswered();reject(timeoutError());},timeout);})]);}finally{clearTimeout(timer);waits.delete(cancel);sub?.dispose();source.dispose();}}
 
@@ -270,7 +273,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    const stillHere=()=>{trusted();if(ticket!==generation)throw M.fail('Workspace folders changed during Java project refresh.');};
    stillHere();
    if(operation)levels.clear();
-   await giveLevels(next.projects);stillHere();
+   await giveLevels(next.projects);await compilerOptions.give(next.projects);stillHere();
    // The annotation processors that cannot run in the engine (processor-failure.js). The modules are compiled for it, which no reading waits for.
    void java.engineBuilds?.given();
    if(operation||isNews)buildReadings++;
@@ -805,7 +808,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   if(result.state==='succeeded'||result.state==='cancelled')return result.state;
   sayOldLombok(p,text,line);return'errors';
  }
- const uncompiled=build=>{build.isAnew();build.line('Compiled classes or generated sources are missing: compiling everything again');};
+ const uncompiled=(build,why='Compiled classes or generated sources are missing: compiling everything again')=>{build.isAnew();build.line(why);};
  async function buildAll(kind){
   if(!snapshot.projects.length)await(java.engineBuilds?.wait(refresh())??refresh());
   // The builds of the outermost projects reach their modules.
@@ -817,7 +820,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
    if(own.length){
     const names=own.map(one=>one.name).join(', ');
     build.line(kind==='rebuild'?`Deleting the compiled classes and compiling all of ${names}`:`Compiling what has changed in ${names}`);
-    state=await compiled(java.buildWorkspace(build.token,{full:kind==='rebuild',onUncompiled:()=>uncompiled(build)}),build.token);
+    state=await compiled(java.buildWorkspace(build.token,{full:kind==='rebuild',onUncompiled:why=>uncompiled(build,why)}),build.token);
    }
    for(const one of gradle){
     if(state==='cancelled')break;
@@ -842,7 +845,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   const answer=await builds.run({kind,engine:!gradle,console:gradle,inside:one=>M.inside(module.root,placeOf(one)),work:async build=>{
    if(gradle)return gradleBuild(module,kind,build);
    build.line(recompile&&file?`Compiling ${path.basename(file)} and the rest of ${module.name} again`:kind==='rebuild'?`Deleting the compiled classes and compiling all of ${module.name}`:`Compiling what has changed in ${module.name}`);
-   return compiled(java.buildProjects([module.uri],{full:kind==='rebuild'||recompile,cancellation:build.token,onUncompiled:()=>uncompiled(build)}),build.token);
+   return compiled(java.buildProjects([module.uri],{full:kind==='rebuild'||recompile,cancellation:build.token,onUncompiled:why=>uncompiled(build,why)}),build.token);
   }});
   refreshTree();renewal.soon();return answer;
  }

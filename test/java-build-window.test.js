@@ -49,6 +49,13 @@ test('the problems of the compiler, by file and line, with the warnings a compil
   await r.builds.run({ inside: file => file.includes(`${path.sep}b${path.sep}`), work: async () => 'errors' }); assert.deepEqual(r.end().files.map(file => file.name), ['B.java']);
 });
 
+test('the warnings are those that the settings ask for, one may end the build, and errors without a place are told of', async t => {
+  const r = rig(t, {}, root, { judge: () => ({ tells: (number, file) => number === 572 && file.includes('a'), isStrict: file => file.endsWith('A.java') }) }), lines = () => r.told.filter(event => event.type === 'write').flatMap(event => event.lines.map(line => line.text));
+  r.problem('src/a/A.java', 12, 1, 'List is a raw type', 572); r.problem('src/a/A.java', 14, 1, 'stop() has been deprecated and marked for removal', 1401);
+  assert.equal((await r.builds.run({ work: async () => 'succeeded' })).state, 'errors'); assert.deepEqual(r.end().files[0].problems.map(item => [item.severity, item.line, item.text]), [['error', 1, 'The parameter -Werror makes warnings end the build'], ['warning', 12, 'List is a raw type']]); assert.deepEqual(lines(), []);
+  const other = rig(t); await other.builds.run({ work: async () => 'errors' }); assert.match(other.told.find(event => event.type === 'write').lines[0].text, /errors that the editor does not show/u);
+});
+
 test('one build at a time, which can be stopped and run again', async t => {
   const r = rig(t), runs = []; let release;
   const running = r.builds.run({ kind: 'rebuild', work: ({ token }) => { runs.push(1); return new Promise(resolve => { release = () => resolve(token.isCancellationRequested ? 'cancelled' : 'succeeded'); }); } });
