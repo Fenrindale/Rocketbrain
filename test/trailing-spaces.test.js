@@ -64,7 +64,11 @@ async function open(marked, settings = {}) {
   const values = { 'files.trimTrailingWhitespace': true, 'files.trimTrailingWhitespaceInRegexAndStrings': true, ...settings }, configuration = { getValue: key => values[key] };
   const services = { configuration, commands: { onWillExecuteCommand: on('command') }, textFiles: { files: { models: [file_], onDidResolve: on('resolve'), onDidSave: on('save'), onDidRevert: on('revert') } } };
   const shownEditor = Object.assign(editor, { hasModel: () => true, hasTextFocus: () => true }); model.isAttachedToEditor = () => true;
-  const participant = new TrimWhitespaceParticipant(configuration, { listCodeEditors: () => [shownEditor] }, { invokeFunction: (work, ...args) => work({ get: name => services[name] }, ...args) });
+  // Made and given its rules by the lines that register it in Code OSS.
+  const register = /^\t\tconst trimWhitespace = [\s\S]+?addSaveParticipant\(trimWhitespace\)\);$/mu.exec(source)[0]; let participant;
+  Function('TrimWhitespaceParticipant', 'trailingSpacesOf', 'SaveReason', esbuild.transformSync(`(function () {\n${register}\n})`, { loader: 'ts' }).code.replace(/;\s*$/u, '').replace(/^/u, 'return '))(TrimWhitespaceParticipant, globalThis.rbTrailing.trailingSpacesOf, { EXPLICIT: 1 }).call({
+    _register: value => value, textFileService: { files: { addSaveParticipant: made => { participant = made; } } },
+    instantiationService: { createInstance: Type => new Type(configuration, { listCodeEditors: () => [shownEditor] }), invokeFunction: (work, ...args) => work({ get: name => services[name] }, ...args) } });
   const write = async (reason, during) => { if (!file_.isDirty()) return; model.pushStackElement(); await participant.participate(file_, { reason }); const version = model.getAlternativeVersionId(); writes.push(model.getValue()); during?.(); saved = version; fire('save', { model: file_ }); };
   const put = (line, column, text, end = column) => { editor.pushUndoStop(); editor.executeEdits('test', [{ range: { startLineNumber: line, startColumn: column, endLineNumber: line, endColumn: end }, text }]); };
   const caret = (line, column) => editor._getViewModel().setSelections('test', [new typing_.Selection(line, column, line, column)]), typing_ = await typed();
@@ -72,6 +76,12 @@ async function open(marked, settings = {}) {
 }
 /** The module once more: each window has its own tracker. */
 function loadAgain() { return run(esbuild.buildSync({ entryPoints: [own], bundle: true, write: false, format: 'cjs', platform: 'node', external: ['../../*', '../services/*'] }).outputFiles[0].text).trailingSpacesOf; }
+
+test('the class is still made as Code OSS makes it, and then clears every line but that of the caret', real, () => {
+  const pinned = fs.readFileSync(path.join(checkout, file.sourcePath), 'utf8').replaceAll('\r\n', '\n'), source = patchSource(file, pinned);
+  const made = text => /class TrimWhitespaceParticipant[\s\S]+?(\tconstructor\([\s\S]+?\n\t\})/u.exec(text)[1]; assert.equal(made(source), made(pinned));
+  assert.match(source, /const ops = this\.trailingSpaces \? [^\n]+\n\t\t\t: trimTrailingWhitespace\(model, cursors, trimInRegexesAndStrings\);/u);
+});
 
 test('a save clears the changed lines and leaves the others', real, async () => {
   const { put, save, writes } = await open('one  \ntwo  \nthree\t \n|');

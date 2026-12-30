@@ -8,11 +8,15 @@ module.exports = { files: [{
   edits: [
     ["import { SaveReason } from '../../../common/editor.js';\n",
       "import { SaveReason } from '../../../common/editor.js';\nimport { TrailingSpaces, trailingSpacesOf } from '../../../browser/rocketbrainTrailingSpaces.js';\n"],
-    ['export class TrimWhitespaceParticipant implements ITextFileSaveParticipant {\n\n\tconstructor(\n\t\t@IConfigurationService private readonly configurationService: IConfigurationService,\n\t\t@ICodeEditorService private readonly codeEditorService: ICodeEditorService\n\t) {\n\t\t// Nothing\n\t}\n',
-      'export class TrimWhitespaceParticipant implements ITextFileSaveParticipant {\n\n\tprivate readonly trailingSpaces: TrailingSpaces;\n\n\tconstructor(\n\t\t@IConfigurationService private readonly configurationService: IConfigurationService,\n\t\t@ICodeEditorService private readonly codeEditorService: ICodeEditorService,\n\t\t@IInstantiationService instantiationService: IInstantiationService\n\t) {\n' +
-      '\t\tthis.trailingSpaces = instantiationService.invokeFunction(trailingSpacesOf, (model: ITextFileEditorModel) => { void this.participate(model, { reason: SaveReason.EXPLICIT }); });\n\t}\n'],
+    // The constructor stays as it is: the tests of Code OSS, which the build checks too, make a participant of their own with two arguments.
+    ['export class TrimWhitespaceParticipant implements ITextFileSaveParticipant {\n\n\tconstructor(\n',
+      'export class TrimWhitespaceParticipant implements ITextFileSaveParticipant {\n\n\ttrailingSpaces: TrailingSpaces | undefined;\n\n\tconstructor(\n'],
     ['\t\tconst ops = trimTrailingWhitespace(model, cursors, trimInRegexesAndStrings);\n',
-      '\t\tconst ops = this.trailingSpaces.chosen(model, trimTrailingWhitespace(model, [], trimInRegexesAndStrings), [...cursors, ...prevSelection.map(s => s.getPosition())], isAutoSaved);\n'],
+      '\t\tconst ops = this.trailingSpaces ? this.trailingSpaces.chosen(model, trimTrailingWhitespace(model, [], trimInRegexesAndStrings), [...cursors, ...prevSelection.map(s => s.getPosition())], isAutoSaved)\n\t\t\t: trimTrailingWhitespace(model, cursors, trimInRegexesAndStrings);\n'],
+    ['\t\tthis._register(this.textFileService.files.addSaveParticipant(this.instantiationService.createInstance(TrimWhitespaceParticipant)));\n',
+      '\t\tconst trimWhitespace = this.instantiationService.createInstance(TrimWhitespaceParticipant);\n' +
+      '\t\ttrimWhitespace.trailingSpaces = this.instantiationService.invokeFunction(trailingSpacesOf, (model: ITextFileEditorModel) => { void trimWhitespace.participate(model, { reason: SaveReason.EXPLICIT }); });\n' +
+      '\t\tthis._register(this.textFileService.files.addSaveParticipant(trimWhitespace));\n'],
     // One undo brings the spaces back together with what was typed before the save.
     ['\t\tmodel.pushEditOperations(prevSelection, ops, (_edits) => prevSelection);\n\t}\n}\n\nfunction findEditor(',
       '\t\tmodel.popStackElement();\n\t\tmodel.pushEditOperations(prevSelection, ops, (_edits) => prevSelection);\n\t\tmodel.pushStackElement();\n\t}\n}\n\nfunction findEditor('],
