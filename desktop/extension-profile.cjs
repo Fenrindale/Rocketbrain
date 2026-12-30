@@ -249,6 +249,11 @@ function applyDesktopExtensionProfile(manifest) {
     // Settings > Editor > General > On Save: the changed lines lose their trailing spaces (rocketbrainTrailingSpaces.ts). Two of them break
     // a line of Markdown.
     'files.trimTrailingWhitespace': true,
+    // A comparison (rocketbrainCompareTab.ts): the originals tell every difference, keep two columns in a narrow tab, and leave four lines
+    // around a change where the others are folded.
+    'diffEditor.ignoreTrimWhitespace': false,
+    'diffEditor.useInlineViewWhenSpaceIsLimited': false,
+    'diffEditor.hideUnchangedRegions.contextLineCount': 4,
     '[markdown]': { ...(contributions.configurationDefaults?.['[markdown]'] ?? {}), 'files.trimTrailingWhitespace': false },
     'terminal.integrated.commandsToSkipShell': [...new Set([
       ...(contributions.configurationDefaults?.['terminal.integrated.commandsToSkipShell'] ?? []),

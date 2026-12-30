@@ -31,13 +31,13 @@ test('the keys go through the files behind a comparison, in the same tab or in o
   const move = by => vscode.commands.executeCommand(`rocketbrain.vcs.compare${by}File`), now = () => [group.activeTab.label, group.activeTab.isPreview, !!context['rocketbrain.vcs.compareNext'], !!context['rocketbrain.vcs.comparePrevious']];
   await ask('diff', { key, ...among[0], among, at: 0 }); assert.deepEqual(now(), ['a.txt', true, true, false]);
   assert.equal(await move('Previous'), false);
-  assert.equal(await move('Next'), true); assert.deepEqual(now(), ['b/one.txt', true, true, true]);
+  assert.equal(await move('Next'), true); assert.deepEqual(now(), ['b/one.txt', true, true, true]); assert.equal(context['rocketbrain.vcs.compareFiles'], '2/3 files');
   await move('Next'); assert.deepEqual(now(), ['b/two.txt', true, false, true]); assert.equal(await move('Next'), false); assert.deepEqual(closed, []);
   // Show Diff in a New Tab: the tab stays a kept one, and there is still one of them.
   await ask('diff', { key, ...among[1], among, at: 1, tab: true }); await move('Previous'); assert.deepEqual(now(), ['a.txt', false, true, false]); assert.deepEqual(closed, ['b/one.txt']);
   // Another editor, and a comparison of one file.
   turn({ label: 'x', input: { uri: 'x' } }); await new Promise(setImmediate); assert.deepEqual(now().slice(2), [false, false]); assert.equal(await move('Next'), false);
-  await ask('diff', { key, ...among[0] }); assert.deepEqual(now(), ['a.txt', true, false, false]);
+  await ask('diff', { key, ...among[0] }); assert.deepEqual(now(), ['a.txt', true, false, false]); assert.equal(context['rocketbrain.vcs.compareFiles'], '');
   assert.deepEqual(calls.filter(call => call[0] === 'error'), []);
 });
 

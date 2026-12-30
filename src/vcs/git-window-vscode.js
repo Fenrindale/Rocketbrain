@@ -108,9 +108,12 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
   // (Alt+Shift+Right) and Compare Previous File (Alt+Shift+Left) go on in the same place.
   const compared = new Map(), sidesOf = tab => tab?.input?.original && tab.input.modified ? `${tab.input.original}\n${tab.input.modified}` : '';
   const activeTab = () => vscode.window.tabGroups?.activeTabGroup?.activeTab;
-  let nextTold = false, previousTold = false;
+  let nextTold = false, previousTold = false, filesTold = '';
   const tellCompared = async () => {
     const found = compared.get(sidesOf(activeTab())), next = !!found?.among[found.at + 1], previous = !!found?.among[found.at - 1];
+    // The tools above the comparison say which of the files it shows, as "1/3 files".
+    const files = found ? `${found.at + 1}/${found.among.length} files` : '';
+    if (files !== filesTold) { filesTold = files; await vscode.commands.executeCommand('setContext', 'rocketbrain.vcs.compareFiles', files); }
     if (next !== nextTold) { nextTold = next; await vscode.commands.executeCommand('setContext', 'rocketbrain.vcs.compareNext', next); }
     if (previous !== previousTold) { previousTold = previous; await vscode.commands.executeCommand('setContext', 'rocketbrain.vcs.comparePrevious', previous); }
   };

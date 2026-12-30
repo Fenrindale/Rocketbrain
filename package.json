@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.553.163",
+  "version": "0.554.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -3013,8 +3013,6 @@
         { "submenu": "rocketbrain.results.snapshotsMenu", "when": "view == rocketbrain.results && isWorkspaceTrusted && workspaceFolderCount > 0", "group": "rocketbrainResults@1" }
       ],
       "editor/title": [
-        { "command": "rocketbrain.vcs.comparePreviousFile", "when": "isInDiffEditor && (rocketbrain.vcs.compareNext || rocketbrain.vcs.comparePrevious)", "group": "navigation@-31" },
-        { "command": "rocketbrain.vcs.compareNextFile", "when": "isInDiffEditor && (rocketbrain.vcs.compareNext || rocketbrain.vcs.comparePrevious)", "group": "navigation@-30" },
         { "command": "rocketbrain.runQuery", "when": "resourceLangId == sql && rocketbrain.sqlToolbarRunnable && !rocketbrain.dbFiles.managedConsoleActive && !rocketbrain.profileDdlEditor", "group": "navigation@1" },
         { "command": "rocketbrain.cancelQuery", "when": "resourceLangId == sql && rocketbrain.sqlToolbarCanCancel && !rocketbrain.dbFiles.managedConsoleActive && !rocketbrain.profileDdlEditor", "group": "navigation@2" },
         { "command": "rocketbrain.consoleMode", "when": "resourceLangId == sql && rocketbrain.sqlToolbarIdleSession && !rocketbrain.dbFiles.managedConsoleActive && !rocketbrain.profileDdlEditor", "group": "navigation@3" },
@@ -5552,6 +5550,20 @@
           "default": {},
           "description": "Keymap: abbreviations of commands. Search Everywhere shows the action for its abbreviation first.",
           "additionalProperties": { "type": "array", "items": { "type": "string" } }
+        },
+        "rocketbrain.desktop.comparison": {
+          "type": "object",
+          "scope": "application",
+          "default": {},
+          "description": "Comparisons: which differences count and how they look. The Settings menu above a comparison (Ctrl+Shift+D) changes it.",
+          "additionalProperties": false,
+          "properties": {
+            "ignore": { "type": "string", "enum": ["blanks", "lines", "formatting"], "description": "Differences that do not count: any whitespace, also empty lines, or also imports and line breaks. Trim whitespaces is diffEditor.ignoreTrimWhitespace." },
+            "words": { "type": "string", "enum": ["lines", "split", "characters", "none"], "description": "What is marked inside of a changed line. Words when it is not there." },
+            "blanks": { "type": "boolean", "description": "Show whitespaces." },
+            "numbers": { "type": "boolean", "description": "Show line numbers." },
+            "guides": { "type": "boolean", "description": "Show indent guides." }
+          }
         },
         "rocketbrain.externalTools": {
           "type": "array",

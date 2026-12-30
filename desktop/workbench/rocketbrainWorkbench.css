@@ -10200,6 +10200,10 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-lh-lines :is(.char-insert, .char-delete) { background: transparent !important; border: 0 !important; }
 .monaco-workbench.rb-workbench .rb-lh-plain :is(.line-insert, .line-delete, .gutter-insert, .gutter-delete) { background: transparent !important; }
 .monaco-workbench.rb-workbench .rb-lh-label .rb-gitd-field { flex-direction: column; align-items: stretch; gap: 4px; }
+/* The tools above a comparison tab (rocketbrainCompareTab.ts). The buttons keep their hidden attribute. */
+.monaco-workbench.rb-workbench .rb-compare-bar { background: var(--vscode-editor-background); color: var(--vscode-foreground); user-select: none; } .monaco-workbench.rb-workbench .rb-compare-bar [hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-compare-group { flex: none; display: inline-flex; align-items: center; } .monaco-workbench.rb-workbench .rb-compare-empty :is(.rb-lh-kinds, .rb-lh-titles) { visibility: hidden; }
+.monaco-workbench.rb-workbench .rb-compare-crlf { color: var(--vscode-errorForeground); } .monaco-workbench.rb-workbench .rb-compare-content { position: relative; }
 .monaco-workbench.rb-workbench .rb-lh [hidden] { display: none !important; }
 /* History for Selection of Git (docs/desktop-03770-git-selection-history.md): the difference at the top, the commits below. */
 .monaco-workbench.rb-workbench > .rb-gsh { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--vscode-editor-background); color: var(--vscode-foreground); font-size: 13px; }

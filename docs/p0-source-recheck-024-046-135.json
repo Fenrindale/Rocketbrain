@@ -1328,7 +1328,7 @@
           "check": "text-present-at-head"
         },
         "surface": {
-          "path": "desktop/workbench/rocketbrainTitlebar.ts",
+          "path": "desktop/workbench/rocketbrainCompareTabConnect.ts",
           "symbol": "compareOptions",
           "check": "text-present-at-head"
         },

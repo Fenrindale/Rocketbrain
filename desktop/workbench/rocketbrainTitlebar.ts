@@ -1161,10 +1161,10 @@ const customizedMainMenuItems = (menu: Parameters<typeof nativeMenuItems>[0], it
 	});
 };
 // IntelliJ IDEA and DataGrip end the editor tab strip with a single ⋮ button. Code OSS's split and overflow actions are
-// not there; the buttons Rocketbrain gives its own consoles stay in front of it. A diff or merge editor keeps its change arrows
-// and view options, which IntelliJ IDEA shows in the diff's own toolbar.
+// not there; the buttons Rocketbrain gives its own consoles stay in front of it. A merge editor keeps its change arrows
+// and view options. A comparison has them above its texts (rocketbrainCompareTab.ts).
 const editorTabsMenuCommand = 'rocketbrain.desktop.editorTabsMenu';
-const comparingEditor = /(?<![!\w])(?:textCompareEditor(?:Active|Visible)|isInDiff(?:Left|Right)?Editor|isMergeEditor|multiDiffEditor\w*)\b/;
+const comparingEditor = /(?<![!\w])(?:isMergeEditor|multiDiffEditor\w*)\b/;
 const editorTitleItems = (items: DesktopMenuItem[]): DesktopMenuItem[] => [
 	...items.filter(item => comparingEditor.test(item.when?.serialize() ?? '') || item.group === 'navigation' &&
 		('submenu' in item ? mainMenuId(item.submenu) : item.command.id).startsWith('rocketbrain.')),
@@ -2940,7 +2940,6 @@ class RocketbrainWorkbench {
 			this.openDataSourcesAndDrivers({ startAdd: true })));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.allDataSourcesMenu', () =>
 			this.openAllDataSourcesMenu()));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.compareOptions', () => this.compareOptions()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.acceptRightDiff', () => this.acceptRightDiff()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showSelectedChange', () => this.showSelectedChange()));
 		// The Conflicts dialog of the Git window (docs/desktop-03820-git-conflicts.md).
@@ -17079,25 +17078,6 @@ class RocketbrainWorkbench {
 			.filter(item => item.sourceUri.toString() === resource);
 		if (indistinguishable.length === 1) {
 			await this.commands.executeCommand('git.openChange', row.sourceUri);
-		}
-	}
-
-	private async compareOptions(): Promise<void> {
-		const pane = this.editors.activeEditorPane;
-		if (!(pane?.getControl() instanceof DiffEditorWidget)) {
-			return;
-		}
-		const choices = [
-			{ label: 'Side by Side', id: 'diffEditor.setViewMode.sideBySide' },
-			{ label: 'Inline', id: 'diffEditor.setViewMode.inline' },
-			{ label: 'Automatic', id: 'diffEditor.setViewMode.automatic' },
-			{ label: 'Toggle Ignore Trim Whitespace', id: 'toggle.diff.ignoreTrimWhitespace' },
-			{ label: 'Toggle Collapse Unchanged Regions', id: 'diffEditor.toggleCollapseUnchangedRegions' },
-			{ label: 'Toggle Moved Code Blocks', id: 'diffEditor.toggleShowMovedCodeBlocks' }
-		];
-		const choice = await this.quickInput.pick(choices, { placeHolder: 'Diff Settings' });
-		if (choice && this.editors.activeEditorPane === pane) {
-			await this.commands.executeCommand(choice.id);
 		}
 	}
 

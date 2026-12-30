@@ -4749,11 +4749,9 @@ test('Accept Right applies the prepared hunk to the editable original and reject
   }
   const diff = new Diff();
   const workbench = createWorkbench('intellij', false, 1, [], {
-    diffClass: Diff, activeEditorPane: { getControl: () => diff }, pick: 'Inline'
+    diffClass: Diff, activeEditorPane: { getControl: () => diff }
   });
   await flush();
-  await workbench.commands.executeCommand('rocketbrain.desktop.compareOptions');
-  assert.deepEqual(workbench.events.at(-1), ['command', 'diffEditor.setViewMode.inline']);
   await workbench.commands.executeCommand('rocketbrain.desktop.acceptRightDiff');
   assert.deepEqual(edits.map(item => typeof item === 'string' ? item : item.text), ['undo', 'new line', 'undo']);
   assert.equal(edits[1].range, to);
@@ -6330,11 +6328,12 @@ test('the editor tab strip ends with one ⋮ that opens the recorded tab rows', 
     { group: 'rocketbrainSql', order: 1, submenu: { id: 'rocketbrain.sql.queryMenu' }, title: 'Query' },
     { group: 'navigation', order: 1, when: { serialize: () => 'textCompareEditorVisible' },
       command: { id: 'workbench.action.compareEditor.nextChange', title: 'Next Change' } },
+    { group: 'navigation', order: 1, when: { serialize: () => 'isMergeEditor' }, command: { id: 'merge.toggleBetweenInputs', title: 'Compare Inputs' } },
     { group: 'navigation', order: 1, when: { serialize: () => 'resourceScheme == vscode-userdata && !isInDiffEditor' },
       command: { id: '_workbench.openUserSettingsEditor', title: 'Open Settings (UI)' } },
   ]) workbench.menuRegistry.appendMenuItem('editor-title', item);
   assert.deepEqual(workbench.menuRegistry.getMenuItems('editor-title').map(item => item.command?.title ?? item.title),
-    ['Run Console', 'Next Change', 'Recent Files, Tab Actions, and More']);
+    ['Run Console', 'Compare Inputs', 'Recent Files, Tab Actions, and More']);
   const more = workbench.menuRegistry.getMenuItems('editor-title').at(-1);
   assert.equal(more.command.icon.id, 'kebab-vertical');
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);

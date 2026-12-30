@@ -189,6 +189,9 @@ test('Words in files that are not code have their own heading, the window goes a
   await page.getByRole('button', { name: 'Close Tab' }).click(); await page.waitForTimeout(30); assert.deepEqual(view.calls.slice(-2), [['run', 'rocketbrain.java.findUsages.close', { id: '7' }], ['hide']]);
 
   await page.evaluate(() => { const button = document.createElement('button'); button.className = 'test-find-button'; button.style.cssText = 'position:fixed;left:4px;top:500px;width:30px;height:30px'; document.body.append(button); });
+  // What was not searched stands below the usages for a while, and another search takes it away.
+  const note = page.locator('.rb-fw-note:visible'); await view.run('findUsagesWindow', { ...usages, places: [words], notes: ['Shop is not connected.', 'One file was left out.'] }); await page.waitForTimeout(60);
+  assert.equal((await note.innerText()).trim(), 'Shop is not connected. One file was left out.'); assert.equal(await page.getByRole('button', { name: 'Include them' }).count(), 0); await view.run('findUsagesWindow', { ...usages, places: [words] }); await page.waitForTimeout(60); assert.equal(await note.count(), 0);
   const box = page.locator('.rb-fd-nothing'); await view.run('findNothing', { heading: 'Usages of twice()', where: 'Project Files', notes: ['One file was left out.'] }); await view.shot('nothing-found');
   assert.deepEqual(await box.locator('.rb-fd-nothing-text > div').allTextContents(), ['Usages of twice()', "Nothing found in 'Project Files'", 'One file was left out.', 'Find Options… (Ctrl+Alt+Shift+F7)']);
   const place = await box.boundingBox(); assert.equal(place.x, 38); assert.ok(Math.abs(place.y + place.height / 2 - 515) <= 1);

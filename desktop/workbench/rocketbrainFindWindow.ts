@@ -446,10 +446,11 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 		include.type = 'button'; include.addEventListener('click', () => { if (query) { query = { ...query, settings: true }; void load().then(() => tree.node.focus()).catch(host.say); } });
 		const message = gitPart(document, 'span', '');
 		note.append(gitPart(document, 'span', 'codicon codicon-search'), message, include); note.hidden = true; note.setAttribute('role', 'status');
+		// A note goes after a while, except beside the buttons of a preview, where it belongs to the question.
 		const tell = (skipped: boolean, details?: string) => {
 			const view = document.defaultView!; view.clearTimeout(noteTimer); note.hidden = !skipped && !details;
 			message.textContent = details || 'The settings files of the project were left out.'; include.hidden = !skipped;
-			if (skipped) noteTimer = view.setTimeout(() => { note.hidden = true; }, 10000);
+			if (skipped || details && !usages?.actions) noteTimer = view.setTimeout(() => { note.hidden = true; }, 10000);
 		};
 		const placesOf = (row: GitTreeRow | undefined) => (row?.data as FindPlace[] | undefined) ?? [], leaf = (row: GitTreeRow | undefined) => row && !row.rows && placesOf(row).length > 0 ? row : undefined;
 		const picked = () => [...new Set(tree.picked().flatMap(placesOf))];
@@ -522,7 +523,7 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 			else if (usages) { const shown = usages, tables = shown.places.length > 0 && shown.places.every(place => place.table), filled = tables ? shown.places.map(place => ({ ...place, text: place.table!.name, from: 0, to: 0 })) : await host.fill(shown.places); if (asked.signal.aborted) return; const types = new Map(shown.places.map(place => [`${place.uri}:${place.line}:${place.column}`, { type: place.type, nonCode: place.nonCode, note: place.note, unit: place.unit, access: place.access }])); found = { also: shown.also, icon: shown.icon, title: shown.title, caption: shown.caption, name: shown.name, detail: shown.detail, where: shown.where, heading: shown.heading, access: shown.access, places: filled.map(place => ({ ...place, ...types.get(`${place.uri}:${place.line}:${place.column}`) })), more: false, usages: true }; }
 			if (!found) return; const { places } = found; groups = places.some(place => place.table) ? {} : await host.groups([...new Set(places.map(place => place.uri))]).catch(() => ({})); if (asked.signal.aborted) return;
 			const owners = host.mode() === 'java' ? await host.owners(places).catch(() => []) : []; if (asked.signal.aborted) return; places.forEach((place, index) => { place.within = owners[index]; });
-			if (usages?.actions && usages.notes?.length) tell(false, usages.notes.join(' '));
+			if (usages?.notes?.length) tell(false, usages.notes.join(' '));
 			excluded.clear(); dress(); fold(); draw(); hint.hidden = found.places.length > 0;
 		};
 		const rerun = async () => { if (usages?.actions) return; if (usages) await host.usagesAgain(usages, false); else await load(); };

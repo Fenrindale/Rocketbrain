@@ -575,7 +575,7 @@ const newBindings = [
   ['alt+pagedown', 'rocketbrain.desktop.focusStatusBar', workspace + ' && !inQuickInput'],
   ['ctrl+shift+\\', 'rocketbrain.desktop.goToEndpoint', javaWorkspace + ' && !inQuickInput'],
   // Jump to Source goes to the declaration of the name at the caret.
-  ['f4', 'rocketbrain.editor.jumpToSource', editor + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && editorHasDefinitionProvider && !referenceSearchVisible'],
+  ['f4', 'rocketbrain.editor.jumpToSource', editor + ' && rocketbrain.workspaceMode == intellij && isWorkspaceTrusted && editorHasDefinitionProvider && !referenceSearchVisible && !isInDiffEditor'],
   ['alt+6', 'workbench.actions.view.problems', workspace],
   ['alt+7', 'rocketbrain.desktop.focusStructureToolWindow', workspace + ' && !inQuickInput'],
   ['ctrl+alt+x f', 'rocketbrain.desktop.markup.findByXPath', workspace + ' && !inQuickInput && rocketbrain.workspaceMode == intellij && workspaceFolderCount != 0'],
@@ -610,8 +610,8 @@ const newBindings = [
   ['f4', 'rocketbrain.connections.openFocusedDatabaseObject', databaseTree + ' && focusedView == rocketbrain.databases'],
   ['f4', 'rocketbrain.connections.openSelectedConsole', databaseTree + ' && focusedView == rocketbrain.connections'],
   // Edit Data at a table, view or column the catalog of the editor's own data source knows (docs/desktop-04700-editor-object-rows.md).
-  ['f4', 'rocketbrain.sql.editDataAtCaret', databaseSqlEditor + ' && rocketbrain.sql.modifyAtCaret'],
-  ['f4', 'rocketbrain.sql.openTableData', databaseSqlEditor + ' && !rocketbrain.sql.modifyAtCaret && rocketbrain.sqlToolbarActiveCatalog && (resourceScheme == file || resourceScheme == untitled)'],
+  ['f4', 'rocketbrain.sql.editDataAtCaret', databaseSqlEditor + ' && rocketbrain.sql.modifyAtCaret && !isInDiffEditor'],
+  ['f4', 'rocketbrain.sql.openTableData', databaseSqlEditor + ' && !rocketbrain.sql.modifyAtCaret && rocketbrain.sqlToolbarActiveCatalog && (resourceScheme == file || resourceScheme == untitled) && !isInDiffEditor'],
   ['f4', 'rocketbrain.sql.documentationSource', 'rocketbrain.workspaceMode == datagrip && focusedView == rocketbrain.db.documentation && !editorTextFocus && isWorkspaceTrusted'],
   ['alt+shift+b', 'rocketbrain.sql.revealObjectInDatabaseExplorer', databaseSqlEditor],
   ['ctrl+alt+shift+c', 'rocketbrain.schemaCatalog.copyReference', databaseTree + ' && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected'],
@@ -759,8 +759,9 @@ const newBindings = [
   ['ctrl+d', 'rocketbrain.project.compareWith', javaWorkspace + ' && focusedView == rocketbrain.project && listFocus && !listMultiSelection && !inputFocus && (rocketbrain.project.directorySelected || rocketbrain.project.fileSelected)'],
   ['ctrl+alt+shift+down', 'workbench.action.editor.nextChange', editor + ' && !isInDiffEditor && quickDiffDecorationCount != 0'],
   ['ctrl+alt+shift+up', 'workbench.action.editor.previousChange', editor + ' && !isInDiffEditor && quickDiffDecorationCount != 0'],
-  ['f7', 'workbench.action.compareEditor.nextChange', diffEditor],
-  ['shift+f7', 'workbench.action.compareEditor.previousChange', diffEditor],
+  ['f7', 'rocketbrain.desktop.compareNext', diffEditor],
+  ['shift+f7', 'rocketbrain.desktop.comparePrevious', diffEditor],
+  ['f4', 'rocketbrain.desktop.compareSource', diffEditor],
   // Compare Next File and Compare Previous File of a comparison with a list of files behind it (Commit, Log, Shelf, Stash).
   ['alt+shift+right', 'rocketbrain.vcs.compareNextFile', diffEditor + ' && rocketbrain.vcs.compareNext'],
   ['alt+shift+left', 'rocketbrain.vcs.comparePreviousFile', diffEditor + ' && rocketbrain.vcs.comparePrevious'],

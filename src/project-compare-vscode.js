@@ -205,7 +205,7 @@ function createProjectCompare(vscode, { project, projectView, isDisposed, rowOf,
     if (path.resolve(left.fsPath) === path.resolve(right.fsPath)) throw Error('Choose two different items.');
     if (leftKind === 'directory') return showFolders(left, right);
     return vscode.commands.executeCommand('vscode.diff', left, right,
-      `${path.basename(left.fsPath)} ↔ ${path.basename(right.fsPath)}`, { preview: false });
+      `${path.basename(left.fsPath)} - ${path.basename(right.fsPath)}`, { preview: false });
   }
   async function compareSelected() {
     const selected = projectView.selection;

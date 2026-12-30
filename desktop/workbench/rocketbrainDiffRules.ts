@@ -98,7 +98,7 @@ export class DiffRulesProvider implements IDocumentDiffProvider {
 		const { ignore, words } = this.rules, isOwn = ignore === 'blanks' || ignore === 'lines' || ignore === 'formatting', isFine = words === 'split' || words === 'characters';
 		if (!isOwn && !isFine || original.isDisposed() || modified.isDisposed()) { this.told(true); return this.usual.computeDiff(original, modified, options, cancellation); }
 		const versions = [original.getVersionId(), modified.getVersionId()], left = original.getLinesContent(), right = modified.getLinesContent();
-		const found = isOwn ? { ...differencesBy(left, right, ignore, options.maxComputationTimeMs), identical: original.getValue() === modified.getValue(), moves: [] } : await this.usual.computeDiff(original, modified, options, cancellation);
+		const found = isOwn ? { ...differencesBy(left, right, ignore, options.maxComputationTimeMs), identical: left.length === right.length && left.every((line, index) => line === right[index]), moves: [] } : await this.usual.computeDiff(original, modified, options, cancellation);
 		// The texts went on while the worker was at it: another question follows.
 		if (cancellation.isCancellationRequested || original.isDisposed() || modified.isDisposed() || original.getVersionId() !== versions[0] || modified.getVersionId() !== versions[1]) return found;
 		this.told(DetailedLineRangeMapping.inverse(found.changes, left.length, right.length).every(same => same.original.length === same.modified.length));
