@@ -36,3 +36,7 @@ create user rb_fixture@'127.0.0.1';
 - 원본 DataGrip에는 MariaDB 전용 드라이버가 없어 MariaDB 화면은 대조하지 못했다. MySQL과 같은 구조로 보인다.
 - 원본의 `Copy Reference`가 사용자에서 어떤 글을 만드는지 보지 못했다. 여기서는 `이름@'호스트'`를 복사한다.
 - 목록마다 4,000개까지 읽는다.
+
+## 설치본 확인
+
+이 버전은 0.552.0과 함께 묶어 공개한다. [Windows x64 빌드 52786924832](https://github.com/Fenrindale/Rocketbrain/actions/runs/52786924832)의 격리 설치본과 일회용 MySQL 8.4.13, MariaDB 11.4.8에서 각각 12건, 모두 **24건**을 확인했다. **Server Objects**의 두 묶음, 사용자와 호스트, 사용자의 메뉴와 DDL, 연결을 끊은 뒤에도 줄이 남는 것을 검사했다.
