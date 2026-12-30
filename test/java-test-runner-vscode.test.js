@@ -76,6 +76,21 @@ test('a run gets its Run window tab when it starts, ends it with the result and 
   } finally { runner.dispose(); store.dispose(); }
 });
 
+test('tests that are over before their tab is there still end it, and stay in Test History', async () => {
+  const { vscode, store, testing, executed } = fakes(), tabs = [];
+  // The Run window takes a moment for its first tab.
+  const processes = { run(options) { let show; const code = new Promise(resolve => { show = () => resolve(options.task({ signal: new AbortController().signal })); }); tabs.push({ show, code }); return code; } };
+  const runner = registerTestRunner(vscode, { testing, processes }), codeOf = tab => Promise.race([tab.code, wait(1000).then(() => 'still running')]);
+  try {
+    const failed = begin(store); finishCalc(store, failed); tabs[0].show(); assert.equal(await codeOf(tabs[0]), 1);
+    const passed = begin(store); store.record(passed, 'one', { type: 'finished', state: 'passed', test: adds }, 'native-adds'); store.finish(passed, 'completed'); tabs[1].show(); assert.equal(await codeOf(tabs[1]), 0);
+    assert.deepEqual(runner.state('none').history.map(item => item.id), [passed, failed]); await wait(150);
+    assert.deepEqual([failed, passed].map(id => executed.some(([name, value]) => name === CHANGED && value === id)), [true, true]);
+    // One that ends after its tab was there, as before.
+    const later = begin(store); tabs[2].show(); await wait(20); finishCalc(store, later); assert.equal(await codeOf(tabs[2]), 1);
+  } finally { runner.dispose(); store.dispose(); }
+});
+
 test('Test History keeps runs in files; one opens in a tab that has ended, jumps by class and method, and runs again what discovery knows', async t => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-test-runner-')); t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
   const first = fakes(), runner = registerTestRunner(first.vscode, { testing: first.testing, processes: first.processes, folder: path.join(folder, 'kept') }), told = list => list.executed.filter(([name]) => name === HISTORY).at(-1)?.[1];

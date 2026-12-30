@@ -51,11 +51,14 @@ function registerTestRunner(vscode, { testing, processes, configurations, folder
     if (!run) return;
     if (run.debug && !earlier) { if (run.state === 'running') followers.set(id, () => followers.delete(id)); return; }
     const folder = (vscode.workspace.workspaceFolders ?? []).find(item => item.uri.scheme === 'file');
+    const code = () => { const now = store.detail(id); return !now || now.state !== 'completed' || failedCount(now) ? 1 : 0; };
+    // From now on, not from when the tab is there: short tests can be over before that.
+    let isOver = earlier || run.state !== 'running', ended;
+    if (!isOver) followers.set(id, () => { isOver = true; followers.delete(id); ended?.(code()); });
     void processes.run({ name: run.title, folder, ...(run.owner && !run.restored && { owner: run.owner }), window: { icon: 'test', testRun: id, ...(run.coverage && { coverage: true }), ...(quiet && { activate: false }) },
       task: ({ signal }) => new Promise(resolve => {
-        const end = () => { followers.delete(id); const now = store.detail(id); resolve(!now || now.state !== 'completed' || failedCount(now) ? 1 : 0); };
-        if (earlier || run.state !== 'running') { end(); return; }
-        followers.set(id, end);
+        if (isOver) { resolve(code()); return; }
+        ended = resolve;
         // Stop in the Run window stops the tests.
         signal.addEventListener('abort', () => { if (store.detail(id)?.state === 'running') testing.cancel(); }, { once: true });
       }) }).catch(error => { if (!disposed) void vscode.window.showErrorMessage(`Java tests: ${error.message}`); });
