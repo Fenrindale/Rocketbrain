@@ -7,6 +7,7 @@
 const { parseSql, childrenOf, walk } = require('./sql-tree');
 const { Names } = require('./sql-intentions');
 const { sameName } = require('./sql-names');
+const { KINDS, objectNames } = require('./sql-object-usages');
 
 const lastOf = list => list[list.length - 1], words = text => new Set(text.split(' '));
 const isName = token => token?.kind === 'word' || token?.kind === 'name';
@@ -43,7 +44,10 @@ function statementTitle(text, statement) {
   return { title: `${space > 20 ? start.slice(0, space) : start}...${whole.slice(-5)}` };
 }
 
-/** Every name of the statements with what it stands for: { start, end, name, access, declares, means: [key…], what, statement }. */
+/**
+ * Every name of the statements with what it stands for: { start, end, name, access, declares, means: [key…], what, statement }. `options.objects` is an objectLookup
+ * (sql-object-usages.js); without it only tables, views, columns and the names of the statement itself are read.
+ */
 function sqlReferences(text, options = {}) {
   const lookup = options.lookup ?? (() => undefined), parsed = options.parsed ?? parseSql(text, options), found = [], ids = new Map();
   const idOf = node => { if (!ids.has(node)) ids.set(node, ids.size + 1); return ids.get(node); };
@@ -59,8 +63,9 @@ function sqlReferences(text, options = {}) {
       seen.add(token); const all = whats.filter(Boolean); if (!all.length) return;
       found.push({ start: token.start, end: token.end, name: token.value, access, declares, means: all.map(item => item.key), what: all[0], statement });
     };
-    const { tree } = statement;
-    if (!tree) { scanTokens(statement.tokens, { lookup, add, tableOf, columnOf }); continue; }
+    const { tree } = statement, taken = new Set();
+    if (options.objects) objectNames(statement.tokens, { objects: options.objects, lookup }, (token, what, declares) => { taken.add(token); add(token, [what], { declares, access: null }); });
+    if (!tree) { scanTokens(statement.tokens, { lookup, add, tableOf, columnOf, taken }); continue; }
     const names = new Names(parts => lookup(parts));
 
     // The result column of a query: the name it was given there, or the column it hands on.
@@ -136,6 +141,16 @@ function sqlReferences(text, options = {}) {
       }
     });
 
+    // The tables that the foreign keys of a new table refer to, with their columns.
+    if (tree.kind === 'create-table') for (const [at, word] of statement.tokens.entries()) {
+      if (word.kind !== 'word' || word.upper !== 'REFERENCES' || !isName(statement.tokens[at + 1])) continue;
+      const parts = [statement.tokens[at + 1]]; let next = at + 2;
+      for (; statement.tokens[next]?.value === '.' && isName(statement.tokens[next + 1]); next += 2) parts.push(statement.tokens[next + 1]);
+      const table = lookup(parts); if (!table) continue;
+      add(lastOf(parts), [tableOf(table)]);
+      if (statement.tokens[next]?.value === '(') for (next++; statement.tokens[next] && statement.tokens[next].value !== ')'; next++) if (isName(statement.tokens[next])) add(statement.tokens[next], [columnOf(table, statement.tokens[next].value)]);
+    }
+
     // The parts the tree leaves unread: OVER (…), FILTER (…), what follows RETURNING and ON CONFLICT.
     const parts = []; walk(tree, node => { if (node.kind === 'call' && (node.over || node.opaque)) parts.push([node, node.start, node.end]); if (node.tail) parts.push([node, node.tail.start, node.end]); });
     for (const [node, from, to] of parts) for (const [index, token] of statement.tokens.entries()) {
@@ -153,8 +168,8 @@ function sqlReferences(text, options = {}) {
 
 // A statement the tree doesn't know (ALTER, DROP, CREATE INDEX, a routine): the tables behind the words that name one, and the columns
 // that only one of them has.
-function scanTokens(tokens, { lookup, add, tableOf, columnOf }) {
-  const named = new Map(), tables = new Set(), done = new Set(), dot = index => tokens[index]?.kind === 'symbol' && tokens[index].value === '.';
+function scanTokens(tokens, { lookup, add, tableOf, columnOf, taken }) {
+  const named = new Map(), tables = new Set(), done = new Set(taken), dot = index => tokens[index]?.kind === 'symbol' && tokens[index].value === '.';
   let listing = false, writing = false;
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index];
@@ -198,7 +213,7 @@ function usagesIn(text, target, options = {}) {
     return { start, end, access, statement: titles.get(statement) };
   });
 }
-const isLocal = target => !['table', 'view', 'column'].includes(target.kind);
+const isLocal = target => !['table', 'view', 'column', 'source', ...KINDS].includes(target.kind);
 
 /** Where the name at a place is declared: { start, end } in this text, { object } for a table, view or column of the data source, or undefined. */
 function declarationAt(text, caret, options = {}) {

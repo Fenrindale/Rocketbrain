@@ -1,23 +1,32 @@
 'use strict';
 
 // Find Usages and Show Usages of SQL for the desktop app: from the caret of a SQL editor and from the tables, views and columns of
-// Database Explorer (docs/desktop-04580-sql-find-usages.md). The names are looked up in what the data source holds; no statement runs.
+// Database Explorer (docs/desktop-04580-sql-find-usages.md), and of routines, triggers, indexes, foreign keys and schemas
+// (docs/desktop-05480-object-usages.md). The names are looked up in what the data source holds; no statement runs.
 
 const fs = require('node:fs/promises');
 const { createDocumentCatalogs } = require('./document-catalog');
 const { catalogLookup, sqlReferences, usageTarget, usagesIn, isLocal } = require('./sql-usages');
+const { KINDS, objectLookup } = require('./sql-object-usages');
+const { mysqlDefinitions, sqliteDefinitions } = require('./stored-definitions');
+const { readOutline } = require('./sqlite-profile-tree');
+const { targetOf } = require('./tree-objects');
 const { parseSql, LIMITS } = require('./sql-tree');
 const { treePlace, upwards } = require('./tree-place');
 const { namedSource, sourceIdOfRow } = require('./row-action');
-const { connectedProfile, rowSource } = require('./row-source');
+const { connectedProfile, isSourceRow, rowSource } = require('./row-source');
 const { unreadTables, withColumns } = require('./named-columns');
 const { findSqlFiles } = require('../inspections/sql-files');
 
 const SAVED = 'rocketbrain.sql.findUsagesOptions', PROJECT = Object.freeze({ id: 'project', label: 'Project Files' }), ALL = 'All Places';
 const EXCLUDE = '**/{.git,.idea,.gradle,node_modules,target,build,out,dist,.vscode-test}/**', MAX_FILES = 2000, KEPT = 20;
-const CAPTIONS = { table: 'Table', view: 'View', column: 'Column', alias: 'Alias', output: 'Alias', query: 'Common Table Expression', new: 'View' };
-const ICONS = { table: 'table', view: 'eye', column: 'symbol-field', alias: 'symbol-variable', output: 'symbol-variable', query: 'symbol-variable', new: 'eye' };
+const CAPTIONS = { table: 'Table', view: 'View', column: 'Column', alias: 'Alias', output: 'Alias', query: 'Common Table Expression', new: 'View', schema: 'Schema', procedure: 'Routine', function: 'Routine', trigger: 'Trigger', index: 'Index', source: 'Data source' };
+const ICONS = { table: 'table', view: 'eye', column: 'symbol-field', alias: 'symbol-variable', output: 'symbol-variable', query: 'symbol-variable', new: 'eye', schema: 'symbol-namespace', procedure: 'symbol-function', function: 'symbol-function', trigger: 'zap', index: 'list-ordered', source: 'database' };
+// What the data source itself keeps, by the kind of the object that names the target.
+const SCHEME = 'rocketbrain-usage-source', STORED = { view: 'Usage in Views', procedure: 'Usage in Routines', function: 'Usage in Routines', trigger: 'Usage in Triggers', table: 'Usage in Database Schema' }, MOST_TEXTS = 1000;
 const CONSOLE_USE = 'Usage in Database Consoles', NOWHERE = ['Cannot search for usages from this location.', 'Place the caret on the element to find usages for and try again.'];
+const lower = value => String(value).toLowerCase();
+const tableTarget = table => ({ key: lower(`table:${table.schema}\0${table.name}`), kind: table.kind, schema: table.schema, name: table.name });
 const labelOf = row => typeof row?.label === 'string' ? row.label : row?.label?.label;
 
 /** The line and the column of places of a text, counted from 1. */
@@ -31,6 +40,10 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
   const documents = createDocumentCatalogs({ sources, editorSource: database.editorSource, isOwn: database.isProfileSql, catalogSnapshot: () => database.catalogSnapshot?.(), onDidChangeDatabase: database.onDidChangeDatabase });
   const kept = new Map(), catalogs = new Map(), disposables = [documents];
   let next = 0, memory;
+  // The definitions that the results show. The oldest ones go first.
+  const texts = new Map(), changes = vscode.EventEmitter && new vscode.EventEmitter();
+  if (vscode.workspace.registerTextDocumentContentProvider) disposables.push(vscode.workspace.registerTextDocumentContentProvider(SCHEME, { provideTextDocumentContent: uri => texts.get(uri.toString()) ?? '', ...changes && { onDidChange: changes.event } }));
+  if (changes) disposables.push(changes);
   const execute = (command, ...values) => vscode.commands.executeCommand(command, ...values);
   const trusted = () => { if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before finding usages.'); };
   const saved = () => memory ??= context.globalState.get(SAVED) ?? {};
@@ -69,29 +82,59 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
     const id = own?.profileId ?? database.consoleSourceOf?.(document.uri), dialect = database.liveConsoleDialect?.(document);
     if (id) {
       const catalog = await ownCatalog(document);
-      return { id, name: own?.label ?? '', catalog, dialect: catalog?.dialect ?? dialect ?? 'mysql' };
+      const wide = catalog && sources?.has(id) ? await sourceOfSchema(id, catalog.database, catalog) : undefined, item = live()?.find?.(id);
+      return { ...wide, id, name: own?.label ?? '', catalog, dialect: catalog?.dialect ?? dialect ?? 'mysql', ...item?.engine === 'sqlite' && { seed: await sqliteSeed(item) } };
     }
     // A file without a data source of its own is read with the one Database Explorer shows, as its completion and its checks are.
     const catalog = documents.front();
     return { name: database.activeConnectionProfile?.()?.name ?? '', catalog, dialect: catalog?.dialect ?? 'mysql' };
   }
   /**
-   * What was read last of a saved MySQL or MariaDB source, for a row in one of its schemas: { id, name, catalog, dialect, lookupIn }. Nothing is connected for it. lookupIn(uri) finds
-   * the names of a text: one without a schema in the schema of its console or in the default one, and one with a schema there and nowhere else.
+   * What was read last of a saved MySQL or MariaDB source, for a row in one of its schemas: { id, name, catalog, catalogs, dialect, schemas, homeOf, lookupWith }. Nothing is connected for
+   * it. homeOf(uri) is the schema that a name alone belongs to in a text: that of its console, or the default one. lookupWith(home) finds a name with a schema there and nowhere else.
+   * `own` is what the session of a console sees of its schema.
    */
-  async function sourceOfSchema(id, schema) {
+  async function sourceOfSchema(id, schema, own) {
     const { profile, database: open } = sources.record(id), standard = open ?? profile?.database, all = new Map();
-    for (const name of new Set([schema, standard, ...sources.shown(id)])) { const found = name === undefined ? undefined : await sources.load(id, name); if (found) all.set(name.toLowerCase(), catalogLookup(found)); }
-    const catalog = await sources.load(id, schema); if (!catalog) return undefined;
-    const lookupIn = uri => {
-      const home = uri === undefined ? schema : documents.sourceOf({ uri })?.schema ?? standard;
-      return Object.assign(parts => all.get(String(parts.length > 1 ? parts[parts.length - 2].value : home).toLowerCase())?.(parts), { has: name => [...all.values()].some(lookup => lookup.has(name)) });
-    };
-    return { id, name: profile?.name ?? '', catalog, dialect: catalog.dialect ?? 'mysql', lookupIn };
+    for (const name of new Set([schema, standard, ...sources.shown(id)])) { const found = name === undefined ? undefined : own && lower(own.database) === lower(name) ? own : await sources.load(id, name); if (found) all.set(lower(name), found); }
+    const catalog = own ?? await sources.load(id, schema); if (!catalog) return undefined;
+    const lookups = new Map([...all].map(([name, found]) => [name, catalogLookup(found)]));
+    const homeOf = uri => uri === undefined ? schema : documents.sourceOf({ uri })?.schema ?? standard;
+    const lookupWith = home => Object.assign(parts => lookups.get(lower(parts.length > 1 ? parts[parts.length - 2].value : home))?.(parts), { has: name => [...lookups.values()].some(lookup => lookup.has(name)) });
+    return { id, name: profile?.name ?? '', catalog, catalogs: [...all.values()], dialect: catalog.dialect ?? 'mysql', schemas: [...all.values()].map(found => found.database), homeOf, lookupWith };
   }
-  /** The table, view or column of a row of Database Explorer with its data source. */
+  /** The indexes and triggers of a SQLite file, which its catalog comes without. */
+  const outlines = new Map();
+  async function sqliteSeed(item) {
+    const key = live().catalogKey?.(item.id), before = outlines.get(item.id); if (key !== undefined && before?.key === key) return before.seed;
+    const outline = await readOutline(item.route().file).catch(() => undefined), objects = outline?.schemas[0]?.objects ?? [];
+    const seed = [{ dialect: 'sqlite', database: 'main', tables: objects.map(({ name, indexes }) => ({ name, indexes })), triggers: objects.flatMap(({ name, triggers }) => triggers.map(trigger => ({ name: trigger.name, table: name }))) }];
+    if (outline && key !== undefined) outlines.set(item.id, { key, seed });
+    return seed;
+  }
+  /** A schema, a routine, an index or a trigger with its data source, and for a foreign key the table it refers to, as in the original. */
+  async function objectOfRow(row, { place, family }) {
+    const what = targetOf(row), item = live()?.ofNode(row), isSaved = !item && sources && family === 'mysql' && namedSource(row) !== undefined; if (!item && !isSaved) return undefined;
+    const schema = place === 'schema' ? what.name : what.schema;
+    const source = isSaved ? await sourceOfSchema(sourceIdOfRow(sources, row), schema) : { id: item.id, name: item.name, catalog: await live().catalog(item.id), dialect: item.dialect, ...item.engine === 'sqlite' && { seed: await sqliteSeed(item) } };
+    if (!source) return undefined;
+    if (place === 'foreignKey') {
+      const { table, schema: other } = row.element, kept = [...upwards(row)].find(at => at.table)?.table.foreignKeys?.find(link => link.name === row.element.name);
+      const named = [{ value: table }], { lookup } = optionsOf(source), found = lookup([{ value: other ?? kept?.referencedSchema ?? schema ?? '' }, ...named]) ?? lookup(named);
+      return found && { source, target: tableTarget(found) };
+    }
+    if (!what.name) return undefined;
+    // The row itself says that there is such an object, also where the catalog of its engine tells nothing of its kind.
+    const own = { dialect: source.dialect, database: schema ?? '', ...place === 'index' && { tables: [{ name: what.table, schema, indexes: [{ name: what.name }] }] }, ...place === 'routine' && { routines: [{ name: what.name, type: what.kind }] }, ...place === 'trigger' && { triggers: [{ name: what.name, table: what.table }] } };
+    const objects = objectLookup([own], own.database), parts = [{ value: what.name }];
+    const target = place === 'schema' ? objects.schema(what.name) : place === 'index' ? objects.index(parts, { schema: own.database, name: what.table }) : objects[place](parts, place === 'routine' ? what.kind === 'procedure' ? 'procedure' : 'function' : undefined);
+    return target && { source: { ...source, seed: [...source.seed ?? [], own] }, target };
+  }
+  /** What a row of Database Explorer stands for, with its data source. */
   async function sourceOfRow(row) {
+    if (isSourceRow(row)) { const own = live()?.ofNode(row) ?? rowSource(row); return own?.id === undefined ? undefined : { source: { id: own.id, name: own.name ?? labelOf(row) }, target: { key: lower(`source:${own.id}`), kind: 'source', name: own.name ?? labelOf(row) } }; }
     const place = treePlace(row), rows = [...upwards(row)]; if (!place) return undefined;
+    if (['schema', 'routine', 'index', 'trigger', 'foreignKey'].includes(place.place)) return objectOfRow(row, place);
     const object = rows.find(at => at.table || at.objectTarget || at.kind === 'catalogObject'), own = object?.objectTarget?.object ?? object?.object ?? object?.table;
     if (!own?.name) return undefined;
     const column = place.place === 'column' ? row.column?.name ?? labelOf(row) : undefined, item = live()?.ofNode(row);
@@ -107,11 +150,20 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
     const table = lookup([...schema ? [{ value: schema }] : [], { value: own.name }]) ?? (item ? lookup([{ value: own.name }]) : undefined);
     if (!table) return undefined;
     const named = column === undefined ? undefined : table.columns.find(name => name.toLowerCase() === column.toLowerCase()); if (column !== undefined && named === undefined) return undefined;
-    const target = named === undefined ? { key: `table:${table.schema}\0${table.name}`.toLowerCase(), kind: table.kind, schema: table.schema, name: table.name }
+    const target = named === undefined ? tableTarget(table)
       : { key: `column:${table.schema}\0${table.name}\0${named}`.toLowerCase(), kind: 'column', schema: table.schema, table: table.name, tableKind: table.kind, name: named };
     return { source: known ?? { id: source.id, name: source.name || '', catalog, dialect: item?.dialect ?? catalog.dialect ?? 'mysql' }, target };
   }
-  const optionsOf = (source, uri) => ({ dialect: source.dialect, ansiQuotes: source.catalog?.sqlMode?.includes?.('ANSI_QUOTES') === true, lookup: source.lookupIn?.(uri) ?? (source.catalog ? catalogLookup(source.catalog) : undefined) });
+  /** How the names of a text are read. `home` is the schema of a definition that the data source keeps. */
+  const ordered = new WeakMap();
+  const optionsOf = (source, uri, home = source.homeOf?.(uri)) => {
+    const { catalog } = source, catalogs = [...source.catalogs ?? (catalog ? [catalog] : []), ...source.seed ?? []], own = home ?? (catalog?.database || (source.dialect === 'sqlite' ? 'main' : ''));
+    // Each definition of the source is read with these, so they are made once for a schema.
+    if (!ordered.has(source)) ordered.set(source, new Map()); const made = ordered.get(source);
+    if (catalogs.length && !made.has(own)) made.set(own, objectLookup(catalogs, own));
+    return { dialect: source.dialect, ansiQuotes: catalog?.sqlMode?.includes?.('ANSI_QUOTES') === true, lookup: source.lookupWith?.(home) ?? (catalog ? catalogLookup(catalog) : undefined),
+      ...made.has(own) && { objects: made.get(own) } };
+  };
 
   /** What the caret stands on: { target, source, uri, text } or undefined. */
   async function underCaret() {
@@ -121,8 +173,9 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
     const target = usageTarget(text, caret, optionsOf(source));
     return target && { target, source, uri: document.uri.toString(), text };
   }
-  const nameOf = ({ target }) => target.kind === 'column' ? [target.schema, target.table, target.name].filter(Boolean).join('.') : isLocal(target) ? target.name : [target.schema, target.name].filter(Boolean).join('.');
-  const detailOf = ({ target, source }) => isLocal(target) ? undefined : [target.kind === 'column' ? [target.schema, target.table].filter(Boolean).join('.') : target.schema, source.name && `[${source.name}]`].filter(Boolean).join(' ');
+  const ofTable = ({ kind }) => ['column', 'index', 'trigger'].includes(kind);
+  const nameOf = ({ target }) => isLocal(target) ? target.name : [target.schema, target.kind === 'column' || target.kind === 'index' ? target.table : undefined, target.name].filter(Boolean).join('.');
+  const detailOf = ({ target, source }) => isLocal(target) ? undefined : [ofTable(target) ? [target.schema, target.table].filter(Boolean).join('.') : target.kind === 'schema' ? source.name : target.schema, target.kind !== 'source' && source.name && `[${source.name}]`].filter(Boolean).join(' ');
 
   /** The consoles and the SQL files that read their names in a data source. */
   async function filesOf(source) {
@@ -139,6 +192,7 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
     return [...files.values()];
   }
   async function textOf(uri) {
+    if (uri.scheme === SCHEME || texts.has(uri.toString())) return texts.get(uri.toString());
     const open = vscode.workspace.textDocuments.find(document => !document.isClosed && document.uri.toString() === uri.toString()); if (open) return open.getText();
     if (uri.scheme !== 'file') return undefined;
     try { const { size } = await fs.stat(uri.fsPath); return size > LIMITS.bytes ? undefined : await fs.readFile(uri.fsPath, 'utf8'); } catch { return undefined; }
@@ -153,18 +207,43 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
     return other => held.has(same(other.fsPath)) || (places.folders ?? []).some(folder => same(other.fsPath).startsWith(same(folder.replace(/[\\/]$/u, '') + (process.platform === 'win32' ? '\\' : '/'))));
   }
 
+  /**
+   * The definitions that the data source keeps and that may name a target: { found: [{ kind, schema, name, text }], notes }. A server is asked where the source is connected;
+   * nothing connects for it.
+   */
+  async function storedOf(source, target) {
+    const name = lower(target.name), table = lower(target.table ?? ''), nothing = { found: [], notes: [] };
+    if (source.id === undefined || target.kind === 'source') return nothing;
+    const mentions = text => { const own = lower(text); return own.includes(name) || target.kind === 'column' && own.includes('*') && own.includes(table); };
+    try {
+      const item = live()?.find?.(source.id); if (item) return item.engine === 'sqlite' ? await sqliteDefinitions(item.route().file, mentions) : nothing;
+      if (!sources?.has(source.id) || !source.schemas?.length) return nothing;
+      if (!sources.stateOf(source.id).tree) return { ...nothing, notes: [`${source.name} is not connected, so its views, routines and triggers were not searched.`] };
+      const own = target.kind === 'column' ? target.table : ['table', 'view'].includes(target.kind) ? target.name : undefined;
+      const tables = own === undefined ? [] : source.catalogs.flatMap(catalog => (catalog.tables ?? []).filter(({ foreignKeys }) => foreignKeys?.some(link => lower(link.referencedTable) === lower(own) && lower(link.referencedSchema ?? catalog.database) === lower(target.schema))).map(({ name: other }) => ({ schema: catalog.database, name: other })));
+      return await sources.lend(source.id, ({ db, guard }) => mysqlDefinitions(async (sql, values) => { if (!guard()) throw Error('The connection was changed.'); return db._metadataQuery(sql, values); }, { schemas: source.schemas, mentions, tables }), { quiet: true });
+    } catch (error) { return { ...nothing, notes: [`The views, routines and triggers of ${source.name} could not be read: ${error.message}`] }; }
+  }
+  /** Keeps a definition for the results and gives its address. Its path shows where the object is. */
+  function keepText(source, { kind, schema, name, text }) {
+    const uri = vscode.Uri.parse(`${SCHEME}:/${[source.name || 'database', 'schema', schema, ['procedure', 'function'].includes(kind) ? 'routine' : kind, `${name}.sql`].map(part => encodeURIComponent(String(part).replace(/[\\/]/gu, '_'))).join('/')}?${encodeURIComponent(source.id)}`), key = uri.toString(), isNew = texts.has(key) && texts.get(key) !== text;
+    texts.delete(key); texts.set(key, text); while (texts.size > MOST_TEXTS) texts.delete(texts.keys().next().value);
+    if (isNew) changes?.fire(uri);
+    return key;
+  }
+
   /** The places of a target: { uri, line, column, endLine, endColumn, type, access, unit }. */
   async function placesOf(found, chosen = {}) {
-    const { target, source, uri } = found, places = [], notes = [];
-    const read = (file, text, isConsole) => {
+    const { target, source, uri } = found, places = [], notes = [], isObject = KINDS.includes(target.kind); if (target.kind === 'source') return { places, notes };
+    const read = (file, text, isConsole, stored) => {
       if (typeof text !== 'string') return;
       if (!isLocal(target) && target.kind !== 'column' && !text.toLowerCase().includes(target.name.toLowerCase())) return;
-      const options = optionsOf(source, vscode.Uri.parse(file));
-      const parsed = parseSql(text, options), at = placeReader(text), type = access => isConsole ? CONSOLE_USE : isLocal(target) ? 'Unclassified' : access === 'write' ? 'Value write' : 'Value read';
+      const options = optionsOf(source, vscode.Uri.parse(file), stored?.schema);
+      const parsed = parseSql(text, options), at = placeReader(text), type = access => stored ? STORED[stored.kind] : isConsole ? CONSOLE_USE : isLocal(target) || isObject ? 'Unclassified' : access === 'write' ? 'Value write' : 'Value read';
       const put = (start, end, rest) => { const from = at(start), to = at(end); places.push({ uri: file, line: from.line, column: from.column, endLine: to.line, endColumn: to.column, ...rest }); };
       if (parsed.open) notes.push('A SQL file with an open string or comment was not read.');
       const references = sqlReferences(text, { ...options, parsed });
-      for (const item of usagesIn(text, target, { references })) put(item.start, item.end, { type: type(item.access), ...isLocal(target) ? {} : { access: item.access }, unit: { id: String(item.statement.start), title: item.statement.title, icon: item.statement.icon } });
+      for (const item of usagesIn(text, target, { references })) put(item.start, item.end, { type: type(item.access), ...isLocal(target) || isObject ? {} : { access: item.access }, unit: stored ? { id: stored.name, title: stored.name, icon: ICONS[stored.kind] } : { id: String(item.statement.start), title: item.statement.title, icon: item.statement.icon } });
       if (chosen.text && !isLocal(target)) for (const comment of parsed.comments) for (const match of text.slice(comment.start, comment.end).matchAll(new RegExp(`(?<![\\p{L}\\p{N}_$])${target.name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?![\\p{L}\\p{N}_$])`, 'giu'))) put(comment.start + match.index, comment.start + match.index + match[0].length, { type: 'Usage in comments', nonCode: true });
     };
     if (isLocal(target)) {
@@ -176,6 +255,10 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
     const files = await filesOf(source); if (uri && !files.some(file => file.uri.toString() === uri)) files.push({ uri: vscode.Uri.parse(uri), isConsole: false });
     const held = await inScope(chosen.within, uri, files.map(file => file.uri));
     for (const file of files) if (held(file.uri)) read(file.uri.toString(), await textOf(file.uri), file.isConsole);
+    if (!chosen.within || chosen.within.id === PROJECT.id) {
+      const stored = await storedOf(source, target); notes.push(...stored.notes);
+      for (const item of stored.found) read(keepText(source, item), item.text, false, item);
+    }
     return { places, notes: [...new Set(notes)] };
   }
 
@@ -185,12 +268,12 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
     if (!places.length) { await execute('rocketbrain.desktop.findNothing', { heading: `Usages of ${found.target.name}`, where: isLocal(found.target) ? PROJECT.label : shown.where, notes, options: { command: 'rocketbrain.sql.findUsages.settings' } }); return { found: 0 }; }
     if (places.length === 1 && chosen.single) { await open(places[0]); return { found: 1 }; }
     const own = id ?? `sql-usages:${++next}`; kept.delete(own); kept.set(own, { found, chosen }); while (kept.size > KEPT) kept.delete(kept.keys().next().value);
-    await execute('rocketbrain.desktop.findUsagesWindow', { id: own, ...shown, ...isLocal(found.target) ? {} : { access: true }, places, notes, again: 'rocketbrain.sql.findUsages.again', settings: 'rocketbrain.sql.findUsages.settings', closed: 'rocketbrain.sql.findUsages.closed' }, newTab);
+    await execute('rocketbrain.desktop.findUsagesWindow', { id: own, ...shown, ...isLocal(found.target) || KINDS.includes(found.target.kind) ? {} : { access: true }, places, notes, again: 'rocketbrain.sql.findUsages.again', settings: 'rocketbrain.sql.findUsages.settings', closed: 'rocketbrain.sql.findUsages.closed' }, newTab);
     return { found: places.length };
   }
   const open = place => vscode.window.showTextDocument(vscode.Uri.parse(place.uri), { selection: new vscode.Range(place.line - 1, place.column - 1, place.endLine - 1, place.endColumn - 1), preview: false });
   const nowhere = () => execute('rocketbrain.desktop.editorHint', { lines: NOWHERE });
-  const isRow = value => Boolean(value && typeof value === 'object' && treePlace(value));
+  const isRow = value => Boolean(value && typeof value === 'object' && (treePlace(value) || isSourceRow(value)));
   async function subject(row) {
     trusted();
     if (!isRow(row)) return underCaret();
@@ -214,9 +297,9 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
   /** Show Usages: the places in a popup at the caret, or in the middle for a row of Database Explorer. */
   async function show(argument, within = saved().within) {
     const found = await subject(argument); if (!found) return nowhere();
-    const chosen = { within: isLocal(found.target) ? undefined : within }, { places } = await placesOf(found, chosen), shown = describe(found, chosen), editor = isRow(argument) ? undefined : vscode.window.activeTextEditor, at = editor && editor.document.offsetAt(editor.selection.active);
-    if (!places.length) return execute('rocketbrain.desktop.findNothing', { heading: `Usages of ${found.target.name}`, where: shown.where, options: { command: 'rocketbrain.sql.findUsages.settings' } });
-    const answer = await execute('rocketbrain.desktop.usagesPopup', { ...shown, access: !isLocal(found.target), places, ...editor && { from: { uri: editor.document.uri.toString(), line: editor.selection.active.line + 1, column: editor.selection.active.character + 1, offset: at } } });
+    const chosen = { within: isLocal(found.target) ? undefined : within }, { places, notes } = await placesOf(found, chosen), shown = describe(found, chosen), editor = isRow(argument) ? undefined : vscode.window.activeTextEditor, at = editor && editor.document.offsetAt(editor.selection.active);
+    if (!places.length) return execute('rocketbrain.desktop.findNothing', { heading: `Usages of ${found.target.name}`, where: shown.where, ...notes.length && { notes }, options: { command: 'rocketbrain.sql.findUsages.settings' } });
+    const answer = await execute('rocketbrain.desktop.usagesPopup', { ...shown, access: !isLocal(found.target) && !KINDS.includes(found.target.kind), places, ...editor && { from: { uri: editor.document.uri.toString(), line: editor.selection.active.line + 1, column: editor.selection.active.character + 1, offset: at } } });
     if (answer?.action === 'window') return search(found, { chosen });
     if (answer?.action === 'scope') { const picked = (await execute('rocketbrain.project.findScopes', { usages: true }) ?? []).find(item => item.id === answer.scope); return show(argument, picked && picked.id !== PROJECT.id ? { id: picked.id, label: picked.label } : undefined); }
     if (answer?.action === 'settings') return settings(argument);
@@ -232,7 +315,7 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
   command('rocketbrain.sql.findUsages.closed', ({ id } = {}) => kept.delete(id));
   // The lines of the usages that Show Usages lists.
   command('rocketbrain.desktop.usagesPopup.text', async uri => typeof uri === 'string' && vscode.workspace.isTrusted ? await textOf(vscode.Uri.parse(uri)) ?? '' : '');
-  return { dispose() { for (const item of disposables) item.dispose(); kept.clear(); catalogs.clear(); }, find, show, settings, placesOf, underCaret };
+  return { dispose() { for (const item of disposables) item.dispose(); kept.clear(); catalogs.clear(); texts.clear(); outlines.clear(); }, find, show, settings, placesOf, underCaret };
 }
 
 module.exports = { registerSqlUsages, placeReader };

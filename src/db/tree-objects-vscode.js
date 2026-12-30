@@ -1,5 +1,6 @@
 'use strict';
 
+const { isSourceRow } = require('./row-source');
 const { treePlace, upwards } = require('./tree-place');
 const { targetOf, targetsOf, tablesOf, outermost, dependentsFirst, namesOf, dropSql, truncateSql, truncateAll, choicesFor, withConstraints, renamer, template, statements, isFolder } = require('./tree-objects');
 const { sourcesOf } = require('./front-source');
@@ -53,6 +54,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (!row || !treePlace(row)) throw Error('Select an object in Database Explorer.');
     return row;
   };
+  /** The usages of a data source can be asked for too. */
+  const usable = item => { const row = item ?? database.selectedDatabaseExplorerItem?.(); return isSourceRow(row) ? row : selected(row); };
   /** The rows a command works on: all selected ones when the row it was called for is among them. */
   const several = (item, items) => {
     const row = selected(item), all = items?.length ? items : database.selectedDatabaseExplorerItems?.() ?? [];
@@ -868,7 +871,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       return { error: `Only one MySQL or MariaDB data source can be connected at a time, so the rows of ${sources.record(ids[0]).profile?.name} cannot be copied to ${sources.record(ids[1]).profile?.name}.` };
     return transfer.answer(request);
   }
-  const actions = { ...passed, ...adds, sqlGenerator, dumpDdl: item => execute('rocketbrain.db.ddl.dump', ...(item ? [item] : [])), findUsages: item => execute('rocketbrain.sql.findUsages', selected(item)), showUsages: item => execute('rocketbrain.sql.showUsages', selected(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: answerTransfer, exportData, copyTable, importFiles, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+  const actions = { ...passed, ...adds, sqlGenerator, dumpDdl: item => execute('rocketbrain.db.ddl.dump', ...(item ? [item] : [])), findUsages: item => execute('rocketbrain.sql.findUsages', usable(item)), showUsages: item => execute('rocketbrain.sql.showUsages', usable(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: answerTransfer, exportData, copyTable, importFiles, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
     viewDefinition: item => write('viewDefinition', item),
     copyDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items))), copyOriginalDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items, { original: true }))),

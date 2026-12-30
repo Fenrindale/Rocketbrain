@@ -648,8 +648,9 @@ const newBindings = [
   ...[...'0123456789'].map(digit => ['ctrl+shift+' + digit, 'rocketbrain.db.tree.key.bookmarkWith', explorerRow, digit]),
   ['ctrl+alt+enter', 'rocketbrain.desktop.tree.databaseQuickActions', explorerRow],
   ['ctrl+shift+f4', 'rocketbrain.desktop.hideActiveToolWindow', databaseTree + ' && focusedView == rocketbrain.databases'],
-  ['alt+f7', 'rocketbrain.db.tree.findUsages', treeRow('\\w+\\.(?:table|view|column)')],
-  ['ctrl+alt+f7', 'rocketbrain.db.tree.showUsages', treeRow('\\w+\\.(?:table|view|column)')],
+  // Find Usages and its popup, also of a data source, where the menu of the original has no row for them (docs/desktop-05480-object-usages.md).
+  ...[['alt+f7', 'findUsages'], ['ctrl+alt+f7', 'showUsages']].flatMap(([key, name]) => [treeRow('\\w+\\.(?:schema|table|view|routine|column|foreignKey|index|trigger)'),
+    databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.consoleSourceSelected'].map(when => [key, 'rocketbrain.db.tree.' + name, when])),
   ['ctrl+alt+g', 'rocketbrain.db.tree.sqlGenerator', treeRow('(?:sqlite|mysql|jdbc)\\.(?:schema|tables|views|table|view)')],
   ['ctrl+alt+shift+s', 'rocketbrain.connections.editSelectedSource', savedSource],
   ['ctrl+shift+f10', 'rocketbrain.connections.selectSourceConsole', savedSource],

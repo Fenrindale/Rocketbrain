@@ -113,6 +113,24 @@ test('Find Usages of a row reads the source of the row, whichever is connected',
   assert.deepEqual([h.messages(), h.take(NOWHERE).length], [[], 1]);
 });
 
+test('Find Usages of the rows of a SQLite file reads the statements the file keeps', async t => {
+  const h = await explorer(t), db = new DatabaseSync(h.kept.profile.file);
+  db.exec('create table part (id integer primary key, crate_id int references crate (id)); create index part_crate on part (crate_id); create view full_crate as select label from main.crate; create trigger part_ai after insert on part begin update crate set label = null where id = new.crate_id; end'); db.close();
+  (await h.vscode.workspace.openTextDocument(await h.files.newConsole({ profileId: h.kept.id }))).text = 'drop index part_crate;\ndrop trigger main.part_ai;\nselect * from crate;\n';
+  /** [title, 'type: name line' of each place] of a row, or the heading of the hint. */
+  const usages = async (...way) => {
+    await h.run('rocketbrain.sql.findUsages', await h.row('kept', ...way)); const nothing = 'rocketbrain.desktop.findNothing', shown = h.take(WINDOW)[0]?.[1]; assert.deepEqual(h.messages(), [], nothing);
+    return shown ? [shown.title, ...shown.places.map(({ type, unit, line }) => `${type}: ${unit.title} ${line}`)] : undefined;
+  };
+  const table = 'crate in Project Files', console = 'Usage in Database Consoles: ';
+  assert.deepEqual(await usages('main', 'tables', 'part', 'indexes', 'part_crate'), ['main.part.part_crate in Project Files', console + 'drop index part_crate 1']);
+  assert.deepEqual(await usages('main', 'tables', 'part', 'triggers', 'part_ai'), ['main.part_ai in Project Files', console + 'drop trigger main.part_ai 2']);
+  assert.deepEqual(await usages('main'), ['main in Project Files', console + 'drop trigger main.part_ai 2', 'Usage in Views: full_crate 1']);
+  const [title, ...places] = await usages('main', 'tables', 'crate'); assert.ok(title.endsWith(table), title);
+  assert.deepEqual(places, [console + 'select * from crate 3', 'Usage in Database Schema: part 1', 'Usage in Triggers: part_ai 1', 'Usage in Views: full_crate 1']);
+  assert.equal(await usages(), undefined, 'a data source has none');
+});
+
 test('Find Usages of a table of another schema does not take the one with its name in the default schema for it', async t => {
   const h = await explorer(t), [lamps] = h.saved;
   await h.connect(lamps);

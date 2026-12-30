@@ -56,7 +56,7 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 		: [row('Quick Documentation', 'Ctrl+Q', 'rocketbrain.desktop.sourceDocumentation', mysql ? undefined : '!(viewItem =~ /\\.noDocumentation/)'),
 			row('Compare Schema Structure With…', 'Ctrl+D', place === 'schema' ? only('rocketbrain.schema.compareOriginProfile') : undefined, own),
 			sub('Navigation', [row('Go to DDL', 'Ctrl+B', place === 'schema' ? undefined : 'goToDdl', definition), row('Related Symbol…', 'Ctrl+Alt+B'), row('Jump to Query Console…', 'Ctrl+Shift+F10', 'rocketbrain.connections.selectSourceConsole')]),
-			row('Find Usages', 'Alt+F7', data || place === 'column' ? 'findUsages' : undefined)];
+			row('Find Usages', 'Alt+F7', object || ['schema', 'column', 'foreignKey', 'index', 'trigger'].includes(place) ? 'findUsages' : undefined)];
 	const levels: MainMenuSpecRow[] = mysql ? [sub('Introspection Level', [row('Default (Auto select)'), '-', row('Level 1: Names only'), row('Level 2: Skip sources'), row('Level 3: Everything')]), '-'] : [];
 
 	const templates = [row('Select all rows from a table', undefined, 'selectAll'), row('Select first N rows from a table', undefined, 'selectFirst'), row('Insert rows into a table', undefined, 'insertRows'),

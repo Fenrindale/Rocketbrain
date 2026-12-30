@@ -74,6 +74,14 @@ test('SQL Generator is on where DataGrip had it on, for the rows of every engine
 
 /** A row of the menu of a place, by its titles. */
 const rowOf = (place, ...titles) => { let items = menus.get(place).items, found; for (const title of titles) { found = items.find(item => item.t === title); items = found?.s ?? []; } return found; };
+test('Find Usages is on for schemas, objects, columns, foreign keys, indexes and triggers', () => {
+  for (const family of ['mysql', 'sqlite']) {
+    for (const place of ['schema', 'table', 'view', ...family === 'mysql' ? ['routine'] : [], 'column', 'foreignKey', 'index', 'trigger']) assert.equal(rowOf(`${family}.${place}`, 'Find Usages').c, 'rocketbrain.db.tree.findUsages', place);
+    // What the original finds for these two was not seen.
+    for (const place of ['key', 'check']) assert.equal(rowOf(`${family}.${place}`, 'Find Usages').c, undefined, place);
+  }
+});
+
 test('Import into a JDBC schema or table requires a writable row with import support', () => {
   for (const place of ['sqlite.table', 'sqlite.schema', 'sqlite.tables']) {
     const row = rowOf(place, 'Import/Export', 'Import Data from File(s)…');

@@ -282,7 +282,8 @@ test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning c
       ...['ctrl+alt+shift+g', 'ctrl+shift+c'].map(chord => [chord, 'copyDdl', ['mysql.schema', 'mysql.triggers', 'sqlite.keys', 'jdbc.table', 'mysql.table.other'], ['mysql.column', 'sqlite.columns', '']]),
       ['ctrl+alt+shift+b', 'ddlToConsole', ['mysql.trigger', 'sqlite.tables', 'jdbc.table'], ['mysql.columns', 'sqlite.trigger', 'sqlite.triggers', '']],
       ['ctrl+f5', 'refresh', ['mysql.schema', 'sqlite.columns', 'jdbc.index.fixed'], ['']],
-      ['ctrl+alt+g', 'sqlGenerator', ['sqlite.schema', 'sqlite.tables', 'sqlite.views', 'sqlite.table', 'sqlite.view', 'sqlite.table.fixed', 'mysql.schema', 'mysql.table', 'mysql.table.other', 'jdbc.table', 'jdbc.views'], ['sqlite.column', 'mysql.column', 'jdbc.index', '']]
+      ['ctrl+alt+g', 'sqlGenerator', ['sqlite.schema', 'sqlite.tables', 'sqlite.views', 'sqlite.table', 'sqlite.view', 'sqlite.table.fixed', 'mysql.schema', 'mysql.table', 'mysql.table.other', 'jdbc.table', 'jdbc.views'], ['sqlite.column', 'mysql.column', 'jdbc.index', '']],
+      ...[['alt+f7', 'findUsages'], ['ctrl+alt+f7', 'showUsages']].map(([chord, name]) => [chord, name, ['mysql.schema', 'mysql.table', 'sqlite.view', 'mysql.routine', 'jdbc.column', 'sqlite.foreignKey', 'mysql.index.other', 'sqlite.trigger'], ['mysql.tables', 'sqlite.indexes', 'mysql.key', 'jdbc.check', '']])
     ]) {
       for (const place of on) assert.equal(at(chord, place), command, `${chord} on ${place}`);
       for (const place of off) assert.equal(at(chord, place), undefined, `${chord} on ${place}`);
@@ -294,6 +295,8 @@ test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning c
       'rocketbrain.databaseTreePlace': '',
       'rocketbrain.db.explorer.consoleSourceSelected': true }),
     'rocketbrain.db.explorer.openSelectedDefaultConsole');
+    // The usages of a data source, whose menu has no row for them.
+    for (const [chord, name] of [['alt+f7', 'findUsages'], ['ctrl+alt+f7', 'showUsages']]) assert.equal(resolves(chord, { ...database, 'rocketbrain.databaseTreePlace': '', 'rocketbrain.db.explorer.consoleSourceSelected': true }), 'rocketbrain.db.tree.' + name);
     assert.equal(resolves('ctrl+alt+u', database), 'rocketbrain.db.explorer.diagramPopup');
     assert.equal(resolves('ctrl+alt+shift+u', database), 'rocketbrain.db.explorer.diagram');
     assert.equal(resolves('ctrl+c', { ...database,

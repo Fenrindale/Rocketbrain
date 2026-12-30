@@ -93,7 +93,7 @@ function registerTreeKeys(vscode, { database, dbConnections, treeObjects, defini
     return execute('rocketbrain.desktop.dataSourcesDialog', { selectedId: sourceOf(row).id });
   }
   const jump = row => ['folder', undefined].includes(kindOf(row)) ? undefined : execute('rocketbrain.db.files.pickSourceConsole', { profileId: sourceOf(row).id });
-  const usageSettings = row => ['table', 'view', 'column'].includes(treePlace(row)?.place) ? execute('rocketbrain.sql.findUsages.settings', row) : undefined;
+  const usageSettings = row => kindOf(row) === 'source' || ['schema', 'table', 'view', 'routine', 'column', 'foreignKey', 'index', 'trigger'].includes(treePlace(row)?.place) ? execute('rocketbrain.sql.findUsages.settings', row) : undefined;
   const marked = run => row => { const mark = ['source', 'schema', 'object', 'part'].includes(kindOf(row)) && bookmarkOf(row, sourceOf(row)); return mark && run({ databaseRow: mark }); };
   async function openBookmark({ source, sourceName, kind, schema, table, tableKind, name }) {
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using the database connection.');
