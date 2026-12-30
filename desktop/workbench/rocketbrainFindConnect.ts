@@ -110,7 +110,12 @@ export function connectFind(workbench: FindWorkbench) {
 			const config = settings.getValue<ISearchConfiguration>({ resource: folder }), excluded = { ...config?.files?.exclude, ...config?.search?.exclude };
 			return { folder, ...Object.keys(excluded).length ? { excludePattern: [{ pattern: excluded }] } : {}, fileEncoding: config?.files?.encoding, disregardIgnoreFiles: !config?.search?.useIgnoreFiles, disregardGlobalIgnoreFiles: !config?.search?.useGlobalIgnoreFiles, disregardParentIgnoreFiles: !config?.search?.useParentIgnoreFiles, ignoreSymlinks: !config?.search?.followSymlinks, ...more };
 		};
-		const textOf = async (uri: URI): Promise<string> => { const open = models.getModel(uri); return open ? open.getValue() : (await files.readFile(uri, { limits: { size: 8 * 1024 * 1024 } })).value.toString(); };
+		const textOf = async (uri: URI): Promise<string> => {
+			const open = models.getModel(uri); if (open) return open.getValue();
+			if (files.hasProvider(uri)) return (await files.readFile(uri, { limits: { size: 8 * 1024 * 1024 } })).value.toString();
+			// The definitions that a data source keeps are no files: the extension tells their text.
+			const told = await texts.createModelReference(uri); try { return told.object.textEditorModel.getValue(); } finally { told.dispose(); }
+		};
 		const oneOf = async (paths: readonly string[]) => { const places = new Map<string, Record<string, boolean>>(); for (const path of paths) { const uri = URI.file(path), folder = URI.joinPath(uri, '..').toString(), names = places.get(folder) ?? {}; names[findGlobName(uri.path.split('/').at(-1)!)] = true; places.set(folder, names); } return [...places].map(([folder, includePattern]) => folderQuery(URI.parse(folder), { includePattern })); };
 
 		// Where the query looks. The filter picks the files of a named scope from what was found.

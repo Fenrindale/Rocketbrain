@@ -38,8 +38,11 @@ interface SeConfigurations { sessionId: string; rows: { id: string; label: strin
 /** A row of the main menu as it stands: a menu, or a command and what it needs to run. */
 export interface SeMenuItem { title?: unknown; submenu?: unknown; when?: SeCondition; group?: string; order?: number; command?: { id: string; title?: unknown; precondition?: SeCondition } }
 interface SeCondition { evaluate(context: never): boolean }
-/** The main menu of the window: its menus, or the rows of one; whether a condition is met now; and whether anything runs a command. */
-export interface SeMenu { items(menu?: unknown): readonly SeMenuItem[]; holds(condition: SeCondition | undefined): boolean; runs(command: string): boolean }
+/**
+ * The main menu of the window: its menus, or the rows of one; whether a condition is met now; and whether anything runs a command. `own`: the
+ * actions that may be in no main menu.
+ */
+export interface SeMenu { items(menu?: unknown): readonly SeMenuItem[]; holds(condition: SeCondition | undefined): boolean; runs(command: string): boolean; own?(): readonly { label: string; command: string; path: readonly string[] }[] }
 export interface SeHost {
 	root: HTMLElement;
 	mode(): 'java' | 'database';
@@ -166,6 +169,7 @@ export function searchActions(mode: 'java' | 'database', menu: SeMenu, enabled: 
 		for (const row of rows) if (row !== '-') { if (row.s) rest(row.s, [...path, row.t]); else if (!shown.has(row)) add(row.t, path, row.k, '', false); }
 	};
 	for (const own of spec) rest(own.items, [own.title]);
+	const had = new Set([...found.values()].map(row => row.command)); for (const { label, command, path } of menu.own?.() ?? []) if (!had.has(command)) add(label, path, undefined, command, true);
 	for (const [label, command, path] of searchOwnRows[mode]) add(label, path, undefined, command, enabled(command));
 	return [...found.values()];
 }

@@ -33,6 +33,16 @@ async function findAction(workbench) {
 }
 const window_ = (mode, more = {}) => createWorkbench(mode, false, 1, [], { externalCommands: { 'rocketbrain.searchEverywhere.closeSession': () => {}, ...more } });
 
+test('the external tools are found in both modes, also where no main menu has them', async () => {
+  const value = [{ id: 'say1', name: 'Say it aloud', group: 'Mine', program: 'node' }, { id: 'off2', name: 'Say it off', group: 'Mine', program: 'node', enabled: false }];
+  for (const [mode, menu] of [['intellij', 'Tools | Mine'], ['datagrip', 'External Tools | Mine']]) {
+    const ran = [], configurationService = { keys: () => ({ default: [] }), inspect: key => key === 'rocketbrain.externalTools' ? { value, userValue: value } : {}, getValue: () => undefined, onDidChangeConfiguration: () => ({ dispose() {} }) };
+    const workbench = createWorkbench(mode, false, 1, [], { configurationService, externalCommands: { 'rocketbrain.searchEverywhere.closeSession': () => {}, 'rocketbrain.externalTools.run': (...args) => { ran.push(args); } } });
+    const { ask, press } = await findAction(workbench); assert.deepEqual((await ask('Say it')).map(row => [row.label, row.menu, row.on]), [['Say it aloud', menu, true]], mode);
+    press('Enter'); await new Promise(resolve => setTimeout(resolve, 5)); assert.deepEqual(ran.map(args => args.filter(arg => typeof arg === 'string')), [['say1']], mode);
+  }
+});
+
 for (const [mode, git] of [['intellij', false], ['intellij', true], ['datagrip', false], ['datagrip', true]]) {
   test(`every row that is on in the main menu is found, and no other one is on: ${mode}${git ? ' with a Git repository' : ''}`, async () => {
     const workbench = window_(mode); if (git) workbench.updateContext('gitOpenRepositoryCount', 1);

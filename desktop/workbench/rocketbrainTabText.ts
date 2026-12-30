@@ -105,6 +105,9 @@ export function sortTabs(group: Pick<IEditorGroup, 'getEditors' | 'stickyCount' 
 	return moved;
 }
 
+/** No tooltip. The label of a file takes its path where a title is empty, and adds what Git says of the file where it is a text. */
+export const noTabTip = { markdown: { value: '' }, markdownNotSupportedFallback: ' ' };
+
 /** What the extension says of tables whose tabs show a shortened name: [what the tab shows, the whole name]. */
 export function tabTips(payload: unknown): Map<string, string> {
 	return new Map(Array.isArray(payload) ? payload.slice(0, 512).filter((item): item is [string, string] => Array.isArray(item) && item.length === 2 && item.every(text => typeof text === 'string' && text.length <= 1024)) : []);

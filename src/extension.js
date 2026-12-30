@@ -220,7 +220,7 @@ async function activate(context) {
   // A query console knows its data source before it is connected.
   const sourceNameOf = id => { const own = id && dataSourceRows().find(row => row.id === id); return own ? own.profile?.name ?? own.name : undefined; };
   // Database | Query Files and Consoles: editor tab names of query consoles and query files.
-  const editorTabNames = require('./db/editor-tab-names').registerEditorTabNames(vscode, { desktop, tables: database.tableTabs, sourceCount: () => dbConnections?.savedSourceCount(),
+  const editorTabNames = require('./db/editor-tab-names').registerEditorTabNames(vscode, { desktop, tables: database.tableTabs, sourceCount: () => dbConnections?.savedSourceCount(), onDidChangeSources: dbConnections?.onDidChangeSources,
     describe: uri => {
       const file = database.describeEditorFile?.(uri);
       if (!file) return undefined;

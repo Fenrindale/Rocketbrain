@@ -40,14 +40,14 @@ test('the address of a definition says what it is of', () => {
 
 /** The names of an open window: two tables of the data source, a definition and a console. */
 function windowOf({ sources = 1, settings = {} } = {}) {
-  const ran = [], titles = new Map(), listeners = [], state = { sources, settings, tables: [{ id: 7, ...table('stock') }, { id: 8, ...table('a_table_with_a_long_name') }] };
+  const ran = [], titles = new Map(), listeners = [], sourceListeners = new Set(), state = { sources, settings, tables: [{ id: 7, ...table('stock') }, { id: 8, ...table('a_table_with_a_long_name') }] };
   const definition = uri('/Database/Books/inventory/routines/add_stock'), console_ = { scheme: 'file', path: '/c:/console.sql', toString: () => 'file:///c%3A/console.sql' }, tabs = [definition, console_].map(value => ({ input: { uri: value } }));
   const vscode = { window: { tabGroups: { all: [{ tabs }], onDidChangeTabs: () => ({ dispose() {} }) } }, commands: { executeCommand: async (id, value) => { ran.push([id, value]); return true; } },
     workspace: { getConfiguration: () => ({ get: (key, fallback) => state.settings[key] ?? fallback }), onDidChangeConfiguration: listener => (listeners.push(listener), { dispose() {} }) } };
-  const names = registerEditorTabNames(vscode, { desktop: true, sourceCount: () => { if (state.sources === 'unknown') throw Error('not read yet'); return state.sources; }, describe: value => value === console_ ? { kind: 'console', fileName: 'console.sql', dataSource: 'a_rather_long_name_of_books_551' } : undefined,
+  const names = registerEditorTabNames(vscode, { desktop: true, sourceCount: () => { if (state.sources === 'unknown') throw Error('not read yet'); return state.sources; }, onDidChangeSources: listener => (sourceListeners.add(listener), { dispose: () => sourceListeners.delete(listener) }), describe: value => value === console_ ? { kind: 'console', fileName: 'console.sql', dataSource: 'a_rather_long_name_of_books_551' } : undefined,
     tables: { list: () => state.tables, title: (id, text) => titles.set(id, text) } });
   const settle = () => new Promise(resolve => setTimeout(resolve, 80)), last = id => ran.filter(item => item[0] === id).at(-1)?.[1];
-  return { state, titles, names, ran, settle, change: async key => { for (const listener of listeners) listener({ affectsConfiguration: asked => key === asked || key.startsWith(asked + '.') }); await settle(); },
+  return { state, titles, names, ran, settle, sourceListeners, change: async key => { for (const listener of listeners) listener({ affectsConfiguration: asked => key === asked || key.startsWith(asked + '.') }); await settle(); },
     texts: () => last('rocketbrain.desktop.editorTabNames').map(item => item[1]), tips: () => last('rocketbrain.desktop.tableTabTips') };
 }
 
@@ -65,6 +65,9 @@ test('tables, definitions and consoles get their texts, again when a setting cha
 test('the source stands behind the name as soon as the project has two, or while their number is not known', async t => {
   const w = windowOf(); t.after(() => w.names.dispose()); await w.settle(); assert.equal(w.titles.get(7), 'stock');
   for (const sources of [2, 'unknown']) { w.state.sources = sources; w.names.refresh(); await w.settle(); assert.equal(w.titles.get(7), 'stock [Books]'); assert.equal(w.texts()[0], 'add_stock [Books]'); }
+  // A data source that comes or goes changes the names without anything else.
+  for (const [sources, text] of [[1, 'stock'], [2, 'stock [Books]']]) { w.state.sources = sources; for (const listener of w.sourceListeners) listener(); await w.settle(); assert.equal(w.titles.get(7), text); }
+  w.names.dispose(); assert.equal(w.sourceListeners.size, 0);
   w.state.sources = 1; assert.equal(w.names.titleOf({ id: 9, ...table('stock', 'second') }), 'second.stock'); assert.equal(w.names.titleOf({ id: 9, ...table('trees') }), 'trees');
   assert.equal(w.names.titleOf({ id: 7, ...table('stock') }), 'stock', 'a tab is not the other object of its own name');
 });

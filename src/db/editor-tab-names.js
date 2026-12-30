@@ -26,8 +26,8 @@ function tabName(file, template, queryFiles, short = false) {
   return text && !/[\r\n]/.test(text) ? text.slice(0, 512) : undefined;
 }
 
-/** `tables`: the open tables, { list() -> { id, source, schema, name }[], title(id, text) }. `sourceCount` counts the data sources of the project. */
-function registerEditorTabNames(vscode, { describe, desktop, tables, sourceCount }) {
+/** `tables`: the open tables, { list() -> { id, source, schema, name }[], title(id, text) }. `sourceCount` counts the data sources of the project, `onDidChangeSources` tells when they change. */
+function registerEditorTabNames(vscode, { describe, desktop, tables, sourceCount, onDidChangeSources }) {
   const settings = () => vscode.workspace.getConfiguration?.('rocketbrain.database.console') ?? { get: (_key, fallback) => fallback };
   let sent = '[]', sentTips = '[]', timer, disposed = false;
   const openTabs = () => (vscode.window.tabGroups?.all ?? []).flatMap(group => group.tabs).map(tab => tab.input?.uri).filter(Boolean);
@@ -83,6 +83,7 @@ function registerEditorTabNames(vscode, { describe, desktop, tables, sourceCount
   const refresh = () => { if (!disposed && !timer) timer = setTimeout(send, 50); };
   const subscriptions = [
     vscode.window.tabGroups?.onDidChangeTabs?.(refresh),
+    onDidChangeSources?.(() => refresh()),
     vscode.workspace.onDidChangeConfiguration?.(event => {
       if (event.affectsConfiguration('rocketbrain.database.console') || event.affectsConfiguration('rocketbrain.database.editorTabs')) refresh();
     }),

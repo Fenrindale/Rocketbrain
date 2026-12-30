@@ -16,7 +16,7 @@ const configuration = '(this.groupsView as unknown as { configurationService: IC
 function patchTabText(source) {
   const configurationImport = "import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';";
   let result = replaceUnique(source, configurationImport,
-    `${configurationImport}\nimport { affectsTabText, onTabTips, tabFileName, tabTextOptions, tabTip, writeTabTexts } from '../../rocketbrainTabText.js';\nimport type { TabTextOptions } from '../../rocketbrainTabText.js';`);
+    `${configurationImport}\nimport { affectsTabText, noTabTip, onTabTips, tabFileName, tabTextOptions, tabTip, writeTabTexts } from '../../rocketbrainTabText.js';\nimport type { TabTextOptions } from '../../rocketbrainTabText.js';`);
   result = replaceUnique(result, '\tprivate get tabsAreVertical(): boolean {',
     `\tprivate get rocketbrainTabOptions(): TabTextOptions {\n\t\treturn tabTextOptions(key => ${configuration}.getValue(key));\n\t}\n\n\tprivate get tabsAreVertical(): boolean {`);
   const orientation = "\t\tthis.tabsContainer.setAttribute('aria-orientation', this.tabsAreVertical ? 'vertical' : 'horizontal');\n";
@@ -24,7 +24,7 @@ function patchTabText(source) {
     `${orientation}\t\tthis._register(${configuration}.onDidChangeConfiguration(event => {\n\t\t\tif (affectsTabText(event)) {\n\t\t\t\tthis.computeTabLabels();\n\t\t\t\tthis.redraw();\n\t\t\t}\n\t\t}));\n\t\tthis._register(onTabTips(() => this.redraw()));\n`);
   result = replaceUnique(result, '\t\tif (shortenDuplicates) {\n\t\t\tthis.shortenTabLabels(labels);',
     '\t\tif (shortenDuplicates) {\n\t\t\twriteTabTexts(labels, labels.map(label => tabFileName(label.editor)), this.rocketbrainTabOptions);\n\t\t\tthis.shortenTabLabels(labels.filter(label => label.forceDescription));');
-  result = replaceUnique(result, '\t\t\t\ttitle: this.getHoverTitle(editor),', "\t\t\t\ttitle: this.rocketbrainTabOptions.path ? tabTip(editor) ?? this.getHoverTitle(editor) : '',");
+  result = replaceUnique(result, '\t\t\t\ttitle: this.getHoverTitle(editor),', "\t\t\t\ttitle: this.rocketbrainTabOptions.path ? tabTip(editor) ?? this.getHoverTitle(editor) : noTabTip,");
   return replaceUnique(result, "\t\t\ttabContainer.classList.add('dirty');", "\t\t\ttabContainer.classList.add('dirty');\n\t\t\ttabContainer.classList.toggle('rb-mark-modified', this.rocketbrainTabOptions.modified);");
 }
 

@@ -26,7 +26,7 @@ const given = { Disposable: class { constructor() { this.store = new Store(); } 
 const own = path.join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainTabText.ts'), module_ = { exports: {} };
 Function('module', 'exports', 'require', esbuild.buildSync({ entryPoints: [own], bundle: true, write: false, format: 'cjs', platform: 'node', external: ['../../*', '../common/*', '../services/*'],
   tsconfigRaw: { compilerOptions: { experimentalDecorators: true, useDefineForClassFields: false } } }).outputFiles[0].text)(module_, module_.exports, () => given);
-const { EditorTabOrder, onTabTips, sortTabs, sortedTabs, tabTextKeys, tabTextOptions, tabTextsOf, tabTip, tabTips, withoutExtension } = module_.exports;
+const { EditorTabOrder, noTabTip, onTabTips, sortTabs, sortedTabs, tabTextKeys, tabTextOptions, tabTextsOf, tabTip, tabTips, withoutExtension } = module_.exports;
 
 const all = { extension: true, folder: true, modified: false, path: true, sorted: false };
 /** An editor of a file of the project, by its path in it. */
@@ -107,7 +107,12 @@ test('the pointer over a table with a shortened name tells the whole one', () =>
 test('the control of the tabs asks these rules, and the build lays the patch over the two others of that file', real, () => {
   const before = patchEditorTabs(patchSourceTabs(fs.readFileSync(path.join(checkout, tabsPath), 'utf8').replaceAll('\r\n', '\n'))), after = patchTabText(before);
   assert.match(after, /writeTabTexts\(labels, labels\.map\(label => tabFileName\(label\.editor\)\), this\.rocketbrainTabOptions\);\n\t\t\tthis\.shortenTabLabels\(labels\.filter\(label => label\.forceDescription\)\);/u);
-  assert.match(after, /title: this\.rocketbrainTabOptions\.path \? tabTip\(editor\) \?\? this\.getHoverTitle\(editor\) : '',/u);
+  assert.match(after, /title: this\.rocketbrainTabOptions\.path \? tabTip\(editor\) \?\? this\.getHoverTitle\(editor\) : noTabTip,/u);
+  // The label of Code OSS puts the path into an empty title, and the hover shows nothing for this one.
+  const read = name => fs.readFileSync(path.join(checkout, 'src/vs', name), 'utf8').replaceAll('\r\n', '\n'), labels = read('workbench/browser/labels.ts'), hover = read('platform/hover/browser/updatableHoverWidget.ts');
+  assert.match(labels, /\(!this\.options\?\.title\)\n\s+\|\| \(\(typeof this\.options\.title !== 'string'\) && !this\.options\.title\.markdownNotSupportedFallback\)/u); assert.match(labels, /typeof iconLabelOptions\.title\?\.markdown === 'string'/u);
+  assert.match(hover, /managedContent = content\.markdown \?\? content\.markdownNotSupportedFallback;/u); assert.match(hover, /if \(isMarkdownString\(content\)\) \{\n\s+return !!content\.value;/u);
+  assert.deepEqual([Boolean(noTabTip.markdownNotSupportedFallback), typeof noTabTip.markdown, Boolean(noTabTip.markdown.value)], [true, 'object', false]);
   assert.match(after, /classList\.add\('dirty'\);\n\t\t\ttabContainer\.classList\.toggle\('rb-mark-modified', this\.rocketbrainTabOptions\.modified\);/u);
   assert.match(after, /if \(affectsTabText\(event\)\) \{\n\t\t\t\tthis\.computeTabLabels\(\);\n\t\t\t\tthis\.redraw\(\);/u); assert.throws(() => patchTabText(after), /missing or repeated/u);
   esbuild.transformSync(after, { loader: 'ts', tsconfigRaw: { compilerOptions: { experimentalDecorators: true } } });

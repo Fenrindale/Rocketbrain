@@ -329,6 +329,18 @@ test('Places move with the edits around them, and contexts tell comments from st
   assert.deepEqual([view.query.text, view.query.matchCase, view.query.kind, view.texts, view.split, view.grouping.package], ['', true, 'project', ['a'], 0.36, true]);
 });
 
+test('the definitions that a data source keeps are shown with their lines, also behind the first one', options, async t => {
+  const told = { '/shop/schema/inventory/routine/two.sql': 'create procedure two()\nbegin\n  select label(1);\nend', '/shop/schema/inventory/trigger/before_loan.sql': 'create trigger before_loan before insert on loan for each row set new.a = label(1)' };
+  const view = await open(t, { mode: 'database', told, answers: { ...answers, 'rocketbrain.project.findGroups': {} } }), { page } = view;
+  const place = (name, line, column, type, title) => ({ uri: `rocketbrain-usage-source:${name}?7`, line, column, endLine: line, endColumn: column + 5, type, unit: { id: title, title, icon: 'symbol-method' } }), [routine, trigger] = Object.keys(told);
+  await view.run('findUsagesWindow', { id: 'sql:2', title: 'inventory.label in Project Files', caption: 'Routine', name: 'label', detail: 'inventory [shop]', where: 'Project Files', places: [place(routine, 3, 10, 'Usage in Routines', 'two'), place(trigger, 1, 74, 'Usage in Triggers', 'before_loan')] });
+  await page.waitForTimeout(80); await page.getByRole('button', { name: 'Show More', exact: true }).click(); await view.pick('Expand All'); await page.waitForTimeout(40); await view.shot('sql-definitions');
+  const lines = await view.lines();
+  assert.ok(lines.some(line => /^\s+3 select label\(1\);/.test(line)), lines.join('\n')); assert.ok(lines.some(line => line.includes('1 create trigger before_loan before insert on loan for each row set new.a = label(1)')), lines.join('\n'));
+  assert.deepEqual(lines.filter(line => line.startsWith('Usage in')), ['Usage in Routines1 result', 'Usage in Triggers1 result']);
+  assert.ok((await page.evaluate(() => held.length)) <= 1, 'only the preview may hold a text');
+});
+
 test('the usages of SQL stand below their statement with read and write, only the way to the first is open, and Show Usages lists them at the caret', options, async t => {
   const text = "select id, label from crate;\ninsert into crate (id, label) values (1, 'a');\ncreate view boxes as select label from crate;\n";
   const view = await open(t, { mode: 'database', files: { 'observe.sql': text }, answers: { ...answers, 'rocketbrain.project.findGroups': {} } }), { page } = view, uri = 'file://' + at('observe.sql');

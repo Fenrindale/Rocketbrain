@@ -175,7 +175,7 @@ export function keymapFolders(source: KeymapSource): KeymapFolder[] {
 	for (const row of source.menu) {
 		const path = row.group.split(' | ').filter(Boolean); if (!row.command || row.command.startsWith(mainMenuSpecUnavailablePrefix) || path.includes('Recent Projects')) continue;
 		const target = mainMenuAction(row.command), args = keymapArgs(target.args), isTool = target.command.startsWith('externalTool.'), item = action(target.command, args, row.label);
-		shown.add(item.id); put(isTool ? ['External Tools', ...path.slice(path.indexOf('External Tools') + 1)] : ['Main Menu', ...path], item);
+		shown.add(item.id); put(isTool ? ['External Tools', path.at(-1)!] : ['Main Menu', ...path], item);
 		if (path.at(-1) === 'Tool Windows') put(['Tool Windows'], item);
 	}
 	const rest = (command: string, args: string) => {

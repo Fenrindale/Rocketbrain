@@ -13588,7 +13588,7 @@ class RocketbrainWorkbench {
 		// A command of the extension is in MenuRegistry before the extension starts and runs it.
 		const runs = (command: string) => !!(CommandsRegistry.getCommand(command) || MenuRegistry.getCommand(command)), home = this.context.getContextKeyValue(homeFileMenuKey) === true;
 		return { enabled: command => runs(command) && (MenuRegistry.getCommand(command)?.precondition?.evaluate(mainMenuContext(this.context.getContext(null))) ?? true),
-			menu: { runs, holds: condition => !condition || condition.evaluate(this.context.getContext(null) as never),
+			menu: { runs, own: () => this.tools.actions(), holds: condition => !condition || condition.evaluate(this.context.getContext(null) as never),
 				items: menu => defaultDesktopMenuItems(menu === undefined ? MenuId.MenubarMainMenu : !home ? menu as MenuId : menu === MenuId.MenubarFileMenu ? homeFileMenu : menu === MenuId.MenubarViewMenu ? homeViewMenu : menu as MenuId) } };
 	}
 	private keymapHost(): KeymapHost {

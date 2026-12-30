@@ -187,6 +187,8 @@ export function connectExternalTools(host: ExternalToolsHost) {
 	const listener = configuration.onDidChangeConfiguration?.(event => { if (event.affectsConfiguration(externalToolsKey)) read(); });
 	nameExternalTools(() => externalToolGroups(tools)); read();
 	return {
+		/** The tools that can be run, for Find Action: DataGrip mode has them in no main menu. */
+		actions: () => externalToolGroups(tools).flatMap(group => group.tools.filter(tool => tool.enabled).map(tool => ({ label: tool.name, command: externalToolCommand(tool.id), path: [usualGroup, group.name] }))),
 		/** Settings > Tools > External Tools. The dialog keeps what is staged until Apply. */
 		page(ctx: { value(): unknown; stage(next: unknown): void }): HTMLElement {
 			const state: ToolsState = { tools: readExternalTools(ctx.value()), key, closed };
