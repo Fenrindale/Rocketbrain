@@ -771,7 +771,8 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     if (!sourceId || !connectionId || api.connectionId(sourceId) !== connectionId) throw staleConsoleError();
   }
   command('newQuery', async row => {
-    const sourceId = selectedSource(row);
+    // The Command Palette names no source: there it is the connected one.
+    const sourceId = selectedSource(row) ?? api.active()?.id;
     if (!sourceId || !api.active(sourceId)) throw Error('Open a saved JDBC connection first.');
     return vscode.commands.executeCommand('rocketbrain.db.files.newConsole', { profileId: sourceId });
   });

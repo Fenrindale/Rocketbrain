@@ -64,7 +64,7 @@ function objectNames(tokens, { objects, lookup }, found) {
       while (tokens[at + 1] && !isSymbol(tokens[at], ')')) at++;
       continue;
     }
-    if (isWord(before, 'PROCEDURE', 'FUNCTION') && !isWord(token, 'IF')) { if (give(last, objects.routine(parts, lower(before.upper)), isMade)) place(parts); at = end; continue; }
+    if (isWord(before, 'PROCEDURE', 'FUNCTION') && !isWord(token, 'IF')) { if (give(last, objects.routine(parts, lower(before.upper)) ?? (isWord(tokens[from - 1], 'EXECUTE') ? objects.routine(parts) : undefined), isMade && !isWord(tokens[from - 1], 'EXECUTE'))) place(parts); at = end; continue; }
     if (isWord(before, 'CALL')) { if (give(last, objects.routine(parts, 'procedure'))) place(parts); at = end; continue; }
     if (isWord(before, 'TRIGGER', 'FOLLOWS', 'PRECEDES') && !isWord(token, 'IF')) { if (give(last, objects.trigger(parts), isMade && before.upper === 'TRIGGER')) place(parts); at = end; continue; }
     if (isWord(before, 'SCHEMA', 'DATABASE') && !isWord(token, 'IF') || isWord(before, 'USE') && from === 0) { give(token, objects.schema(token.value), isMade); at = end; continue; }

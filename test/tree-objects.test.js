@@ -451,7 +451,8 @@ test('SQL Generator of MySQL, MariaDB and JDBC rows writes Generate DDL, Truncat
   const item = { kind: 'postgresql-object', objectTarget: { object: { name: 'item', kind: 'TABLE', schema: 'public' } }, parent: pgTables,
     details: async () => ({ columns: [{ name: 'id', type: 'integer', nullable: false }], keys: [{ name: 'item_pkey', columns: ['id'], primary: true }] }) };
   kids.set(publicSchema, [pgTables]).set(pgTables, [item]);
-  const driver = { id: 'pg', name: 'pg', dialect: 'postgresql', database: 'public' }, dbConnections = { liveConsoles: { ofNode: () => driver, find: () => driver } };
+  const driver = { id: 'pg', name: 'pg', dialect: 'postgresql', database: 'public' }, old = { consoleQueryLimits: {}, openSession: async () => {}, closeSession: async () => {}, query: async () => ({ rows: [['90624']] }) };
+  const dbConnections = { liveConsoles: { ofNode: () => driver, find: () => driver, lend: (_item, work) => work(old) } };
   const actions = createTreeObjects(vscode, { database, objectSources, dbConnections, generator: { show } });
 
   assert.equal(await actions.sqlGenerator(orders), 'shown');
@@ -483,7 +484,7 @@ test('SQL Generator of MySQL, MariaDB and JDBC rows writes Generate DDL, Truncat
   await assert.rejects(driven.generate({ mode: 'asIs' }), /gives no text of its own/u);
   assert.equal(await driven.generate({ mode: 'drop', cascade: true }), 'drop table item cascade;\n\n');
   await actions.sqlGenerator(publicSchema);
-  assert.match(await generated.at(-1).generate({ mode: 'create' }), /^create table item\n/u, 'the objects of a schema are written without it');
+  assert.match(await generated.at(-1).generate({ mode: 'create' }), /^create table item\n/u, 'the objects of a schema are written without it, and those of a server before PostgreSQL 10 without what only its catalog has');
 });
 
 test('a table, view or column named in an editor of a SQLite source opens the Modify window of that source', async t => {

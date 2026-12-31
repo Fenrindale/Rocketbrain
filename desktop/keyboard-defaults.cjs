@@ -652,6 +652,12 @@ const newBindings = [
   // What a driver only names: names-routine, names-sequences and the like (docs/desktop-05670-engine-row-menus.md).
   ['ctrl+shift+q', 'rocketbrain.db.names.newConsole', treeRow('names-\\w+')],
   ['ctrl+alt+shift+c', 'rocketbrain.db.names.copyReference', treeRow('names-(?:routine|sequence|type)')],
+  // The catalog of PostgreSQL has their definitions (docs/desktop-05690-stored-definitions.md).
+  ['ctrl+b', 'rocketbrain.db.names.goToDdl', treeRow('names-(?:routine|sequence|type)\\.postgresql')],
+  ...['ctrl+shift+c', 'ctrl+alt+shift+g'].map(key => [key, 'rocketbrain.db.names.copyDdl', treeRow('names-\\w+\\.postgresql')]),
+  ['ctrl+alt+shift+b', 'rocketbrain.db.names.ddlToConsole', treeRow('names-\\w+\\.postgresql')],
+  ['alt+f7', 'rocketbrain.db.names.findUsages', treeRow('names-routine\\.postgresql')],
+  ['ctrl+alt+f7', 'rocketbrain.db.names.showUsages', treeRow('names-routine\\.postgresql')],
   ['ctrl+alt+shift+b', 'rocketbrain.db.server.ddlToConsole', treeRow('server-user')],
   // The keys DataGrip answers on a row of Database Explorer (docs/desktop-04920-explorer-row-keys.md). Where a row has nothing for one, the command does nothing.
   ...[['alt+f1', 'selectIn'], ['ctrl+shift+i', 'definition'], ['space', 'definition'], ['ctrl+alt+shift+f7', 'usageSettings'], ['ctrl+alt+shift+t', 'refactorThis'], ['ctrl+enter', 'showSource'],

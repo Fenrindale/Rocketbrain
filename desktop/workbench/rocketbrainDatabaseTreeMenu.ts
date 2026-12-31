@@ -69,11 +69,13 @@ function engineDone(engine: TreeEngine, place: TreePlace | NamePlace, materializ
 
 /** The same menu for a row the driver only names. The commands of an object do not take it; src/db/name-rows-vscode.js has those that need no more than the name. */
 const namedCommands: Record<string, string> = { newConsole: 'rocketbrain.db.names.newConsole', runScript: 'rocketbrain.db.names.runScript', copyReference: 'rocketbrain.db.names.copyReference', refresh: 'rocketbrain.db.explorer.refresh' };
+// The definitions of these are read from the catalog of PostgreSQL (docs/desktop-05690-stored-definitions.md).
+const writtenCommands: Record<string, string> = { goToDdl: 'rocketbrain.db.names.goToDdl', copyDdl: 'rocketbrain.db.names.copyDdl', ddlToConsole: 'rocketbrain.db.names.ddlToConsole', findUsages: 'rocketbrain.db.names.findUsages' };
 const nameRowsOf = (engine: TreeEngine, place: NamePlace, sources: readonly MainMenuSpecRow[]): MainMenuSpecRow[] => {
 	const known = (item: MainMenuSpecRow): MainMenuSpecRow => {
 		if (item === '-') return item; if (item.s) return { ...item, s: item.s.map(known) };
 		const own = /^rocketbrain\.db\.tree\.(.+)$/u.exec(item.c ?? '')?.[1]; if (!own) return item;
-		const { c: _command, e: _condition, ...rest } = item; return namedCommands[own] ? { ...rest, c: namedCommands[own] } : rest;
+		const { c: _command, e: _condition, ...rest } = item, c = namedCommands[own] ?? (engine === 'postgresql' && (own !== 'findUsages' || place === 'routine') ? writtenCommands[own] : undefined); return c ? { ...rest, c } : rest;
 	};
 	return rowsOf('sqlite', place, sources, engine).map(known);
 };
@@ -103,7 +105,7 @@ function rowsOf(family: TreeFamily, place: TreePlace | NamePlace, sources: reado
 	const stays = engine === 'oracle' && place === 'view' || engine === 'h2' && place === 'trigger';
 	const renamed = stays ? undefined : object || place === 'column' || (many ? part : place === 'index' || place === 'trigger') ? 'rename' : undefined;
 	const renames = data && place !== 'view' || place === 'column' || many ? free : `${free} && ${told}`;
-	const definition = /^views?$/u.test(place) ? '!(viewItem =~ /\\.noViewDdl/)' : /^triggers?$/u.test(place) ? told : undefined;
+	const definition = /^views?$/u.test(place) ? '!(viewItem =~ /\\.noViewDdl/)' : /^triggers?$/u.test(place) && !written ? told : undefined;
 	const about: MainMenuSpecRow[] = folder
 		? [row('Open the List', 'F4'), row('Quick Documentation', 'Ctrl+Q'), row('Compare Schema Structure', 'Ctrl+D')]
 		: [row('Quick Documentation', 'Ctrl+Q', 'rocketbrain.desktop.sourceDocumentation', mysql ? undefined : '!(viewItem =~ /\\.noDocumentation/)'),

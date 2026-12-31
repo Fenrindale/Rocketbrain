@@ -230,7 +230,8 @@ test('the context of a placeholder is the expression around it', () => {
   const context = (sql, dialect = 'mysql') => parameters(sql, dialect).map(item => parameterContext(sql, item, dialect));
   assert.deepEqual(context('select * from box where label = :name'), ['label = _']);
   assert.deepEqual(context('select * from t where a = ?\n  and b >  ? + 1 order by c'), ['a = _', 'b > _ + 1']);
-  assert.deepEqual(context('insert into a(b) values (:v, :w)'), ['', '']);
+  assert.deepEqual(context('insert into a(b) values (:v, :w)'), ['(_, :w)', '(:v, _)'], 'one of several values is shown among the others');
+  assert.deepEqual(context('insert into a(b) values (:v)'), ['']);
 });
 
 test('a console knows of a statement only whether it may write and what it changes without a WHERE', () => {

@@ -7,6 +7,7 @@ const { HEADER, brackets, constraint, addColumn, addConstraint, createTable, cre
 const { quoteName } = require('./grid-statements');
 const { quoteText } = require('./engine-values');
 const { parseSql, walk } = require('./sql-tree');
+const { serialName } = require('./postgresql-definitions');
 
 // The names these engines give to the index of a key. The key makes it again, and nobody else calls one so.
 const MADE = { h2: /^PRIMARY_KEY_[0-9A-F]+$|_INDEX_[0-9A-F]+$/iu, hsqldb: /^SYS_IDX_/u, derby: /^SQL\d{10,}-[0-9a-f-]{36}$/iu, firebird: /^RDB\$/u };
@@ -22,6 +23,14 @@ function computed({ defaultValue, generation }, dialect) {
   if (generation === 'unknown') return undefined;
   const storage = generation === 'virtual' ? ' virtual' : ' stored';
   return text && `generated always as ${brackets(text)}${dialect === 'postgresql' ? storage : ''}`;
+}
+
+// PostgreSQL's driver calls every number serial that takes its default from a sequence. Only that of a sequence with the usual name is one: any other sequence was made by somebody.
+const NUMBERS = { smallserial: 'smallint', serial: 'integer', bigserial: 'bigint' };
+function countedElsewhere({ name, type, defaultValue }, table, dialect) {
+  const usual = dialect === 'postgresql' && Object.hasOwn(NUMBERS, type) ? /^nextval\('((?:[^']|'')+)'::regclass\)$/u.exec(String(defaultValue ?? '').trim())?.[1].replaceAll("''", "'") : undefined;
+  const own = usual && /(?:^|\.)(?:"((?:[^"]|"")+)"|([^".]+))$/u.exec(usual); if (!own) return undefined;
+  return (own[1]?.replaceAll('""', '"') ?? own[2]) === serialName(table, name) ? undefined : { type: NUMBERS[type], initial: String(defaultValue).trim() };
 }
 
 // These are the initial options, not the current state of a running counter.
@@ -57,7 +66,7 @@ function jdbcTable({ name, detail, dialect, naming, schema, qualified = false, h
   const rows = detail.columns.map(column => ({ name: column.name, label: label(column.name), type: column.type ?? '', initial: column.defaultValue == null || column.defaultValue === '' || column.autoIncrement || column.generated ? undefined : String(column.defaultValue).trim(),
     ...(column.generated && { generated: true, more: computed(column, dialect) }),
     ...(column.autoIncrement && IDENTITIES.has(dialect) && !(dialect === 'postgresql' && /^(?:small|big)?serial$/iu.test(column.type)) &&
-      { automatic: true, more: identityClause(column, dialect) }), mark: column.nullable === false ? 'not null' : undefined, below: [] }));
+      { automatic: true, more: identityClause(column, dialect) }), ...countedElsewhere(column, name, dialect), mark: column.nullable === false ? 'not null' : undefined, below: [] }));
   const assertTold = row => {
     if (row.generated && row.automatic) throw Error(`The JDBC driver gave conflicting generation options for ${row.name}.`);
     if (row.generated && !row.more) throw Error(`The JDBC driver does not tell how the column ${row.name} is computed, so this definition cannot be written.`);
@@ -169,13 +178,14 @@ function viewReferences(source, dialect) {
 }
 
 /** Write tables first, then the views that read them. The caller reports missing
- * definitions for a whole schema; an explicitly requested view must be complete. */
-function jdbcScriptText(targets, details, { dialect, naming, qualified, omit }) {
+ * definitions for a whole schema; an explicitly requested view must be complete.
+ * behind(name): what comes right after a table. */
+function jdbcScriptText(targets, details, { dialect, naming, qualified, omit, behind = () => '' }) {
   const tables = [], views = [];
   for (const [at, target] of targets.entries()) {
     const { name, type, schema, kind } = target, detail = details[at];
     const options = { name, type, schema, detail, dialect, naming, qualified, heading: false };
-    if (kind === 'table') tables.push({ name, text: jdbcTable(options), refs: (detail.foreignKeys ?? []).map(link => link.table) });
+    if (kind === 'table') tables.push({ name, text: jdbcTable(options) + behind(name), refs: (detail.foreignKeys ?? []).map(link => link.table) });
     else if (omit && !detail.viewDefinition && detail.columns) omit();
     else views.push({ name, text: jdbcView(options), refs: viewReferences(detail.viewDefinition, dialect) });
   }

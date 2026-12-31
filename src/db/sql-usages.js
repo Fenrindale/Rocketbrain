@@ -11,7 +11,7 @@ const { KINDS, objectNames } = require('./sql-object-usages');
 
 const lastOf = list => list[list.length - 1], words = text => new Set(text.split(' '));
 const isName = token => token?.kind === 'word' || token?.kind === 'name';
-const BEFORE_TABLE = words('FROM JOIN INTO UPDATE TABLE VIEW REFERENCES ON ONLY EXISTS DESCRIBE DESC');
+const BEFORE_TABLE = words('FROM JOIN INTO UPDATE TABLE VIEW REFERENCES ON ONLY EXISTS DESCRIBE DESC SETOF');
 const AFTER_TABLES = words('WHERE SET GROUP ORDER HAVING LIMIT UNION INTERSECT EXCEPT VALUES SELECT RETURNING WINDOW');
 const NO_ALIAS = words('WHERE SET GROUP ORDER HAVING LIMIT UNION INTERSECT EXCEPT VALUES SELECT RETURNING WINDOW ON USING JOIN INNER LEFT RIGHT FULL CROSS NATURAL OUTER STRAIGHT_JOIN AS ADD DROP ALTER RENAME MODIFY CHANGE IF FOR BEGIN AFTER BEFORE INSTEAD CASCADE RESTRICT DEFAULT USE FORCE IGNORE FROM WHEN');
 
@@ -45,11 +45,32 @@ function statementTitle(text, statement) {
 }
 
 /**
+ * The text of a routine or of DO that PostgreSQL has as a string, where it is SQL or PL/pgSQL: [{ start, text }]. One between quotation marks is read where it has none itself, as every
+ * character of it stands where it does in the statement.
+ */
+function routineTexts(tokens, text) {
+  const [head] = tokens, isWord = (token, ...values) => token?.kind === 'word' && values.includes(token.upper), isDo = isWord(head, 'DO');
+  if (!isDo && !(isWord(head, 'CREATE') && tokens.slice(1, 4).some(token => isWord(token, 'FUNCTION', 'PROCEDURE')))) return [];
+  const language = tokens[tokens.findIndex(token => isWord(token, 'LANGUAGE')) + 1], named = language === head ? undefined : text.slice(language?.start, language?.end).replace(/['"]/gu, '').toLowerCase();
+  if (named !== undefined && !['sql', 'plpgsql'].includes(named)) return [];
+  return tokens.flatMap((token, at) => {
+    if (token.kind !== 'string' || token === language || !(isDo || isWord(tokens[at - 1], 'AS'))) return [];
+    const whole = text.slice(token.start, token.end), tag = /^(?:\$[^$]*\$|')/u.exec(whole)?.[0]; if (!tag || whole.length < 2 * tag.length || !whole.endsWith(tag)) return [];
+    const own = whole.slice(tag.length, -tag.length); return tag === "'" && own.includes("'") ? [] : [{ start: token.start + tag.length, text: own }];
+  });
+}
+
+/**
  * Every name of the statements with what it stands for: { start, end, name, access, declares, means: [key…], what, statement }. `options.objects` is an objectLookup
  * (sql-object-usages.js); without it only tables, views, columns and the names of the statement itself are read.
  */
 function sqlReferences(text, options = {}) {
-  const lookup = options.lookup ?? (() => undefined), parsed = options.parsed ?? parseSql(text, options), found = [], ids = new Map();
+  const found = []; readNames(text, options, { parsed: options.parsed ?? parseSql(text, options), found, ids: new Map(), from: 0 });
+  return found.sort((a, b) => a.start - b.start || a.end - b.end);
+}
+/** `from`: where the text of a routine stands, whose names belong to the statement `whole`. */
+function readNames(text, options, { parsed, found, ids, from: offset, whole }) {
+  const lookup = options.lookup ?? (() => undefined);
   const idOf = node => { if (!ids.has(node)) ids.set(node, ids.size + 1); return ids.get(node); };
   const tableOf = table => ({ key: `table:${table.schema}\0${table.name}`.toLowerCase(), kind: table.kind, schema: table.schema, name: table.name });
   const columnOf = (table, name) => {
@@ -61,10 +82,11 @@ function sqlReferences(text, options = {}) {
   for (const statement of parsed.statements) {
     const seen = new Set(), add = (token, whats, { access = 'read', declares = false } = {}) => {
       seen.add(token); const all = whats.filter(Boolean); if (!all.length) return;
-      found.push({ start: token.start, end: token.end, name: token.value, access, declares, means: all.map(item => item.key), what: all[0], statement });
+      found.push({ start: offset + token.start, end: offset + token.end, name: token.value, access, declares, means: all.map(item => item.key), what: all[0], statement: whole ?? statement });
     };
     const { tree } = statement, taken = new Set();
     if (options.objects) objectNames(statement.tokens, { objects: options.objects, lookup }, (token, what, declares) => { taken.add(token); add(token, [what], { declares, access: null }); });
+    if (!whole) for (const body of routineTexts(statement.tokens, text)) readNames(body.text, options, { parsed: parseSql(body.text, options), found, ids, from: offset + body.start, whole: statement });
     if (!tree) { scanTokens(statement.tokens, { lookup, add, tableOf, columnOf, taken }); continue; }
     const names = new Names(parts => lookup(parts));
 
@@ -163,7 +185,6 @@ function sqlReferences(text, options = {}) {
       add(token, [target && ofRelation(target, token.value)]);
     }
   }
-  return found.sort((a, b) => a.start - b.start || a.end - b.end);
 }
 
 // A statement the tree doesn't know (ALTER, DROP, CREATE INDEX, a routine): the tables behind the words that name one, and the columns
@@ -176,6 +197,13 @@ function scanTokens(tokens, { lookup, add, tableOf, columnOf, taken }) {
     if (token.kind === 'word') { if (token.upper === 'FROM') listing = true; else if (AFTER_TABLES.has(token.upper)) listing = false; }
     if (!isName(token) || dot(index - 1)) continue;
     let end = index; while (dot(end + 1) && isName(tokens[end + 2])) end += 2;
+    // The type of a variable of PL/pgSQL: a row of a table, or a column of it.
+    const kind = tokens[end + 1]?.value === '%' && tokens[end + 2]?.kind === 'word' ? tokens[end + 2].upper : undefined;
+    if (kind === 'ROWTYPE' || kind === 'TYPE' && end > index) {
+      const all = []; for (let at = index; at <= end; at += 2) all.push(tokens[at]);
+      const column = kind === 'TYPE' ? all.pop() : undefined, own = lookup(all); if (own) { add(lastOf(all), [tableOf(own)]); if (column) add(column, [columnOf(own, column.value)]); }
+      for (let at = index; at <= end + 2; at++) done.add(tokens[at]); index = end + 2; continue;
+    }
     const before = tokens[index - 1], starts = before?.kind === 'word' && BEFORE_TABLE.has(before.upper) || listing && before?.value === ',' && before.kind === 'symbol';
     if (!starts || token.kind === 'word' && BEFORE_TABLE.has(token.upper)) continue;
     const parts = []; for (let at = index; at <= end; at += 2) parts.push(tokens[at]);
@@ -185,6 +213,8 @@ function scanTokens(tokens, { lookup, add, tableOf, columnOf, taken }) {
     tables.add(table); named.set(table.name.toLowerCase(), table);
     const next = tokens[end + 1], alias = next?.upper === 'AS' && next.kind === 'word' ? tokens[end + 2] : next;
     if (isName(alias) && !(alias.kind === 'word' && NO_ALIAS.has(alias.upper))) { named.set(alias.value.toLowerCase(), table); done.add(alias); }
+    // The columns behind a table that a foreign key refers to are those of that table.
+    if (before.upper === 'REFERENCES' && next?.kind === 'symbol' && next.value === '(') for (let at = end + 2; tokens[at] && tokens[at].value !== ')'; at++) if (isName(tokens[at])) { add(tokens[at], [columnOf(table, tokens[at].value)]); done.add(tokens[at]); }
     index = end;
   }
   for (const [index, token] of tokens.entries()) {

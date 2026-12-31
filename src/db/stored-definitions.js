@@ -5,6 +5,8 @@
 
 const { contextOf, loadSource } = require('./object-source');
 const { createSqliteSource } = require('./live/sqlite-source');
+const { quoteText } = require('./engine-values');
+const { definitionOf, readWhere, writerOf } = require('./postgresql-definitions');
 
 // So many definitions are read whole. The names of all objects are compared before.
 const MOST = 200, ROWS = 5000;
@@ -50,4 +52,34 @@ async function sqliteDefinitions(file, mentions) {
   } finally { await connection.close(); }
 }
 
-module.exports = { mysqlDefinitions, sqliteDefinitions };
+const P = 'pg_catalog.', OWN = `n.nspname <> 'information_schema' and n.nspname !~ '^pg_'`;
+/** Whether an object belongs to an extension, whose definitions nobody here has written. */
+const notOf = (oid, catalog) => `not exists (select 1 from ${P}pg_depend d where d.classid = '${P}${catalog}'::regclass and d.objid = ${oid} and d.deptype = 'e')`;
+/**
+ * Those of a PostgreSQL database, in all of its schemas. The server compares the texts itself. `query(sql)` answers { rows }, `home` is the schema that a name alone belongs to in the session: the
+ * names of others are written with theirs. `target`: { kind, name, schema, table }. { found: [{ kind, schema, name, text, home }], notes }.
+ */
+async function postgresqlDefinitions(query, { target, home, naming }) {
+  const literal = value => quoteText(value, 'postgresql'), has = (text, name) => `${P}strpos(${P}lower(${text}), ${P}lower(${literal(name)})) > 0`;
+  // A routine that reads * of a table reads every column of it.
+  const mentions = text => target.kind === 'column' ? `(${has(text, target.name)} or ${P}strpos(${text}, '*') > 0 and ${has(text, target.table)})` : has(text, target.name);
+  const names = schema => writerOf(naming, schema !== home), written = (kind, item) => definitionOf(kind, { ...item, owner: undefined, comment: null, enabled: 'O' }, { naming, qualified: item.schema !== home }).text, found = [];
+  const { rows: views } = await query(`select n.nspname, c.relname, c.relkind, ${P}pg_get_viewdef(c.oid, true) from ${P}pg_class c join ${P}pg_namespace n on n.oid = c.relnamespace where c.relkind in ('v', 'm') and ${OWN} and ${notOf('c.oid', 'pg_class')} and ${mentions(`${P}pg_get_viewdef(c.oid, true)`)} order by 1, 2`);
+  for (const [schema, name, kind, text] of views) found.push({ kind: 'view', schema, name, text: `create ${kind === 'm' ? 'materialized ' : ''}view ${names(schema).title({ schema, name })} as\n${text}\n` });
+  const parts = version => `${P}concat_ws(' ', ${P}pg_get_function_arguments(p.oid), ${P}pg_get_function_result(p.oid), p.prosrc${version >= 140000 ? `, ${P}pg_get_function_sqlbody(p.oid)` : ''})`;
+  // The text of a routine stands as it was written. A name alone in it means what the schema of the routine has, where that has the same.
+  const isCalled = ['procedure', 'function'].includes(target.kind), owned = target.kind === 'column' || target.kind === 'index' ? target.table : target.name;
+  const { rows: twins } = await query(`select distinct n.nspname from ${P}pg_namespace n join ${isCalled ? `${P}pg_proc o on o.pronamespace = n.oid and o.proname` : `${P}pg_class o on o.relnamespace = n.oid and o.relname`} = ${literal(owned)} where n.nspname <> ${literal(home)}`), own = new Set(twins.map(([schema]) => schema));
+  const routines = await readWhere(query, 'routines', version => `${OWN} and l.lanname not in ('internal', 'c') and not exists (select 1 from ${P}pg_aggregate a where a.aggfnoid = p.oid) and ${notOf('p.oid', 'pg_proc')} and ${mentions(parts(version))}`);
+  for (const item of routines) found.push({ kind: item.kind === 'p' ? 'procedure' : 'function', schema: item.schema, name: item.name, text: written('routines', item), ...own.has(item.schema) && { home: item.schema } });
+  for (const item of await readWhere(query, 'triggers', () => `${OWN} and ${mentions(`${P}pg_get_triggerdef(g.oid)`)}`)) found.push({ kind: 'trigger', schema: item.schema, name: item.name, text: written('triggers', item) });
+  const table = target.kind === 'column' ? target.table : target.kind === 'table' ? target.name : undefined;
+  if (table !== undefined) {
+    const { rows } = await query(`select n.nspname, c.relname, k.conname, ${P}pg_get_constraintdef(k.oid) from ${P}pg_constraint k join ${P}pg_class c on c.oid = k.conrelid join ${P}pg_namespace n on n.oid = c.relnamespace join ${P}pg_class o on o.oid = k.confrelid join ${P}pg_namespace s on s.oid = o.relnamespace where k.contype = 'f' and o.relname = ${literal(table)} and s.nspname = ${literal(target.schema ?? home)} order by 1, 2, 3`), tables = new Map();
+    for (const [schema, name, constraint, text] of rows) { const own = names(schema), key = JSON.stringify([schema, name]); if (!tables.has(key)) tables.set(key, { kind: 'table', schema, name, text: '' }); tables.get(key).text += `alter table ${own.title({ schema, name })}\n    add constraint ${own.label(constraint)} ${text};\n`; }
+    found.push(...tables.values());
+  }
+  return { found: found.slice(0, MOST).map(item => ({ home, ...item })), notes: found.length > MOST ? [`Only the first ${MOST} of ${found.length} definitions were searched.`] : [] };
+}
+
+module.exports = { mysqlDefinitions, postgresqlDefinitions, sqliteDefinitions };
