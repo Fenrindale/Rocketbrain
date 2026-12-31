@@ -621,9 +621,22 @@ class SchemaTree {
     const files = this.queryFileRows(parent);
     return !files.length ? found : typeof found?.then === 'function' ? found.then(rows => [...rows, ...files]) : [...found, ...files];
   }
+  /**
+   * What is below a table whose source read its list again while the table was read. The row tells nothing then (db/engine-tree.js), and the view would forget which of the
+   * folders in it were open: a statement such as Rename reads the list twice. The row that has its place now is asked instead. Nothing where the table or the connection is gone.
+   */
+  async belowNow(row) {
+    const [source, ...path] = [...upwards(row)].reverse().map(({ id }) => id);
+    const sourceIn = rows => { for (const at of rows) { const own = at.id === source ? at : typeof at.folderPath === 'string' ? sourceIn(this.childrenOf(at)) : undefined; if (own) return own; } return undefined; };
+    let now = sourceIn(this.childrenOf()); for (const id of path) now = now && (await this.childrenOf(now)).find(at => at.id === id);
+    return now && now !== row && now.isCurrent?.() !== false ? this.childrenOf(now) : [];
+  }
   childrenOf(parent) {
     const { state, vscode } = this;
-    if (typeof parent?.children === 'function') return parent.children();
+    if (typeof parent?.children === 'function') {
+      const found = parent.children();
+      return typeof parent.isCurrent === 'function' && typeof found?.then === 'function' ? found.then(rows => rows.length || parent.isCurrent() ? rows : this.belowNow(parent)) : found;
+    }
     if (parent?.kind?.startsWith('jdbc-')) return this.jdbcSource?.getChildren(parent) || [];
     if (parent?.kind?.startsWith('workspace-')) return this.workspaceSource?.getChildren(parent) || [];
     if (parent?.kind === 'catalogSchema') return this.viewOptions().groupSchemaObjects ?

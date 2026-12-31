@@ -257,10 +257,10 @@ test('a JDBC source: a row whose connection was replaced is refused, and not wri
   await assert.rejects(treeObjects.copyDdl(tables), { message: unread('SHELF') });
   await assert.rejects(treeObjects.copyDdl(schema), { message: unread('SHELF') });
   await assert.rejects((await treeObjects.dumpOf(shelf)).objects[0].write(), { message: unread('SHELF') });
-  // Database Explorer shows below such a row what it showed before: nothing.
-  assert.deepEqual(await tree.getChildren(shelf), []);
-  // Nor did any of this ask the driver: what such a row would ask for belongs to a connection the driver no longer has.
+  // None of this asked the driver: what such a row would ask for belongs to a connection the driver no longer has.
   assert.deepEqual(asked, []);
+  // Database Explorer shows below such a row what the row in its place now has, which reads its table over the connection of now.
+  const [inside] = await tree.getChildren(shelf); assert.notEqual(inside.parent, shelf); assert.deepEqual([shelf.isCurrent(), inside.parent.isCurrent(), asked], [false, true, ['SHELF']]);
   // The rows of the connection the source has now read their tables.
   const fresh = (await below(tree, undefined)).find(item => trail(item) === trail(shelf));
   assert.notEqual(fresh, shelf);

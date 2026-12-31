@@ -255,6 +255,36 @@ test('a Gradle build that ends in the static part of an old Lombok says what to 
  for (const [text, jar] of [['> Compilation failed; see the compiler error output for details.\n', 'lombok-1.18.0.jar'], [crash, 'lombok-tools.jar']]) assert.equal((await lines(text, jar)).filter(line => hint.test(line)).length, 0);
 });
 
+test('a Gradle build reaches every module, and that of one module runs in the root of the build', async t => {
+ const f = F.fixture(t, { tool: 'gradle' }), s = F.fakeVscode(f), ask = s.java.requestWorkspaceCommand, catalogs = [], builds = [], told = [];
+ // The folder of a module does not have to be its path in Gradle, and one module is a build of its own.
+ const folders = { ':': f.root, ':web': path.join(f.root, 'site', 'web'), ':docs': path.join(f.root, 'docs') }, alone = path.join(f.root, 'tools'), uris = [f.root, folders[':web'], folders[':docs'], alone].map(folder => pathToFileURL(folder).href);
+ for (const folder of [folders[':web'], folders[':docs'], alone]) { fs.mkdirSync(path.join(folder, 'src/main/java'), { recursive: true }); fs.writeFileSync(path.join(folder, 'build.gradle'), "plugins { id 'java' }"); }
+ fs.writeFileSync(path.join(f.root, 'settings.gradle'), "include 'web', 'docs'\n"); fs.writeFileSync(path.join(alone, 'settings.gradle'), '\n');
+ s.java.requestWorkspaceCommand = async (name, args) => { if (name === 'java.project.getAll') return uris; const answer = await ask(name, args); if (name === 'java.project.getSettings') return { ...answer, 'org.eclipse.jdt.ls.core.sourcePaths': [path.join(s.vscode.Uri.parse(args[0]).fsPath, 'src/main/java')] }; return name === 'java.project.getClasspaths' ? { ...answer, projectRoot: args[0] } : answer; };
+ const own = (module, ...names) => names.map(name => ({ name: `${module === ':' ? '' : module}:${name}`, group: '', description: '' }));
+ let tasks = [...own(':', 'build', 'help'), ...own(':web', 'clean', 'classes', 'testClasses'), ...own(':docs', 'clean', 'help')], fails = false;
+ const runner = { ...s.runner, async execute(spec) {
+  const output = spec.args.find(item => item.startsWith('-Drocketbrain.workbench.output='))?.split('=')[1]; if (!output) { builds.push([path.relative(f.root, spec.cwd), spec.args.filter(item => item.startsWith(':'))]); return { code: fails ? 1 : 0, terminationConfirmed: true }; }
+  catalogs.push(path.relative(f.root, spec.cwd)); const modules = spec.cwd === alone ? [{ path: ':', root: alone }] : Object.entries(folders).map(([path, root]) => ({ path, root }));
+  fs.writeFileSync(path.join(output, 'gradle-tasks-001.json'), JSON.stringify({ format: 'RocketbrainGradleTaskCatalog-v1', root: spec.cwd, main: true, includes: [], projects: modules.length, modules, inputs: Object.fromEntries(modules.map(({ root }) => path.join(root, 'build.gradle')).map(file => [file, createHash('sha256').update(fs.readFileSync(file)).digest('hex')])), tasks: spec.cwd === alone ? own(':', 'clean', 'classes', 'testClasses') : tasks })); return { code: 0, terminationConfirmed: true };
+ } };
+ const workbench = registerJavaWorkbench(s.context, s.vscode, s.java, s.output, { runner }); t.after(() => workbench.dispose()); await workbench.refresh(); s.commands.set('rocketbrain.desktop.buildWindow', event => { told.push(event); });
+ const run = async (name, folder) => { const answer = await s.commands.get('rocketbrain.java.workbench.' + name)(folder && { resourceUri: s.vscode.Uri.file(folder) }); return [answer.state, answer.failure, ...builds.splice(0)]; };
+ // The root has no Java of its own here. The tool that is a build of its own stands inside the folder of the other one.
+ assert.deepEqual(await run('build'), ['succeeded', undefined, ['', [':web:testClasses']]]); assert.deepEqual(await run('rebuildProject'), ['succeeded', undefined, ['', [':web:clean', ':web:testClasses']]]);
+ assert.deepEqual(await run('buildModule', folders[':web']), ['succeeded', undefined, ['', [':web:testClasses']]]); assert.deepEqual(await run('rebuildModule', folders[':web']), ['succeeded', undefined, ['', [':web:clean', ':web:testClasses']]]); assert.deepEqual(catalogs, ['']);
+ assert.deepEqual(await run('buildModule', alone), ['succeeded', undefined, ['tools', [':testClasses']]]); assert.deepEqual(catalogs, ['', 'tools']);
+ const [state, failure, ...rest] = await run('buildModule', folders[':docs']); assert.deepEqual([state, /module has no task that compiles its classes/u.test(failure), rest], ['failed', true, []]);
+ // Every module with Java, the root as well; a module without tests of its own has the classes alone.
+ tasks = [...own(':', 'clean', 'classes', 'testClasses'), ...own(':web', 'classes'), ...own(':docs', 'clean', 'classes', 'testClasses')]; fs.appendFileSync(path.join(f.root, 'build.gradle'), '\n');
+ assert.deepEqual(await run('build'), ['succeeded', undefined, ['', [':testClasses', ':web:classes', ':docs:testClasses']]]); assert.deepEqual(await run('buildModule', f.root), ['succeeded', undefined, ['', [':testClasses']]]);
+ assert.deepEqual(await run('rebuildProject'), ['succeeded', undefined, ['', [':clean', ':docs:clean', ':testClasses', ':web:classes', ':docs:testClasses']]]); assert.deepEqual(catalogs, ['', 'tools', '']);
+ // The script of a module was edited, and nothing was read again since.
+ tasks = [...own(':', 'clean', 'classes'), ...own(':docs', 'testClasses')]; fs.appendFileSync(path.join(folders[':docs'], 'build.gradle'), '\n'); assert.deepEqual(await run('build'), ['succeeded', undefined, ['', [':classes', ':docs:testClasses']]]); assert.deepEqual(catalogs, ['', 'tools', '', '']);
+ fails = true; assert.equal((await run('build'))[0], 'errors');
+});
+
 test('header run configuration selection persists and expires after edit or removal', async t => {
  const f=F.fixture(t),s=F.fakeVscode(f);
  const api=registerJavaWorkbench(s.context,s.vscode,s.java,s.output,{runner:s.runner});

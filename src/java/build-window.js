@@ -21,7 +21,7 @@ const UNSEEN = 'The build found errors that the editor does not show. A file tha
 const problemNumber = code => Number(typeof code === 'object' && code ? code.value : code) & 0x1FFFFF;
 
 // The lines a compiler writes to a console, as Gradle passes them on: path:line: error: text, followed by the source and the mark.
-// Gradle 9 writes them once more below the reason of its end, further in.
+// Gradle 9 writes them once more below the reason of its end, further in. `whole` has the source and the mark as well.
 function consoleProblems(text) {
   const found = [];
   let open;
@@ -31,11 +31,13 @@ function consoleProblems(text) {
       open = { path: head[2].replace(/^\/(?=[A-Za-z]:)/, ''), line: Number(head[3]), column: Number(head[4] || 1), severity: head[5] || (head[1] === 'e' ? 'error' : 'warning'), text: head[6], before: [], after: [] };
       if (found.push(open) === PROBLEMS) break;
     } else if (open && !open.marked) {
-      if (/^\s*\^\s*$/.test(line)) { open.marked = true; open.before.pop(); if (open.column === 1) open.column = line.indexOf('^') + 1; } else open.before.push(line);
+      // A task of Gradle that was told of between the lines.
+      if (!line || /^> Task :/.test(line)) continue;
+      if (/^\s*\^\s*$/.test(line)) { open.marked = [open.before.pop() ?? '', line]; if (open.column === 1) open.column = line.indexOf('^') + 1; } else open.before.push(line);
     } else if (open && /^\s+(?:symbol|location|required|found|reason|where)\b/.test(line)) open.after.push(line);
     else open = undefined;
   }
-  return found.map(({ marked, before, after, ...problem }) => ({ ...problem, text: [problem.text, ...(marked ? [...before, ...after] : [])].join('\n') }));
+  return found.map(({ marked, before, after, ...problem }) => ({ ...problem, text: [problem.text, ...(marked ? [...before, ...after] : [])].join('\n'), ...(marked && { whole: [problem.text, ...before, ...marked, ...after].join('\n') }) }));
 }
 
 function groupProblems(problems, root) {
@@ -131,10 +133,11 @@ function registerBuilds(vscode, { output, backgroundTasks, reason, judge = () =>
       if (lines.length) void send({ type: 'write', id: build.id, lines: lines.map(item => ({ text: item })) });
     };
     // Which task found a problem, how long each one took, and why others failed.
+    const wholeOf = new Map();
     const tasksOf = (problems, reasons) => {
       for (const own of projects) { own.found = own.reader.end(); if (!own.isBuild) own.found.steps = []; const times = own.times(); for (const step of own.found.steps) if (times.has(step.path)) step.time = times.get(step.path); }
       for (const problem of problems) {
-        problem.details = `${problem.path}:${problem.line}: ${problem.severity}: ${problem.text}`;
+        problem.details = `${problem.path}:${problem.line}: ${problem.severity}: ${wholeOf.get(problem) ?? problem.text}`;
         for (const [index, own] of projects.entries()) { const name = compilerOf(own.found.steps, problem.path, problem.severity); if (name) { problem.step = `${index}${name}`; break; } }
       }
       for (const [index, own] of projects.entries()) for (const { path: file, line: at, task, text, details, isCompiler } of own.found.failures) {
@@ -148,9 +151,9 @@ function registerBuilds(vscode, { output, backgroundTasks, reason, judge = () =>
       state = await work({ token: source.token, line, write, isAnew() { still = false; }, gradle });
       if (rest) write('\n');
       if (state !== 'cancelled' && engine) { await settled(); problems = compilerProblems(inside); }
-      if (written) for (const { path: file, ...problem } of consoleProblems(text)) {
-        const full = path.isAbsolute(file) ? file : path.join(root() ?? '', file);
-        problems.push({ ...problem, path: full, uri: vscode.Uri.file(full).toString() });
+      if (written) for (const { path: file, whole: all, ...found } of consoleProblems(text)) {
+        const full = path.isAbsolute(file) ? file : path.join(root() ?? '', file), problem = { ...found, path: full, uri: vscode.Uri.file(full).toString() };
+        problems.push(problem); wholeOf.set(problem, all);
       }
       if (steps) tasksOf(problems, reasons);
       // Nothing was compiled, so no compiler has warned.

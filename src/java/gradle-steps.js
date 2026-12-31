@@ -9,6 +9,25 @@ const HEAD = /^> Task (:\S+)(?: (UP-TO-DATE|NO-SOURCE|SKIPPED|FROM-CACHE|FAILED)
 const STATES = { 'UP-TO-DATE': 'upToDate', 'NO-SOURCE': 'noSource', SKIPPED: 'skipped', 'FROM-CACHE': 'fromCache', FAILED: 'failed' };
 const STEPS = 5000, FAILURES = 50;
 
+/**
+ * The two streams of a process as one text of whole lines. Gradle writes a line and its end apart, and its tasks and the errors of a compiler to different
+ * streams, so a task could stand in the middle of a line. What the other stream writes meanwhile comes behind that line, or after `wait` milliseconds.
+ */
+function joinStreams(write, { wait = 250 } = {}) {
+  const rests = ['', '']; let held = '', from, timer;
+  const release = () => { clearTimeout(timer); timer = undefined; const text = held; held = ''; if (text) write(text); };
+  return {
+    write(piece, stream = 0) {
+      const all = rests[stream] + piece, end = all.lastIndexOf('\n') + 1, lines = all.slice(0, end); rests[stream] = all.slice(end).slice(-100_000);
+      if (lines && (held ? from === stream : rests[1 - stream])) { held += lines; from = stream; if (!timer) { timer = setTimeout(release, wait); timer.unref?.(); } return; }
+      if (lines) write(lines);
+      if (held && from !== stream && !rests[stream]) release();
+    },
+    /** The process has ended: what waits, and lines without an end. */
+    end() { release(); for (const [stream, rest] of rests.entries()) if (rest) { rests[stream] = ''; write(rest + '\n'); } }
+  };
+}
+
 /** Reads the output in pieces. onStep(step) is told of each task when Gradle tells of it, and again when it failed later: { path, state }. */
 function createGradleSteps(onStep = () => {}) {
   const steps = new Map(), lines = []; let rest = '', isFailure = false;
@@ -107,4 +126,4 @@ function gradleTimes(folder, version, { io = fs } = {}) {
   } };
 }
 
-module.exports = { createGradleSteps, failuresOf, compilerOf, gradleTimes, timesScript };
+module.exports = { joinStreams, createGradleSteps, failuresOf, compilerOf, gradleTimes, timesScript };

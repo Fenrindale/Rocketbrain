@@ -2916,7 +2916,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       { treeDataProvider: schemaTree, canSelectMany: true, dragAndDropController: require('./db/explorer-drag-vscode').createExplorerDrag(vscode) });
     databaseTreeView = view;
     schemaTree.attachView?.(view);
-    require('./db/explorer-selection-vscode').registerExplorerSelection(context, vscode, { state, sources, view, schemaTree, databaseTreeSelectionEvents, command });
+    schemaTree.rowBack = require('./db/explorer-selection-vscode').registerExplorerSelection(context, vscode, { state, sources, view, schemaTree, databaseTreeSelectionEvents, command }).rowBack;
     // The Project header ends its tree buttons with Collapse All, as in IntelliJ IDEA.
     const projectView = vscode.window.createTreeView('rocketbrain.project', { treeDataProvider: project, canSelectMany: true,
       showCollapseAll: true, ...desktop && { dragAndDropController: require('./project-files-vscode').createProjectDrag(vscode) } });

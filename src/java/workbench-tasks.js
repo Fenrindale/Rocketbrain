@@ -56,7 +56,7 @@ async function executeReviewedSource(spec, { active, output, cancellation, timeo
   output?.show?.(true);
   const pending = executeProcess(spec.command, spec.args, {
     cwd: spec.cwd, env: spec.env, timeoutMs, cancellation: controller.signal,
-    onOutput: value => output?.append?.(value)
+    onOutput: (value, stream) => output?.append?.(value, stream)
   });
   const record = { stop, pending };
   active.add(record);
@@ -174,7 +174,7 @@ class BuildTasks {
 
   async discover(project, { allowProjectExecution = false, cancellation, includeJavafxImages = false, onOutput } = {}) {
     if (this.running) throw M.fail('Finish the current managed build operation first.');
-    let tasks, guards = [];
+    let tasks, guards = [], modules = [];
     if (project.tool === 'maven') {
       tasks = mavenTasks(project);
     } else if (project.tool === 'java') {
@@ -194,12 +194,12 @@ class BuildTasks {
         if (result.code !== 0) {
           throw M.fail('Gradle task discovery did not finish successfully. Check its task terminal.');
         }
-        ({ tasks, guards } = gradle.loadCatalog(output, project, this.roots(project)));
+        ({ tasks, guards, modules } = gradle.loadCatalog(output, project, this.roots(project)));
       } finally {
         this.running = false;
       }
     }
-    if (tasks.length > M.LIMITS.tasks) throw M.fail('Discover at most 200 build tasks per project.');
+    if (tasks.length > M.LIMITS.tasks) throw M.fail(`Discover at most ${M.LIMITS.tasks} build tasks per project.`);
     if (M.buildFingerprint(project.root) !== project.buildFingerprint) {
       throw M.fail('Build files changed during discovery; refresh the project and discover tasks again.');
     }
@@ -217,7 +217,7 @@ class BuildTasks {
       ...(task.buildName && { buildName: task.buildName }),
       ...(includeJavafxImages === true && task.javafxImage && { javafxImage: structuredClone(task.javafxImage) })
     }));
-    this.catalog.set(project.id, { entries, guards, buildFingerprint: project.buildFingerprint });
+    this.catalog.set(project.id, { entries, guards, modules, buildFingerprint: project.buildFingerprint });
     return structuredClone(entries);
   }
 
@@ -226,11 +226,33 @@ class BuildTasks {
     return catalog && catalog.buildFingerprint === project.buildFingerprint ? structuredClone(catalog.entries) : [];
   }
 
-  // times(version): the arguments with which Gradle writes how long each task took (gradle-steps.js).
+  /** Whether the tasks were read from the build scripts as they are now, those of the modules as well. */
+  isCurrent(project) {
+    const catalog = this.catalog.get(project.id); if (!catalog || catalog.buildFingerprint !== project.buildFingerprint) return false;
+    try { gradle.verifyInputs(catalog.guards, this.roots(project)); return true; } catch { return false; }
+  }
+
+  /**
+   * The tasks that delete and compile the classes of a Gradle project: { clean, compile }. Every module has its own, and that of the root does not reach the others.
+   * `folder`: only those of the module that is there. As the original, the modules of included builds are not among them unless something needs them.
+   */
+  compiling(project, folder) {
+    const place = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
+    const module = folder === undefined ? undefined : this.catalog.get(project.id)?.modules?.find(item => place(item.root) === place(folder)), own = new Map();
+    if (folder !== undefined && !module) return { clean: [], compile: [] };
+    for (const task of this.list(project)) {
+      const [, at, name] = /^(.*?):?([^:]+)$/u.exec(task.name), isWanted = module === undefined || at === (module.path === ':' ? '' : module.path);
+      if (!task.buildName && isWanted && ['clean', 'classes', 'testClasses'].includes(name)) own.set(at, { ...own.get(at), [name]: task });
+    }
+    const compiled = [...own.values()].filter(tasks => tasks.testClasses ?? tasks.classes);
+    return { clean: compiled.flatMap(tasks => tasks.clean ?? []), compile: compiled.map(tasks => tasks.testClasses ?? tasks.classes) };
+  }
+
+  // taskId: one, or several that run in this order. times(version): the arguments with which Gradle writes how long each task took (gradle-steps.js).
   async run(project, taskId, { allowProjectExecution = false, cancellation, onOutput, times } = {}) {
     if (allowProjectExecution !== true) throw M.fail('Run project build code only through an explicit trusted build action.');
     if (this.running) throw M.fail('A managed build task is already running.');
-    return this.executePrepared(() => this.prepareTasks(project, [taskId], times), { allowProjectExecution, cancellation, onOutput });
+    return this.executePrepared(() => this.prepareTasks(project, [taskId].flat(), times), { allowProjectExecution, cancellation, onOutput });
   }
 
   prepareTasks(project, taskIds, times) {
@@ -248,12 +270,16 @@ class BuildTasks {
     return { spec: buildSpec(project, this.tools(project), names, times && { times }), task: names.join(' '), projectId: project.id };
   }
 
-  async rebuild(project, { allowProjectExecution = false, cancellation, onOutput, times } = {}) {
+  // folder: only the module of a Gradle project that is there.
+  async rebuild(project, { allowProjectExecution = false, cancellation, onOutput, times, folder } = {}) {
     return this.executePrepared(() => {
+      if (project.tool === 'gradle') {
+        const { clean, compile } = this.compiling(project, folder);
+        if (!clean.length || !compile.length) throw M.fail('Rebuild requires the observed clean and test compilation tasks.');
+        return this.prepareTasks(project, [...clean, ...compile].map(task => task.id), times);
+      }
       const catalog = this.list(project);
-      const clean = catalog.find(task => task.name === 'clean' || task.name === ':clean');
-      const compile = catalog.find(task => project.tool === 'maven' ? task.name === 'test-compile'
-        : task.name === 'testClasses' || task.name === ':testClasses');
+      const clean = catalog.find(task => task.name === 'clean'), compile = catalog.find(task => task.name === 'test-compile');
       if (!clean || !compile) throw M.fail('Rebuild requires the observed clean and test compilation tasks.');
       return this.prepareTasks(project, [clean.id, compile.id], times);
     }, { allowProjectExecution, cancellation, onOutput });

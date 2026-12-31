@@ -2,7 +2,8 @@
 
 const { treePlace, placeValue, serverPlace, namePlace, nameValue } = require('./tree-place');
 
-const ROUNDS = 60;
+// How often a row that is away is looked for: ten times a second for three seconds, then twice a second for half a minute.
+const SETTLED = 10, HELD = 30, ROUNDS = 84;
 
 /** What is chosen in Database Explorer: the context keys of its toolbar and menus, and the commands of the keys that act on the chosen table. */
 function registerExplorerSelection(context, vscode, { state, sources, view, schemaTree, databaseTreeSelectionEvents, command }) {
@@ -34,11 +35,21 @@ function registerExplorerSelection(context, vscode, { state, sources, view, sche
     databaseTreeSelectionEvents.fire();
   }
   // A refresh forgets the selected row until the view has asked for the rows again, and nobody says when it has. A row that was chosen before is looked for until it is
-  // back, for half a minute at most: the toolbar would stay off beside a row that looks chosen, and a click on it changes nothing. It may be gone for good.
-  let selectionTimer, isChosen = Boolean(view.activeItem);
-  const lookAgain = rounds => { selectionTimer = setTimeout(() => { if (view.activeItem || rounds === ROUNDS || rounds === 0) publishTableSelection(); if (!view.activeItem && isChosen && rounds) lookAgain(rounds - 1); }, 500); selectionTimer.unref?.(); };
-  context.subscriptions.push(view, view.onDidChangeActiveItem(() => { isChosen = Boolean(view.activeItem); publishTableSelection(); }), ...view.onDidChangeSelection ? [view.onDidChangeSelection(publishTableSelection)] : [], view.onDidChangeVisibility(publishTableSelection),
-    schemaTree.onDidChangeTreeData(() => { isChosen ||= Boolean(view.activeItem); publishTableSelection(); clearTimeout(selectionTimer); lookAgain(ROUNDS); }),
+  // back, for half a minute at most: the toolbar would stay off beside a row that looks chosen, and a click on it changes nothing. It may be gone for good. The same goes for
+  // a row that is clicked meanwhile: the view says that no row is chosen then, as it does when none is. What the row allowed stays for three seconds after a refresh and for one
+  // where none is known of, and a key that is pressed waits for the row (rowBack).
+  let selectionTimer, isLooking = false, isChosen = Boolean(view.activeItem), told;
+  const publish = () => { told = view.activeItem; publishTableSelection(); };
+  const look = round => {
+    clearTimeout(selectionTimer); isLooking = true;
+    selectionTimer = setTimeout(() => {
+      const row = view.activeItem; if (row ? row !== told : round === HELD || round === ROUNDS || !isChosen && round === SETTLED) publish();
+      if (round < SETTLED || isChosen && !row && round < ROUNDS) look(round + 1); else { isLooking = false; isChosen &&= Boolean(row); }
+    }, round <= HELD ? 100 : 500); selectionTimer.unref?.();
+  };
+  const changed = () => { isChosen = true; if (view.activeItem) publish(); else look(isLooking ? 0 : HELD - SETTLED); };
+  context.subscriptions.push(view, view.onDidChangeActiveItem(changed), ...view.onDidChangeSelection ? [view.onDidChangeSelection(changed)] : [], view.onDidChangeVisibility(publish),
+    schemaTree.onDidChangeTreeData(() => { isChosen ||= Boolean(view.activeItem); if (!isChosen || view.activeItem) publish(); look(0); }),
     { dispose: () => clearTimeout(selectionTimer) });
   command('rocketbrain.openSelectedTable', () => {
     const item = selectedTable();
@@ -50,7 +61,14 @@ function registerExplorerSelection(context, vscode, { state, sources, view, sche
     const item = selectedTable();
     if (item && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.db.sqlGenerator', item);
   });
-  publishTableSelection();
+  publish();
+  return {
+    /** Undefined, or a promise that ends when the chosen row is back after a refresh, or does not come. */
+    rowBack(wait = 3000) {
+      const isAway = () => isLooking && isChosen && view.visible && !view.activeItem; if (!isAway()) return undefined;
+      return new Promise(resolve => { const end = Date.now() + wait, again = () => { if (!isAway() || Date.now() >= end) resolve(); else setTimeout(again, 50); }; again(); });
+    }
+  };
 }
 
 module.exports = { registerExplorerSelection };

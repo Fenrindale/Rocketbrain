@@ -117,6 +117,22 @@ test('Refresh Materialized View writes the statement of DataGrip', () => {
   assert.equal(refreshSql({ ...view, schema: 'stock' }, names), 'refresh materialized view stock.shelf_counts;');
 });
 
+test('a statement leaves out the schema the connection works in, also where the profile names none', async () => {
+  const { createLiveConsoles } = require('../src/db/live/live-consoles'); let connection = { schema: 'PUBLIC', names: { mark: '"' } }, isOpen = true;
+  const saved = { id: 'h', revision: 1, profile: { name: 'books', database: '/data/books' } }, adapter = { list: () => [saved], active: () => isOpen && { id: 'h', revision: 1 }, session: () => isOpen ? { id: 'h', revision: 1, connection } : undefined };
+  const live = createLiveConsoles({ adapters: { h2: adapter }, database: {} }), of = () => live.workingSchema(live.find('h'));
+  assert.equal(of(), 'PUBLIC'); assert.deepEqual(live.namingOf(live.find('h')), { mark: '"' }); connection = { schema: '' }; assert.equal(of(), undefined); isOpen = false; assert.equal(of(), undefined); assert.equal(live.namingOf(live.find('h')), undefined);
+  // From the row to the statement: the database of this profile is a file, and no schema.
+  const root = source('jdbc-profile', { dialect: 'postgresql' }), whole = { ...schema(root), id: 'public' }, folder = { id: 'mv', kind: 'source-folder', label: 'materialized views', objectKind: 'materialized view', parent: whole };
+  const view = { id: 'one', kind: 'jdbc-object', objectTarget: { object: { name: 'totals', kind: 'MATERIALIZED VIEW', schema: 'public' } }, isCurrent: () => true, parent: folder }, ran = [], item = { id: 'p', name: 'books', dialect: 'postgresql', database: 'library', revision: 1 };
+  const vscode = { workspace: { isTrusted: true, getConfiguration: () => ({ get: (_key, usual) => usual }) }, ProgressLocation: { Notification: 15 }, window: { showErrorMessage: async said => assert.fail(said), withProgress: async (_options, task) => task({ report() {} }, { onCancellationRequested: () => ({ dispose() {} }) }) },
+    commands: { executeCommand: async (command, request) => command === 'rocketbrain.desktop.statements' ? { key: 'auto.0', text: request.texts['auto.0'], console: false } : undefined } };
+  const refresh = async more => { const liveConsoles = { ofNode: () => item, find: () => item, run: async (_item, statements) => { ran.push(statements[0]); return { state: 'applied', completed: 1 }; }, ...more };
+    await createTreeObjects(vscode, { database: { databaseExplorerChildren: async () => [], selectedDatabaseExplorerItems: () => [] }, dbConnections: { liveConsoles }, objectSources: {}, subscriptions: [] }).refreshView(view); };
+  await refresh({ workingSchema: () => 'public' }); await refresh({ workingSchema: () => 'stock' }); await refresh({ workingSchema: () => undefined });
+  assert.deepEqual(ran, ['refresh materialized view totals;', 'refresh materialized view public.totals;', 'refresh materialized view public.totals;']);
+});
+
 test('Refresh Materialized View asks with its statements and runs them for a view, a folder and a schema', async () => {
   const root = source('jdbc-profile', { dialect: 'postgresql' }), whole = { ...schema(root), id: 'public' }, folder = { id: 'mv', kind: 'source-folder', label: 'materialized views', objectKind: 'materialized view', parent: whole }, plain = { id: 'v', kind: 'source-folder', label: 'views', objectKind: 'view', parent: whole };
   const view = (name, kind, parent) => ({ id: name, kind: 'jdbc-object', objectTarget: { object: { name, kind, schema: 'public' } }, isCurrent: () => true, parent }), one = view('shelf_counts', 'MATERIALIZED VIEW', folder), two = view('totals', 'MATERIALIZED VIEW', folder), other = view('thick', 'VIEW', plain);

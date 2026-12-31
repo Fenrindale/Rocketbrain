@@ -1182,6 +1182,8 @@ const editorTitleItems = (items: DesktopMenuItem[]): DesktopMenuItem[] => [
 		title: 'Recent Files, Tab Actions, and More', icon: { id: 'kebab-vertical' } } },
 ];
 MenuRegistry.getMenuItems = menu => {
+	// The buttons in the rows of a tree, which it draws without its whole menu (desktop/tree-key-selection.cjs).
+	if (mainMenuId(menu) === 'RocketbrainTreeInline') return nativeDesktopMenuItems(MenuId.ViewItemContext).filter(item => item.group === 'inline');
 	if (mainMenuId(menu) === windowMenu.id) requestOpenProjectWindowMenuRefresh?.();
 	const standard = customizedMainMenuItems(menu, defaultDesktopMenuItems(menu));
 	if (mainMenuId(menu) === mainMenuId(MenuId.EditorTitle)) return editorTitleItems(standard);

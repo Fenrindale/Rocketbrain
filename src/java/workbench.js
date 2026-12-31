@@ -13,7 +13,7 @@ const {registerSourceTarget}=require('./source-target-vscode');
 const {resolveGradleImportJdk,inspectJdk}=require('./gradle-runtime-compat');
 const { createRunAnything } = require('./run-anything');
 const { registerBuilds, stateOf } = require('./build-window');
-const { gradleTimes } = require('./gradle-steps');
+const { gradleTimes, joinStreams } = require('./gradle-steps');
 const { registerProjectImport, IMPORT_COMMAND, REVIEW_PENDING_MODEL_COMMAND,
  CANCEL_PENDING_COMMAND } = require('./project-import-vscode');
 const { registerProjectStructure, chosenLevels } = require('./project-structure-vscode');
@@ -798,20 +798,24 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   const version=inspectJdk(toolsOf(p).javaHome)?.major;
   line(`This version of Lombok does not run on ${version?'Java '+version:'this Java'}. Choose another JDK for the build tool, or a newer Lombok.`);
  }
- async function gradleBuild(p,kind,{token,write,line,gradle}){
+ // folder: only the module that is there. Gradle runs in the root of the build in any case, as with the original.
+ async function gradleBuild(p,kind,{token,write,line,gradle},folder){
   let text='',own;
-  const options={projectUri:p.uri,allowProjectExecution:true,cancellation:token,onOutput:piece=>{text=(text+piece).slice(-262144);write(piece);own?.write(piece);},
+  // The build is that of the scripts as they are now, whether or not the projects were read again since they were edited.
+  p={...p,buildFingerprint:M.buildFingerprint(p.root)};
+  const both=joinStreams(piece=>{text=(text+piece).slice(-262144);write(piece);own?.write(piece);});
+  const options={projectUri:p.uri,allowProjectExecution:true,cancellation:token,onOutput:both.write,
    // The build does without the times where they cannot be written.
    times(version){try{const made=gradleTimes(path.join(tasks.storagePath,'gradle-task-times',M.hash(p.root).slice(0,32)),version);if(own)own.times=made.read;return made.args;}catch(error){output?.appendLine('Gradle task times: '+error.message);return[];}}};
   own=gradle?.();
-  let list=tasks.list(p);
   // A script that Gradle cannot read ends this search already.
-  if(!list.length)try{list=await discoverTasks(options);}catch(error){if(!token.isCancellationRequested&&!own?.hasReason())throw error;if(!token.isCancellationRequested)return'errors';}
+  if(!tasks.isCurrent(p))try{trusted();await tasks.discover(p,options);trusted();refreshTree();both.end();}catch(error){both.end();if(!token.isCancellationRequested&&!own?.hasReason())throw error;if(!token.isCancellationRequested)return'errors';}
   if(token.isCancellationRequested)return'cancelled';
-  const named=name=>list.find(task=>task.name===name||task.name===':'+name),target=named('testClasses')||named('classes');
-  if(!target)throw M.fail('This Gradle project has no task that compiles its classes.');
+  const {compile}=tasks.compiling(p,folder);
+  if(!compile.length)throw M.fail(folder===undefined?'This Gradle project has no task that compiles its classes.':'This Gradle module has no task that compiles its classes.');
   own?.start();
-  const result=kind==='rebuild'?await tasks.rebuild(p,options):await runTask({...options,taskId:target.id});
+  const result=kind==='rebuild'?await tasks.rebuild(p,{...options,folder}):await tasks.run(p,compile.map(task=>task.id),options);
+  both.end();refreshTree();renewal.soon();
   if(result.state==='succeeded'||result.state==='cancelled')return result.state;
   sayOldLombok(p,text,line);return'errors';
  }
@@ -846,11 +850,18 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   if(!found)throw M.fail('Select a file or a folder of a Java module first.');
   return{module:found,file:file&&file!==found.root?file:undefined};
  }
+ /** The project at the root of the Gradle build that a module belongs to: Gradle takes the settings of the next folder above that has some. */
+ function gradleRootOf(module){
+  for(let at=module.root;;at=path.dirname(at)){
+   if(['settings.gradle','settings.gradle.kts'].some(name=>fs.existsSync(path.join(at,name))))return snapshot.projects.find(one=>one.tool==='gradle'&&one.root===at)??module;
+   if(path.dirname(at)===at)return module;
+  }
+ }
  // Build Module compiles what has changed. A rebuild, and Recompile for one file, write the classes of the module anew.
  async function buildModule(arg,kind,recompile=false){
   const{module,file}=await moduleOf(arg),gradle=module.tool==='gradle';
   const answer=await builds.run({kind,engine:!gradle,console:gradle,steps:gradle,inside:one=>M.inside(module.root,placeOf(one)),work:async build=>{
-   if(gradle)return gradleBuild(module,kind,build);
+   if(gradle)return gradleBuild(gradleRootOf(module),kind,build,module.root);
    build.line(recompile&&file?`Compiling ${path.basename(file)} and the rest of ${module.name} again`:kind==='rebuild'?`Deleting the compiled classes and compiling all of ${module.name}`:`Compiling what has changed in ${module.name}`);
    return compiled(java.buildProjects([module.uri],{full:kind==='rebuild'||recompile,cancellation:build.token,onUncompiled:why=>uncompiled(build,why)}),build.token);
   }});

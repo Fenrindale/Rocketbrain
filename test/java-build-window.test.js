@@ -135,7 +135,8 @@ test('a build of Gradle tells its tasks as they end, and each problem below its 
     ['0:breaks', 'build.gradle', '', [['error', 20, 'The shelf is broken']]],
     ['0:compileJava', 'Main.java', 'src/main/java/shop', [['warning', 5, '[deprecation] size() in Old has been deprecated'], ['error', 5, 'incompatible types: int cannot be converted to String']]],
     ['0:web:compileJava', 'Page.java', 'web/src/main/java/shop', [['warning', 4, '[deprecation] size() in Old has been deprecated']]]]);
-  assert.equal(files[1].problems[1].details.split('\n')[0], at('src/main/java/shop/Main.java') + ':5: error: incompatible types: int cannot be converted to String'); assert.equal('reasons' in r.end(), false);
+  // The text of a problem is that of the compiler, with the line of the source and the mark.
+  assert.equal(files[1].problems[1].details, [at('src/main/java/shop/Main.java') + ':5: error: incompatible types: int cannot be converted to String', '        String size = Old.size();', '                              ^'].join('\n')); assert.equal(files[1].problems[1].text, 'incompatible types: int cannot be converted to String'); assert.equal('reasons' in r.end(), false);
 });
 
 test('a reason without a place is told of its task, and the tasks of a second project do not mix with those of the first', async t => {

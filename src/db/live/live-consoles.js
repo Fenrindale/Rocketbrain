@@ -39,10 +39,10 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
       // A profile that allows reviewed edits still needs the Import confirmation.
       importAllowed: item.profile.postgresqlGridEditing === true,
       database: item.profile.schema || item.profile.database, adapter: jdbc.dialogAdapter, open: 'rocketbrain.jdbc.openProfile', target: { profileId: item.id, revision: item.revision },
-      active: () => jdbc.active(item.id)?.id === item.id, route: () => jdbc.consoleRoute(item.id), naming: () => jdbc.catalog(item.id).connection?.names, close: () => jdbc.close(item.id) }));
+      active: () => jdbc.active(item.id)?.id === item.id, route: () => jdbc.consoleRoute(item.id), told: () => jdbc.catalog(item.id).connection, close: () => jdbc.close(item.id) }));
     for (const item of jdbc?.dialogSourceAdapter?.list() ?? []) found.push(row('custom-jdbc', item, { label: 'Custom JDBC', kind: 'jdbc-profile', driverId: item.profile.driverId, dialect: dialectOf(item.profile.jdbcUrl),
       adapter: jdbc.dialogSourceAdapter, open: 'rocketbrain.jdbc.openSource', target: { sourceId: item.id, revision: item.revision },
-      active: () => { const now = jdbc.dialogSourceAdapter.active(item.id); return now?.id === item.id && now.revision === item.revision; }, route: () => jdbc.consoleRoute(item.id), naming: () => jdbc.catalog(item.id).connection?.names,
+      active: () => { const now = jdbc.dialogSourceAdapter.active(item.id); return now?.id === item.id && now.revision === item.revision; }, route: () => jdbc.consoleRoute(item.id), told: () => jdbc.catalog(item.id).connection,
       close: () => jdbc.dialogSourceAdapter.close(item.id) }));
     for (const [engine, about] of Object.entries(ENGINES)) for (const item of adapters[engine]?.list() ?? []) found.push(row(engine, item, { ...about, dialect: engine, adapter: adapters[engine],
       database: item.profile.schema || item.profile.database || '', target: { profileId: item.id, revision: item.revision },
@@ -50,7 +50,7 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
         const adapter = adapters[engine], now = adapter.status?.(item.id) ?? adapter.session?.(item.id) ?? adapter.active?.(item.id);
         return Boolean(now) && (now.profileId ?? now.id) === item.id && now.revision === item.revision;
       },
-      route: () => adapters[engine].consoleRoute({ id: item.id, revision: item.revision }), naming: () => adapters[engine].session?.(item.id)?.connection?.names,
+      route: () => adapters[engine].consoleRoute({ id: item.id, revision: item.revision }), told: () => adapters[engine].session?.(item.id)?.connection,
       close: () => adapters[engine].closeSaved(item.id) }));
     return found.map(item => ({ ...item, profile: { name: item.name } }));
   }
@@ -64,7 +64,9 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
     return undefined;
   }
   /** What the driver said of the names of a data source, once it is connected (quoteName in src/db/grid-statements.js). */
-  const namingOf = item => item.naming && item.active() ? item.naming() : undefined;
+  const namingOf = item => item.told && item.active() ? item.told()?.names : undefined;
+  /** The schema a new connection works in. One the profile names nothing for is only known once it is connected. */
+  const workingSchema = item => item.told && item.active() ? item.told()?.schema || undefined : undefined;
   const assertSaved = item => { if (find(item.id)?.revision !== item.revision) throw Error('The data source changed. Open its console again.'); };
   /** What makes a connection to a data source. Undefined when its user gave no password. */
   async function connector(item) {
@@ -208,7 +210,7 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   const ofFile = uri => find(database.describeEditorFile?.(uri)?.profileId);
   /** Ends the connection of Database Explorer. The consoles end theirs in the workbench. */
   const close = async item => { item.adapter?.stopConnecting?.(item.id); if (item.active()) await item.close(); };
-  return { rows, find, ofNode, ofFile, namingOf, loginId, catalogKey, catalog, columnsOf, schemaNames, schemaOf, openConsole, openTable, lend, run, refresh, remove, close, kinds: new Set(['sqlite-profile', 'jdbc-profile', ...Object.values(ENGINES).map(item => item.kind)]) };
+  return { rows, find, ofNode, ofFile, namingOf, workingSchema, loginId, catalogKey, catalog, columnsOf, schemaNames, schemaOf, openConsole, openTable, lend, run, refresh, remove, close, kinds: new Set(['sqlite-profile', 'jdbc-profile', ...Object.values(ENGINES).map(item => item.kind)]) };
 }
 
 module.exports = { createLiveConsoles, ENGINES };

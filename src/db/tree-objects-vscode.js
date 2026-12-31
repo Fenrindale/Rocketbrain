@@ -109,7 +109,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     };
     const canImport = family === 'jdbc' && jdbcTransfer.supported(item) && !item.readOnly && item.active?.() && live().jdbcCatalog;
     let destination;
-    return { family, id: item.id, name: item.name, item, names: namesOf({ family, dialect: item.dialect, current: item.database, naming: live().namingOf?.(item) }), script, readOf, describe,
+    return { family, id: item.id, name: item.name, item, names: namesOf({ family, dialect: item.dialect, current: live().workingSchema?.(item) ?? item.database, naming: live().namingOf?.(item) }), script, readOf, describe,
       isReadOnly: item.readOnly,
       get destination() { return canImport ? destination ??= jdbcTransfer.destination(live(), item) : undefined; },
       tableModel: async ({ name }) => sqliteTableModel(await readTable(item.route().file, name)),

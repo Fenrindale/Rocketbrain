@@ -331,8 +331,8 @@ for (const [name, source, at, connect] of [['a driver of the user', 'shop', { ca
     assert.deepEqual(await app.actions.drop(title), { state: 'applied' });
     assert.match(store.ran.at(-1), /^alter table \S*crate\s+drop (?:column )?title$/u);
     assert.deepEqual((await app.tree.getChildren(await app.row(source, at.schema, 'tables', 'crate', 'columns'))).map(labelOf), ['id']);
-    // The rows from before belong to the connection before.
-    assert.deepEqual(await app.tree.getChildren(table), []);
+    // The row from before belongs to the connection before. What is below it is that of the table as it is now.
+    assert.equal(table.isCurrent(), false); const [now] = await app.tree.getChildren(table); assert.deepEqual([now.parent.isCurrent(), (await app.tree.getChildren(now)).map(labelOf)], [true, ['id']]);
     assert.deepEqual(await app.actions.drop(await app.row(source, at.schema, 'tables', 'crate')), { state: 'applied' });
     assert.deepEqual((await app.tree.getChildren(await app.row(source, at.schema, 'tables'))).map(labelOf), ['lamp']);
     assert.deepEqual(app.errors, []);
@@ -422,7 +422,20 @@ test('a table that is dropped takes its column with it, so one statement is enou
   await app.connect(await app.save('shop', DUCK));
   const title = await app.row('shop', 'main', 'tables', 'crate', 'columns', 'title'), crate = await app.row('shop', 'main', 'tables', 'crate');
   assert.deepEqual(await app.actions.drop(crate, [title, crate]), { state: 'applied' });
-  assert.deepEqual([store.ran, app.errors], [['drop table main.crate'], []]);
+  assert.deepEqual([store.ran, app.errors], [['drop table crate'], []]);
+});
+
+test('a table keeps its folders while its source reads the list again, so those that are open stay open', async t => {
+  const store = engine({ catalog: 'shop', schema: 'main' }, shop()), app = explorer(t, { jdbc: store }); await app.connect(await app.save('shop', DUCK));
+  const crate = await app.row('shop', 'main', 'tables', 'crate'), ids = async row => (await app.tree.getChildren(row)).map(({ id }) => id), before = await ids(crate), item = () => app.live.rows().find(row => row.active());
+  assert.ok(before.length);
+  // The list is read again while the view asks what is in the table, and once more before it asks.
+  store.locked.add('crate'); const asked = store.asked.length, reading = ids(crate); while (!store.asked.slice(asked).includes('crate')) await new Promise(setImmediate);
+  const again = app.live.refresh(item()); store.locked.delete('crate'); assert.deepEqual(await reading, before); await again;
+  assert.equal(crate.isCurrent(), false); const [first] = await app.tree.getChildren(crate); assert.equal(first.id, before[0]); assert.equal(first.parent.isCurrent(), true, 'what is done with it goes to the connection of now');
+  // One that is gone has nothing in it, nor has one of a source that was disconnected.
+  const lamp = await app.row('shop', 'main', 'tables', 'lamp'); store.known.delete('lamp'); await app.live.refresh(item()); assert.deepEqual(await ids(lamp), []);
+  await app.live.close(item()); assert.deepEqual(await ids(crate), []); assert.deepEqual(app.errors, []);
 });
 
 test('a list of tables that was cut says so on its folder, and before statements are written for it', async t => {

@@ -27,7 +27,7 @@ function driverDetail(detail, dialect) {
 
 /**
  * What a row tells once its data source has another connection than the one the row was read with: nothing. It names no columns, so
- * that the writer of a definition (src/db/jdbc-ddl.js) does not take it for a table that has none. Database Explorer shows no rows below it either way.
+ * that the writer of a definition (src/db/jdbc-ddl.js) does not take it for a table that has none. Database Explorer asks the row in its place then (belowNow).
  */
 const unread = () => ({});
 

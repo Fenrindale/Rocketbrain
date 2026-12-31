@@ -7,8 +7,24 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { compilerOf, createGradleSteps, gradleTimes, timesScript } = require('../src/java/gradle-steps');
+const { compilerOf, createGradleSteps, gradleTimes, joinStreams, timesScript } = require('../src/java/gradle-steps');
 const { consoleProblems } = require('../src/java/build-window');
+
+test('the two streams of Gradle become one text of whole lines, whichever is read first', async () => {
+  const at = 'C:\\shop\\Main.java', read = (pieces, options) => { const told = [], both = joinStreams(text => told.push(text), options); for (const piece of pieces) both.write(...piece); return { both, told, text: () => told.join('') }; };
+  const errors = `${at}:5: error: incompatible types: int cannot be converted to String\n        String size = Old.size();\n                              ^\n1 error\n`, task = '\n> Task :compileJava FAILED\n', end = errors.indexOf(';') + 1;
+  // As it happened: the end of the line came after the task.
+  const own = read([['> Task :classes UP-TO-DATE\n', 0], [errors.slice(0, end), 1], [task, 0], [errors.slice(end), 1]]); own.both.end();
+  assert.equal(own.text(), '> Task :classes UP-TO-DATE\n' + errors + task);
+  // Wherever the text is cut the task is there, and so is the error with its source and the mark.
+  for (let cut = 0; cut <= errors.length; cut++) {
+    const { both, text } = read([[errors.slice(0, cut), 1], [task.slice(0, 9), 0], [task.slice(9), 0], [errors.slice(cut), 1], ['BUILD', 0]]); both.end();
+    const reader = createGradleSteps(); reader.write(text()); assert.deepEqual(reader.end().steps, [{ path: ':compileJava', state: 'failed' }], String(cut)); assert.match(text(), /\nBUILD\n$/u);
+    assert.deepEqual(consoleProblems(text()).map(problem => [problem.line, problem.text, problem.whole.split('\n').length]), [[5, 'incompatible types: int cannot be converted to String', 3]], String(cut));
+  }
+  // A line that does not end holds the other stream for a moment only.
+  const slow = read([['Waiting', 1], ['> Task :one\n', 0], ['> Task :two\n', 0]], { wait: 20 }); assert.equal(slow.text(), ''); await new Promise(done => setTimeout(done, 80)); assert.equal(slow.text(), '> Task :one\n> Task :two\n'); slow.both.end(); assert.match(slow.text(), /Waiting\n$/u);
+});
 const { buildSpec } = require('../src/java/workbench-tasks');
 const F = require('./java-workbench-fixture');
 

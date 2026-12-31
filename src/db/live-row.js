@@ -195,6 +195,8 @@ function createLiveRows({ sources, tree, toldFailures = () => undefined }) {
   function adapt(kind, action, isDetailed = false) {
     if (kind !== 'kept' && !HOW[kind]) throw Error(`Unknown kind of a row action: ${kind}`);
     return async (given, givenItems, ...more) => {
+      // The view may still be reading its rows again.
+      const back = given === undefined && !tree.chosenRows().item ? tree.rowBack?.() : undefined; if (back) await back;
       const chosen = given === undefined ? tree.chosenRows() : undefined, item = chosen ? chosen.item : given, items = chosen ? chosen.items : givenItems;
       const rows = [...new Set([item, ...Array.isArray(items) ? items : []])].filter(row => row?.kind && addressOf(row)), sourceIds = new Set(rows.map(row => idOf(addressOf(row).sourceId)));
       const same = async found => { const now = new Map(rows.map((row, at) => [row, found[at]])), nowOf = row => now.get(row) ?? row; return action(nowOf(item), Array.isArray(items) ? items.map(nowOf) : items, ...more); };

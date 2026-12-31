@@ -67,7 +67,7 @@ gradle.projectsEvaluated {
   def payload = [
     format: '${format}', root: root.projectDir.canonicalPath, main: gradle.parent == null,
     includes: included.collect { item -> [name: item.name, root: item.projectDir.canonicalPath] },
-    projects: projects.size(), inputs: captured, tasks: tasks
+    projects: projects.size(), modules: projects.collect { item -> [path: item.path, root: item.projectDir.canonicalPath] }, inputs: captured, tasks: tasks
   ]
   def file = File.createTempFile('gradle-tasks-', '.json', new File(output))
   file.setText(JsonOutput.toJson(payload), 'UTF-8')
@@ -82,7 +82,7 @@ function loadCatalog(directory, project, roots) {
   const builds = new Map();
   for (const name of names) {
     const file = path.join(directory, name), stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 2 * 1024 * 1024) {
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 8 * 1024 * 1024) {
       throw M.fail('Gradle task metadata must be a bounded local file.');
     }
     const build = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -141,10 +141,12 @@ function loadCatalog(directory, project, roots) {
     if (!build) throw M.fail('Gradle did not return the observed included build task catalog.');
     addBuild(root, entry.name, build);
   }
-  if (tasks.size > M.LIMITS.tasks) throw M.fail('Discover at most 200 tasks across the selected Gradle build.');
+  if (tasks.size > M.LIMITS.tasks) throw M.fail(`Discover at most ${M.LIMITS.tasks} tasks across the selected Gradle build.`);
   const guards = [...inputs].sort(([left], [right]) => left.localeCompare(right));
   verifyInputs(guards, roots);
-  return { tasks: [...tasks.values()], guards };
+  // Where the modules of the build are: the path of one in Gradle does not have to be that of its folder.
+  const modules = (Array.isArray(main.modules) ? main.modules : []).filter(item => typeof item?.root === 'string' && path.isAbsolute(item.root) && (item.path === ':' || qualified.test(item.path)));
+  return { tasks: [...tasks.values()], guards, modules: modules.map(item => ({ path: item.path, root: path.normalize(item.root) })) };
 }
 
 function verifyInputs(inputs, roots) {
