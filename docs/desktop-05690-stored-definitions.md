@@ -51,3 +51,7 @@ Database Explorer에서 줄을 고르고 `Ctrl+B`를 누르거나 행 메뉴의 
 
 - 원본의 이벤트 트리거, 프로시저의 `SET`, `SETOF`, window 함수, 권한이 있는 루틴의 글
 - 문장은 실제 PostgreSQL 서버 한 판에서 돌려 보았다. 만든 스크립트를 빈 스키마에서 실행해 같은 객체가 생기는 것을 확인했다.
+
+## 설치본 확인
+
+이 버전은 0.572.0과 함께 묶어 공개한다. [Windows x64 빌드 52990003526](https://github.com/Fenrindale/Rocketbrain/actions/runs/52990003526)의 격리 설치본과 일회용 PostgreSQL 18.7에서 **13건**을 확인했다. 루틴·시퀀스·형식·트리거의 정의 열기, Generate DDL, 저장된 정의 안의 사용처를 검사했다.

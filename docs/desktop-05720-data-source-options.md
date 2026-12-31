@@ -59,3 +59,11 @@
 
 - 원본에서 MySQL 데이터 소스의 Options, 콘솔이 열린 소스의 삭제, 읽기 전용 소스에서 `Rename…`과 SQL 스크립트를 실행한 결과
 - Oracle과 SQL Server의 실제 서버. 실제 연결로 확인한 것은 PostgreSQL, MySQL, MariaDB, H2다.
+
+## 설치본 확인
+
+[Windows x64 빌드 52990003526](https://github.com/Fenrindale/Rocketbrain/actions/runs/52990003526)의 격리 설치본에서 일회용 PostgreSQL 18.7 32건, MySQL 8.4.13 32건, 모두 **64건**을 확인했다. Read-only에서 막히는 것과 Execute, 끊긴 뒤의 다시 연결, 시작 스크립트와 시간대, Auto sync, 콘솔이 열린 채 이름을 바꾸는 것을 검사했다.
+
+함께 묶어 공개하는 0.568.0부터 0.571.0까지 더하면 **189건**이다. 위의 건수는 모두 이 빌드에서 확인한 것이다.
+
+주 메뉴의 순서, 이름, 단축키와 활성 상태는 0.567.0과 일치했다. Java는 활성 429행·비활성 98행, Database는 활성 260행·비활성 66행이다. 화면에서 도달할 수 없었던 Java의 **Convert Java to Kotlin**은 비활성으로 기록했다.

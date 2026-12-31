@@ -58,3 +58,7 @@ DataGrip 2026.3처럼 `Go to DDL`로 연 정의를 그 탭에서 고쳐 서버�
 
 - 원본에서 인자의 기본값만 바꿀 때, 뷰의 이름을 바꿀 때, 그사이 서버의 정의가 바뀌었을 때의 동작
 - 원본의 MariaDB 화면. 여기서는 MySQL과 같은 규칙을 쓰고, 실제 MariaDB 서버에서 실행해 보았다.
+
+## 설치본 확인
+
+이 버전은 0.572.0과 함께 묶어 공개한다. [Windows x64 빌드 52990003526](https://github.com/Fenrindale/Rocketbrain/actions/runs/52990003526)의 격리 설치본에서 일회용 PostgreSQL 18.7 42건, MySQL 8.4.13 25건, 모두 **67건**을 확인했다. 정의 탭에서 고치기, Object Migration의 문장, 서버에 남은 결과, 서버가 거절했을 때 되돌리기를 검사했다.

@@ -56,3 +56,7 @@ DataGrip 2026.3의 `Create`·`Modify` 창이 PostgreSQL에서도 열린다. 지�
 - `Generated Always As`, `Storage`, `Persistence`, `Match Type`의 나머지 선택지를 원본에서 보지 못했다. PostgreSQL의 말에서 이름을 지었다.
 - 원본이 이미 있는 열의 `Identity`를 켜고 끌 때 쓰는 문장을 보지 못했다.
 - 문장은 실제 PostgreSQL 서버 한 판에서 돌려 보았다. 다른 판에서만 되는 것(예: `Not Enforced`)은 그 서버가 받을지 말한다.
+
+## 설치본 확인
+
+이 버전은 0.572.0과 함께 묶어 공개한다. [Windows x64 빌드 52990003526](https://github.com/Fenrindale/Rocketbrain/actions/runs/52990003526)의 격리 설치본과 일회용 PostgreSQL 18.7에서 **22건**을 확인했다. 표·뷰·materialized view를 만들고 고치는 창, 실행하기 전의 문장, 서버에 남은 결과, 거절된 문장 뒤의 창을 검사했다.

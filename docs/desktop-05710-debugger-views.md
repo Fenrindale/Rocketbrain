@@ -75,4 +75,8 @@ IntelliJ IDEA 2026.3처럼 멈춘 자바 프로그램의 값을 어떻게 보일
 - 원본에서 진짜 마우스로 줄 번호를 눌렀을 때. 관찰 도구의 누름으로는 줄이 선택되기만 했다. 여기서는 칸의 이름대로 만들었다.
 - 원본의 툴팁 지연 시간과 `Alt`의 동작, 프로그램 여럿이 돌 때 창을 접는 때
 - 원본의 Java Type Renderers에서 새 항목과 복사본이 들어가는 자리, 목록이 아닌 렌더러가 있는 클래스에 Class Level Watch를 넣었을 때
-- 값의 보기와 Step Out of Code Block은 앱에 든 엔진과 실제 JVM에서 돌려 보았다. 창과 설정 페이지는 브라우저에서, 툴팁은 고친 Code OSS 코드로 확인했다. **설치한 앱에서는 아직 돌려 보지 않았다.**
+- 값의 보기와 Step Out of Code Block은 앱에 든 엔진과 실제 JVM에서 돌려 보았다. 창과 설정 페이지는 브라우저에서, 툴팁은 고친 Code OSS 코드로 확인했다.
+
+## 설치본 확인
+
+이 버전은 0.572.0과 함께 묶어 공개한다. [Windows x64 빌드 52990003526](https://github.com/Fenrindale/Rocketbrain/actions/runs/52990003526)의 격리 설치본에서 실제 Java 프로그램을 디버그해 **23건**을 확인했다. Data Views의 선택에 따라 바뀌는 값, Java Type Renderers, Class Level Watch, Mute Renderers, Step Out of Code Block, Stepping Filter와 Debugger 페이지를 검사했다.
