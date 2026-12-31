@@ -65,7 +65,9 @@ test('rows that change nothing stay off below a read-only or another engine’s 
   const fixed = rows.filter(row => row !== '-' && /databaseTreePlace/u.test(row.w ?? '') && row.c);
   for (const row of fixed) assert.equal(holds(row.e, tree('sqlite.table.fixed')), false, row.t);
   for (const row of fixed) assert.equal(holds(row.e, tree('jdbc.table')), false, row.t);
-  for (const row of fixed) assert.equal(holds(row.e, tree('sqlite.table')), true, row.t);
+  for (const row of fixed) assert.equal(holds(row.e, tree('sqlite.table')), row.t !== 'Materialized View', row.t);
+  // A source that is read-only by its options takes nothing new either.
+  for (const value of ['sqlite.table.guarded', 'mysql.table.guarded', 'jdbc.table.postgresql.guarded']) for (const row of fixed) assert.equal(holds(row.e, tree(value)), false, `${value} ${row.t}`);
 });
 
 test('after the editor, File > New keeps the rows of the caret and none of the tree', () => {
@@ -98,7 +100,9 @@ test('below PostgreSQL, Oracle, SQL Server and H2 File > New has the rows of New
       const isMaterialized = place.startsWith('materialized'); if (isMaterialized && !menus.has(`database-${engine}-${place}`)) continue;
       const value = `jdbc.${isMaterialized ? place.replace('materializedV', 'v') : place}.${engine}${isMaterialized ? '.materialized' : ''}`;
       assert.deepEqual(shown(tree(value)).replaceAll('~', '').split(', '), own(`database-${engine}-${place}`), value); count++;
-      for (const row of rows.filter(row => row !== '-' && /databaseTreePlace/u.test(row.w ?? '') && row.c && holds(row.w, tree(value)))) assert.equal(holds(row.e, tree(value)), false, `${value} ${row.t}`);
+      // What the menu of a PostgreSQL row makes, File > New makes too. The other engines have no window for it.
+      const makes = engine === 'postgresql' ? menus.get(`database-${engine}-${place}`).items[0].s.filter(row => /^rocketbrain\.db\.tree\.new(?!Console)/u.test(row.c ?? '')).map(row => [row.t, row.c]) : [];
+      assert.deepEqual(rows.filter(row => row !== '-' && /databaseTreePlace/u.test(row.w ?? '') && row.c && holds(row.w, tree(value)) && holds(row.e, tree(value))).map(row => [row.t, row.c]), makes, value);
     }
     for (const place of bundled.namePlaces) { const value = `names-${place}.${engine}`; assert.deepEqual(shown(tree(value)).replaceAll('~', '').split(', '), own(`database-${engine}-${place}`), value); count++;
       for (const row of rows.filter(row => row !== '-' && /databaseTreePlace/u.test(row.w ?? '') && row.c && holds(row.w, tree(value)))) assert.equal(holds(row.e, tree(value)), false, `${value} ${row.t}`); }
@@ -120,6 +124,14 @@ test('the toolbar New lists the consoles of the row, the data source rows, Folde
   assert.equal(drawn(popup(editor(tree('sqlite.schema')), true)), `Query Console, Query File…, | ${sources}, | ~Folder, Driver`);
   assert.equal(drawn(popup(editor(tree('', 'source')), true)), `Query Console, Query File…, | ${sources}, | ~Folder, Driver`);
   assert.equal(drawn(popup(editor(tree('', 'folder')), true)), `${sources}, | Folder, Driver`);
+});
+
+test('Alt+Insert makes tables, views and their parts below PostgreSQL', () => {
+  const on = value => popup(tree(value)).rows.filter(row => !row.disabled && !row.rows).map(row => row.label).filter(label => /^(?:Table|Materialized View|View|Column|Unique Key|Foreign Key|Index|Check|Trigger|Schema)$/u.test(label));
+  assert.deepEqual(on('jdbc.tables.postgresql'), ['Table', 'Materialized View', 'View']); assert.deepEqual(on('jdbc.schema.postgresql'), ['Table', 'Materialized View', 'View']);
+  assert.deepEqual(on('jdbc.table.postgresql'), ['Column', 'Unique Key', 'Foreign Key', 'Index', 'Check', 'Table', 'Materialized View', 'View']);
+  assert.deepEqual(on('jdbc.view.postgresql.materialized'), ['Materialized View', 'Table', 'View']); assert.deepEqual(on('jdbc.table.oracle'), []); assert.deepEqual(on('names-sequences.postgresql'), []);
+  const list = popup(tree('jdbc.tables.postgresql')); assert.deepEqual(list.commands.get(list.rows.find(row => row.label === 'Materialized View').id), { c: 'rocketbrain.db.tree.newMaterializedView' });
 });
 
 test('a chosen row runs the command of its row in File > New', () => {

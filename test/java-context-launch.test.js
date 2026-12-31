@@ -468,7 +468,8 @@ test('real Eclipse JDT confirms two gutter targets and launches the selected Jav
     f.editor.selection.active = point(8,12);
     f.state.saved = [{id:'other',mainClass:'fixture.First',projectName:mains[0].projectName,projectUri}];
     await f.handler.refreshGutter();
-    assert.deepEqual(f.state.gutterSent.at(-1).targets.map(item=>item.line),[2,7]);
+    // The line of a class with a main method has an arrow too.
+    assert.deepEqual(f.state.gutterSent.at(-1).targets.map(item=>item.line),[1,2,6,7]);
     f.vscode.debug.startDebugging = async (_folder,config,options)=>{
       assert.equal(config.mainClass,'fixture.Second');
       assert.equal(config.noDebug,options.noDebug);
