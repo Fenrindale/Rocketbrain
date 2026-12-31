@@ -105,8 +105,7 @@ function createOracleDialogAdapter({ state, isTrusted = () => true, changed = ()
         classpathFingerprint: driver.classpathFingerprint, revision: randomUUID() };
       await state.update(storageKey, { version: 1,
         profiles: [...profiles.filter(item => item.id !== reviewed.id), entry] });
-      attempts.stop(reviewed.id);
-      sessions.remove(reviewed.id);
+      sessions.saved(previous, entry);
       changed();
       return list().find(item => item.id === reviewed.id);
     });

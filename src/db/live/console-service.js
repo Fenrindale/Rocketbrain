@@ -7,6 +7,8 @@ const { kindOf, writable } = require('../grid-statements');
 const { failure } = require('./process-lines');
 const { withColumns } = require('../named-columns');
 const { holdsReadOnly, mayWrite } = require('./read-only');
+const { startupStatements } = require('../source-options');
+const { createIdleClock } = require('../idle-clock');
 
 // java.sql.Types that a grid puts to the right.
 const NUMERIC = new Set([-7, -6, -5, 2, 3, 4, 5, 6, 7, 8]);
@@ -40,6 +42,8 @@ function savepointOf(dialect) {
   // Derby takes one at a time, so each has to be given up.
   return { set: `SAVEPOINT ${name}${dialect === 'derby' ? ' ON ROLLBACK RETAIN CURSORS' : ''}`, back, release };
 }
+/** What is sent now and then so that nobody on the way ends an idle connection. These engines need a table, or have a statement without one. */
+const KEEP_ALIVE = { oracle: "SELECT 'keep alive' FROM DUAL", firebird: "SELECT 'keep alive' FROM RDB$DATABASE", derby: "VALUES 'keep alive'", hsqldb: "VALUES ('keep alive')" };
 /** The names of the columns of an answer and what a grid knows of them. */
 const gridHead = ({ columns }, dialect) => ({ columns: columns.map(column => column.name),
   fields: columns.map(column => ({ name: column.name, schema: column.schema, table: column.table, originalTable: column.table, originalName: column.column || column.name, ...(column.jdbcType !== undefined && { jdbcType: column.jdbcType }),
@@ -84,12 +88,20 @@ async function enumLabels(connection, dialect, place, columns) {
  * over a connection of jdbc-process.js or sqlite-connection.js for each console.
  *
  * `source`: { engine, dialect, label, switches: 'schema' | 'catalog' | null, connect({ autocommit, readOnly, signal }) -> connection, close() }
+ * `options`: { read(), onDidChange(listener) } of the data source (source-options.js). `reportStartup(messages)` hears what its startup script could not do. With `begins` a new
+ * session has the transaction mode and the isolation level of these options.
  */
 class LiveConsoleService {
-  constructor(source, { reportActivity = () => {}, reportSession = () => {}, readOnly = false, mostRows = MOST_ROWS, mostBytes = MOST_BYTES } = {}) {
+  constructor(source, { reportActivity = () => {}, reportSession = () => {}, readOnly = false, mostRows = MOST_ROWS, mostBytes = MOST_BYTES, options, reportStartup = () => {}, begins = false, clock } = {}) {
     this._source = source; this._reportActivity = reportActivity; this._reportSession = reportSession; this._mostRows = mostRows; this._mostBytes = mostBytes;
     this._defaultReadOnly = readOnly; this._sessions = new Map(); this._disposed = false; this._revision = 0;
     this._metadataConnection = undefined;
+    this._options = options; this._reportStartup = reportStartup; this._begins = begins;
+    if (options) {
+      this._clock = createIdleClock({ read: options.read, isOpen: session => isOpen(session.connection), isFree: session => !session.controller && !session.connecting,
+        isIdle: session => !session.controller && !session.connecting && !session.connection.state().inTransaction, ping: session => this._ping(session), rest: session => this._rest(session), ...clock });
+      this._watching = options.onDidChange?.(() => this._clock.wake());
+    }
   }
   get engine() { return this._source.engine; }
   get dialect() { return this._source.dialect; }
@@ -116,9 +128,10 @@ class LiveConsoleService {
   }
   _name(state) { return (this._source.switches === 'catalog' ? state?.catalog : state?.schema) ?? state?.catalog ?? this._source.database ?? ''; }
   _state(session) {
-    const state = session.connection?.state(), connected = Boolean(state?.open);
-    return { id: session.id, readOnly: session.readOnly, autocommit: session.autocommit, inTransaction: connected && state.inTransaction,
-      transactionState: connected && state.inTransaction ? 'active' : 'idle', transactionIsolation: state?.isolation ?? null,
+    // To its user a console that Auto-disconnect ended is as it was: the next statement connects it by itself.
+    const state = session.connection?.state(), connected = Boolean(state?.open || session.isRested);
+    return { id: session.id, readOnly: session.readOnly, autocommit: session.autocommit, inTransaction: Boolean(state?.open && state.inTransaction),
+      transactionState: state?.open && state.inTransaction ? 'active' : 'idle', transactionIsolation: (session.isRested ? session.restedIsolation : state?.isolation) ?? null,
       transactionIsolationSelection: session.isolation ? 'explicit' : 'database-default', connected, connectionId: session.connectionId,
       ...(this.engine === 'sqlite' && { isolationLevels: false }),
       database: session.database, schemaRevision: session.schemaRevision, outcomeUnknown: false, needsReconnect: false, busy: Boolean(session.controller) };
@@ -129,7 +142,10 @@ class LiveConsoleService {
   async openSession(id, { readOnly = this._defaultReadOnly } = {}) {
     this._open();
     let session = this._sessions.get(id);
-    if (!session) this._sessions.set(id, session = { id, readOnly, autocommit: true, isolation: undefined, connection: undefined, connectionId: null, database: '', schemaRevision: 0 });
+    if (!session) {
+      const { transaction, isolation } = this._begins && this._options ? this._options.read() : {};
+      this._sessions.set(id, session = { id, readOnly, autocommit: transaction !== 'manual', isolation: this.engine === 'sqlite' ? undefined : isolation || undefined, connection: undefined, connectionId: null, database: '', schemaRevision: 0 });
+    }
     try { await this._connect(session); } catch (error) { if (!session.connectionId) this._sessions.delete(id); throw error; }
     return this._state(session);
   }
@@ -187,10 +203,41 @@ class LiveConsoleService {
     await connection.setAutocommit(true);
     try { return await work(); } finally { await connection.setAutocommit(false).catch(() => this._abandon(session, connection)); }
   }
+  /** The keep-alive query. With autocommit off it must not begin a transaction that nobody made; what comes meanwhile waits for it (_connect). */
+  async _ping(session) {
+    const { connection } = session, run = () => connection.run(KEEP_ALIVE[this.dialect] ?? "SELECT 'keep alive'", { maxRows: 1, timeoutMs: 30000 });
+    session.pinging = (connection.state().inTransaction ? run() : this._outside(session, connection, run)).catch(() => {});
+    await session.pinging;
+    session.pinging = undefined;
+  }
+  /** Auto-disconnect: the connection ends without a word, and the next statement makes another that is the same to the user of the console. */
+  async _rest(session) {
+    const { connection } = session;
+    session.restedIsolation = connection.state().isolation;
+    session.connection = undefined; session.isRested = true; session.isPart = false;
+    await Promise.resolve(connection.close()).catch(() => {});
+    this._reportSession();
+  }
+  /** The time zone and the startup script of the data source. A statement that fails is told and left out, and the others run. */
+  async _start(session, connection, signal) {
+    const statements = this._options ? startupStatements(this._options.read(), this.dialect) : [], wrong = [];
+    if (!statements.length) return;
+    await this._outside(session, connection, async () => {
+      for (const statement of statements) {
+        try { await connection.run(driverText(statement, this.dialect), { maxRows: 1, signal }); }
+        catch (error) {
+          if (signal?.aborted || !isOpen(connection)) throw error;
+          wrong.push(error.message);
+        }
+      }
+    });
+    if (wrong.length) this._reportStartup(wrong);
+  }
   /** Connects a console, also again after its connection was lost, with the settings its user chose. */
   async _connect(session, signal) {
     this._open();
-    if (isOpen(session.connection)) return session.connection;
+    if (session.pinging) await session.pinging;
+    if (isOpen(session.connection)) { this._clock?.touch(session); return session.connection; }
     session.connecting ??= (async () => {
       const previous = session.connection, connection = await this._made(session, signal);
       this._isLost(session);
@@ -199,7 +246,11 @@ class LiveConsoleService {
       void Promise.resolve(previous?.close()).catch(() => {});
       session.isOpenedReadOnly = session.readOnly;
       this._naming = connection.server?.names;
-      session.connection = connection; session.connectionId = ++connectionNumber; session.defaultIsolation = connection.state().isolation; session.isPart = false;
+      const defaultIsolation = connection.state().isolation;
+      try { await this._start(session, connection, signal); } catch (error) { await Promise.resolve(connection.close()).catch(() => {}); throw error; }
+      if (this._disposed || !this._sessions.has(session.id)) { await connection.close(); throw fail('ROCKETBRAIN_DATABASE', 'The console was closed while connecting.'); }
+      // After an Auto-disconnect the console goes on as it was, with the rows it shows.
+      session.connection = connection; session.connectionId = session.isRested && session.connectionId || ++connectionNumber; session.isRested = false; session.defaultIsolation = defaultIsolation; session.isPart = false;
       connection.onLost(() => { if (session.connection === connection) { session.schemaRevision++; this._reportSession(); } });
       if (session.isolation) await this._outside(session, connection, () => connection.setIsolation(session.isolation)).catch(() => {});
       // Where the last connection worked, also when a typed statement had brought it there.
@@ -213,14 +264,16 @@ class LiveConsoleService {
       }
       this._observe(session);
       return connection;
-    })().finally(() => { session.connecting = undefined; });
+    })().finally(() => { session.connecting = undefined; this._clock?.touch(session); });
     return session.connecting;
   }
   _observe(session) {
     if (isOpen(session.connection) && !session.connection.state().inTransaction) session.changed = false;
-    const name = this._name(session.connection?.state());
+    // Without a connection the console stays where it worked, and the next one goes there.
+    const name = session.connection ? this._name(session.connection.state()) : session.database;
     if (name !== session.database) { session.database = name; session.schemaRevision++; }
-    session.catalog = session.connection?.state().catalog ?? undefined;
+    if (session.connection) session.catalog = session.connection.state().catalog ?? undefined;
+    this._clock?.touch(session);
     this._reportSession();
   }
   _switch(connection, name) { return this._source.switches === 'catalog' ? connection.setCatalog(name) : connection.setSchema(name); }
@@ -637,12 +690,13 @@ class LiveConsoleService {
   async closeSession(id) {
     const session = this._sessions.get(id);
     if (!session) return;
-    this._sessions.delete(id); session.controller?.abort();
+    this._sessions.delete(id); this._clock?.forget(session); session.controller?.abort();
     await session.connection?.close();
   }
   async dispose() {
     if (this._disposed) return;
     this._disposed = true;
+    this._clock?.dispose(); this._watching?.dispose();
     const sessions = [...this._sessions.values()]; this._sessions.clear();
     await Promise.allSettled([...sessions.map(session => { session.controller?.abort(); return session.connection?.close(); }), this._metadataConnection?.close()]);
     await this._source.close?.();

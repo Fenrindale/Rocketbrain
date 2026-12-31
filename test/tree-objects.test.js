@@ -850,3 +850,16 @@ test('a MySQL console of another data source works over its own connection, neve
   await assert.rejects(actions.renameNamed({ uri, table: 'crate' }), /Connect the data source of this table first/u);
   assert.deepEqual(refused, []);
 });
+
+test('the rows of a read-only source say so to their menu, Rename asks first, and Drop is refused', async t => {
+  const { tree, actions, answers, vscode, at, sql, database } = await explorer(t); let isReadOnly = true, answer;
+  tree.isReadOnlySource = database.isReadOnlySource = id => id === 'lite' && isReadOnly; const asked = []; vscode.window.showWarningMessage = async (text, _options, ...buttons) => { asked.push([text, buttons]); return answer; };
+  const valueOf = async (place, label) => tree.getTreeItem(await at(place, label)).contextValue;
+  assert.deepEqual([await valueOf('table', 'box'), await valueOf('schema'), tree.getTreeItem((await tree.getChildren())[0]).contextValue.includes('guarded')], ['rocketbrain.tree.sqlite.table.guarded', 'rocketbrain.tree.sqlite.schema.guarded', false]);
+  answers['rocketbrain.desktop.statements'] = ({ texts }) => ({ key: 'auto.0.0', text: texts['auto.0.0'], console: false });
+  await assert.rejects(async () => actions.drop(await at('view', 'labels')), /read.only/iu); assert.ok(names(sql).includes('labels'));
+  answers['rocketbrain.desktop.renameObject'] = ({ preview }) => { assert.ok(preview); actions.renamePreview('crate'); return { name: 'crate' }; };
+  assert.deepEqual(await actions.rename(await at('table', 'box')), { state: 'cancelled' }); assert.deepEqual([asked.length, asked[0][1], names(sql).includes('box')], [1, ['Rename'], true]);
+  answer = 'Rename'; assert.deepEqual(await actions.rename(await at('table', 'box')), { state: 'applied' }); assert.ok(names(sql).includes('crate'));
+  isReadOnly = false; assert.equal(await valueOf('table', 'crate'), 'rocketbrain.tree.sqlite.table');
+});

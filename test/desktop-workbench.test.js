@@ -8,6 +8,7 @@ const test = require('node:test');
 const { createWorkbench, layoutDialog, exclusiveNativeCommands } = require('./support/desktop-workbench-harness.js');
 const { glyphClass: javaGutterRunClass } = require('../desktop/java-gutter-breakpoints.cjs');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
+const { createSourceOptions } = require('../src/db/source-options');
 const { parseDataSourceSnippet } = require('../src/db/datagrip-project-files');
 const { createDataSourceTemplates } = require('../src/db/data-source-templates');
 
@@ -13723,7 +13724,8 @@ test('central Data Sources Options renders session control and reviews connected
       saved = { ...saved, profile: structuredClone(request.profile), revision: saved.revision + 1 };
       return structuredClone(saved);
     }, async remove() { throw Error('No removal expected.'); } };
-  const levels = [], database = { activeConnectionProfile: () => ({ id: profile.id }), hasProfileConsole: () => false,
+  const kept = new Map(), memento = { get: key => kept.get(key), async update(key, value) { kept.set(key, value); } };
+  const levels = [], database = { sourceOptions: createSourceOptions({ state: memento }), activeConnectionProfile: () => ({ id: profile.id }), hasProfileConsole: () => false,
     sources: { has: () => true, record: () => ({ db: true }), phaseOf: () => 'kept', levelOf: () => ({ own: levels.at(-1) }), async setLevel(_id, _schema, level) { levels.push(level); return []; } } };
   let session;
   const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
@@ -13749,7 +13751,7 @@ test('central Data Sources Options renders session control and reviews connected
   const level = input('Default level'); assert.equal(level.value, '0'); assert.deepEqual(level.children.map(child => child.textContent), ['Auto select', 'Level 1: Names only', 'Level 2: Skip sources', 'Level 3: Everything']);
   level.value = '1'; level.listeners.get('change')(); await flush(); await flush(); assert.equal(input('Default level').value, '1'); assert.deepEqual(levels, []);
   button('Apply').click(); await flush(); await flush(); assert.deepEqual([levels, decisions], [[1], []]);
-  assert.ok(descendants(dialog()).some(child => child.textContent === 'Connection settings'));
+  assert.deepEqual(descendants(dialog()).filter(child => child.className === 'rb-datasources-heading').map(child => child.textContent), ['Connection', 'Introspection']);
   input('Session control').value = 'shared-introspection'; input('Session control').listeners.get('change')();
   button('Apply').click(); await flush(); await flush();
   assert.ok(review()); assert.equal(review().children[0].attributes.get('aria-label'), 'Apply Changes');

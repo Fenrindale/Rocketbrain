@@ -6,7 +6,7 @@ const { examineChosenDriver, openJdbcSession, listedName } = require('./jdbc');
 const { connectionProtection } = require('./connection-protection');
 const { withSourcePasswords } = require('./source-passwords');
 const { createConnectionAttempts } = require('./connection-attempts');
-const { createEngineSessions } = require('./engine-sessions');
+const { createEngineSessions, isOnlyNamed } = require('./engine-sessions');
 const { keepSession } = require('./kept-session');
 const { validatePostgreSqlQuery } = require('./postgresql-jdbc');
 const { cockroachProfile, cockroachJdbcUrl } = require('./cockroach-jdbc-route');
@@ -225,15 +225,15 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
         throw fail('Choose a unique CockroachDB data source name.');
       return profiles;
     };
-    checked();
-    attempts.stop(reviewed.id);
+    // A connect with the old settings would be waited for.
+    if (!isOnlyNamed(checked().find(item => item.id === reviewed.id), { ...reviewed, approved })) attempts.stop(reviewed.id);
     return mutate(async () => {
-      const profiles = checked();
+      const profiles = checked(), previous = profiles.find(item => item.id === reviewed.id);
       const entry = { ...reviewed, revision: randomUUID(), approved };
       await state.update(storageKey, { version: 1,
         profiles: [...profiles.filter(item => item.id !== reviewed.id), entry] });
       driverApprovals.delete(reviewed.id);
-      await sessions.remove(reviewed.id);
+      await sessions.saved(previous, entry);
       changed();
       return list().find(item => item.id === reviewed.id);
     });

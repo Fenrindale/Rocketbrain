@@ -170,3 +170,23 @@ test('without the review a `?` is asked for in each statement, and a name only o
   cancels = true; await execute(`${remove}\r\n\r\n${select}`); assert.deepEqual([opened.length, sent().slice(-2)], [8, ran], 'nothing of a run that was cancelled is sent');
   assert.deepEqual([errors, warnings], [[], []]);
 });
+
+test('a read-only source runs what only reads, holds back the rest, and runs it when its user says so in the bar', async t => {
+  const { api, uri, vscode, document, execute, sent, read, run } = await consoleOf(t), told = [];
+  vscode.commands.registerCommand('rocketbrain.desktop.consoleError', async value => { told.push(value); });
+  await execute('create table box (id integer);\ninsert into box values (1);'); sent().length = 0; told.length = 0;
+  const [{ profileId, profile }] = api.profileSessionList(), id = profileId ?? profile.id, { DEFAULTS } = require('../src/db/source-options');
+  await api.sourceOptions.set(id, { ...DEFAULTS, readOnly: true });
+  await execute('select id from box;'); assert.deepEqual([sent().splice(0), told.filter(value => value.isHeld)], [['select id from box;'], []]);
+  // Of several statements the first that may write ends the run.
+  await execute('select 1;\ninsert into box values (2);\nselect 2;').catch(() => {});
+  assert.deepEqual([sent().splice(0), await read('select count(*) from box')], [['select 1;'], ['1']]);
+  assert.match(told.at(-1).message, /read-only/u); assert.equal(told.at(-1).isHeld, true);
+  await run('rocketbrain.sql.executeHeldStatement', { resource: uri.toString() });
+  assert.deepEqual([sent().splice(0), await read('select count(*) from box')], [['insert into box values (2);'], ['2']]);
+  await assert.rejects(async () => { await run('rocketbrain.sql.executeHeldStatement', { resource: uri.toString() }); if (sent().length === 0) throw Error('held'); }, 'it runs once');
+  // A text that changed is not what was held back.
+  await execute('delete from box where id = 1;').catch(() => {}); document.version++; sent().length = 0;
+  await run('rocketbrain.sql.executeHeldStatement', { resource: uri.toString() }).catch(() => {}); assert.deepEqual([sent(), await read('select count(*) from box')], [[], ['2']]);
+  await api.sourceOptions.set(id, { ...DEFAULTS }); await execute('delete from box where id = 1;'); assert.deepEqual(await read('select count(*) from box'), ['1']);
+});

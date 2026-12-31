@@ -216,8 +216,8 @@ function createDerbyDialogAdapter({ state, isTrusted = () => true, changed = () 
         throw fail('Choose a unique Derby data source name.');
       const entry = { ...reviewed, revision: randomUUID(), approved };
       await state.update(storageKey, { version: 1, profiles: [...profiles.filter(item => item.id !== reviewed.id), entry] });
-      attempts.stop(reviewed.id); approvals.delete(reviewed.id);
-      await sessions.remove(reviewed.id);
+      approvals.delete(reviewed.id);
+      await sessions.saved(previous, entry);
       changed();
       return list().find(item => item.id === reviewed.id);
     });

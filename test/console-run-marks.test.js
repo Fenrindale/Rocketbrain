@@ -16,7 +16,7 @@ function fixture(text = sample, more = {}) {
   const at = offset => { const before = text.slice(0, offset).split('\n'); return { line: before.length - 1, character: before.at(-1).length }; };
   const document = { uri: { toString: () => 'file:/console.sql' }, positionAt: at, lineAt: line => ({ range: { end: { line, character: text.split('\n')[line].length } } }) };
   const editor = { document, setDecorations(type, ranges) { shown.set(type.name, ranges); calls.push([type.name, ranges.length]); }, revealRange() {} };
-  const names = more.showMarks ? ['running', 'frame', 'time'] : ['running', 'frame', 'done', 'failed', 'time'];
+  const names = more.showMarks ? ['running', 'frame', 'time'] : ['running', 'frame', 'done', 'failed', 'held', 'time'];
   const vscode = { Range, Selection, ThemeColor: class {}, Uri: { parse: value => value }, window: { visibleTextEditors: [editor],
     createTextEditorDecorationType: () => ({ name: names.shift(), dispose() {} }) } };
   return { document, editor, vscode, shown, calls, errors, marks: createConsoleRunMarks(vscode, { showError: value => errors.push(value), ...more }) };
@@ -110,7 +110,7 @@ test('a refused statement, a rollback and a change of the text do not wait for t
   assert.deepEqual([shown.get('done'), shown.get('failed'), shown.get('time'), lines(shown.get('frame'))], [[], [], [], ['20:0']]);
   const last = marks.begin(document, ranges[21]);
   marks.clear(document);
-  assert.deepEqual([...shown.values()].map(list => list.length), [0, 0, 0, 0, 0]);
+  assert.deepEqual([...shown.values()].map(list => list.length), [0, 0, 0, 0, 0, 0]);
   // Nothing of the run comes back, neither from the timer nor from the statement that was still running.
   const before = calls.length;
   last.done(5);
@@ -121,7 +121,7 @@ test('a refused statement, a rollback and a change of the text do not wait for t
   const other = new Map();
   vscode.window.visibleTextEditors = [{ document, setDecorations: (type, list) => other.set(type.name, list.length) }];
   marks.redraw();
-  assert.deepEqual([...other].sort(), [['done', 10], ['failed', 0], ['frame', 1], ['running', 0], ['time', 10]]);
+  assert.deepEqual([...other].sort(), [['done', 10], ['failed', 0], ['frame', 1], ['held', 0], ['running', 0], ['time', 10]]);
   marks.dispose();
 });
 
@@ -140,12 +140,23 @@ test('the desktop is told the lines with a check mark or an error, also while an
   const told = [], { document, shown, vscode, marks } = fixture(sample, { showMarks: value => told.push(value) }), text = sample;
   const { marks: ranges } = resolveQueryExecution({ text, caretOffset: 0, selectionStart: 0, selectionEnd: text.length, dialect: 'sqlite' });
   marks.begin(document, ranges[0]).done(3); marks.begin(document, ranges[1]).done(4); await until(() => told.at(-1).done.length === 2);
-  assert.deepEqual(told.at(-1), { resource: 'file:/console.sql', done: [0, 1], failed: [] });
+  assert.deepEqual(told.at(-1), { resource: 'file:/console.sql', done: [0, 1], failed: [], held: [] });
   marks.begin(document, ranges[2]).failed(5, 'no such table');
-  assert.deepEqual(told.at(-1), { resource: 'file:/console.sql', done: [0], failed: [1] }, 'a line with a refused statement has the error alone');
+  assert.deepEqual(told.at(-1), { resource: 'file:/console.sql', done: [0], failed: [1], held: [] }, 'a line with a refused statement has the error alone');
   assert.deepEqual([shown.has('done'), shown.get('time').length], [false, 2]);
   vscode.window.visibleTextEditors = []; marks.clear(document);
-  assert.deepEqual(told.at(-1), { resource: 'file:/console.sql', done: [], failed: [] });
+  assert.deepEqual(told.at(-1), { resource: 'file:/console.sql', done: [], failed: [], held: [] });
+});
+
+test('a statement that a read-only source was not sent has a mark of its own, and is known until the text changes', () => {
+  const { document, shown, errors, marks } = fixture(), { marks: ranges } = resolveQueryExecution({ text: sample, caretOffset: 0, selectionStart: 0, selectionEnd: sample.length, dialect: 'sqlite' });
+  document.version = 1;
+  marks.begin(document, ranges[1]).done(2); marks.begin(document, ranges[2]).failed(undefined, 'read-only', { sql: 'select * from nowhere' });
+  assert.deepEqual([lines(shown.get('held')), shown.get('failed') ?? [], shown.get('done')], [['1:21'], [], []], 'its line has the warning alone');
+  assert.deepEqual(errors.at(-1), { resource: 'file:/console.sql', message: 'read-only', isHeld: true });
+  assert.deepEqual([marks.heldIn(document).sql, marks.heldIn(document).range], ['select * from nowhere', ranges[2]]);
+  document.version = 2; assert.equal(marks.heldIn(document), undefined);
+  document.version = 1; marks.begin(document, ranges[2]).failed(3, 'no such table'); assert.equal(marks.heldIn(document), undefined, 'only the last one');
 });
 
 test('the workbench draws those lines on the text of the console', () => {

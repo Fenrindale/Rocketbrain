@@ -81,6 +81,12 @@ function treePlace(node) {
 
 const placeValue = found => found && `rocketbrain.tree.${found.family}.${found.place}${found.engine ? `.${found.engine}` : ''}${found.materialized ? '.materialized' : ''}${found.one ? '.one' : ''}${found.other ? '.other' : ''}${found.fixed ? '.fixed' : ''}${found.noViewDdl ? '.noViewDdl' : ''}${found.importData ? '.importData' : ''}${found.noDocumentation ? '.noDocumentation' : ''}`;
 
+/** The end of the value of a row below a source that is read-only by its options: its changes are off then, and nothing is brought in. `isReadOnly(id)` tells of a source. */
+function guardMark(row, isReadOnly = () => false) {
+  const source = [...upwards(row)].find(at => /profile$/u.test(at.kind ?? '') && at.profileId);
+  return source && source !== row && isReadOnly(source.sourceId ?? source.profileId) ? '.guarded' : '';
+}
+
 /**
  * The same for the rows of Server Objects (db/kept-rows.js): 'server-user', and 'server-user.fixed' for a read-only source. They stand in no schema, so treePlace has nothing for
  * them, and what works on the objects of a schema does not take them. Their menus are those of rocketbrain.server.<place>.
@@ -101,4 +107,4 @@ function namePlace(node) {
 /** rocketbrain.names.<place>.<engine>, then .function for a routine that is one and .one for a folder of one. */
 const nameValue = found => found && `rocketbrain.names.${found.place}.${found.engine}${found.type === 'function' ? '.function' : ''}${found.one ? '.one' : ''}`;
 
-module.exports = { treePlace, placeValue, serverPlace, namePlace, nameValue, upwards };
+module.exports = { treePlace, placeValue, guardMark, serverPlace, namePlace, nameValue, upwards };

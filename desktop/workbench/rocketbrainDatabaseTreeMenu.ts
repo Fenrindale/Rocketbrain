@@ -8,6 +8,7 @@ import type { ContextMenuSpec, MainMenuSpecRow } from './rocketbrainTitlebarMenu
 //
 // The extension names the place of a row in its viewItem: rocketbrain.tree.<family>.<place>, then the engine of a JDBC data source where it is
 // one of treeEngines, .other for an object outside the schema Rocketbrain works in and .fixed for one that cannot be changed (src/db/tree-place.js).
+// .guarded: the source is read-only by its options (docs/desktop-05720-data-source-options.md). Its changes are off as well, except Rename…, and what brings something in is not there.
 
 export type TreeFamily = 'mysql' | 'sqlite';
 export const treePlaces = ['schema', 'tables', 'table', 'views', 'view', 'routines', 'routine', 'columns', 'column', 'keys', 'key', 'foreignKeys', 'foreignKey', 'indexes', 'index', 'checks', 'check', 'triggers', 'trigger'] as const;
@@ -36,7 +37,7 @@ const row = (t: string, k?: string, c?: string, e?: string): MainMenuSpecRow => 
 const sub = (t: string, s: MainMenuSpecRow[]): MainMenuSpecRow => ({ t, s });
 // A row that is called otherwise while several rows are chosen.
 const counted = (one: string, several: string, k: string | undefined, c: string): MainMenuSpecRow[] => [[one, ' == false'], [several, '']].map(([t, e]) => ({ t, ...(k ? { k } : {}), c: `rocketbrain.db.tree.${c}`, w: `rocketbrain.databaseTreeSeveral${e}` as const }));
-const ofOne = 'viewItem =~ /\\.one\\b/' as const, free = '!(viewItem =~ /\\.fixed/)', own = '!(viewItem =~ /\\.other/)', told = '!(viewItem =~ /\\.tree\\.jdbc/)';
+const ofOne = 'viewItem =~ /\\.one\\b/' as const, free = '!(viewItem =~ /\\.(?:fixed|guarded)/)', kept = '!(viewItem =~ /\\.fixed/)', open = '!(viewItem =~ /\\.guarded/)' as const, own = '!(viewItem =~ /\\.other/)', told = '!(viewItem =~ /\\.tree\\.jdbc/)';
 
 // The colors of Set Color on a data source, a folder of them and the rows below a data source.
 const colorRows: MainMenuSpecRow[] = [...['none', 'blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple', 'gray'].map((color): MainMenuSpecRow =>
@@ -104,7 +105,7 @@ function rowsOf(family: TreeFamily, place: TreePlace | NamePlace, sources: reado
 	// What a driver of another engine cannot tell or do stays off there.
 	const stays = engine === 'oracle' && place === 'view' || engine === 'h2' && place === 'trigger';
 	const renamed = stays ? undefined : object || place === 'column' || (many ? part : place === 'index' || place === 'trigger') ? 'rename' : undefined;
-	const renames = data && place !== 'view' || place === 'column' || many ? free : `${free} && ${told}`;
+	const renames = data && place !== 'view' || place === 'column' || many ? kept : `${kept} && ${told}`;
 	const definition = /^views?$/u.test(place) ? '!(viewItem =~ /\\.noViewDdl/)' : /^triggers?$/u.test(place) && !written ? told : undefined;
 	const about: MainMenuSpecRow[] = folder
 		? [row('Open the List', 'F4'), row('Quick Documentation', 'Ctrl+Q'), row('Compare Schema Structure', 'Ctrl+D')]
@@ -122,7 +123,7 @@ function rowsOf(family: TreeFamily, place: TreePlace | NamePlace, sources: reado
 	const generates = data || ['schema', 'tables', 'views'].includes(place);
 	const scripts = sub('SQL Scripts', [row('SQL Generator…', 'Ctrl+Alt+G', generates ? 'sqlGenerator' : undefined), '-', row('Request and Copy Original DDL', undefined, original ? 'copyOriginalDdl' : undefined, mysql ? undefined : told), row('Generate DDL to Clipboard', 'Ctrl+Alt+Shift+G', /^column/u.test(place) ? undefined : 'copyDdl', definition),
 		.../^column/u.test(place) || !mysql && place.startsWith(at ? at.within ?? '-' : 'trigger') ? [] : [row('Generate DDL to Query Console', 'Ctrl+Alt+Shift+B', 'ddlToConsole', definition)],
-		...partFolders.has(place) ? [] : ['-' as const, ...place === 'schema' || folder ? [row('Run SQL Script…', undefined, 'runScript')] : place === 'routine' ? templates.map(item => row((item as { t: string }).t)) : templates]]);
+		...partFolders.has(place) ? [] : ['-' as const, ...place === 'schema' || folder ? [{ t: 'Run SQL Script…', c: 'rocketbrain.db.tree.runScript', w: open }] : place === 'routine' ? templates.map(item => row((item as { t: string }).t)) : templates]]);
 
 	const truncate = row('Truncate…', undefined, 'truncate', free), grants = row('Modify Grants…'), comment = row('Modify Comment…'), key = row('Drop Primary Key', undefined, 'dropPrimaryKey', free);
 	const done: MainMenuSpecRow[] = mysql ? { schema: [grants, '-', truncate], tables: [truncate], table: [comment, grants, '-', truncate, key], views: [grants], view: [grants], routines: [grants], routine: [comment, grants],
@@ -131,9 +132,9 @@ function rowsOf(family: TreeFamily, place: TreePlace | NamePlace, sources: reado
 		...folder ? [] : [row('Add Bookmark', 'F11', 'rocketbrain.db.tree.key.bookmark')], '-', ...place === 'schema' ? [row('Hide Schemas'), '-' as const] : [],
 		sub('Scripted Extensions', [row('Generate POJOs.groovy', undefined, data ? only('generatePojos') : undefined, own), '-', row('Go To Scripts Directory')])]);
 
-	const load = row('Import Data from File(s)…', undefined, 'importFiles', `${free} && (${told} || viewItem =~ /\\.importData/)`), copy = data ? counted('Copy Table to…', 'Copy Tables to…', 'F5', 'copyTable') : [row('Copy Table to…', 'F5', 'copyTable')], dump = row('Dump to DDL Data Source', undefined, 'dumpDdl');
-	const save = row("Export with 'mariadb-dump'…"), pg: MainMenuSpecRow[] = engine === 'postgresql' ? ['-', row("Export with 'pg_dump'…"), row("Restore with 'pg_restore'…")] : [], one = counted('Export Data to File', 'Export Data to Files', undefined, 'exportData'), several: MainMenuSpecRow[] = at ? [{ t: 'Export Data to File', c: 'rocketbrain.db.tree.exportData', w: ofOne }, { t: 'Export Data to Files', c: 'rocketbrain.db.tree.exportData', w: `!(${ofOne})` as const }] : [row('Export Data to Files', undefined, 'exportData')];
-	const moved: MainMenuSpecRow[] = place === 'schema' ? [load, dump, ...mysql ? ['-' as const, save, row("Restore with 'mysql'…")] : pg] : place === 'tables' || place === 'views' && !mysql ? [...several, load] : place === 'views' ? [row('Export Data to File', undefined, 'exportData'), load] : ['routines', 'sequences', 'types'].includes(place) ? [load]
+	const load: MainMenuSpecRow = { t: 'Import Data from File(s)…', c: 'rocketbrain.db.tree.importFiles', e: `${kept} && (${told} || viewItem =~ /\\.importData/)`, w: open }, copy = data ? counted('Copy Table to…', 'Copy Tables to…', 'F5', 'copyTable') : [row('Copy Table to…', 'F5', 'copyTable')], dump = row('Dump to DDL Data Source', undefined, 'dumpDdl');
+	const save = row("Export with 'mariadb-dump'…"), pg: MainMenuSpecRow[] = engine === 'postgresql' ? ['-', row("Export with 'pg_dump'…"), { t: "Restore with 'pg_restore'…", w: open }] : [], one = counted('Export Data to File', 'Export Data to Files', undefined, 'exportData'), several: MainMenuSpecRow[] = at ? [{ t: 'Export Data to File', c: 'rocketbrain.db.tree.exportData', w: ofOne }, { t: 'Export Data to Files', c: 'rocketbrain.db.tree.exportData', w: `!(${ofOne})` as const }] : [row('Export Data to Files', undefined, 'exportData')];
+	const moved: MainMenuSpecRow[] = place === 'schema' ? [load, dump, ...mysql ? ['-' as const, save, { t: "Restore with 'mysql'…", w: open } as MainMenuSpecRow] : pg] : place === 'tables' || place === 'views' && !mysql ? [...several, load] : place === 'views' ? [row('Export Data to File', undefined, 'exportData'), load] : ['routines', 'sequences', 'types'].includes(place) ? [load]
 		: data ? [...one, ...place === 'table' ? [load] : [], ...copy, dump, ...mysql ? ['-' as const, save] : pg] : partFolders.has(place) ? [load, ...copy] : [dump];
 	// A diagram is drawn for the data sources of every engine (docs/desktop-03450-show-diagram-every-source.md).
 	const diagram = place === 'schema' || inTable && !part && !folder || place === 'view' ? (id: string) => id : () => undefined;
@@ -143,7 +144,7 @@ function rowsOf(family: TreeFamily, place: TreePlace | NamePlace, sources: reado
 		...folder ? [{ t: 'Copy/Paste', s: [], u: 1 } as MainMenuSpecRow] : [sub('Copy/Paste', [row('Copy Reference', 'Ctrl+Alt+Shift+C', 'copyReference')])],
 		...data || part && place !== 'trigger' ? [row('Edit Data', 'F4', 'editData')] : [], row('Refresh', 'Ctrl+F5', 'refresh'), ...data ? [row('Join Across Data Sources…')] : [], '-',
 		row('Rename…', 'Shift+F6', renamed, renames), ...folder ? [] : [colors], '-', ...about, '-', ...levels, ...place !== 'routine' ? [] : at ? !at.runs ? [] : [{ t: 'Run Procedure…', w: '!(viewItem =~ /\\.function/)' as const }, { t: 'Run Function…', w: 'viewItem =~ /\\.function/' as const }, '-' as const] : [row('Run Procedure…', undefined, 'runRoutine', own), '-' as const],
-		scripts, ...done.length ? [sub('Object Actions', done)] : [], tools, sub('Import/Export', moved), sub('Diagrams', [row('Show Diagram…', 'Ctrl+Alt+Shift+U', diagram('diagram')), row('Show Diagram Popup…', 'Ctrl+Alt+U', diagram('diagramPopup'))]), '-',
+		scripts, ...done.length ? [{ t: 'Object Actions', s: done, w: open } as MainMenuSpecRow] : [], tools, sub('Import/Export', moved), sub('Diagrams', [row('Show Diagram…', 'Ctrl+Alt+Shift+U', diagram('diagram')), row('Show Diagram Popup…', 'Ctrl+Alt+U', diagram('diagramPopup'))]), '-',
 		sub('Diagnostics', [row('Dump Metadata Model'), row('Generate Introspector Diagnostic Files', undefined, only('diagnosticFiles'), own), '-', row('Clear Stored Sources')]), '-', row('Drop…', 'Delete', drops ? 'drop' : undefined, free)];
 }
 

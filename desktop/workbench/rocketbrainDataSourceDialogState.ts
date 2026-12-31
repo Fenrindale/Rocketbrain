@@ -2,6 +2,11 @@ export interface ConnectionTestDiagnostics {
 	dbms: string; message: string; endpoint?: string; serverVersion?: string; sqlState?: string; code?: string;
 }
 
+export interface DataSourceOptions {
+	readOnly: boolean; transaction: 'auto' | 'manual'; isolation: string; timeZone: string; keepAlive: boolean; keepAliveSeconds: number;
+	autoDisconnect: boolean; autoDisconnectSeconds: number; startupScript: string; autoSync: boolean;
+}
+
 // How Data Sources and Drivers opens: on a source, with a new one (of a driver, from a URL or from a file), or on another section.
 export interface DataSourcesStart { place?: string; selectedId?: string; engine?: string; startAdd?: boolean; startDuplicate?: boolean; importFromClipboard?: boolean; url?: string; file?: string; section?: string; addDriver?: boolean; ddl?: boolean; ddlId?: string; ddlFrom?: string }
 
@@ -46,7 +51,9 @@ export interface DataSourceDialogState {
 		hasSavedPassword: boolean; test: { ok: boolean; database?: string; serverVersion?: string; diagnostics?: ConnectionTestDiagnostics } | null;
 		problems: { kind: string; message: string }[]; driverStatus?: 'ready' | 'missing' | 'changed';
 		// What others can see of a connection to another computer, and the fields that the options of a URL decide.
-		protection?: { level: 'choose' | 'open' | 'unchecked' | 'checked'; text: string }; urlFields?: string[] } | null;
+		protection?: { level: 'choose' | 'open' | 'unchecked' | 'checked'; text: string }; urlFields?: string[];
+		// Options (src/db/source-options.js), and which of them the engine knows.
+		options?: DataSourceOptions; optionTraits?: { timeZone: boolean; isolation: boolean } } | null;
 	schemaSelection?: { available: boolean; sourceId: string; names: string[]; selected: string[];
 		truncated: boolean; dirty: boolean; note?: string } | null;
 	// Default level of MySQL and MariaDB: 0 is Auto select.

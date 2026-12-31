@@ -1054,7 +1054,7 @@
     button.textContent = label + ' ▾';
     button.title = label;
     button.setAttribute('aria-label', label);
-    button.disabled = !idle || session?.inTransaction === true;
+    button.disabled = !idle || session?.inTransaction === true || record.result.edit.isProtected === true;
     for (const id of ['table-commit', 'table-rollback']) $(id).hidden = !manual;
     $('table-commit').disabled = !idle || !(session?.inTransaction || record.result.edit && count(draft(record)) > 0);
     $('table-rollback').disabled = !idle || session?.inTransaction !== true;
@@ -2956,6 +2956,7 @@
   /** Why the cells of a result cannot be changed, in the lines of the hint. */
   function refusalOf(record, index) {
     const { edit } = record.result;
+    if (edit?.isProtected) return ['The data source is read-only.'];
     if (edit?.canEdit && edit.columns[index] && !record.readOnly) return [`The database calculates ${edit.columns[index].name} itself.`];
     // Without a type the grid does not know the table of a column.
     return ['Result set is read-only.', ...!edit || edit.columns.every(column => !column.type) ? ['One or more columns are not associated with any table'] : []];

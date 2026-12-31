@@ -67,7 +67,23 @@ class LiveGrid {
         // A console can take a session that is shared with a data tab to another schema before the changes of the tab are sent.
         name: table.current && !(console.table && console.service.needsSchema) ? named([table.table]) : console.read.name,
         columns: columns.map(column => ({ ...column, sqlName: quoteName(column.name, console.dialect, naming), editable: !column.generated, insertable: !column.generated, required: false })) };
+      this._protect(console, result.edit);
     } catch { /* The result stays as it is. */ }
+  }
+  /** The rows of a read-only data source cannot be changed. `canWrite` keeps what the grid could do without that. */
+  _protect(console, edit) {
+    const isProtected = console.isReadOnly?.() === true;
+    edit.canWrite ??= edit.canEdit;
+    if (edit.isProtected === isProtected) return false;
+    Object.assign(edit, { isProtected, canEdit: edit.canWrite && !isProtected });
+    return true;
+  }
+  /** Read-only was set or taken away: the open grids follow at once. */
+  protectionChanged() {
+    for (const [id, console] of this.grids) {
+      const edit = this.results.history.find(item => item.id === id)?.result?.edit;
+      if (edit?.direct && this._protect(console, edit)) this.results.editState(id, {});
+    }
   }
   /** After another page of the same result is shown. */
   rebind(id) { const console = this.grids.get(id); if (console) this.bind(id, console); }
@@ -131,6 +147,7 @@ class LiveGrid {
   }
   _statements(record, console, changes) {
     const { edit, rows, cut } = record.result;
+    if (console.isReadOnly?.()) throw Error('The data source is read-only. Clear Read-only in Data Sources and Drivers | Options to change its rows.');
     if (!edit.canEdit) throw Error('The rows of this result cannot be changed.');
     return gridStatements({ dialect: console.dialect, name: this._moved(console) ? console.read.name : edit.name, columns: edit.columns, keySize: edit.keySize, rowIds: edit.rowIds, rows, cut }, rowsOf(changes));
   }

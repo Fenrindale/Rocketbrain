@@ -8,7 +8,7 @@ const { buildSync } = require('esbuild');
 const templates = 'Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition';
 const made = 'Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver';
 const recorded = JSON.parse(JSON.stringify(require('./fixtures/engine-row-menus.json')).replaceAll('{sources}', made).replaceAll('{templates}', templates));
-const { treePlace, placeValue, namePlace } = require('../src/db/tree-place');
+const { treePlace, placeValue, namePlace, guardMark } = require('../src/db/tree-place');
 const { namesOf, refreshSql, renamer } = require('../src/db/tree-objects');
 const { ROW_COMMANDS } = require('../src/db/live-row');
 const { registerNameRows } = require('../src/db/name-rows-vscode');
@@ -64,7 +64,7 @@ test('a row of a recorded engine has one menu, and the other engines keep the on
   const pattern = menu => { const [, one, exact] = /viewItem (?:=~ \/(.+)\/|== (\S+))$/u.exec(menu.scope); return new RegExp(one ?? `^${exact.replaceAll('.', '\\.')}$`, 'u'); };
   const at = value => [...menus].filter(([, menu]) => pattern(menu).test(value)).map(([place]) => place);
   assert.deepEqual([...treeEngines], ['postgresql', 'oracle', 'sqlserver', 'h2']);
-  for (const engine of treeEngines) for (const more of ['', '.fixed', '.importData', '.noViewDdl.importData']) {
+  for (const engine of treeEngines) for (const more of ['', '.fixed', '.importData', '.noViewDdl.importData', '.guarded', '.importData.guarded']) {
     for (const place of ['schema', 'tables', 'table', 'views', 'view', 'column', 'indexes', 'index', 'triggers']) assert.deepEqual(at(`rocketbrain.tree.jdbc.${place}.${engine}${more}`), [`${engine}.${place}`]);
     for (const place of namePlaces) assert.deepEqual(at(`rocketbrain.names.${place}.${engine}`), [`${engine}.${place}`]);
   }
@@ -102,6 +102,23 @@ test('a materialized view and its folder are told apart from a view', () => {
   const root = source('jdbc-profile', { dialect: 'postgresql' }), of = kind => ({ kind: 'jdbc-object', objectTarget: { object: { name: 'counts', kind } }, parent: schema(root) }), folder = objectKind => ({ kind: 'source-folder', objectKind, parent: schema(root) });
   assert.deepEqual([of('MATERIALIZED VIEW'), of('VIEW'), folder('materialized view'), folder('view')].map(row => treePlace(row).materialized), [true, undefined, true, undefined]);
   assert.equal(placeValue(treePlace(of('MATERIALIZED VIEW'))), 'rocketbrain.tree.jdbc.view.postgresql.materialized.noViewDdl');
+});
+test('a row below a read-only source has the menu DataGrip showed there', () => {
+  // Recorded on 2026-12-31 below a PostgreSQL source with Read-only (docs/desktop-05720-data-source-options.md): what is off, and what is not there at all.
+  const items = menus.get('postgresql.table').items, value = 'rocketbrain.tree.jdbc.table.postgresql.guarded', all = way => way.reduce((rows, title) => rows.find(item => item.t === title).s, items);
+  const shows = (item, at = value) => !item.w?.includes('viewItem') || item.w.startsWith('!') !== new RegExp(/\/(.+)\//u.exec(item.w)[1], 'u').test(at), isOn = (item, at = value) => item.c && (!item.e || !new RegExp(/\/(.+)\//u.exec(item.e)[1], 'u').test(at));
+  const titles = way => all(way).filter(item => item !== '-' && shows(item)).map(({ t }) => t);
+  assert.ok(!titles([]).includes('Object Actions') && titles([]).includes('Rename…'));
+  assert.deepEqual(titles(['Import/Export']).filter(title => /^(?:Import|Restore)/u.test(title)), []); assert.ok(titles(['Import/Export']).includes("Export with 'pg_dump'…"));
+  const row = (title, way = []) => all(way).find(item => item.t === title);
+  for (const [title, way] of [['Modify Table…'], ['Drop…'], ['Column', ['New']], ['Table', ['New']], ['View', ['New']]]) assert.deepEqual([Boolean(isOn(row(title, way))), Boolean(isOn(row(title, way), value.replace('.guarded', '')))], [false, true], title);
+  assert.deepEqual([Boolean(isOn(row('Rename…'))), Boolean(isOn(row('Rename…'), value.replace('.guarded', '.fixed'))), Boolean(isOn(row('Edit Data')))], [true, false, true]);
+  const folder = menus.get('postgresql.tables').items; assert.ok(!folder.find(item => item.t === 'SQL Scripts').s.some(item => item.t === 'Run SQL Script…' && shows(item)));
+});
+test('the rows below a read-only source say so, the row of the source itself does not', () => {
+  const root = { ...source('jdbc-profile', { dialect: 'postgresql' }), sourceId: 's' }, table = { kind: 'jdbc-object', objectTarget: { object: { name: 'crate', kind: 'TABLE' } }, parent: schema(root) }, isReadOnly = id => id === 's';
+  assert.deepEqual([guardMark(table, isReadOnly), guardMark(root, isReadOnly), guardMark(table, () => false), guardMark(table), guardMark(undefined, isReadOnly)], ['.guarded', '', '', '', '']);
+  assert.equal(guardMark({ kind: 'table', parent: { kind: 'schema', parent: { kind: 'profile', profileId: 's' } } }, isReadOnly), '.guarded');
 });
 test('routines, sequences and types and their folders are named below a recorded engine only', () => {
   const at = (root, more) => namePlace({ parent: schema(root), ...more }), pg = source('jdbc-profile', { dialect: 'postgresql' }), routine = { kind: 'source-name', elementKind: 'routine', element: { name: 'f', type: 'FUNCTION' } };
@@ -185,7 +202,7 @@ test('the commands of a named row copy its reference and go to its data source',
 
 test('New and Modify are on for the tables and views of PostgreSQL, and off for the engines whose statements are not written', () => {
   const rows = new Map(databaseTreeMenus([]).map(({ place, items }) => [place, items])), on = (place, title) => { const all = rows.get(place), found = all.concat(all.find(row => row.t === 'New')?.s ?? []).filter(row => row.t === title); assert.equal(found.length, 1, `${place} ${title}`); return found[0].c?.replace('rocketbrain.db.tree.', ''); };
-  const free = "!(viewItem =~ /\\.fixed/)", made = { Column: 'newColumn', 'Unique Key': 'newKey', 'Foreign Key': 'newForeignKey', Index: 'newIndex', Check: 'newCheck', Table: 'newTable', View: 'newView', 'Materialized View': 'newMaterializedView' };
+  const free = "!(viewItem =~ /\\.(?:fixed|guarded)/)", made = { Column: 'newColumn', 'Unique Key': 'newKey', 'Foreign Key': 'newForeignKey', Index: 'newIndex', Check: 'newCheck', Table: 'newTable', View: 'newView', 'Materialized View': 'newMaterializedView' };
   for (const [title, command] of Object.entries(made)) { assert.equal(on('database-postgresql-table', title), command); const row = rows.get('database-postgresql-table').find(({ t }) => t === 'New').s.find(({ t }) => t === title); assert.equal(row.e, free, 'only a source that cannot be changed turns it off'); }
   for (const [place, title] of [['table', 'Table'], ['view', 'View'], ['materializedView', 'Materialized View'], ['column', 'Column'], ['key', 'Key'], ['foreignKey', 'Foreign Key'], ['index', 'Index'], ['check', 'Check']]) { assert.equal(on(`database-postgresql-${place}`, `Modify ${title}…`), 'modify'); assert.equal(rows.get(`database-postgresql-${place}`).find(({ t }) => t === `Modify ${title}…`).e, free); }
   // The window has no place for the index of a materialized view, nor for a schema or a sequence.

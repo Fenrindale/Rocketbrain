@@ -266,7 +266,7 @@ export function createFileColorsPage(host: any, ctx: FileColorsPageContext) {
 export const dataSourceColorsCommand = 'rocketbrain.desktop.dataSourceColors';
 // The state of the data source rows (docs/desktop-04980-data-sources.md): { '1/<row id>': 'busy' | 'connected' | 'open' }. 'busy': a turning mark in
 // place of the icon. 'connected': the green dot of a console or a data tab that holds a connection. 'open': only Database Explorer itself is
-// connected, which shows no mark. A row without a word has no connection.
+// connected, which shows no mark. A row without a word has no connection. ' locked' behind it, or 'locked' alone: the options of the source say read-only.
 export const dataSourceStatesCommand = 'rocketbrain.desktop.dataSourceStates';
 export const dataSourceColorsView = 'rocketbrain.databases';
 export const attachedFileColorsView = 'rocketbrain.dbFiles';
@@ -373,8 +373,9 @@ export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
 		else if (element.dataset.rbFolderColor !== undefined) { delete element.dataset.rbFolderColor; element.style.removeProperty('--rb-folder-color'); }
 	};
 	const paintState = (element: HTMLElement) => {
-		const state = states[element.dataset.rocketbrainItem ?? ''];
+		const words = (states[element.dataset.rocketbrainItem ?? ''] ?? '').split(' '), state = words[0] === 'locked' ? '' : words[0];
 		if (state) element.dataset.rbSourceState = state; else delete element.dataset.rbSourceState;
+		if (words.includes('locked')) element.dataset.rbSourceLocked = ''; else delete element.dataset.rbSourceLocked;
 	};
 	const paintRow = (element: HTMLElement) => {
 		const found = colorOfHandle(element.dataset.rocketbrainItem);
@@ -407,7 +408,7 @@ export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
 		},
 		states(value: unknown): void {
 			if (!value || typeof value !== 'object') return;
-			states = Object.fromEntries(Object.entries(value).filter(([, state]) => ['busy', 'connected', 'open'].includes(state)));
+			states = Object.fromEntries(Object.entries(value).filter(([, state]) => /^(?:(?:busy|connected|open)(?: locked)?|locked)$/u.test(String(state))));
 			each(element => { if (element.dataset.rocketbrainView === dataSourceColorsView) paintState(element); });
 		},
 		refresh(): void {
@@ -432,7 +433,7 @@ export function createDataSourceColorPainter(ctx: DataSourceColorContext) {
 			return flags === undefined ? undefined : { up: flags.includes('u'), down: flags.includes('d'), inFolder: flags.includes('f'), connected: handle! in states };
 		},
 		dispose(): void {
-			each(element => { paint(element, undefined, false); delete element.dataset.rbSourceState; delete element.dataset.rbFolderColor; element.style.removeProperty('--rb-folder-color'); }); rows.clear(); parents.clear();
+			each(element => { paint(element, undefined, false); delete element.dataset.rbSourceState; delete element.dataset.rbSourceLocked; delete element.dataset.rbFolderColor; element.style.removeProperty('--rb-folder-color'); }); rows.clear(); parents.clear();
 			if (toolbar) paint(toolbar.row, undefined, false); toolbar = undefined;
 		},
 	};

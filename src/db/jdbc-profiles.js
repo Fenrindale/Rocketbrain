@@ -268,9 +268,12 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
         if (catalog.some(entry => entry.id !== id && entry.name.toLowerCase() === name.trim().toLowerCase())) {
           throw fail('Choose a unique JDBC profile name.');
         }
-        item.name = name.trim(); item.user = user; item.postgresql = postgresqlRoute(postgresql);
+        const route = postgresqlRoute(postgresql), isSame = (item.user || '') === user && JSON.stringify(item.postgresql) === JSON.stringify(route);
+        item.name = name.trim(); item.user = user; item.postgresql = route;
         await persist(catalog);
-        invalidate(id);
+        // The connection goes on under another name, and ends where it would be another one now.
+        if (!isSame) invalidate(id);
+        else for (const session of sessions.values()) if (session.profile.id === id) session.profile = { ...session.profile, name: item.name, user };
         return view(item);
       });
     },

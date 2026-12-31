@@ -3829,6 +3829,24 @@
 	min-width: 70px;
 }
 
+.monaco-workbench.rb-workbench .rb-datasources-options > .rb-datasources-general-row > .rb-datasources-field { grid-template-columns: 170px minmax(0, 1fr); }
+.monaco-workbench.rb-workbench .rb-datasources-seconds { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.monaco-workbench.rb-workbench .rb-datasources-seconds > .rb-datasources-check { min-width: 170px; }
+.monaco-workbench.rb-workbench .rb-datasources-seconds > .rb-datasources-input { width: 74px; }
+.monaco-workbench.rb-workbench .rb-datasources-script { resize: vertical; font-family: var(--monaco-monospace-font); }
+.monaco-workbench.rb-workbench .rb-datasources-choice-box { position: relative; }
+.monaco-workbench.rb-workbench .rb-datasources-choice { text-align: left; }
+.monaco-workbench.rb-workbench .rb-datasources-choice::after { content: ""; float: right; width: 5px; height: 5px; margin: 3px 3px 0 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.monaco-workbench.rb-workbench .rb-datasources-choice-menu {
+	position: absolute; z-index: 4; top: 100%; left: 0; min-width: 100%; box-sizing: border-box; padding: 5px 0; border: 1px solid var(--vscode-menu-border, var(--rb-border)); border-radius: 6px;
+	background: var(--vscode-menu-background, var(--vscode-editorWidget-background)); color: var(--vscode-menu-foreground, var(--vscode-foreground)); box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
+}
+.monaco-workbench.rb-workbench .rb-datasources-choice-heading, .monaco-workbench.rb-workbench .rb-datasources-choice-note { padding: 4px 12px; color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-datasources-choice-note { margin-top: 4px; border-top: 1px solid var(--vscode-menu-separatorBackground, var(--rb-border)); white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-datasources-choice-item { display: block; width: 100%; padding: 4px 12px 4px 28px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; position: relative; }
+.monaco-workbench.rb-workbench .rb-datasources-choice-item[aria-checked="true"]::before { content: "✓"; position: absolute; left: 11px; }
+.monaco-workbench.rb-workbench .rb-datasources-choice-item:hover, .monaco-workbench.rb-workbench .rb-datasources-choice-item:focus { outline: none; background: var(--vscode-menu-selectionBackground, var(--vscode-list-activeSelectionBackground)); color: var(--vscode-menu-selectionForeground, inherit); }
+
 .monaco-workbench.rb-workbench .rb-datasources-general > .rb-datasources-note {
 	margin: -7px 0 0 106px;
 }
@@ -4375,6 +4393,9 @@
 .monaco-workbench.rb-workbench .monaco-list-row[data-rb-source-state="connected"] .custom-view-tree-node-item-icon { position: relative; }
 .monaco-workbench.rb-workbench .monaco-list-row[data-rb-source-state="connected"] .custom-view-tree-node-item-icon::after { content: ''; position: absolute; left: 10px; bottom: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--rb-source-connected, #5fb865); }
 .monaco-workbench.rb-workbench:is(.vs, .hc-light) { --rb-source-connected: #3d9a50; }
+.monaco-workbench.rb-workbench .monaco-list-row[data-rb-source-locked] .custom-view-tree-node-item-icon { position: relative; }
+.monaco-workbench.rb-workbench .monaco-list-row[data-rb-source-locked] .custom-view-tree-node-item-icon::after { content: ''; position: absolute; left: -2px; bottom: 2px; width: 18px; height: 9px; border-radius: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 9'%3E%3Cpath d='M2.2 4V2.6a1.8 1.8 0 0 1 3.6 0V4' fill='none' stroke='%23D6AE58' stroke-width='1.1'/%3E%3Crect x='.8' y='3.8' width='6.4' height='4.7' rx='.9' fill='%23D6AE58'/%3E%3C/svg%3E") left bottom / 8px 9px no-repeat; }
+.monaco-workbench.rb-workbench .monaco-list-row[data-rb-source-locked][data-rb-source-state="connected"] .custom-view-tree-node-item-icon::after { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 9'%3E%3Cpath d='M2.2 4V2.6a1.8 1.8 0 0 1 3.6 0V4' fill='none' stroke='%23D6AE58' stroke-width='1.1'/%3E%3Crect x='.8' y='3.8' width='6.4' height='4.7' rx='.9' fill='%23D6AE58'/%3E%3C/svg%3E") left bottom / 8px 9px no-repeat, radial-gradient(circle at 15px 5px, var(--rb-source-connected, #5fb865) 2.6px, transparent 3.2px); }
 /* The balloon of a data source: its name in bold above what the driver said. Both lines fit the one row a notification of Code OSS has. */
 .monaco-workbench.rb-workbench .notifications-list-container :is(.notification-list-item, .notification-offset-helper):has(a[href="command:rocketbrain.desktop.balloonTitle"]) { padding-block: 0; }
 .monaco-workbench.rb-workbench .notifications-list-container .notification-list-item:has(a[href="command:rocketbrain.desktop.balloonTitle"]) > .notification-list-item-main-row { align-items: center; }
@@ -5317,6 +5338,8 @@
 .rb-sql-console-toolbar .rb-sql-console-commit:not(:disabled) { color: #57965C; }
 .rb-sql-console-toolbar .rb-sql-console-rollback:not(:disabled) { color: #DB5C5C; }
 .rb-sql-console-error { position: absolute; left: 0; right: 0; bottom: 0; z-index: 12; box-sizing: border-box; min-height: 34px; display: flex; align-items: center; gap: 14px; padding: 6px 12px 6px 8px; background: #5E3838; color: #DFE1E5; font-size: 13px; }
+.rb-sql-console-error.held { background: #3D3223; }
+.vs .rb-sql-console-error.held { background: #FFF6DE; }
 .rb-sql-console-error-text { flex: 1; min-width: 0; max-height: 72px; overflow: auto; overflow-wrap: anywhere; user-select: text; }
 .rb-sql-console-error-copy, .rb-sql-console-error-close { flex: 0 0 auto; border: 0; background: transparent; cursor: pointer; }
 .rb-sql-console-error-copy { color: #6B9BFA; font: inherit; }
@@ -10973,6 +10996,7 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .monaco-editor .rb-console-mark { background: center / 14px 14px no-repeat; pointer-events: none; }
 .monaco-workbench.rb-workbench .monaco-editor .rb-console-mark-done { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 5' fill='none' stroke='%2357965C' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .monaco-workbench.rb-workbench .monaco-editor .rb-console-mark-failed { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23DB5C5C'/%3E%3Cpath d='M8 4v5M8 11.2v.9' stroke='%23fff' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.monaco-workbench.rb-workbench .monaco-editor .rb-console-mark-held { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.6L15 14H1z' fill='%23D6AE58'/%3E%3Cpath d='M8 6v4M8 11.4v.9' stroke='%231E1F22' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"); }
 .monaco-workbench.rb-workbench .rb-cov { display: flex; flex-direction: column; }
 .monaco-workbench.rb-workbench .rb-cov > .rb-hw-bar { flex: none; }
 .monaco-workbench.rb-workbench .rb-cov > .rb-hw-bar .codicon[aria-pressed="true"], .monaco-workbench.rb-workbench .rb-cov .rb-cov-filtered { background: var(--vscode-toolbar-activeBackground, rgba(120, 120, 120, .3)); }

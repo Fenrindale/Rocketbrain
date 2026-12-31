@@ -222,8 +222,8 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
       }
       const entry = { ...reviewed, revision: randomUUID(), approved };
       await state.update(storageKey, { version: 1, profiles: [...profiles.filter(item => item.id !== reviewed.id), entry] });
-      attempts.stop(reviewed.id); approvals.delete(reviewed.id);
-      sessions.remove(reviewed.id);
+      approvals.delete(reviewed.id);
+      sessions.saved(previous, entry);
       changed();
       return list().find(item => item.id === reviewed.id);
     });

@@ -300,10 +300,13 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const passwords={state:passwordNotes(context,profileState),secrets:context.secrets,sessionId:vscode.env?.sessionId};
  const areSeveral=database.sources?.maxConnected>1,hasConnection=id=>database.sources.has(id)&&Boolean(database.sources.record(id).db);
  const managerOptions={secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,
-  ...areSeveral&&{areSeveral,isConnected:hasConnection},isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,nameProfileConsoles:database.nameProfileConsoles,applySessionMode:database.applySessionMode,getJavaHome,sessionId:vscode.env?.sessionId};
+  ...areSeveral&&{areSeveral,isConnected:hasConnection},isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,nameProfileConsoles:database.nameProfileConsoles,applySessionMode:database.applySessionMode,getJavaHome,sessionId:vscode.env?.sessionId,
+  hasSourceOptions:id=>database.sourceOptions?.has(id)===true};
  const projectManager=createConnectionProfiles({state:profileState,...managerOptions});
  const globalManager=desktop&&globalProfileState
   ? createConnectionProfiles({state:globalProfileState,...managerOptions}) : null;
+ const {sourceOptions}=database;
+ sourceOptions?.locate(id=>globalManager?.list().some(row=>row.id===id)===true);
  const manager=globalManager ? createScopedConnectionProfiles({project:projectManager,
   global:globalManager,activeProfile:database.activeConnectionProfile}) : projectManager;
  const viewOptions=()=>database.explorerViewOptions?.read()??viewDefaults;
@@ -430,7 +433,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    'Trust ClickHouse Database')==='Trust ClickHouse Database'});
  // What the rows of the data sources, Deactivate and the status bar tell of their connections (docs/desktop-04980-data-sources.md).
  let publishStates=()=>{};
- const sourceStates=createSourceStates({mysql:()=>database.sources,isActive:id=>database.activeConnectionProfile?.()?.id===id,withdraw:id=>manager.withdraw?.(id),
+ const sourceStates=createSourceStates({isReadOnly:id=>database.isReadOnlySource?.(id)===true,mysql:()=>database.sources,isActive:id=>database.activeConnectionProfile?.()?.id===id,withdraw:id=>manager.withdraw?.(id),
   sessionsOf:id=>database.sourceSessions?.(id)??listSessions().filter(row=>String(row.profileId).toLowerCase()===String(id).toLowerCase()),
   others(){
    if(closed||!vscode.workspace.isTrusted)return [];
@@ -453,7 +456,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  let sqlFileDialect;
  const sqliteTree=sqliteAdapter&&createSqliteProfileTree(vscode,{adapter:sqliteAdapter,options:viewOptions,contents,
   changed:()=>{if(!closed)database.refreshDatabaseExplorer?.();}});
- const live=createLiveConsoles({sqliteTree,execute:(id,...args)=>vscode.commands.executeCommand(id,...args),isTrusted:()=>!closed&&vscode.workspace.isTrusted,database,sources,sqliteAdapter,jdbc,
+ const live=createLiveConsoles({sourceOptions,onStartupError:(id,name,messages)=>database.startupFailed?.(id,name,messages),sqliteTree,execute:(id,...args)=>vscode.commands.executeCommand(id,...args),isTrusted:()=>!closed&&vscode.workspace.isTrusted,database,sources,sqliteAdapter,jdbc,
   onRefreshError:name=>void vscode.window.showWarningMessage(`Could not refresh ${name} after the schema change. Refresh the data source in Database Explorer.`),
   adapters:{sqlserver:sqlServerAdapter,oracle:oracleAdapter,h2:h2Adapter,hsqldb:hsqldbAdapter,derby:derbyAdapter,cockroach:cockroachAdapter,firebird:firebirdAdapter,clickhouse:clickhouseAdapter}});
  const driverSearch=createJdbcSearch({live,jdbc,contents,trusted:()=>!closed&&vscode.workspace.isTrusted,execute:(id,...args)=>vscode.commands.executeCommand(id,...args)});
@@ -1158,6 +1161,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   const selected=await choose(value);
   if(!selected)return;
   const copy=await manager.duplicate({id:selected.id,revision:selected.revision});
+  if(sourceOptions?.has(selected.id))await sourceOptions.set(copy.id,sourceOptions.get(selected.id));
   return openEditor(copy.id);
  });
  command('rocketbrain.connections.connect',async value=>{if(!await reviewConnectionTrust())return;trusted();const r=await choose(value);if(!r)return;const credentials=await pass(r);if(!credentials)return;return connectNow(r,credentials);});
@@ -1277,9 +1281,10 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    const result=await database.disconnectProfileSource?.(liveRow.id,()=>true);
    if(result?.state==='retained')return result;
    await live.close(liveRow);
-   return live.remove(liveRow);
+   const removed=await live.remove(liveRow);await sourceOptions?.forget(liveRow.id);
+   return removed;
   }
-  const r=await choose(value);if(!r)return;if(await vscode.window.showWarningMessage('Remove '+r.profile.name+' and its saved password? An active connection will be disconnected.',{modal:true},'Remove connection')!=='Remove connection')return;return manager.remove({id:r.id,expectedRevision:r.revision,disconnect:true});});
+  const r=await choose(value);if(!r)return;if(await vscode.window.showWarningMessage('Remove '+r.profile.name+' and its saved password? An active connection will be disconnected.',{modal:true},'Remove connection')!=='Remove connection')return;const removed=await manager.remove({id:r.id,expectedRevision:r.revision,disconnect:true});await sourceOptions?.forget(r.id);return removed;});
  command('rocketbrain.connections.export',async()=>{trusted();const content=manager.exportProfiles(),uri=await vscode.window.showSaveDialog({title:'Export credential-free profiles',filters:{JSON:['json']}});if(uri)await vscode.workspace.fs.writeFile(uri,Buffer.from(JSON.stringify(content,null,2)+'\n'));return{profiles:content.profiles.length,credentialsIncluded:false};});
  command('rocketbrain.connections.import',async()=>{
   trusted();
@@ -1495,7 +1500,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     if (closed) return;
     const stateOf = sourceStates.snapshot(), states = {}, tooltips = {};
     if (vscode.workspace.isTrusted) for (const [handle, id] of Object.entries(sourceHandles)) {
-     const state = stateOf(id), word = sourceStates.wordOf(state), tooltip = sourceStates.tooltipOf(state);
+     const state = stateOf(id), tooltip = sourceStates.tooltipOf(state);
+     const word = [sourceStates.wordOf(state), database.isReadOnlySource?.(id) && 'locked'].filter(Boolean).join(' ');
      if (word) states[handle] = word; if (tooltip) tooltips[id] = tooltip;
     }
     const text = JSON.stringify(states), told = JSON.stringify(tooltips);
@@ -1507,6 +1513,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   };
   database.attachSourceTooltips?.(id => vscode.workspace.isTrusted ? sourceStates.tooltipOf(sourceStates.snapshot()(id)) : undefined);
   subscriptions.push(events.event(() => publishStates()), { dispose: () => clearTimeout(stateTimer) });
+  if (sourceOptions) subscriptions.push(sourceOptions.onDidChange(() => publishStates()));
   if (database.onDidChangeSourceSessions) subscriptions.push(database.onDidChangeSourceSessions(() => publishStates()));
   command('rocketbrain.connections.stopSourceActivity', id => { trusted(); return sourceStates.stop(id); });
   publishStates();

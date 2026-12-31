@@ -224,7 +224,7 @@ const sameCredentialTarget=(left,right)=>Boolean(right)&&left.user===right.user&
 
 /** `isConnected(id)` tells whether a data source has a connection, `disconnect(id)` closes it. `areSeveral`: a connection leaves those of the other data sources as they are. */
 function createConnectionProfiles({state,secrets,connect,disconnect,getActiveProfile=()=>null,isConnected=id=>getActiveProfile()?.id===id,areSeveral=false,isTrusted,createService,createTunnel=openTunnel,
- openProfileConsole,hasProfileConsole=()=>false,nameProfileConsoles,applySessionMode,getJavaHome=()=>undefined,sessionId}={}){
+ openProfileConsole,hasProfileConsole=()=>false,nameProfileConsoles,applySessionMode,getJavaHome=()=>undefined,sessionId,hasSourceOptions=()=>false}={}){
  const events=new EventEmitter(),records=new Map(),operations=new Set(),controllers=new Set(),tlsReviews=new Map(),queue=createSourceQueue(),openings=new Map(),workbench=workbenchOf(connect);let disposed=false,revision=0;const secretScope=state.get(SCOPE)||crypto.randomUUID();
  // These credentials belong to the extension host process. They never enter workspace state.
  const sessionPasswords=new Map(),runPasswords=new Map();
@@ -356,7 +356,8 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   const route=profile.transport?{transport:profile.transport}:{host:profile.host,port:profile.port};
   const config={...route,user:profile.user,database:profile.database,password:pass,readOnly:true,
    ...(profile.auth&&!usesOpenBao(profile)?{auth:profile.auth}:{}),...(profile.writeProtection?{writeProtection:profile.writeProtection}:{}),
-   ...(profile.sessionLifecycle && {sessionLifecycle:profile.sessionLifecycle}),
+   // Once the options of a source are saved (source-options.js), they stand for these settings.
+   ...(profile.sessionLifecycle && !hasSourceOptions(profile.id) && {sessionLifecycle:profile.sessionLifecycle}),
    ...(profile.sessionControl && {sessionControl:profile.sessionControl})};
   if(forceReadOnly)config.writeProtection={...config.writeProtection,connectionReadOnly:true};
   if (profileUsesJksTrust(profile) && !profile.tls.trustStorePath) {
@@ -515,7 +516,7 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
    if(!['keep','disconnect'].includes(input.sessionModeApply))throw fail('Choose whether to keep or disconnect the current sessions.');
    sessionModeChange(previous.profile.sessionControl,p.sessionControl,input.sessionModeApply);
    if(typeof applySessionMode!=='function')throw fail('Session mode changes are unavailable while this data source is connected.');
-  }else if(!onlyLabelsChanged(previous?.profile,p))requireClosedProfileConsoles(p.id);
+  }
   if(previous&&input.expectedRevision!==previous.revision)throw fail('This profile edit is stale. Reopen it.');if(previous&&isConnected(p.id)&&(JSON.stringify(previous.profile.writeProtection)!==JSON.stringify(p.writeProtection)||JSON.stringify(previous.profile.sessionLifecycle)!==JSON.stringify(p.sessionLifecycle)))throw fail('Disconnect this profile before changing its write protection or session lifecycle.');if(!previous&&records.size>=MAX)throw fail('At most 32 connection profiles are supported.');const remember=input.rememberPassword===true;if(input.rememberPassword!==undefined&&typeof input.rememberPassword!=='boolean')throw fail('Choose whether to remember this password.');const policy=input.passwordPolicy===undefined?(remember?'forever':'never'):input.passwordPolicy;if(!policies.has(policy)||input.rememberPassword!==undefined&&remember!==(policy==='forever'))throw fail('Choose a supported password storage period.');if(policy!=='never'&&isPasswordFree(p))throw fail('Password-free profiles cannot save a database password.');if(policy!=='never'&&usesRdsIam(p))throw fail('RDS IAM profiles use temporary tokens without saving a database password.');if(policy!=='never'&&usesAzureMysqlEntra(p))throw fail('Microsoft Entra profiles use temporary tokens without saving a database password.');if(usesOpenBao(p)&&(policy!=='never'||input.verify===false))throw fail('Verify the OpenBao profile without saving the resolved password.');if(policy==='untilRestart'&&(!appSession||!secrets?.get||!secrets?.store||!secrets?.delete))throw fail('Until restart password storage is unavailable in this editor session.');if(policy!=='never'&&input.password===undefined&&(!sameCredentialTarget(p,previous?.profile)||!previous?.rememberPassword&&!sessionPasswords.has(p.id)&&!runPasswords.has(p.id)))throw fail('Enter a database password for the selected storage period.');const pass=await credentials(p,input.password,{openBaoToken:input.openBaoToken,signal});if(p.comment&&pass&&pass.length>=6&&p.comment.includes(pass))throw fail('Do not put credentials in a data source comment.');let observed=null;if(input.verify!==false)observed=await verify(p,pass,signal,{clientIdentityPassphrase:input.clientIdentityPassphrase,trustStorePassphrase:input.trustStorePassphrase,sshCredential:input.sshCredential});else if(profileUsesJksTrust(p))throw fail('Verify the selected JKS truststore before saving.');else if(p.ssh?.agent)throw fail('Verify the selected SSH agent identity before saving.');else if(profileRequiresSshCredential(p))throw fail('Verify the selected SSH authentication and pinned host key before saving.');else if(remember)throw fail('Verify the connection before saving credentials.');guard(ticket);
   let modeApplyResult;
   if(changingMode&&live){

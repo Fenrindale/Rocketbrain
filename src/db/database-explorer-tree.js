@@ -4,7 +4,7 @@ const { createTreeRows } = require('./source-tree');
 const { defaults } = require('./explorer-view-options');
 const { mysqlDetail } = require('./mysql-tree-detail');
 const { isSourceRow } = require('./row-source');
-const { treePlace, placeValue, namePlace, nameValue, upwards } = require('./tree-place');
+const { treePlace, placeValue, guardMark, serverPlace, namePlace, nameValue, upwards } = require('./tree-place');
 const { createRowColors } = require('./data-source-colors');
 const { catalogBinding, createKeptRows } = require('./kept-rows');
 const { addressOf } = require('./live-row');
@@ -170,6 +170,7 @@ class SchemaTree {
       if (!path.some(row => row.kind === 'duckdb-profile' || /^dictionary$/iu.test(row.diagramTarget?.object?.kind)) &&
           (schema?.outlineTicket || item.kind === 'source-name' && schema?.isCurrent)) place = 'rocketbrain.jdbcDocumentation';
     }
+    const guard = this.state.desktop && (place || serverPlace(item)) ? guardMark(item, this.isReadOnlySource) : ''; if (guard) place = `${place || item.contextValue}${guard}`;
     // Introspection Level: the menu of the desktop marks the level of a row, and the row may show it.
     const level = this.state.desktop && this.kept?.levelMark?.(item); if (level && (place || item.contextValue)) place = `${place || item.contextValue}${level}`;
     // The tooltip of a data source is the number of its connections; one without a connection has none, not even its name.

@@ -9,6 +9,7 @@ const { setImmediate: flush } = require('node:timers/promises');
 const { test } = require('node:test');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { postgresqlRoute } = require('../src/db/postgresql-jdbc');
+const { createSourceOptions } = require('../src/db/source-options');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
 const jar = path.resolve('approved.jar'), ca = path.resolve('company-ca.pem');
@@ -25,6 +26,7 @@ function adapter(engine, { normalize = profile => profile, storesPasswords } = {
     }, async remove({ id }) { saved.delete(id); return { removed: true }; } };
 }
 
+const memento = () => { const kept = new Map(); return { get: key => structuredClone(kept.get(key)), async update(key, value) { kept.set(key, value); } }; };
 async function openWindow(options, { file, add = true } = {}) {
   let session;
   const asked = [], inside = element => element.children.flatMap(child => [child, ...inside(child)]);
@@ -36,7 +38,7 @@ async function openWindow(options, { file, add = true } = {}) {
   const settle = async () => { for (let turn = 0; turn < 8; turn++) await flush(); };
   const all = () => inside(window()), field = label => all().find(child => child.attributes.get('aria-label') === label), button = label => all().find(child => child.tag === 'button' && child.textContent === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.' + (add ? 'newDataSourceDialog' : 'dataSourcesDialog')); await settle();
-  return { asked, field, button, settle, state: () => session.snapshot(), text: () => all().filter(child => child.className?.includes('rb-datasources-note')).map(child => child.textContent).join('\n'),
+  return { asked, field, button, settle, all, state: () => session.snapshot(), text: () => all().filter(child => child.className?.includes('rb-datasources-note')).map(child => child.textContent).join('\n'),
     // The rows of General, from the driver on.
     fields: () => { const names = all().map(child => child.attributes.get('aria-label')).filter(Boolean); return names.slice(names.indexOf('Driver')); },
     labels: label => field(label).children.map(child => child.textContent),
@@ -45,6 +47,32 @@ async function openWindow(options, { file, add = true } = {}) {
     async choose(label, value) { field(label).value = value; field(label).listeners.get('change')(); await settle(); },
     async tick(label, on) { field(label).checked = on; field(label).listeners.get('change')(); await settle(); } };
 }
+test('Options has the settings of the original in their order, and what is chosen waits for Apply', async () => {
+  const sourceOptions = createSourceOptions({ state: memento() }), item = await openWindow({ engine: 'PostgreSQL', jdbcAdapter: postgres(), database: { sourceOptions } }); await item.press('Options');
+  const names = item.all().map(child => child.attributes.get('aria-label')).filter(Boolean); assert.deepEqual(names.slice(names.indexOf('Read-only'), names.indexOf('Track databases/schemas creation and deletion') + 1), ['Read-only', 'Transaction control', 'Switch schema', 'Time zone', 'Run keep-alive query each', 'Run keep-alive query each seconds', 'Auto-disconnect after', 'Auto-disconnect after seconds', 'Single database mode', 'Session control', 'Startup script',
+    'Auto sync', 'Use session template', 'Warn when editing outdated DDL', 'Track databases/schemas creation and deletion']);
+  const value = label => item.field(label).value, options = () => item.state().selected.options;
+  assert.deepEqual([value('Run keep-alive query each seconds'), value('Auto-disconnect after seconds'), item.field('Run keep-alive query each seconds').disabled, item.field('Auto sync').checked, item.field('Session control').disabled, item.field('Switch schema').disabled], ['60', '300', true, true, true, true]);
+  await item.tick('Read-only', true); await item.tick('Run keep-alive query each', true); assert.equal(item.field('Run keep-alive query each seconds').disabled, false);
+  // What is typed goes with the next choice, and nothing of it is lost.
+  await item.type('Run keep-alive query each seconds', '15'); await item.type('Time zone', ' Asia/Seoul '); await item.type('Startup script', 'set x = 1;'); await item.tick('Auto sync', false);
+  assert.deepEqual([options().keepAliveSeconds, options().timeZone, options().startupScript, options().autoSync, options().readOnly], [15, 'Asia/Seoul', 'set x = 1;', false, true]);
+  assert.deepEqual([value('Time zone'), value('Startup script'), value('Run keep-alive query each seconds')], ['Asia/Seoul', 'set x = 1;', '15']);
+  // Transaction control holds the mode and the level, as the list of the console does.
+  item.field('Transaction control').click(); const menu = () => item.all().find(child => child.attributes.get('role') === 'menu' && child.attributes.get('aria-label') === 'Transaction control');
+  assert.deepEqual(menu().children.filter(child => !child.className.endsWith('note')).map(child => child.textContent), ['Transaction Mode', 'Auto', 'Manual', 'Transaction Isolation', 'Database Default', 'Read Committed', 'Repeatable Read', 'Serializable']);
+  menu().children.find(child => child.textContent === 'Manual').click(); await item.settle(); assert.deepEqual([options().transaction, item.field('Transaction control').textContent, menu()], ['manual', 'Manual', undefined]);
+  item.field('Transaction control').click(); menu().children.find(child => child.textContent === 'Serializable').click(); await item.settle(); assert.equal(item.field('Transaction control').textContent, 'Manual, Serializable');
+  assert.equal(sourceOptions.has(item.state().selectedId), false, 'nothing is kept before Apply');
+  await item.type('Run keep-alive query each seconds', '0'); await item.tick('Auto sync', true); assert.match(item.state().selected.options.keepAliveSeconds + '', /15/u, 'a wrong number is not taken');
+});
+
+test('Options of a file and of a source without them', async () => {
+  const sourceOptions = createSourceOptions({ state: memento() }), file = await openWindow({ engine: 'SQLite', sqliteAdapter: adapter('sqlite'), database: { sourceOptions } }); await file.press('Options');
+  assert.deepEqual([file.field('Time zone').disabled, file.field('Read-only').disabled], [true, false]); file.field('Transaction control').click();
+  assert.ok(!file.all().some(child => child.textContent === 'Transaction Isolation'), 'SQLite has one level only');
+});
+
 const postgres = () => adapter('postgresql', { normalize: profile => postgresqlRoute({ ...profile, tls: profile.postgresqlTls, jdbcUrl: profile.connectionType === 'url-only' ? profile.jdbcUrl : undefined }) });
 
 test('SSH/SSL of PostgreSQL has Use SSL, the CA file and the mode, and says what others can see', async () => {

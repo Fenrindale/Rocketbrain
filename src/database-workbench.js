@@ -63,6 +63,24 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const fileProfiles = require('./db/sql-file-profiles').createSqlFileProfiles(context.workspaceState);
   // Move of a data source: its folder and its place among the data sources of its level.
   const sourcePlaces = require('./db/data-source-places').createDataSourcePlaces(context.workspaceState);
+  // What the tab Options says of the connections of a data source.
+  const { createSourceOptions, refusedWrite } = require('./db/source-options');
+  const sourceOptions = createSourceOptions({ state: context.workspaceState, global: context.globalState });
+  const isReadOnlySource = id => Boolean(id) && sourceOptions.get(id).readOnly;
+  const startupTold = new Map();
+  /** Every console and table connects by itself, so the same failure of a startup script is told once until its options change. */
+  function startupFailed(id, name, messages) {
+    const text = messages.join('\n');
+    if (startupTold.get(id) === text) return;
+    startupTold.set(id, text);
+    void vscode.window.showWarningMessage(`${name}: ${messages.length === 1 ? 'A statement' : `${messages.length} statements`} of the startup script failed. ${messages[0]}`);
+  }
+  context.subscriptions.push(sourceOptions.onDidChange(id => startupTold.delete(id)));
+  /** What the connections of a data source take from its options. */
+  const connectionOptionsOf = config => {
+    const profile = require('./db/connection-security').connectionProfile(config);
+    return profile?.id ? { options: sourceOptions.of(profile.id), reportStartup: messages => startupFailed(profile.id, profile.name, messages) } : {};
+  };
   const movingSqlFiles = new Set();
   const isManagedConsole = document => {
     try { managedConsoles.inspectFile(document?.uri); return true; }
@@ -116,7 +134,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const sources = require('./db/mysql-sources').createMysqlSources({ state, contents, profiles: { list: savedSources, connect: connectSource, withdraw: withdrawSource },
     shownStore: require('./db/shown-schemas').createShownSchemas({ memento: context.workspaceState, recordOf: id => sources.record(id) }),
     levelStore: require('./db/introspection-levels').createIntrospectionLevels({ memento: context.workspaceState, keyOf: id => profileOf(id) ? String(id).toLowerCase() : undefined }),
-    openService: (config, options) => new MysqlService(config, { reportActivity: activityLog.createReporter(), reportSession: updateStatus, ...options }),
+    openService: (config, options) => new MysqlService(config, { reportActivity: activityLog.createReporter(), reportSession: updateStatus, ...connectionOptionsOf(config), ...options }),
     // Database Explorer of the desktop has the rows of all of them. The one of the extension shows what is in front.
     log: line => output.appendLine(line), maxConnected: desktop && contents ? 16 : 1,
     workbench: { offline: () => ({ db: newDisconnectedDatabase(), label: disconnectedLabel }), isTrusted: () => vscode.workspace.isTrusted,
@@ -176,7 +194,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     changed: () => { project.refresh(); fileTypesChanged?.(); } });
   context.subscriptions.push(fileTypes);
   const project = new ProjectTree(vscode, { generatedMetadataForDirectory, fileNote, fileTypeOverride: file => fileTypes.overridden(file) }), explorerOptions = createExplorerViewOptions({ state: context.workspaceState, changed: id => { void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseBoldSources', explorerOptions.read().boldSources); schemaTree.refresh(); explorerOptionEvents.fire(id); } }),
-    explorerOptionEvents = new vscode.EventEmitter(), schemaTree = Object.assign(new SchemaTree(state, vscode, explorerOptions.read), { queryFilesOf: fileProfiles.filesOf, places: sourcePlaces }), results = new ResultsView(vscode, context, {
+    explorerOptionEvents = new vscode.EventEmitter(), schemaTree = Object.assign(new SchemaTree(state, vscode, explorerOptions.read), { queryFilesOf: fileProfiles.filesOf, places: sourcePlaces, isReadOnlySource }), results = new ResultsView(vscode, context, {
     editAction: (id, message) => liveTables.has(id) ? liveTables.handle(id, message) : liveGrid.has(id) ? liveGrid.handle(id, message) : tableEditor.handle(id, message),
     resultPaged: id => liveTables.has(id) ? liveTables.paged(id) : liveGrid.rebind(id),
     canOpenDefinition: record => liveTables.canOpenDefinition(record.id) || liveGrid.canOpenDefinition(record.id),
@@ -228,7 +246,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   // 0 is All: as many as one reading brings.
   const { MOST_ROWS } = require('./db/live/console-service');
   const pageSize = () => { const size = vscode.workspace.getConfiguration('rocketbrain.database').get('dataEditor.pageSize', 500); return size === 0 ? MOST_ROWS : Number.isInteger(size) && size >= 1 ? Math.min(size, MOST_ROWS) : 500; };
-  liveTables = new LiveTables({ results, grid: liveGrid, sessionsChanged: () => sourceSessionEvents.fire(), trusted: () => vscode.workspace.isTrusted && !state.disposed,
+  context.subscriptions.push(sourceOptions.onDidChange(() => { liveGrid.protectionChanged(); schemaTree.refresh(); }));
+  liveTables = new LiveTables({ results, grid: liveGrid, isReadOnly: isReadOnlySource, sessionsChanged: () => sourceSessionEvents.fire(), trusted: () => vscode.workspace.isTrusted && !state.disposed,
     pageSize,
     memory: { read: key => context.workspaceState.get(tableQueries, {})[key],
       write(key, value) {
@@ -365,8 +384,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   function schemaChangesEnded(id) {
     if (!openSchemaChanges.delete(id)) return;
     const record = profileSessions.get(id);
-    if (record) bumpLiveVersion(record.profile.id);
-    record?.changed?.({ schema: true });
+    if (record && sourceOptions.get(record.profile.id).autoSync) bumpLiveVersion(record.profile.id);
+    record?.changed?.({ schema: true, isStatement: true });
   }
   let lastProfileState = '[]';
   function publishProfileSessions() {
@@ -1140,7 +1159,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     // DataGrip's consoles write unless their data source is read-only.
     const readOnly = Boolean(config.writeProtection?.connectionReadOnly);
     const db = activeShared ? tree.db : new MysqlService({ ...config, readOnly }, {
-      reportActivity: activityLog.createReporter(), reportSession: updateStatus,
+      reportActivity: activityLog.createReporter(), reportSession: updateStatus, ...connectionOptionsOf(config), begins: true,
       sharedSessionId: ['single-shared', 'shared-introspection'].includes(sessionControl) ? id : 'default' });
     const sessionId = activeShared ? db.clientSessionId('console', id) : id;
     const endpoint = profile.transport?.kind || `${profile.host || config.host}:${profile.port || config.port || 3306}`;
@@ -1871,7 +1890,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     } });
   }
   async function runSql(sql, document = currentDocument(), { connectionEpoch, connectionKey, saved = false,
-    userQuery = false, beforeRun, reviewedSchema, stopOnExecutionError = false, range, run, newTab, filled } = {}) {
+    userQuery = false, beforeRun, reviewedSchema, stopOnExecutionError = false, range, run, newTab, filled, isAllowed = false } = {}) {
     if (!sql.trim()) return;
     assertRunnable(document);
     const dedicated = isProfileConsole(document);
@@ -1898,7 +1917,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const session = state.mysql || dedicated ? db.getSessionState(binding.id) : null;
     const historyTarget = userQuery && !saved && !dedicated && (session?.readOnly ?? true) ? savedQueryTarget() : null;
     if (saved && session && !session.readOnly) throw new Error('Run the saved query in a read-only console.');
-    const executionSql = filled ?? (dedicated && userQuery ? await withValues(sql, document, dialect) : sql);
+    const sourceId = profileSessions.get(binding.id)?.profile.id ?? binding.sourceId ?? sources.front()?.id;
+    // A read-only data source is not sent what may change it, unless its user says so in the bar of the console.
+    const refusal = userQuery && !isAllowed && session && !session.readOnly && isReadOnlySource(sourceId) ? refusedWrite(sql, dialect) : undefined;
+    const executionSql = filled ?? (dedicated && userQuery && !refusal ? await withValues(sql, document, dialect) : sql);
     if (executionSql === undefined) return;
     state.running.add(binding.id); updateStatus();
     const source = session ? `${consoleLabel(binding.id)} · ${binding.id} · ${session.readOnly ? 'read only' : session.autocommit ? 'writes · auto commit' : 'writes · manual commit'}` : 'Offline demo · SQLite · sample data';
@@ -1910,10 +1932,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       if (!current || consoleDatabase(binding.id) !== db) throw Error('The console connection changed. Run the statement again.');
     };
     const owner = dedicated ? profileSessions.get(binding.id) : undefined;
-    const tree = !live && session && !session.readOnly && changesSchema(executionSql) &&
+    const isSynced = sourceOptions.get(sourceId).autoSync;
+    const tree = !live && session && !session.readOnly && !refusal && isSynced && changesSchema(executionSql) &&
       (dedicated ? sourceOf({ sourceId: owner?.profile.id }) : sources.front());
     const afterDdl = tree && mysqlConsoleChange(tree, dedicated ? owner?.routeKey : tree.tableLayoutConnection, session.database ?? tree.database, executionSql);
-    const gridConsole = dedicated && db.gridTable ? { service: db, sessionId: binding.id, dialect: live ?? 'mysql', sql: executionSql, current: sameConsole,
+    const gridConsole = dedicated && db.gridTable ? { service: db, sessionId: binding.id, dialect: live ?? 'mysql', sql: executionSql, current: sameConsole, isReadOnly: () => isReadOnlySource(owner?.profile.id),
       openDefinition: live ? owner?.openDefinition : desktop && owner?.profile ? object => openConsoleDefinition(owner.profile, object, owner.place?.target ?? owner.server) : undefined,
       openRelated: live ? owner?.openRelated : desktop && owner?.profile ? (object, where) => openMysqlData(owner, object, where) : undefined } : undefined;
     // Without the focus, and once for all statements of a run: what is typed meanwhile belongs to the editor.
@@ -1927,7 +1950,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       // A console of a data source sends what its user wrote. What the reader of the policy refuses there (a backslash in a text,
       // a statement of a megabyte) is looked at by its words alone, so that the question never keeps a statement from running.
       const readScope = () => { try { return inspectDmlScope(executionSql); } catch (error) { if (!dedicated) throw error; return require('./db/sql-lexis').unfilteredChange(executionSql, 'mysql'); } };
-      const scope = session && !session.readOnly ? live ? db.inspectDmlScope(executionSql) : readScope() : undefined;
+      const scope = session && !session.readOnly && !refusal ? live ? db.inspectDmlScope(executionSql) : readScope() : undefined;
       const allowUnboundedDml = scope && !scope.hasWhere;
       // Without "Show warning before running potentially unsafe queries" the statement runs unasked.
       if (allowUnboundedDml && executionSwitch(document, 'warnUnsafeQueries')) {
@@ -2014,6 +2037,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       startedAt = performance.now();
       try {
         if (run?.isCancelled) throw Object.assign(Error('The statement was cancelled.'), { code: 'ROCKETBRAIN_CANCELLED' });
+        if (refusal) throw Object.assign(Error(refusal), { code: 'ROCKETBRAIN_SOURCE_READ_ONLY' });
         result = await db.query(executionSql, { sessionId: binding.id, ...consoleLimits, allowUnboundedDml,
           ...(dedicated && { direct: true }), ...reviewedSchema });
       } finally {
@@ -2046,13 +2070,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         const message = error instanceof Error ? error.message : String(error), ms = startedAt === undefined ? undefined : performance.now() - startedAt;
         results.finish(id, undefined, message, error.state, ms);
         // The console shows the error in place, so no notification repeats it.
-        if (mark) { mark.failed(executionSwitch(document, 'showExecutionTime') ? ms : undefined, message); error.shownInConsole = true; }
+        if (mark) { mark.failed(executionSwitch(document, 'showExecutionTime') ? ms : undefined, message, refusal && { sql, filled, newTab }); error.shownInConsole = true; }
         if (!inlineQuery && outputOpenOption !== 'allOutput' && shouldOpenDatabaseOutput(outputOpenOption, { error })) await showOutput();
         if (stopOnExecutionError) throw error;
       } else throw error;
     } finally {
-      const schema = Boolean(id && session && !session.readOnly) && changesSchema(sql), own = live && id && !session?.readOnly ? owner : undefined;
-      if (schema) bumpLiveVersion(owner?.profile.id ?? tree?.id ?? binding.sourceId);
+      const schema = Boolean(id && session && !session.readOnly && !refusal) && changesSchema(sql), own = live && id && !session?.readOnly && !refusal ? owner : undefined;
+      if (schema && isSynced) bumpLiveVersion(owner?.profile.id ?? tree?.id ?? binding.sourceId);
       state.running.delete(binding.id); updateStatus();
       if (finished && afterDdl && !state.disposed) void afterDdl();
       // The sessions of the dedicated consoles tell nothing of a statement in an ordinary one.
@@ -2062,7 +2086,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         const boundary = finished && transactionBoundary(executionSql, live);
         if (boundary) own.typedTransaction = boundary === 'end' ? undefined : connectionId;
         const typed = Boolean(connectionId && own.typedTransaction === connectionId);
-        own.changed?.({ schema, inTransaction: told || typed });
+        own.changed?.({ schema, inTransaction: told || typed, isStatement: true });
         // A driver may not know of a transaction that was typed, or that a typed COMMIT ended it. Then the words say it.
         if ((boundary === 'end' || boundary === 'chain') && openSchemaChanges.has(binding.id)) {
           schemaChangesEnded(binding.id); profileSessionEvents.fire();
@@ -2071,6 +2095,17 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       }
     }
     return id;
+  }
+  /** Execute in the bar of a console: the statement that the read-only data source was not sent runs all the same. */
+  async function executeHeldStatement(resource) {
+    const document = sqlEditorForAction(vscode, resource)?.document, held = runMarks.heldIn(document);
+    if (!held) throw Error('The statement changed. Run it again.');
+    if (!await connectConsole(document)) return undefined;
+    const binding = await bindInteractive(document);
+    if (runMarks.heldIn(document) !== held) throw Error('The statement changed. Run it again.');
+    runMarks.clear(document);
+    return consoleRun(binding.id, run => runSql(held.sql, document, { userQuery: true, stopOnExecutionError: true, range: held.range, run, newTab: held.newTab, filled: held.filled, isAllowed: true }))
+      .catch(error => { if (!error?.shownInConsole) throw error; });
   }
   function assertNotEventDraft(document) {
     if (require('./db/object-editor-vscode').isEventSourceDraft(document)) throw Error('Use Review Database Object Source to edit a scheduled event.');
@@ -3301,7 +3336,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     hasProfileConsole: id => [...profileSessions.values()].some(item => item.profile.id === id),
     /** Another name of a data source: its open consoles go on under it. */
     nameProfileConsoles(id, name) {
-      for (const item of profileSessions.values()) if (item.profile.id === id) Object.assign(item, { profile: { ...item.profile, name }, label: name + ' · ' + item.profile.database });
+      for (const item of profileSessions.values()) if (item.profile.id === id) Object.assign(item, { profile: { ...item.profile, name }, label: item.profile.database === undefined ? name : name + ' · ' + item.profile.database });
       updateStatus();
     },
     schema: () => structuredClone(state.schema),
@@ -3392,7 +3427,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         openData: (object, options) => openMysqlData(record, object, undefined, options) };
     },
     /** The objects of a data source changed outside its consoles: they read their catalog again, so that they know the new names at once. */
-    consoleObjectsChanged: bumpLiveVersion,
+    consoleObjectsChanged: bumpLiveVersion, sourceOptions, isReadOnlySource, startupFailed,
     /**
      * Lends the connection of a source to work on the rows of its tables, of the one with `sourceId` or of the one in front. After work that
      * `writes`, its schema is read again. Work that only reads waits for nothing.
@@ -4020,6 +4055,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     updateStatus();
     return executeAtCaret(resource, { checkSchema: started => check(target, started) });
   }
+  command('rocketbrain.sql.executeHeldStatement', ({ resource } = {}) => executeHeldStatement(resource));
   command('rocketbrain.consoleToolbar.setAutocommit', async ({ resource, observed, enabled } = {}) => {
     if (typeof enabled !== 'boolean') throw Error('Choose Auto or Manual transaction mode.');
     const document = managedToolbarDocument(resource);

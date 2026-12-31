@@ -23,9 +23,10 @@ const ENGINES = {
  * The query consoles of the data sources that are neither MySQL nor MariaDB. A console needs a connection of its own, made with
  * the driver and the password its data source was connected with in Database Explorer. `active` says whether that one is open.
  *
- * `adapters` holds the saved data sources by engine, `sources` is createJdbcSources.
+ * `adapters` holds the saved data sources by engine, `sources` is createJdbcSources. `sourceOptions` (source-options.js) says how their connections are,
+ * and `onStartupError(id, name, messages)` hears which statements of a startup script failed.
  */
-function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdapter, jdbc, adapters = {}, isTrusted = () => true, onRefreshError }) {
+function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdapter, jdbc, adapters = {}, isTrusted = () => true, onRefreshError, sourceOptions, onStartupError }) {
   // `server` tells where a source leads from where it led before: everything of its settings but what only names or groups it.
   const row = (engine, { id, revision, profile: { name, group, color, comment, ...way } }, more) => ({ engine, id, revision, name, server: JSON.stringify(way), ...(way.readOnly === true && { readOnly: true }), ...more });
   function rows() {
@@ -91,9 +92,11 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
     const connect = await connector(item);
     if (!connect) return undefined;
     return database.openLiveConsole({ profile: { id: item.id, name: item.name }, label: item.name, endpoint: item.endpoint ?? item.label, routeKey: `${item.engine}:${item.id}:${item.revision}`,
-      dialect: item.dialect, createService: reporters => new LiveConsoleService(connect(), reporters), changed: change => changed(item, change),
+      dialect: item.dialect, createService: reporters => serviceOf(item, connect, { ...reporters, begins: true }), changed: change => changed(item, change),
       ...(item.engine === 'sqlite' && { openDefinition: ({ name }) => openDefinition(item, name) }), openRelated: (object, where) => openTable(item, object, where) }, options);
   }
+  /** The sessions of a data source, with its options. `begins`: they are those of a console, which begins with its transaction mode. */
+  const serviceOf = (item, connect, more) => new LiveConsoleService(connect(), { ...more, options: sourceOptions?.of(item.id), reportStartup: messages => onStartupError?.(item.id, item.name, messages) });
   const openDefinition = (item, name, kind) => execute('rocketbrain.sqlite.openSavedDefinition', { profileId: item.id, revision: item.revision, name, kind });
   /**
    * Opens the data of a table or view with a connection of its own. `object`: { name, schema, catalog, kind } as Database Explorer read it, `where`: the filter to show it with,
@@ -104,7 +107,7 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
     const connect = await connector(item), schema = object.schema || object.catalog || (item.engine === 'sqlite' ? 'main' : undefined);
     if (!connect) return undefined;
     return database.openLiveTable({ key: JSON.stringify([item.engine, item.id, schema ?? '', object.name]), server: item.server, source: { id: item.id, name: item.name }, table: object.name, schema, kind: object.kind,
-      dialect: item.dialect, createService: reporters => new LiveConsoleService(connect(), reporters), changed: change => changed(item, change), where, column, openRelated: (other, filter) => openTable(item, other, filter),
+      dialect: item.dialect, createService: reporters => serviceOf(item, connect, reporters), changed: change => changed(item, change), where, column, openRelated: (other, filter) => openTable(item, other, filter),
       ...(item.engine === 'sqlite' && { openDefinition: () => openDefinition(item, object.name, object.kind) }) });
   }
   // What a data source holds, for its consoles that have no connection yet; read again after a change that was made here.
@@ -156,6 +159,8 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   }
   function changed(item, change) {
     if (!change.schema || !isTrusted()) return;
+    // Without Auto sync the tree and completion stay as they were read until Refresh.
+    if (change.isStatement && sourceOptions?.get(item.id).autoSync === false) return;
     invalidate(item.id);
     if (item.engine !== 'sqlite') return change.inTransaction ? undefined : schedule(item);
     sqliteTree?.forget(item.id);
@@ -165,7 +170,7 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
   async function lend(item, work, { writes = false, afterTransfer } = {}) {
     const connect = await connector(item);
     if (!connect) throw Error(`Connect ${item.name} in Database Explorer first.`);
-    const service = new LiveConsoleService(connect());
+    const service = serviceOf(item, connect);
     try { return await work(service); } finally {
       await service.dispose();
       if (writes) {
@@ -191,7 +196,7 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
       if (item.engine !== 'sqlite') throw Error('Select a SQLite source.');
       outcome = await changeSqliteSchema(connect(), statements, options);
     } else {
-      const service = new LiveConsoleService(connect());
+      const service = serviceOf(item, connect);
       try { outcome = await runStatements(service, statements, options); } finally { await service.dispose(); }
     }
     if (item.engine === 'sqlite') changed(item, { schema: true }); else if (outcome.attempted) await refresh(item);

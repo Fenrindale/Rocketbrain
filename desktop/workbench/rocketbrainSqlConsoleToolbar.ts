@@ -65,7 +65,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	let rollbackButton: HTMLButtonElement | undefined;
 	let cancelButton: HTMLButtonElement | undefined;
 	let errorBar: HTMLElement | undefined;
-	const consoleErrors = new Map<string, string>();
+	const consoleErrors = new Map<string, { message: string; isHeld: boolean }>();
 	let resolveButton: HTMLButtonElement | undefined;
 	let schemaButton: HTMLButtonElement | undefined;
 	let sourceButton: HTMLButtonElement | undefined;
@@ -327,12 +327,12 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	};
 	/** The answer of the server to a statement it refused, in a bar under the editor, until it is closed or the text changes. */
 	const drawError = (row: HTMLElement) => {
-		const key = options.activeResource()?.toString(), message = key === undefined ? undefined : consoleErrors.get(key);
+		const key = options.activeResource()?.toString(), { message, isHeld } = (key === undefined ? undefined : consoleErrors.get(key)) ?? { message: undefined, isHeld: false };
 		const editor = row.closest<HTMLElement>('.editor-group-container')?.querySelector<HTMLElement>(':scope > .editor-container') ?? undefined;
 		if (!message || !editor) { errorBar?.remove(); errorBar = undefined; return; }
 		if (errorBar?.parentElement === editor && errorBar.dataset.message === message) return;
 		errorBar?.remove();
-		const bar = element('div', 'rb-sql-console-error');
+		const bar = element('div', `rb-sql-console-error${isHeld ? ' held' : ''}`);
 		bar.setAttribute('role', 'alert'); bar.dataset.message = message;
 		const text = element('span', 'rb-sql-console-error-text'); text.textContent = message; text.title = message;
 		const copy = element<HTMLButtonElement>('button', 'rb-sql-console-error-copy');
@@ -341,11 +341,19 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const close = element<HTMLButtonElement>('button', 'rb-sql-console-error-close codicon codicon-close');
 		close.type = 'button'; close.title = 'Close'; close.setAttribute('aria-label', 'Close');
 		close.addEventListener('click', () => { consoleErrors.delete(key!); drawError(row); options.focusEditor?.(); });
-		bar.append(text, copy, close); editor.append(bar); errorBar = bar;
+		bar.append(text);
+		// A statement that a read-only data source was not sent. The bar goes when it runs.
+		if (isHeld) {
+			const execute = element<HTMLButtonElement>('button', 'rb-sql-console-error-copy');
+			execute.type = 'button'; execute.textContent = 'Execute';
+			execute.addEventListener('click', () => { options.focusEditor?.(); void options.execute('rocketbrain.sql.executeHeldStatement', { resource: key }).catch(options.error); });
+			bar.append(execute);
+		}
+		bar.append(copy, close); editor.append(bar); errorBar = bar;
 	};
-	const showError = (request?: { resource?: string; message?: string }) => {
+	const showError = (request?: { resource?: string; message?: string; isHeld?: boolean }) => {
 		if (typeof request?.resource !== 'string') return;
-		if (typeof request.message === 'string' && request.message) consoleErrors.set(request.resource, request.message.slice(0, 4000));
+		if (typeof request.message === 'string' && request.message) consoleErrors.set(request.resource, { message: request.message.slice(0, 4000), isHeld: request.isHeld === true });
 		else consoleErrors.delete(request.resource);
 		if (host) drawError(host);
 	};

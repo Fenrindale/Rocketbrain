@@ -57,6 +57,9 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   const execute = (command, ...values) => vscode.commands.executeCommand(command, ...values), sources = sourcesOf(database);
   const trusted = () => { if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using the database connection.'); };
   const live = () => dbConnections.liveConsoles, children = async row => await database.databaseExplorerChildren(row) ?? [];
+  /** Whether the options of a source protect it from changes (source-options.js). Only a new name is given all the same, once the user has said so. */
+  const isGuarded = id => database.isReadOnlySource?.(id) === true;
+  const mayRename = async source => !isGuarded(source.id) || await vscode.window.showWarningMessage(`${source.name} is read-only. Rename the object all the same?`, { modal: true }, 'Rename') === 'Rename';
   const selected = item => {
     const row = item ?? database.selectedDatabaseExplorerItem?.();
     if (!row || !treePlace(row)) throw Error('Select an object in Database Explorer.');
@@ -125,10 +128,10 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
         });
       } finally { await Promise.resolve(service.closeSession(sessionId)).catch(() => {}); }
     });
-    const canImport = family === 'jdbc' && jdbcTransfer.supported(item) && !item.readOnly && item.active?.() && live().jdbcCatalog;
+    const canImport = family === 'jdbc' && jdbcTransfer.supported(item) && !item.readOnly && !isGuarded(item.id) && item.active?.() && live().jdbcCatalog;
     let destination;
     return { family, id: item.id, name: item.name, item, names: namesOf({ family, dialect: item.dialect, current: live().workingSchema?.(item) ?? item.database, naming: live().namingOf?.(item) }), script, readOf, describe,
-      isReadOnly: item.readOnly, ask: asked,
+      get isReadOnly() { return Boolean(item.readOnly) || isGuarded(item.id); }, ask: asked,
       get destination() { return canImport ? destination ??= jdbcTransfer.destination(live(), item) : undefined; },
       tableModel: async ({ schema, name }) => family === 'jdbc' ? asked(query => readPostgresqlTable(query, { schema, name })) : sqliteTableModel(await readTable(item.route().file, name)),
       viewModel: async ({ schema, name }) => { if (family === 'jdbc') return asked(query => readPostgresqlView(query, { schema, name })); const { view } = await readTable(item.route().file, name); if (!view) throw Error(`${name} is no longer a view. Refresh Database Explorer.`); return sqliteView(view); },
@@ -169,7 +172,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     const readers = objectSources.sourceReaders(id), here = read => async (...values) => { assertCurrent(); return read(...values); };
     let names;
     return { family: 'mysql', id, name: profile.name, assertCurrent,
-      get isReadOnly() { return isReadOnly(sources.record(id)); },
+      get isReadOnly() { return isReadOnly(sources.record(id)) || isGuarded(id); },
       get names() { return names?.dialect ? names : names = namesIn(id); },
       script: here((what, options) => readers.script(plain(what), options)), objects: here(schema => readers.objects(schema)), tableModel: here(what => readers.tableModel(what)),
       viewModel: here(async what => { const { sql, dialect } = await readers.viewSource(what); return mysqlView(sql, { dialect }); }),
@@ -231,7 +234,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     },
     /** The destination chooser does not log in to JDBC sources. */
     list() {
-      const rows = live()?.rows() ?? [], all = sources.records?.() ?? [sources.front()].filter(Boolean);
+      const rows = (live()?.rows() ?? []).filter(({ id }) => !isGuarded(id)), all = (sources.records?.() ?? [sources.front()].filter(Boolean)).filter(({ id }) => !isGuarded(id));
       const files = rows.filter(item => item.engine === 'sqlite').map(({ id, name }) => ({ id, name, schemas: async () => ['main'] }));
       const jdbc = rows.filter(item => jdbcTransfer.supported(item) && !item.readOnly && item.active?.() && live().jdbcCatalog)
         .map(item => {
@@ -541,23 +544,23 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   }
   /** The MySQL or MariaDB source for a name in an editor, and the schema a bare name is in. An editor with a data source of its own gets
    * that one, over the connection of Database Explorer or of its console: another server can have a table of the same name. */
-  async function mysqlOf(file, { writes = true } = {}) {
-    const front = sources.front(), own = file && database.editorSource?.(file), readOnly = () => { if (writes) throw Error(READ_ONLY); };
+  async function mysqlOf(file, { writes = true, renames = false } = {}) {
+    const front = sources.front(), own = file && database.editorSource?.(file), readOnly = id => { if (writes && !(renames && isGuarded(id))) throw Error(READ_ONLY); };
     if (front?.db && front.profile && (!own || String(own.profileId).toLowerCase() === String(front.id).toLowerCase())) {
       const source = mysqlSource(front.id), catalogOf = name => database.sources ? sources.peek(front.id, name) : name === source.names.current ? database.liveCatalogSnapshot?.() : undefined;
-      if (source.isReadOnly) readOnly();
+      if (source.isReadOnly) readOnly(source.id);
       return { source, current: own?.database || source.names.current, openData: (object, options) => database.openMysqlObjectData(object, undefined, { ...options, sourceId: source.id }),
         isView: (schema, name) => Boolean(catalogOf(schema)?.views?.some(item => String(item?.name).toLowerCase() === name.toLowerCase())) };
     }
     const document = own && vscode.workspace.textDocuments?.find(item => String(item.uri) === String(file)), held = document && await database.consoleObjects?.(document);
     if (!held) throw Error('Connect the data source of this table first.');
-    if (held.readOnly) readOnly();
+    if (held.readOnly || isGuarded(held.id)) readOnly(held.id);
     return { source: await consoleSource(held), current: held.database, openData: held.openData, isView: () => false };
   }
   /** The source of an editor whose tables the Create and Modify window writes. */
   function writtenSource(item) {
     if (item.engine !== 'sqlite' && !isPostgresql(item)) throw Error(UNWRITTEN);
-    if (item.readOnly) throw Error(READ_ONLY);
+    if (item.readOnly || isGuarded(item.id)) throw Error(READ_ONLY);
     return liveSource(item, item.engine === 'sqlite' ? 'sqlite' : 'jdbc');
   }
   /** The schema of a name in an editor that has none with it. A SQLite source names no current schema: its own file is main. */
@@ -691,7 +694,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   async function rename(item) {
     const row = selected(item), source = sourceOf(row), target = targetOf(row);
     if (!target || target.kind === 'schema') throw Error('Select an object to rename.');
-    assertWritable([row], source);
+    if (treePlace(row).fixed || source.isReadOnly && !isGuarded(source.id)) throw Error(READ_ONLY);
+    if (!await mayRename(source)) return { state: 'cancelled' };
     // A driver tells of a unique key by its index: what is renamed is the constraint behind it.
     return renameTarget(source, source.family === 'jdbc' ? (await withConstraints([target], source))[0] : target, row);
   }
@@ -707,9 +711,10 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       if (mine.readOnly) throw Error(READ_ONLY);
       source = liveSource(mine, mine.engine === 'sqlite' ? 'sqlite' : 'jdbc'); own = schemaOfEditor(source, schema);
     } else {
-      const made = await mysqlOf(file);
+      const made = await mysqlOf(file, { renames: true });
       source = made.source; own = schema || made.current;
     }
+    if (!await mayRename(source)) return { state: 'cancelled' };
     const target = typeof column === 'string' && column ? { family: source.family, kind: 'column', schema: own, name: column, table, tableKind: view ? 'view' : 'table' }
       : { family: source.family, kind: view ? 'view' : 'table', schema: own, name: table };
     return renameTarget(source, target, undefined, file);

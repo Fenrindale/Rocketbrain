@@ -76,7 +76,7 @@ import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.j
 import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, showProblems, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
 import type { ProblemsViewLike, TerminalViewLike } from './rocketbrainFilesHeader.js';
 import type { DataSourceDialogState, DataSourcesStart } from './rocketbrainDataSourceDialogState.js';
-import { dataSourceFixedCheck, dataSourceOnly, dataSourceRows, dataSourceSaveBox, dataSourceSslPage, dataSourceUrl, dataSourceWarnings, type DataSourcePage } from './rocketbrainDataSourceFields.js';
+import { dataSourceFixedCheck, dataSourceOnly, dataSourceOptionsPage, dataSourceRows, dataSourceSaveBox, dataSourceSslPage, dataSourceUrl, dataSourceWarnings, type DataSourcePage } from './rocketbrainDataSourceFields.js';
 import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
@@ -2981,7 +2981,7 @@ class RocketbrainWorkbench {
 				this.sqlConsoleToolbarController?.chooseUnwrap(request) ?? Promise.resolve(undefined)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.chooseRecentUsages',
 			(_, request?: { choices?: { label?: unknown }[] }) => this.sqlConsoleToolbarController?.chooseRecentUsages(request) ?? Promise.resolve(undefined)));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.consoleError', (_, request?: { resource?: string; message?: string }) =>
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.consoleError', (_, request?: { resource?: string; message?: string; isHeld?: boolean }) =>
 			this.sqlConsoleToolbarController?.showError(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pluginsDialog', () =>
 			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'plugins' })));
@@ -4601,7 +4601,7 @@ class RocketbrainWorkbench {
 							else pendingPatch[key] = type === 'number' ? Number(value) : value;
 						}, type);
 				const change = (values: Record<string, unknown>) => { Object.assign(pendingPatch, values); void flush(); };
-				const page: DataSourcePage = { document: content.ownerDocument, state, field: makeField, own: profileField, button: makeButton, edit: change,
+				const page: DataSourcePage = { document: content.ownerDocument, state, field: makeField, own: profileField, button: makeButton, edit: change, get pending() { return pendingPatch; }, touched: markPending,
 					policy: preserveDrafts && pendingPolicy !== undefined ? pendingPolicy : state.selected.passwordPolicy, keep: value => { pendingPolicy = value; },
 					pickFile: title => this.commands.executeCommand<string>('rocketbrain.desktop.pickFile', title) };
 				const top = this.element('div', 'rb-datasources-top');
@@ -5175,48 +5175,27 @@ class RocketbrainWorkbench {
 					}
 					fields.append(...dataSourceWarnings(page));
 				} else if (state.tab === 'Options') {
-					if (sqlite || duckdb) {
+					if (duckdb || localDb || dynamoDbLocal) {
 						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = duckdb ? 'This DuckDB file uses a bounded read-only CLI session; additional options are unavailable.' :
-							'SQLite file options beyond the read-only local snapshot are unavailable.';
+						note.textContent = duckdb ? 'This DuckDB file uses a bounded read-only CLI session; additional options are unavailable.' : dynamoDbLocal ?
+							'This local endpoint has no additional connection options.' : 'LocalDB options are pending a reviewed named-pipe driver route.';
 						fields.append(note);
-					} else if (oracle) {
-						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = 'Additional Oracle driver properties and session options are unavailable.';
-						fields.append(note);
-					} else if (postgreSql || sqlServer || localDb || h2 || hsqldb || derby || cockroach || firebird || clickhouse || dynamoDbLocal || customJdbc) {
-						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = dynamoDbLocal ? 'This local endpoint has no additional connection options.' :
-						localDb ? 'LocalDB options are pending a reviewed named-pipe driver route.' : customJdbc ?
-							'This JDBC data source is read-only. Additional connection options are not configured here yet.' :
-							'This data source uses an independently approved JDBC driver. Group, color, and additional driver properties are not stored yet.';
-						fields.append(note);
-					} else {
-						const connectionSettings = this.element('div', 'rb-datasources-general');
-						const heading = this.element('h3', 'rb-datasources-heading');
-						heading.textContent = 'Connection settings';
-						connectionSettings.append(heading);
+					} else if (postgreSql || sqlite || sqlServer || oracle || h2 || hsqldb || derby || cockroach || firebird || clickhouse || customJdbc) fields.append(...dataSourceOptionsPage(page));
+					else {
 						const selectedMode = String(preserveDrafts && Object.hasOwn(pendingPatch, 'sessionControl') ?
 							pendingPatch.sessionControl : profile.sessionControl || 'legacy');
-						const mode = makeField('Session control', selectedMode,
+						const session = makeField('Session control', selectedMode,
 							value => { pendingPatch.sessionControl = value; }, 'text', [
 								{ value: 'legacy', label: 'Existing distribution', disabled: true },
 								{ value: 'single-shared', label: 'Single shared session' },
 								{ value: 'shared-introspection', label: 'Two sessions: shared and introspection' },
 								{ value: 'dedicated', label: 'Dedicated sessions' }
 							]);
-						connectionSettings.append(mode);
-						const note = this.element('p', 'rb-datasources-note');
-						note.textContent = 'Changing this setting for a connected data source asks whether to keep or disconnect its current sessions.';
-						connectionSettings.append(note);
-						fields.append(connectionSettings);
-						if (typeof state.introspectionLevel === 'number') {
-							const introspection = this.element('div', 'rb-datasources-general'), title = this.element('h3', 'rb-datasources-heading');
-							title.textContent = 'Introspection';
-							introspection.append(title, makeField('Default level', String(state.introspectionLevel), value => { void flush().then(isSent => isSent && command('introspectionLevel', { level: Number(value) })); }, 'text',
-								['Auto select', 'Level 1: Names only', 'Level 2: Skip sources', 'Level 3: Everything'].map((label, value) => ({ value: String(value), label }))));
-							fields.append(introspection);
-						}
+						session.title = 'For a connected data source Apply asks whether to keep or disconnect its current sessions.';
+						const level = typeof state.introspectionLevel !== 'number' ? undefined :
+							makeField('Default level', String(state.introspectionLevel), value => { void flush().then(isSent => isSent && command('introspectionLevel', { level: Number(value) })); }, 'text',
+								['Auto select', 'Level 1: Names only', 'Level 2: Skip sources', 'Level 3: Everything'].map((label, value) => ({ value: String(value), label })));
+						fields.append(...dataSourceOptionsPage(page, { session, level }));
 						field('Group', 'group');
 						fields.append(makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
 							['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value }))));

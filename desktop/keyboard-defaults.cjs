@@ -111,7 +111,7 @@ const oracleBreakpointEditor = databaseWorkspace + ' && rocketbrain.oracleSource
 const databaseTree = databaseWorkspace + ' && listFocus && !editorTextFocus && ' + outsideResults;
 // A row below a data source: its keys go by its place, as its context menu does (src/db/tree-place.js).
 const treeRow = places => databaseTree + ` && focusedView == rocketbrain.databases && rocketbrain.databaseTreePlace =~ /^(?:${places})\\b/`;
-const treeParts = 'column|key|foreignKey|index|check|trigger', treeFree = ' && !(rocketbrain.databaseTreePlace =~ /\\.fixed/)';
+const treeParts = 'column|key|foreignKey|index|check|trigger', treeKept = ' && !(rocketbrain.databaseTreePlace =~ /\\.fixed/)', treeFree = ' && !(rocketbrain.databaseTreePlace =~ /\\.(?:fixed|guarded)/)';
 // A MySQL or MariaDB data source that is chosen itself.
 const mysqlSource = databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.db.explorer.profileSelected';
 const explorerRow = databaseTree + ' && focusedView == rocketbrain.databases && rocketbrain.databaseTreeRow';
@@ -633,7 +633,7 @@ const newBindings = [
   ['ctrl+f5', 'rocketbrain.schemaCatalog.refresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.schemaCatalog'],
   ['ctrl+b', 'rocketbrain.schemaCatalog.openFocused', databaseTree + ' && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected'],
   ['delete', 'rocketbrain.db.tree.drop', treeRow('mysql\\.|(?:sqlite|jdbc)\\.(?:tables?|views?|index(?:es)?|triggers?)|jdbc\\.(?:columns?|keys?|foreignKeys?|checks?)\\.(?:postgresql|oracle|sqlserver|h2)') + treeFree],
-  ['shift+f6', 'rocketbrain.db.tree.rename', treeRow(`mysql\\.(?:table|view|routine|${treeParts})|sqlite\\.(?:table|column|view|index|trigger)|jdbc\\.(?:table|column)|jdbc\\.(?:key|foreignKey|index|check)\\.(?:postgresql|oracle|sqlserver|h2)|jdbc\\.view\\.(?:postgresql|sqlserver|h2)|jdbc\\.trigger\\.(?:postgresql|oracle|sqlserver)`) + treeFree],
+  ['shift+f6', 'rocketbrain.db.tree.rename', treeRow(`mysql\\.(?:table|view|routine|${treeParts})|sqlite\\.(?:table|column|view|index|trigger)|jdbc\\.(?:table|column)|jdbc\\.(?:key|foreignKey|index|check)\\.(?:postgresql|oracle|sqlserver|h2)|jdbc\\.view\\.(?:postgresql|sqlserver|h2)|jdbc\\.trigger\\.(?:postgresql|oracle|sqlserver)`) + treeKept],
   ['ctrl+f6', 'rocketbrain.db.tree.modify', treeRow(`mysql\\.(?:table|view|${treeParts})|sqlite\\.(?:table|view|column|index)|jdbc\\.(?:table|view|column|key|foreignKey|index|check)\\.postgresql`) + treeFree],
   ['f4', 'rocketbrain.db.tree.editData', treeRow(`\\w+\\.(?:table|view|${treeParts.replace('|trigger', '')})`)],
   ['f4', 'rocketbrain.desktop.tree.open', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && !editorTextFocus'],

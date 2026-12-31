@@ -166,7 +166,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     }
     if (front && sources.front() !== record) throw Error('This data source is disconnected or no longer active. Connect and select it again.');
     if (front && schema !== undefined && schema !== defaultOf(record)) throw Error(`This works in the default schema of the data source only. That is "${defaultOf(record)}" of ${row.profile.name}.`);
-    if (writable && isReadOnly(record)) throw Error('The selected data source is read only.');
+    if (writable && (isReadOnly(record) || database.isReadOnlySource?.(row.id))) throw Error('The selected data source is read only.');
     if (['catalogSchema', 'catalogObject'].includes(kind) && schema !== defaultOf(record) && !sources.shown(row.id).includes(schema)) throw Error('The selected schema is no longer shown in this connection. Select it again.');
     if (kind === 'catalogObject' && (item.object?.schema !== schema || !item.object?.name || !item.object?.kind)) throw Error('Choose a current catalog object.');
     let { table, column } = item;
@@ -443,7 +443,7 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
     // The windows of the tree make the objects of every schema, those of this module only what is in the default one.
     const make = (label, key, action, inTree) => add(label, isElsewhere && inTree ? row => execute('rocketbrain.db.tree.' + inTree, row)
       : record && database.liveRows ? row => database.liveRows.command(commands[key], action)(row) : action);
-    const writable = record ? !isReadOnly(record) : !database.activeConnectionProfile?.()?.writeProtection?.connectionReadOnly;
+    const writable = record ? !isReadOnly(record) && !database.isReadOnlySource?.(record.id) : !database.activeConnectionProfile?.()?.writeProtection?.connectionReadOnly;
     if (live && writable && context?.kind === 'profile' &&
         (record || context.row?.id === database.activeConnectionProfile?.()?.id)) {
       make('Database', 'newDatabase', newDatabase); make('Schema', 'newSchema', newSchema);

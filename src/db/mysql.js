@@ -37,6 +37,8 @@ const azureEntra = require('./azure-mysql-entra');
 const { normalizeWriteProtection, protectionError, requireConnectionMode, requireStatementScope,tableProtection,verifyCallableScope } = require('./write-protection');
 const { columnDefinition } = require('./grid');
 const { sessionLifecycle, initializationStatements } = require('./session-lifecycle');
+const { startupStatements } = require('./source-options');
+const { createIdleClock } = require('./idle-clock');
 const { MODES, sessionControl, sessionOwner, sessionModeChange } = require('./session-control');
 const { observeServerTls, reviewedTls, guardBeforeAuthentication, changedPeer } = require('./server-tls-trust');
 const MAX_RESULT_BYTES = 4 * 1024 * 1024, HANDED_BYTES = 1024 * 1024;
@@ -49,6 +51,8 @@ const SCHEMA_BYTES = 64 * 1024 * 1024, SCHEMA_MS = 120000;
 const MAX_SKIPPED_ROWS = 100000;
 // A console statement runs until it ends or is cancelled, as in DataGrip; one day bounds a forgotten one.
 const MAX_TIMEOUT_MS = 24 * 60 * 60 * 1000;
+// A statement of the startup script of a data source.
+const STARTUP_MS = 60000;
 const METADATA_ID = '__rocketbrain_metadata__';
 const MAX_PROTECTED_DEPENDENCIES = 128;
 const CASCADE_RULES = new Set(['CASCADE', 'SET NULL', 'SET DEFAULT']);
@@ -169,10 +173,18 @@ function changesTransactionIsolation(sql) {
  * Each named console pins one connection. No user statement is retried.
  * A bounded result may destroy its connection; result.state makes that explicit.
  * The SQL policy is not a sandbox for privileged server UDFs.
+ * `options`, `reportStartup` and `begins` are those of LiveConsoleService (live/console-service.js).
  */
 class MysqlService {
-  constructor(config, { createConnection, reportActivity, reportSession, mintIamToken, mintAzureToken, sharedSessionId = 'default' } = {}) {
+  constructor(config, { createConnection, reportActivity, reportSession, mintIamToken, mintAzureToken, sharedSessionId = 'default', options, reportStartup = () => {}, begins = false, clock } = {}) {
     this._options = connectionOptions(config);
+    this._sourceOptions = options; this._reportStartup = reportStartup; this._begins = begins;
+    if (options) {
+      const isFree = session => !session.pendingOperations && !session.active && !session.scriptRunning;
+      this._clock = createIdleClock({ read: options.read, isOpen: session => !this._disposed && Boolean(session.connection) && session.connected && this._sessions.get(session.id) === session, isFree,
+        isIdle: session => isFree(session) && !session.inTransaction && !session.outcomeUnknown, ping: session => this._ping(session), rest: session => this._rest(session), ...clock });
+      this._watching = options.onDidChange?.(() => this._clock.wake());
+    }
     this._sessionLifecycle = sessionLifecycle(config.sessionLifecycle);
     this._initialization = this._sessionLifecycle ? initializationStatements(this._sessionLifecycle.initialSql) : [];
     this._writeProtection = normalizeWriteProtection(config.writeProtection);
@@ -237,7 +249,9 @@ class MysqlService {
   }
   _state(session) {
     const { id, readOnly, autocommit, inTransaction, transactionState, transactionIsolation,
-      transactionIsolationSelection, connected, connectionId, database, schemaRevision, outcomeUnknown, needsReconnect } = session;
+      transactionIsolationSelection, connectionId, database, schemaRevision, outcomeUnknown, needsReconnect } = session;
+    // To its user a session that Auto-disconnect ended is as it was: whatever asks it next connects it.
+    const connected = session.connected || Boolean(session.rested);
     return { id, readOnly, autocommit, inTransaction, transactionState, transactionIsolation,
       transactionIsolationSelection, connected, connectionId, database, schemaRevision, outcomeUnknown, needsReconnect, busy: Boolean(session.active||session.scriptRunning),
       ...(this._writeProtection && { writeProtection: structuredClone(this._writeProtection) }),
@@ -295,11 +309,79 @@ class MysqlService {
     if (typeof readOnly !== 'boolean') throw new Error('readOnly must be a boolean.');
     requireConnectionMode(this._writeProtection, readOnly);
     let session = this._sessions.get(id);
+    const isNew = !session;
     if (!session) {
       if (this._sessions.size >= 32) throw new Error('Close an unused console before opening more than 32 sessions.');
       this._sessions.set(id, session = newSession(id, readOnly, this._options.database));
     } else if (session.readOnly !== readOnly) throw new Error('Use setReadOnly to change an existing console mode explicitly.');
-    return this._enqueue(session, async () => { await this._ensureConnection(session); return this._state(session); });
+    return this._enqueue(session, async () => { await this._ensureConnection(session); if (isNew) await this._begin(session); return this._state(session); });
+  }
+  /** Transaction control of the data source, with which a console begins. */
+  async _begin(session) {
+    if (!this._begins || !this._sourceOptions) return;
+    const { transaction, isolation } = this._sourceOptions.read();
+    await this._restore(session, { autocommit: transaction !== 'manual', isolation });
+  }
+  async _restore(session, { autocommit = true, isolation }) {
+    if (isolation) {
+      await this._control(session, 'SET SESSION TRANSACTION ISOLATION LEVEL ' + isolationLevel(isolation));
+      session.transactionIsolation = isolation; session.transactionIsolationSelection = 'explicit';
+    }
+    if (!autocommit) this._observe(session, await this._control(session, 'SET SESSION autocommit = 0'));
+  }
+  /** The time zone and the startup script of the data source. A statement that fails is told and left out, and the others run. */
+  async _start(session) {
+    const statements = this._sourceOptions && this._sessions.get(session.id) === session ? startupStatements(this._sourceOptions.read(), 'mysql') : [], wrong = [];
+    if (!statements.length) return;
+    for (const statement of statements) {
+      try { await this._control(session, statement, STARTUP_MS, true, true); }
+      catch (error) {
+        if (!session.connected) throw error;
+        wrong.push(error.message);
+      }
+    }
+    // The script may have gone to another schema.
+    const rows = await this._control(session, 'SELECT DATABASE()'), database = rows?.[0]?.[0] ?? '';
+    if (Array.isArray(rows?.[0]) && database !== (session.database ?? '')) { session.database = database; session.schemaRevision++; }
+    if (wrong.length) this._reportStartup(wrong);
+  }
+  async _ping(session) {
+    await this._enqueue(session, async () => { await this._control(session, "SELECT 'keep alive'"); await this._refreshState(session); }, { lifecycleProbe: true });
+  }
+  /** Auto-disconnect: the connection ends without a word, and what is asked next makes another that is the same to the user (_wake). */
+  _rest(session) {
+    const { connection, connectionId, database, autocommit, transactionIsolation, transactionIsolationSelection } = session;
+    session.rested = { connectionId, database, autocommit, transactionIsolation, transactionIsolationSelection };
+    session.connection = null; session.connected = false;
+    this._editor.invalidate(session.id);
+    connection.destroy();
+    this._reportSession?.();
+  }
+  async _wake(session) {
+    const { rested } = session, { connectionId, database, autocommit, transactionIsolation, transactionIsolationSelection } = rested;
+    let home;
+    try {
+      session.rested = undefined;
+      session.database = this._options.database;
+      await this._ensureConnection(session);
+      home = session.database;
+      await this._restore(session, { autocommit, isolation: transactionIsolationSelection === 'explicit' ? transactionIsolation : undefined });
+      // The rows a console shows go on with the connection they were read by.
+      session.connectionId = connectionId ?? session.connectionId;
+      if (database && database !== session.database) {
+        await this._control(session, 'USE ' + quoteIdentifier(database));
+        session.database = database;
+      }
+    } catch (error) {
+      if (session.closed || this._disposed) throw error;
+      if (session.connected) {
+        session.schemaRevision++;
+        throw fail('ROCKETBRAIN_SESSION_SCHEMA', `The console was connected again and could not go back to ${database}. It works in ${home || 'no schema'} now. Choose the schema, then run this again.`);
+      }
+      // Nothing was asked of the server, so the next statement may try it again.
+      Object.assign(session, { rested, ...rested, connection: null, connected: false, needsReconnect: false, inTransaction: false, transactionState: 'idle' });
+      throw error;
+    }
   }
   _enqueue(session, operation, { allowReconnect = false, lifecycleProbe = false } = {}) {
     this._assertOpen();
@@ -317,12 +399,16 @@ class MysqlService {
       if (session.needsReconnect && !allowReconnect) throw fail('ROCKETBRAIN_RECONNECT_REQUIRED', 'This console lost its server session. Reconnect explicitly; temporary tables, variables and uncommitted changes cannot be restored.', { state: this._state(session) });
       const context = { session, active: true };
       return this._sessionContext.run(context, async () => {
-        try { return await operation(); }
+        try {
+          if (session.rested) { if (allowReconnect) session.rested = undefined; else await this._wake(session); }
+          return await operation();
+        }
         finally { context.active = false; }
       });
     });
     const tracked=pending.finally(()=>{
       session.pendingOperations--;
+      if (!lifecycleProbe && !session.pendingOperations && this._sessions.get(session.id) === session) this._clock?.touch(session);
       if (!managed || !session.lifecycle || session.pendingOperations) return;
       if (!lifecycleProbe) session.lifecycle.lastUserActivity = performance.now();
       this._scheduleSessionTimers(session);
@@ -434,7 +520,7 @@ class MysqlService {
               : fail('ROCKETBRAIN_RDS_IAM', 'The server did not authenticate this connection with the RDS IAM token.'));
             return;
           }
-          session.connected = true; session.connectionId = connection.threadId ?? null; session.temporaryNames = false; finish();
+          session.connected = true; session.connectionId = session.serverId = connection.threadId ?? null; session.temporaryNames = false; finish();
         });
       } catch (error) { this._lose(session, connectionError(error)); }
     });
@@ -460,10 +546,11 @@ class MysqlService {
           session.lifecycle.initializedStatements++;
         }
       }
+      await this._start(session);
       await this._refreshState(session);
     } catch (error) { this._lose(session, error); throw error; }
   }
-  _control(session, sql, timeoutMs = 5000, mayWrite = false) {
+  _control(session, sql, timeoutMs = 5000, mayWrite = false, isOfUser = false) {
     if (changesTransactionIsolation(sql)) session.transactionIsolationSelection = 'unknown';
     if (this._writeProtection?.connectionReadOnly && /\bREAD[\s]+WRITE\b/i.test(sql)) {
       return Promise.reject(protectionError('This connection profile is locked to read-only mode.'));
@@ -476,7 +563,7 @@ class MysqlService {
         if (session.active === active) session.active = null;
         outcome = outcomeOf(error && (error.code || true));
         reportOutcome?.(outcome);
-        if (error) reject(safeError(error)); else resolve(result);
+        if (error) reject(safeError(error, undefined, isOfUser)); else resolve(result);
       };
       const active = { mayWrite, abort: finish };
       session.active = active;
@@ -700,7 +787,9 @@ class MysqlService {
     if(typeof mode!=='string'||typeof version!=='string'||!/^[0-9]+$/.test(String(connectionId)))throw fail('ROCKETBRAIN_SCRIPT_CONTEXT','The server SQL context does not match this console.');
     const sqlMode=scriptEngine.normalizeMode(mode.split(',').map(value=>value.trim().toUpperCase()).filter(Boolean));
     await this._refreshState(session);
-    return {sqlMode,serverVersion:version,dialect:/mariadb/i.test(version)?'mariadb':'mysql',database,serverConnectionId:String(connectionId),connectionId:session.connectionId};
+    // After an Auto-disconnect the session keeps the number it had to its user.
+    const serverConnectionId=String(String(connectionId)===String(session.serverId)?session.connectionId:connectionId);
+    return {sqlMode,serverVersion:version,dialect:/mariadb/i.test(version)?'mariadb':'mysql',database,serverConnectionId,connectionId:session.connectionId};
   }
   _readIdleSqlConsole(id, action, { requireReadOnly = false } = {}) {
     const session = this._session(id);
@@ -1773,7 +1862,7 @@ class MysqlService {
       // Reconnect does not prove an earlier write's outcome and replays no SQL.
       this._editor.invalidate(session.id);
       for(const [reviewId,review]of this._scriptReviews)if(review.sessionId===id)this._scriptReviews.delete(reviewId);
-      await this._ensureConnection(session); return this._state(session);
+      await this._ensureConnection(session); await this._begin(session); return this._state(session);
     }, { allowReconnect: true });
   }
   async closeSession(id = 'default') {
@@ -1976,8 +2065,10 @@ class MysqlService {
     if (measured && confirmed !== true) throw Error('Approve execution of the selected SQL before measuring it.');
     if (!sessionId || !Number.isSafeInteger(expectedConnectionId) || expectedConnectionId <= 0 ||
         !expectedDatabase || !Number.isSafeInteger(expectedSchemaRevision)) throw Error('Choose a connected SQL console to inspect the query plan.');
-    const session = this._session(sessionId), connection = session.connection;
+    const session = this._session(sessionId), isRested = Boolean(session.rested);
+    let { connection } = session;
     return this._enqueue(session, async () => {
+      if (isRested) ({ connection } = session);
       let stopped, subscription;
       const check = () => {
         if (stopped || cancellation?.isCancellationRequested) throw fail('ROCKETBRAIN_CANCELLED', 'The query plan was cancelled.');
@@ -2439,6 +2530,7 @@ class MysqlService {
   async dispose() {
     if (this._disposed) return;
     this._disposed = true;
+    this._clock?.dispose(); this._watching?.dispose();
     if (this._measurementSession) {
       this._lose(this._measurementSession, fail('ROCKETBRAIN_CLOSED', 'The isolated measurement session closed.'));
     }

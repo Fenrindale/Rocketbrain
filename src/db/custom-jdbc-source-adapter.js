@@ -4,6 +4,7 @@ const { randomUUID, createHash } = require('node:crypto');
 const { credentialFreeJdbcUrl } = require('./jdbc-url-credentials');
 const { driverDetails } = require('./connection-test-diagnostics');
 const { createConnectionAttempts } = require('./connection-attempts');
+const { isOnlyNamed } = require('./engine-sessions');
 
 const storageKey = 'rocketbrain.jdbc.sources.v1';
 const maxSources = 32;
@@ -162,9 +163,11 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
       }
     }
     // A connect with the old settings would only end in an error now.
-    if (old) attempts.stop(old.id);
+    const isSame = isOnlyNamed(old, item);
+    if (old && !isSame) attempts.stop(old.id);
     await state.update(storageKey, { version: 1, sources: next });
-    if (sessions.has(item.id)) close(item.id);
+    const opened = sessions.get(item.id);
+    if (opened && isSame && opened.revision === old.revision) opened.revision = item.revision; else if (opened) close(item.id);
     changed();
     return list().find(row => row.id === item.id);
   });

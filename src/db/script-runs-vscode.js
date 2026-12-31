@@ -11,9 +11,9 @@ const LARGEST = 256 * 1024 * 1024;
 
 /**
  * `places` are the data sources of Database Explorer: ofId(id) → { name, names, lend(work, { writes }) }, runnable() → [{ id, name, schema }].
- * `connect(id)` connects a saved MySQL or MariaDB source. `runTask` shows a work in the Run tool window like a program.
+ * `isReadOnly(id)`: whether the options of a source protect it from changes; no script runs on it then. `connect(id)` connects a saved MySQL or MariaDB source. `runTask` shows a work in the Run tool window like a program.
  */
-function createScriptRuns(vscode, { places, connect = async () => {}, runTask }) {
+function createScriptRuns(vscode, { places, connect = async () => {}, isReadOnly = () => false, runTask }) {
   const trusted = () => { if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before running SQL.'); };
   const decode = uri => bytes => typeof vscode.workspace.decode === 'function' ? vscode.workspace.decode(bytes, { uri }) : new TextDecoder().decode(bytes);
   const scriptOf = file => ({ name: file, async text() {
@@ -33,6 +33,8 @@ function createScriptRuns(vscode, { places, connect = async () => {}, runTask })
       return { ...found, schema: target.namespace || found.schema };
     });
     if (!wanted.length) throw Error('Choose a data source to run the SQL on.');
+    const locked = wanted.find(({ id }) => isReadOnly(id));
+    if (locked) throw Error(`${locked.name} is read-only. Clear Read-only on the Options tab of the data source to run a script on it.`);
     const scripts = scriptMode === 'files' ? files.map(scriptOf) : [{ name: 'the SQL of this configuration', text: () => scriptText }];
     if (!scripts.length) throw Error('Choose a SQL file to run.');
     await vscode.workspace.saveAll?.(false);

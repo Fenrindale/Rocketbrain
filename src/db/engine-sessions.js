@@ -3,6 +3,14 @@
 const { randomUUID } = require('node:crypto');
 const { schemaNames } = require('./jdbc-schema-names');
 
+const LABELS = new Set(['name', 'group', 'color', 'comment', 'revision']);
+/** Whether two saved states of a data source differ in what it is called and how it looks, and not in what its connections are made with. */
+function isOnlyNamed(before, after) {
+  const inOrder = (_key, value) => value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([one], [other]) => one < other ? -1 : 1)) : value;
+  const wayOf = entry => JSON.stringify(Object.fromEntries(Object.entries(entry).filter(([key]) => !LABELS.has(key))), inOrder);
+  return Boolean(before && after) && wayOf(before) === wayOf(after);
+}
+
 /** Catalogs of one JDBC engine, indexed by saved data source. A command without
  * a row uses the most recently requested connection that is still open.
  * A command with a row never falls back to a different source. */
@@ -20,6 +28,18 @@ function createEngineSessions({ trusted, stored, attempts, changed, read, projec
     refreshing.delete(id);
     for (const notify of listeners) notify(id);
     return old.jdbc?.close();
+  }
+  /** After a data source was saved: `before` and `after` are what is kept of it. Its connection goes on under another name, and ends where it would be another one now. */
+  function saved(before, after) {
+    const entry = sessions.get(after.id);
+    if (before && isOnlyNamed(before, after)) {
+      if (entry?.revision === before.revision) entry.revision = after.revision;
+      // One that is still being made belongs to what was saved before, and would be refused at its end.
+      if (opening.has(after.id)) attempts.stop(after.id);
+      return;
+    }
+    attempts.stop(after.id);
+    return remove(after.id);
   }
   function current(id = latest()) {
     trusted();
@@ -101,7 +121,7 @@ function createEngineSessions({ trusted, stored, attempts, changed, read, projec
   }
   const onDidClose = notify => { listeners.add(notify); return { dispose: () => listeners.delete(notify) }; };
   const loginId = id => current(id)?.turn;
-  return { connect, current, session, put, remove, dispose, commands: { status, loginId, refreshCatalog, closeSaved, onDidClose, stopConnecting: attempts.stop, connectionPending: attempts.pending } };
+  return { connect, current, session, put, saved, remove, dispose, commands: { status, loginId, refreshCatalog, closeSaved, onDidClose, stopConnecting: attempts.stop, connectionPending: attempts.pending } };
 }
 
-module.exports = { createEngineSessions };
+module.exports = { createEngineSessions, isOnlyNamed };

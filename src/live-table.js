@@ -68,8 +68,8 @@ const hasChanges = record => Boolean(record?.hasDraft || record?.review || recor
 class LiveTables {
   /** The data source of an open table. */
   sourceIdOf(id) { return this.tables.get(id)?.source.id; }
-  constructor({ results, grid, trusted = () => true, pageSize = () => 500, memory = { read: () => undefined, write: () => {} }, sessionsChanged = () => {} }) {
-    Object.assign(this, { results, grid, trusted, pageSize, memory, sessionsChanged });
+  constructor({ results, grid, trusted = () => true, pageSize = () => 500, memory = { read: () => undefined, write: () => {} }, sessionsChanged = () => {}, isReadOnly = () => false }) {
+    Object.assign(this, { results, grid, trusted, pageSize, memory, sessionsChanged, isReadOnly });
     this.tables = new Map(); this.kept = new Map(); this.disposed = false; this.chosen = 0;
   }
   has(id) { return this.tables.has(id); }
@@ -203,11 +203,11 @@ class LiveTables {
     if (!result.truncated) item.total = skip + result.rows.length;
     if (item.total !== undefined) result.totalRowCount = item.total;
     await this.grid.describe(this._console(item), result);
-    if (result.edit && (/view/iu.test(item.kind ?? '') || !writable(item.dialect))) result.edit.canEdit = false;
+    if (result.edit && (/view/iu.test(item.kind ?? '') || !writable(item.dialect))) result.edit.canEdit = result.edit.canWrite = false;
     return result;
   }
   _console(item) {
-    return { service: item.service, sessionId: SESSION, dialect: item.dialect, sql: '', table: { table: item.table, schema: item.schema }, openRelated: item.openRelated, run: action => action(SESSION, item.service),
+    return { service: item.service, sessionId: SESSION, dialect: item.dialect, sql: '', table: { table: item.table, schema: item.schema }, openRelated: item.openRelated, run: action => action(SESSION, item.service), isReadOnly: () => this.isReadOnly(item.source?.id),
       changed: change => { item.total = undefined; return item.changed(change); },
       current: () => { if (this.tables.get(item.id) !== item) throw Error('This table is closed. Open it again.'); } };
   }

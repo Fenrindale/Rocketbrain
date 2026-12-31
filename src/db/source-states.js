@@ -28,9 +28,9 @@ function isEngineFailure(error) {
  *   with it. isKnown: its row has contents. hasSession: a console holds a connection that sessionsOf does not know. holds: the open source alone keeps one.
  * sessionsOf(id) => the consoles and data tabs of a source: [{ id, connected, connectionId }].
  * withdraw(id) ends what a profile manager still prepares for a source. changed() after anything of this may be another.
- * announce({ id, name, text }) shows the balloon of a failure.
+ * announce({ id, name, text }) shows the balloon of a failure. isReadOnly(id): whether the options of a source protect it from changes (source-options.js).
  */
-function createSourceStates({ mysql = () => undefined, isActive = () => false, others = () => [], sessionsOf = () => [], withdraw = () => {}, changed = () => {}, announce = () => {} }) {
+function createSourceStates({ isReadOnly = () => false, mysql = () => undefined, isActive = () => false, others = () => [], sessionsOf = () => [], withdraw = () => {}, changed = () => {}, announce = () => {} }) {
   const attempts = new Set(), lastOpened = new Map(), seen = new Map(), background = new Map(), silent = new Map(), begun = new Map(), toldErrors = new WeakSet(), told = [];
   let count = 0, endedAt = 0;
 
@@ -143,12 +143,12 @@ function createSourceStates({ mysql = () => undefined, isActive = () => false, o
       if (sources?.has(id)) {
         const { phase, tree, session, readAt } = sources.stateOf(id), record = sources.record(id);
         return answer({ isBusy: phase === 'connecting' || phase === 'reading', hasSession: session || sessions.length > 0, isOpen: tree, isKnown: tree || session || readAt !== undefined || phase === 'kept',
-          isWritable: record.profile?.writeProtection?.connectionReadOnly !== true, held: tree ? treeConnections(record) : [] });
+          isWritable: record.profile?.writeProtection?.connectionReadOnly !== true && !isReadOnly(id), held: tree ? treeConnections(record) : [] });
       }
       const row = rows.get(key), isOpen = row ? Boolean(row.isOpen) : isActive(id);
       if (!row && !isOpen && !sessions.length) return NONE;
       const hasSession = sessions.length > 0 || Boolean(row?.hasSession);
-      return answer({ hasSession, isOpen, isKnown: isOpen || hasSession || Boolean(row?.isKnown), isWritable: true, held: isOpen && (!row || row.holds) ? ['tree'] : [] });
+      return answer({ hasSession, isOpen, isKnown: isOpen || hasSession || Boolean(row?.isKnown), isWritable: !isReadOnly(id), held: isOpen && (!row || row.holds) ? ['tree'] : [] });
     };
   }
   /** The mark of a row (rocketbrainFileColors.ts), or undefined. */

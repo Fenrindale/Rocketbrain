@@ -1,6 +1,6 @@
 'use strict';
 
-const { treePlace, placeValue, serverPlace, namePlace, nameValue } = require('./tree-place');
+const { treePlace, placeValue, guardMark, serverPlace, namePlace, nameValue } = require('./tree-place');
 
 // How often a row that is away is looked for: ten times a second for three seconds, then twice a second for half a minute.
 const SETTLED = 10, HELD = 30, ROUNDS = 84;
@@ -26,8 +26,8 @@ function registerExplorerSelection(context, vscode, { state, sources, view, sche
     // The toolbar's Refresh needs a selected row, its Edit Data and DDL one that is or belongs to an object.
     const row = view.visible ? view.activeItem : undefined;
     void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseRowSelected', Boolean(row?.kind && row.kind !== 'group'));
-    const place = treePlace(row);
-    void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreePlace', place ? placeValue(place).replace('rocketbrain.tree.', '') : serverPlace(row) ?? nameValue(row && namePlace(row))?.replace('rocketbrain.names.', 'names-') ?? '');
+    const place = treePlace(row), value = place ? placeValue(place).replace('rocketbrain.tree.', '') : serverPlace(row) ?? nameValue(row && namePlace(row))?.replace('rocketbrain.names.', 'names-') ?? '';
+    void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreePlace', value && value + guardMark(row, schemaTree.isReadOnlySource));
     void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreeSeveral', view.visible && (view.selection?.length ?? 0) > 1);
     // File > New after Database Explorer: a folder of data sources, a data source, or a row below one.
     void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreeRow', !row?.kind ? '' : row.kind === 'source-folder' && typeof row.folderPath === 'string' && row.folderPath ? 'folder'
