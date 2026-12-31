@@ -17,7 +17,7 @@ const { keyOf } = require('../src/live-templates/builtins');
 const { createSqlFormatter } = require('../src/db/sql-code-style');
 
 const workbench = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), options = { skip: runtime.skip };
-const contents = `export const ICodeEditorService = 'ICodeEditorService', IUndoRedoService = 'undoRedoService'; export const IContextKeyService = 'IContextKeyService'; export const MessageController = { get: () => undefined };
+const contents = `export const ICodeEditorService = 'ICodeEditorService', IUndoRedoService = 'undoRedoService'; export const IContextKeyService = 'IContextKeyService'; export const MessageController = { get: () => undefined }, FoldingController = { get: () => undefined };
 export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() { delete globalThis.rbCommands[id]; } }; }, getCommand: () => undefined };`;
 const codeOss = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, () => ({ path: 'all', namespace: 'code-oss' }));

@@ -27,8 +27,20 @@ test('for Copy to Database a result tells its statement, its place and whether t
   const grid = (sql, result = people, more = { fetchPage: async () => {}, readRows: read, outputSchema: 'app' }) => { const id = view.begin(sql, 'shop [root]', more); view.finish(id, result); return view.copiedGrid(view.history.find(record => record.id === id)); };
   const one = grid('SELECT id, name FROM people'); assert.equal(one.title, 'app.people');
   assert.deepEqual([one.sql, one.place, one.source, one.schema, one.all, one.read, one.rows], ['SELECT id, name FROM people', 'app [shop [root]]', 'shop', 'app', true, read, people.rows]);
+  assert.deepEqual(one.columns, ['id', 'name']);
   assert.deepEqual([grid('SELECT id, name FROM people', { ...people, truncated: true }).all, grid('SELECT id, name FROM people', { ...people, startRow: 501 }).all], [false, false], 'a page is not all of it');
   assert.deepEqual([grid('INSERT INTO people VALUES (3) RETURNING id').read, grid('INSERT INTO people VALUES (3) RETURNING id').all], [undefined, true]);
+});
+
+test('a result of the result view is copied into a new table as it stands', async t => {
+  const view = new ResultsView({ workspace: {} }, { extensionUri: '/virtual', subscriptions: [] }, { sourceIdOf: () => 'shop' }), id = view.begin('SELECT id, name FROM people', 'shop [root]', { fetchPage: async () => {}, readRows: async () => {}, outputSchema: 'main' }); view.finish(id, people);
+  const found = await setting(t, async (_command, { from: [from] }, ask) => {
+    const read = await ask('read', { from }); assert.deepEqual([read.error, read.columns?.map(({ name, kind }) => [name, kind]), read.rows], [undefined, [['id', 'integer'], ['name', 'text']], [['1', 'Ada'], ['2', 'Bo, Jr']]]);
+    const made = await ask('target', { from, to: { source: 'other', schema: 'main' }, name: 'copied' }); assert.deepEqual([made.error, made.columns?.map(({ name }) => name)], [undefined, ['id', 'name']]);
+    return { list: [{ from, to: { source: 'other', schema: 'main', table: made.table, columns: made.columns.map(column => ({ ...column, from: column.name })) } }] };
+  });
+  assert.deepEqual(await found.transfer.importData(found.transfer.gridRequest(view.copiedGrid(view.history.find(record => record.id === id)))), { state: 'applied', rows: 2, failed: 0 });
+  assert.deepEqual(found.sql('other', 'select id, name from copied order by id'), [[1, 'Ada'], [2, 'Bo, Jr']]);
 });
 
 test('the window shows the rows that were read and writes all rows of the statement', async t => {

@@ -1677,7 +1677,7 @@ class ResultsView {
     const grid = this.exportedGrid(record), { result } = record, pager = this.pageFetchers.get(record), live = record.surface === 'table', schema = pager?.outputSchema || record.tableSchema || undefined;
     // The statement of a table reads one page of it.
     const sql = pager?.statement ? pager.statement(0) : record.sqlTruncated ? undefined : record.sql, source = this.sourceIdOf?.(record);
-    return { ...grid, edit: result.edit, title: live ? record.tableName : record.tabName || record.tableLabel || `Result ${record.id}`, sql, place: `${schema ? `${schema} ` : ''}[${record.sourceLabel}]`,
+    return { ...grid, columns: result.columns, edit: result.edit, title: live ? record.tableName : record.tabName || record.tableLabel || `Result ${record.id}`, sql, place: `${schema ? `${schema} ` : ''}[${record.sourceLabel}]`,
       all: !result.truncated && !(result.startRow > 1), ...(source !== undefined && { source }), ...(schema && { schema }) };
   }
   /** What is said where rows are taken of which some values were read only in part, undefined for whole ones. `taken`: 'copied', 'saved'. `inside(row, column)` tells which values were taken. */
