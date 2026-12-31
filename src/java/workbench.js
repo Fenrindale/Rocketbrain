@@ -13,6 +13,7 @@ const {registerSourceTarget}=require('./source-target-vscode');
 const {resolveGradleImportJdk,inspectJdk}=require('./gradle-runtime-compat');
 const { createRunAnything } = require('./run-anything');
 const { registerBuilds, stateOf } = require('./build-window');
+const { gradleTimes } = require('./gradle-steps');
 const { registerProjectImport, IMPORT_COMMAND, REVIEW_PENDING_MODEL_COMMAND,
  CANCEL_PENDING_COMMAND } = require('./project-import-vscode');
 const { registerProjectStructure, chosenLevels } = require('./project-structure-vscode');
@@ -797,13 +798,19 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   const version=inspectJdk(toolsOf(p).javaHome)?.major;
   line(`This version of Lombok does not run on ${version?'Java '+version:'this Java'}. Choose another JDK for the build tool, or a newer Lombok.`);
  }
- async function gradleBuild(p,kind,{token,write,line}){
-  let text='';
-  const options={projectUri:p.uri,allowProjectExecution:true,cancellation:token,onOutput:piece=>{text=(text+piece).slice(-262144);write(piece);}};
-  let list=tasks.list(p);if(!list.length)list=await discoverTasks(options);
+ async function gradleBuild(p,kind,{token,write,line,gradle}){
+  let text='',own;
+  const options={projectUri:p.uri,allowProjectExecution:true,cancellation:token,onOutput:piece=>{text=(text+piece).slice(-262144);write(piece);own?.write(piece);},
+   // The build does without the times where they cannot be written.
+   times(version){try{const made=gradleTimes(path.join(tasks.storagePath,'gradle-task-times',M.hash(p.root).slice(0,32)),version);if(own)own.times=made.read;return made.args;}catch(error){output?.appendLine('Gradle task times: '+error.message);return[];}}};
+  own=gradle?.();
+  let list=tasks.list(p);
+  // A script that Gradle cannot read ends this search already.
+  if(!list.length)try{list=await discoverTasks(options);}catch(error){if(!token.isCancellationRequested&&!own?.hasReason())throw error;if(!token.isCancellationRequested)return'errors';}
   if(token.isCancellationRequested)return'cancelled';
   const named=name=>list.find(task=>task.name===name||task.name===':'+name),target=named('testClasses')||named('classes');
   if(!target)throw M.fail('This Gradle project has no task that compiles its classes.');
+  own?.start();
   const result=kind==='rebuild'?await tasks.rebuild(p,options):await runTask({...options,taskId:target.id});
   if(result.state==='succeeded'||result.state==='cancelled')return result.state;
   sayOldLombok(p,text,line);return'errors';
@@ -815,7 +822,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   const built=snapshot.projects.filter(one=>!snapshot.projects.some(other=>other.root!==one.root&&M.inside(other.root,one.root)));
   if(!built.length)throw M.fail('There is no Java project to build.');
   const gradle=built.filter(one=>one.tool==='gradle'),own=built.filter(one=>one.tool!=='gradle');
-  const answer=await builds.run({kind,whole:true,engine:own.length>0,console:gradle.length>0,inside:file=>!gradle.some(one=>M.inside(one.root,placeOf(file))),work:async build=>{
+  const answer=await builds.run({kind,whole:true,engine:own.length>0,console:gradle.length>0,steps:!own.length,inside:file=>!gradle.some(one=>M.inside(one.root,placeOf(file))),work:async build=>{
    let state='succeeded';
    if(own.length){
     const names=own.map(one=>one.name).join(', ');
@@ -842,7 +849,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  // Build Module compiles what has changed. A rebuild, and Recompile for one file, write the classes of the module anew.
  async function buildModule(arg,kind,recompile=false){
   const{module,file}=await moduleOf(arg),gradle=module.tool==='gradle';
-  const answer=await builds.run({kind,engine:!gradle,console:gradle,inside:one=>M.inside(module.root,placeOf(one)),work:async build=>{
+  const answer=await builds.run({kind,engine:!gradle,console:gradle,steps:gradle,inside:one=>M.inside(module.root,placeOf(one)),work:async build=>{
    if(gradle)return gradleBuild(module,kind,build);
    build.line(recompile&&file?`Compiling ${path.basename(file)} and the rest of ${module.name} again`:kind==='rebuild'?`Deleting the compiled classes and compiling all of ${module.name}`:`Compiling what has changed in ${module.name}`);
    return compiled(java.buildProjects([module.uri],{full:kind==='rebuild'||recompile,cancellation:build.token,onUncompiled:why=>uncompiled(build,why)}),build.token);

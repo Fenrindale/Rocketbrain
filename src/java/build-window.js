@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { isWithin } = require('../disk-events');
 const { meaningFor, readCompiler } = require('./compiler-settings');
+const { compilerOf, createGradleSteps } = require('./gradle-steps');
 
 // The builds behind the Build tool window: each one is told to the window when it starts, what it writes, and the problems it left
 // (desktop/workbench/rocketbrainBuildWindow.ts draws it).
@@ -20,11 +21,12 @@ const UNSEEN = 'The build found errors that the editor does not show. A file tha
 const problemNumber = code => Number(typeof code === 'object' && code ? code.value : code) & 0x1FFFFF;
 
 // The lines a compiler writes to a console, as Gradle passes them on: path:line: error: text, followed by the source and the mark.
+// Gradle 9 writes them once more below the reason of its end, further in.
 function consoleProblems(text) {
   const found = [];
   let open;
   for (const line of text.split(/\r?\n/)) {
-    const head = /^(?:([ew]): )?(?:file:\/\/)?(.+?\.(?:java|kt|kts|groovy|scala)):(\d+)(?::(\d+))?:? (?:(error|warning): )?(.+)$/.exec(line);
+    const head = /^(?:([ew]): )?(?:file:\/\/)?(\S.*?\.(?:java|kt|kts|groovy|scala)):(\d+)(?::(\d+))?:? (?:(error|warning): )?(.+)$/.exec(line);
     if (head && (head[1] || head[5])) {
       open = { path: head[2].replace(/^\/(?=[A-Za-z]:)/, ''), line: Number(head[3]), column: Number(head[4] || 1), severity: head[5] || (head[1] === 'e' ? 'error' : 'warning'), text: head[6], before: [], after: [] };
       if (found.push(open) === PROBLEMS) break;
@@ -38,11 +40,12 @@ function consoleProblems(text) {
 
 function groupProblems(problems, root) {
   const files = new Map();
-  for (const { path: file, uri, ...problem } of problems) {
-    let own = files.get(uri);
+  // A file that two tasks of Gradle compile stands below each of them.
+  for (const { path: file, uri, step, ...problem } of problems) {
+    const key = step === undefined ? uri : `${uri}\0${step}`; let own = files.get(key);
     if (!own) {
       const relative = root ? path.relative(root, path.dirname(file)) : '';
-      files.set(uri, own = { uri, name: path.basename(file), folder: relative.startsWith('..') || path.isAbsolute(relative) ? path.dirname(file) : relative, problems: [] });
+      files.set(key, own = { uri, ...(step !== undefined && { step }), name: path.basename(file), folder: relative.startsWith('..') || path.isAbsolute(relative) ? path.dirname(file) : relative, problems: [] });
     }
     own.problems.push(problem);
   }
@@ -98,19 +101,27 @@ function registerBuilds(vscode, { output, backgroundTasks, reason, judge = () =>
     return found;
   }
 
-  // work gets { token, line(text, bold), write(text), isAnew() } and answers with 'succeeded', 'errors', 'failed' or 'cancelled'.
+  // work gets { token, line(text, bold), write(text), isAnew(), gradle() } and answers with 'succeeded', 'errors', 'failed' or 'cancelled'.
   // engine: the problems are those of the Java engine, for the files that inside takes; console: they stand in what the build writes.
+  // steps: it is a build of Gradle alone, whose tasks are the rows of the window. gradle() gives { write(text), times, start(), hasReason() } for each project that is built: what is
+  // written before start() is no part of the build, though it can have the reason why there is none.
   // whole: the project is built, not a part of it. isAnew says that everything is compiled although nothing has changed.
   // isQuiet: errors do not open the window.
-  async function run({ kind = 'build', work, inside, engine = true, console: written = false, whole = false, again = true, isQuiet = false }) {
+  async function run({ kind = 'build', work, inside, engine = true, console: written = false, steps = false, whole = false, again = true, isQuiet = false }) {
     if (disposed) throw Error('The project is closing.');
     if (current) throw Error('A build is already running.');
     const source = new vscode.CancellationTokenSource(), build = current = { id: ++number, source }; build.done = new Promise(resolve => { build.end = resolve; });
-    if (again) last = { kind, work, inside, engine, console: written, whole };
+    if (again) last = { kind, work, inside, engine, console: written, steps, whole };
     const started = Date.now(); let still = whole && kind === 'build' && !written && !changed;
     if (whole) changed = false;
-    let text = '', state = 'failed', problems = [], failure, isInLog = false;
-    void send({ type: 'start', id: build.id, title: title(), kind, started });
+    let text = '', state = 'failed', problems = [], failure, isInLog = false; const projects = [], reasons = [], stepsOf = ({ steps }, index) => steps.map(step => ({ id: `${index}${step.path}`, ...step }));
+    void send({ type: 'start', id: build.id, title: title(), kind, started, ...(steps && { steps: true }) });
+    // The tasks come one by one, and once more with their times at the end.
+    const gradle = () => {
+      let fresh = []; const index = projects.length, own = { reader: createGradleSteps(), times: () => new Map() }; projects.push(own);
+      return Object.assign(own, { start() { own.isBuild = true; own.reader = createGradleSteps(step => { fresh.push(step); }); }, hasReason: () => own.reader.end().failures.length > 0,
+        write(piece) { own.reader.write(piece); if (fresh.length && steps) void send({ type: 'steps', id: build.id, steps: stepsOf({ steps: fresh }, index) }); fresh = []; } });
+    };
     const lease = backgroundTasks?.track('java', { label: kind === 'rebuild' ? 'Rebuild Project' : 'Build', isCurrent: () => current === build && !source.token.isCancellationRequested, cancel: () => source.cancel() });
     const line = build.line = (value, bold = false) => void send({ type: 'write', id: build.id, lines: [{ text: value, bold }] });
     let rest = '';
@@ -119,18 +130,32 @@ function registerBuilds(vscode, { output, backgroundTasks, reason, judge = () =>
       const lines = (rest + value).split(/\r?\n/); rest = lines.pop();
       if (lines.length) void send({ type: 'write', id: build.id, lines: lines.map(item => ({ text: item })) });
     };
+    // Which task found a problem, how long each one took, and why others failed.
+    const tasksOf = (problems, reasons) => {
+      for (const own of projects) { own.found = own.reader.end(); if (!own.isBuild) own.found.steps = []; const times = own.times(); for (const step of own.found.steps) if (times.has(step.path)) step.time = times.get(step.path); }
+      for (const problem of problems) {
+        problem.details = `${problem.path}:${problem.line}: ${problem.severity}: ${problem.text}`;
+        for (const [index, own] of projects.entries()) { const name = compilerOf(own.found.steps, problem.path, problem.severity); if (name) { problem.step = `${index}${name}`; break; } }
+      }
+      for (const [index, own] of projects.entries()) for (const { path: file, line: at, task, text, details, isCompiler } of own.found.failures) {
+        const step = task && own.found.steps.some(one => one.path === task) ? `${index}${task}` : undefined;
+        if (isCompiler && problems.some(problem => problem.severity === 'error')) continue;
+        if (file && path.isAbsolute(file)) problems.push({ path: file, uri: vscode.Uri.file(file).toString(), severity: 'error', text, details, line: at, column: 1, ...(step && { step }) }); else reasons.push({ text, details, ...(step && { step }) });
+      }
+    };
     try {
       await vscode.workspace.saveAll?.(false);
-      state = await work({ token: source.token, line, write, isAnew() { still = false; } });
+      state = await work({ token: source.token, line, write, isAnew() { still = false; }, gradle });
       if (rest) write('\n');
       if (state !== 'cancelled' && engine) { await settled(); problems = compilerProblems(inside); }
       if (written) for (const { path: file, ...problem } of consoleProblems(text)) {
         const full = path.isAbsolute(file) ? file : path.join(root() ?? '', file);
         problems.push({ ...problem, path: full, uri: vscode.Uri.file(full).toString() });
       }
+      if (steps) tasksOf(problems, reasons);
       // Nothing was compiled, so no compiler has warned.
       if (still && state === 'succeeded' && !problems.some(problem => problem.severity === 'error')) problems = [];
-      const hasError = problems.some(problem => problem.severity === 'error'); if (state === 'succeeded' && hasError) state = 'errors';
+      const hasError = reasons.length > 0 || problems.some(problem => problem.severity === 'error'); if (state === 'succeeded' && hasError) state = 'errors';
       if (state === 'errors' && engine && !hasError) line(UNSEEN);
     } catch (error) {
       state = source.token.isCancellationRequested ? 'cancelled' : 'failed';
@@ -139,9 +164,9 @@ function registerBuilds(vscode, { output, backgroundTasks, reason, judge = () =>
       lease?.dispose(); source.dispose(); current = undefined; build.end();
       if (whole && state !== 'succeeded') changed = true;
     }
-    const files = groupProblems(problems, root());
+    const files = groupProblems(problems, root()), told = steps ? projects.flatMap((own, index) => own.isBuild ? stepsOf(own.found ?? own.reader.end(), index) : []) : undefined;
     const settings = vscode.workspace.getConfiguration('rocketbrain.java.build');
-    await send({ type: 'end', id: build.id, state, ended: Date.now(), files, ...(failure && { failure }), ...(isInLog && { log: true }), ...(isQuiet && { quiet: true }), upToDate: still && state === 'succeeded' && !files.length,
+    await send({ type: 'end', id: build.id, state, ended: Date.now(), files, ...(told && { steps: told }), ...(reasons.length && { reasons }), ...(failure && { failure }), ...(isInLog && { log: true }), ...(isQuiet && { quiet: true }), upToDate: still && state === 'succeeded' && !files.length,
       showError: settings.get('showFirstError', true) !== false, notify: settings.get('notifyOnCompletion', true) !== false });
     return { state, files, ...(failure && { failure }) };
   }

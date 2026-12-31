@@ -107,3 +107,51 @@ test('menus, filters, pinned tabs and what stays for the next time', { skip: run
   await page.evaluate(([started]) => commands['rocketbrain.desktop.buildWindow']({ type: 'start', id: 5, title: 'shop', kind: 'build', started }), [noon - 4]); await tell({ type: 'end', id: 5, state: 'failed', ended: noon, files: [], failure: 'sea was not compiled. The Java output has the reason.', log: true });
   assert.deepEqual([await text(), await link.allTextContents()], [['sea was not compiled. The Java output has the reason.'], ['Open Log']]); await r.shot('build-failed-log'); await link.click(); assert.equal(await opened(), 1); await page.locator('.rb-gitw-row').last().dblclick(); assert.equal(await opened(), 2);
 });
+
+const tasks = [{ id: '0:compileJava', path: ':compileJava', state: 'done', time: 751 }, { id: '0:classes', path: ':classes', state: 'done', time: 0 }, { id: '0:web:compileJava', path: ':web:compileJava', state: 'failed', time: 1410 }, { id: '0:web:processResources', path: ':web:processResources', state: 'noSource' }, { id: '0:testClasses', path: ':testClasses', state: 'upToDate' }, { id: '0:kt:compileKotlin', path: ':kt:compileKotlin', state: 'fromCache' }, { id: '0:breaks', path: ':breaks', state: 'failed', time: 18 }];
+const found = [{ uri: 'file:///a/Main.java', step: '0:compileJava', name: 'Main.java', folder: 'src\\shop', problems: [{ severity: 'warning', text: '[deprecation] size() in Old\n    Old.size();', line: 5, column: 26, details: 'D:\\a\\Main.java:5: warning: [deprecation] size() in Old\n    Old.size();' }] },
+  { uri: 'file:///a/Page.java', step: '0:web:compileJava', name: 'Page.java', folder: 'web\\src', problems: [{ severity: 'error', text: 'incompatible types', line: 4, column: 9, details: 'D:\\a\\Page.java:4: error: incompatible types' }] }];
+const wrote = ['> Task :compileJava', 'D:\\a\\Main.java:5: warning: [deprecation] size() in Old', '    Old.size();', '1 warning', '', '> Task :classes', '> Task :web:compileJava FAILED', '', 'FAILURE: Build completed with 2 failures.', 'BUILD FAILED in 2s'].map(text => ({ text }));
+
+test('a build of Gradle has its tasks as rows, with what was found below them', { skip: runtime.skip }, async t => {
+  const r = await open(t), { page, rows, tell, seen, text, button, picked } = r;
+  await page.evaluate(([started]) => commands['rocketbrain.desktop.buildWindow']({ type: 'start', id: 1, title: 'shop', kind: 'build', started, steps: true }), [noon - 6890]);
+  assert.match((await rows())[0], /^Build shop: running…\|/u);
+  // They come while it runs.
+  await tell({ type: 'steps', id: 1, steps: [{ id: '0:compileJava', path: ':compileJava', state: 'done' }] }); await tell({ type: 'steps', id: 1, steps: [{ id: '0:classes', path: ':classes', state: 'done' }, { id: '0:compileJava', path: ':compileJava', state: 'failed' }] });
+  assert.deepEqual((await rows()).slice(1), [':compileJava', ':classes']);
+  await tell({ type: 'write', id: 1, lines: wrote });
+  await tell({ type: 'end', id: 1, state: 'errors', ended: noon, files: found, steps: tasks, reasons: [{ step: '0:breaks', text: 'The shelf is broken', details: "Execution failed for task ':breaks'.\n> The shelf is broken" }], showError: true, notify: true });
+  const list = await rows(); assert.match(list[0], /^Build shop: failed\|At 2026-12-16 [^|]*11:46[^|]* with 2 errors, 1 warning\|6 sec, 890 ms$/u);
+  // The one with an error is open, the one with a warning is not.
+  assert.deepEqual(list.slice(1), [':compileJava|1 warning|751 ms', ':classes', ':web:compileJava|1 error|1 sec, 410 ms', 'Page.java|web\\src 1 error', 'incompatible types|:4', ':web:processResources', ':testClasses|UP-TO-DATE', ':kt:compileKotlin|FROM-CACHE', ':breaks|1 error|18 ms', 'The shelf is broken']);
+  assert.equal(await picked(), 'file\0file:///a/Page.java\x000:web:compileJava\x000'); assert.deepEqual(await seen('opened'), [['file:///a/Page.java', 4, 9, false]]); assert.deepEqual(await text(), ['D:\\a\\Page.java:4: error: incompatible types']); await r.shot('gradle-errors');
+  const icon = name => page.locator('.rb-gitw-row', { hasText: name }).first().locator('.rb-gitw-icon').getAttribute('class');
+  for (const [name, wanted] of [[':compileJava', 'warning'], [':classes', 'check'], [':web:compileJava', 'error'], [':web:processResources', 'circle-slash'], [':testClasses', 'check'], [':breaks', 'error']]) assert.match(await icon(name), new RegExp('codicon-' + wanted + '(?: |$)', 'u'), name);
+  const row = name => page.locator('.rb-gitw-text > span:text-is("' + name + '")');
+  // A task has at the right what it wrote. Where that does not have its errors, they follow.
+  await row(':compileJava').click(); assert.deepEqual(await text(), wrote.slice(0, 4).map(line => line.text)); assert.equal(await page.locator('.rb-bw-error').count(), 0);
+  await row(':web:compileJava').click(); assert.deepEqual(await text(), ['> Task :web:compileJava FAILED', 'D:\\a\\Page.java:4: error: incompatible types']); assert.deepEqual(await page.locator('.rb-bw-error').allTextContents(), ['D:\\a\\Page.java:4: error: incompatible types']);
+  await row(':classes').click(); assert.deepEqual(await text(), ['> Task :classes']);
+  await row('The shelf is broken').click(); assert.deepEqual(await text(), ["Execution failed for task ':breaks'.", '> The shelf is broken']);
+  // From problem to problem, into a closed task as well.
+  await page.evaluate(() => { seen.opened.length = 0; }); await row(':classes').click(); await page.keyboard.press('Control+Alt+ArrowUp'); assert.equal(await picked(), 'file\0file:///a/Main.java\x000:compileJava\x000'); assert.deepEqual(await seen('opened'), [['file:///a/Main.java', 5, 26, true]]); assert.equal((await rows()).length, 13);
+  assert.deepEqual((await seen('notes')).at(-1), [3, 'Build completed with 2 errors and 1 warning in 6 sec, 890 ms']);
+  // The two filters.
+  await button('Filters').click(); await page.getByText('Show Successful Steps', { exact: true }).click(); assert.deepEqual((await rows()).slice(1).filter(name => name.startsWith(':')).map(name => name.split('|')[0]), [':compileJava', ':web:compileJava', ':breaks']);
+  assert.equal(JSON.parse(await page.evaluate(() => seen.store.get('rocketbrain.workbench.buildWindow.v1'))).passed, false);
+  await button('Filters').click(); await page.getByText('Show Warnings', { exact: true }).click(); assert.deepEqual((await rows()).slice(1).filter(name => name.startsWith(':')).map(name => name.split('|')[0]), [':web:compileJava', ':breaks']);
+});
+
+test('a Gradle build that went well, and one whose script fails', { skip: runtime.skip }, async t => {
+  // What was stored before there were tasks says nothing about them.
+  const r = await open(t, { 'rocketbrain.workbench.buildWindow.v1': JSON.stringify({ warnings: true, steps: false }) }), { page, rows, tell, text, seen, picked } = r;
+  const start = id => page.evaluate(([id, started]) => commands['rocketbrain.desktop.buildWindow']({ type: 'start', id, title: 'shop', kind: 'rebuild', started, steps: true }), [id, noon - 200]);
+  await start(1); await tell({ type: 'end', id: 1, state: 'succeeded', ended: noon, files: found.slice(0, 1), steps: tasks.slice(0, 2), showError: true, notify: true });
+  assert.match((await rows())[0], /^Rebuild shop: successful\|At [^|]* with 1 warning\|200 ms$/u); assert.deepEqual((await rows()).slice(1), [':compileJava|1 warning|751 ms', ':classes']); assert.equal(await picked(), 'root'); assert.deepEqual(await seen('opened'), []); await r.shot('gradle-passed');
+  await start(2); await tell({ type: 'end', id: 2, state: 'errors', ended: noon, files: [{ uri: 'file:///a/build.gradle', name: 'build.gradle', folder: '', problems: [{ severity: 'error', text: "Could not get unknown property 'nothing'", line: 24, column: 1, details: "A problem occurred evaluating root project 'shop'.\n> Could not get unknown property 'nothing'" }] }], steps: [], showError: true });
+  assert.deepEqual((await rows()).slice(1), ['build.gradle|1 error', "Could not get unknown property 'nothing'|:24"]); assert.deepEqual(await seen('opened'), [['file:///a/build.gradle', 24, 1, false]]); assert.deepEqual(await text(), ["A problem occurred evaluating root project 'shop'.", "> Could not get unknown property 'nothing'"]);
+  await start(3); await tell({ type: 'end', id: 3, state: 'errors', ended: noon, files: [], steps: [], reasons: [{ text: 'Could not resolve all files', details: 'Could not resolve all files\n> No cached version' }] });
+  assert.deepEqual((await rows()).slice(1), ['Could not resolve all files']); assert.equal(await picked(), 'reason\x000'); assert.deepEqual(await text(), ['Could not resolve all files', '> No cached version']);
+  await start(4); await tell({ type: 'end', id: 4, state: 'cancelled', ended: noon, files: [], steps: tasks.slice(0, 1) }); assert.match((await rows())[0], /^Rebuild shop: cancelled\|/u); assert.deepEqual((await rows()).slice(1), [':compileJava|751 ms']);
+});

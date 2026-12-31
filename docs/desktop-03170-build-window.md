@@ -72,8 +72,8 @@ IntelliJ IDEA 2026.3과 DataGrip 2026.3의 시험용 프로젝트에서 봤다. 
 ## 원본과 다른 점
 
 - Build 창의 메시지는 javac가 아니라 Eclipse 컴파일러의 글이다. 경고는 없어질 API에 대한 것만 나온다.
-- Exclude from Compile, Exclude from Validation, Compare with Clipboard, Fold Lines Like This는 꺼져 있다. Show Successful Steps는 눌러도 달라지는 것이 없다.
-- Gradle의 작업 트리는 나오지 않는다.
+- Exclude from Compile, Exclude from Validation, Compare with Clipboard, Fold Lines Like This는 꺼져 있다. Show Successful Steps는 0.565.0부터 Gradle의 작업에 쓰인다.
+- Gradle의 작업 트리는 나오지 않았다. [0.565.0](desktop-05650-gradle-build-tree.md)에서 넣었다.
 - Compare Data의 목록은 명령 팔레트 모양이다. 비교 탭에서 원래 행으로 가는 단추와 셀의 오른쪽 클릭 메뉴가 없다.
 - 열 머리를 끌어서 열의 차례를 바꿀 수 없다.
 - 셀에서 한글을 바로 치는 것은 실제 입력기로 확인하지 못했다. Enter로 편집기를 열고 치면 된다.

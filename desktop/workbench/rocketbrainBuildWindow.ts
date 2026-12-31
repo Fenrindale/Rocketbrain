@@ -7,15 +7,20 @@ import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 // The Build tool window as IntelliJ IDEA 2026.3 shows it (docs/desktop-03170-build-window.md): the problems of a build by their
 // files at the left, the text of the chosen row at the right. src/java/build-window.js runs the builds and tells them here.
 
-export interface BuildProblem { severity: 'error' | 'warning'; text: string; line: number; column: number }
-export interface BuildFile { uri: string; name: string; folder: string; problems: BuildProblem[] }
+// details: all that the build tool wrote of it. Without them it is a sentence of the Java engine.
+export interface BuildProblem { severity: 'error' | 'warning'; text: string; line: number; column: number; details?: string }
+export interface BuildFile { uri: string; name: string; folder: string; problems: BuildProblem[]; step?: string }
+// A task of a Gradle build (docs/desktop-05650-gradle-build-tree.md), and why one failed where no line of a file is to blame.
+export interface BuildStep { id: string; path: string; state: 'done' | 'upToDate' | 'noSource' | 'skipped' | 'fromCache' | 'failed'; time?: number }
+export interface BuildReason { step?: string; text: string; details: string }
 interface BuildLine { text: string; bold?: boolean }
 type BuildState = 'running' | 'succeeded' | 'errors' | 'failed' | 'cancelled';
 export type BuildEvent =
-	{ type: 'start'; id: number; title: string; kind: 'build' | 'rebuild'; started: number } |
+	{ type: 'start'; id: number; title: string; kind: 'build' | 'rebuild'; started: number; steps?: boolean } |
+	{ type: 'steps'; id: number; steps: BuildStep[] } |
 	{ type: 'write'; id: number; lines: BuildLine[] } |
-	{ type: 'end'; id: number; state: Exclude<BuildState, 'running'>; ended: number; files: BuildFile[]; failure?: string; log?: boolean; upToDate?: boolean; showError?: boolean; notify?: boolean; quiet?: boolean };
-interface Build { id: number; title: string; kind: 'build' | 'rebuild'; state: BuildState; started: number; ended: number; lines: BuildLine[]; files: BuildFile[]; failure?: string; log?: boolean; upToDate: boolean }
+	{ type: 'end'; id: number; state: Exclude<BuildState, 'running'>; ended: number; files: BuildFile[]; steps?: BuildStep[]; reasons?: BuildReason[]; failure?: string; log?: boolean; upToDate?: boolean; showError?: boolean; notify?: boolean; quiet?: boolean };
+interface Build { id: number; title: string; kind: 'build' | 'rebuild'; state: BuildState; started: number; ended: number; lines: BuildLine[]; files: BuildFile[]; steps?: BuildStep[]; reasons?: BuildReason[]; failure?: string; log?: boolean; upToDate: boolean }
 export interface BuildWorkbench {
 	readonly root: HTMLElement;
 	run<T>(command: string, ...args: unknown[]): Promise<T | undefined>;
@@ -44,33 +49,55 @@ export function buildMoment(time: number, locale?: string): string {
 	const date = new Date(time), two = (value: number) => String(value).padStart(2, '0');
 	return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(date)}`;
 }
-export function buildCounts(files: readonly BuildFile[], join = ', '): string {
-	const all = files.flatMap(file => file.problems), errors = all.filter(problem => problem.severity === 'error').length, warnings = all.length - errors;
+export function buildCounts(files: readonly BuildFile[], join = ', ', reasons = 0): string {
+	const all = files.flatMap(file => file.problems), found = all.filter(problem => problem.severity === 'error').length, errors = found + reasons, warnings = all.length - found;
 	return [errors ? gitCount(errors, 'error') : '', warnings ? gitCount(warnings, 'warning') : ''].filter(Boolean).join(join);
 }
 // The sentence that ends the log, and stands in Notifications.
-export function buildSummary(build: Pick<Build, 'state' | 'files' | 'started' | 'ended' | 'failure'>): string {
-	const counts = buildCounts(build.files, ' and '), time = buildTime(build.ended - build.started);
+export function buildSummary(build: Pick<Build, 'state' | 'files' | 'started' | 'ended' | 'failure' | 'reasons'>): string {
+	const counts = buildCounts(build.files, ' and ', build.reasons?.length), time = buildTime(build.ended - build.started);
 	if (build.state === 'cancelled') return `Build cancelled after ${time}`;
 	if (build.state === 'succeeded') return `Build completed successfully${counts ? ` with ${counts}` : ''} in ${time}`;
 	return counts ? `Build completed with ${counts} in ${time}` : `Build failed in ${time}`;
 }
 const firstLine = (text: string) => text.split('\n', 1)[0];
-const problemKey = (file: BuildFile, index: number) => `file\0${file.uri}\0${index}`;
+const fileKey = (file: BuildFile) => `file\0${file.uri}${file.step ? `\0${file.step}` : ''}`, problemKey = (file: BuildFile, index: number) => `${fileKey(file)}\0${index}`;
+const reasonKey = (index: number) => `reason\0${index}`;
+/** What a task wrote, out of the text of its build. */
+export function stepText(lines: readonly { text: string }[], path: string): string[] {
+	const own: string[] = []; let isOwn = false;
+	for (const { text } of lines) {
+		const head = /^> Task (:\S+)/u.exec(text);
+		if (head) isOwn = head[1] === path; else if (/^(?:FAILURE: |BUILD (?:SUCCESSFUL|FAILED)\b|\[Incubating\] |Deprecated Gradle features|\d+ actionable tasks?:|> Configure project )/u.test(text)) isOwn = false;
+		if (isOwn) own.push(text);
+	}
+	while (own.length && !own.at(-1)!.trim()) own.pop();
+	return own;
+}
 
-export function buildRows(build: Build, view: { warnings: boolean }, now: number, locale?: string): GitTreeRow[] {
-	const { state } = build, work = build.kind === 'rebuild' ? 'rebuild' : 'build', counts = buildCounts(build.files), warned = state === 'succeeded' && build.files.length > 0;
-	const word = { running: 'running…', succeeded: `${work} finished`, errors: `${work} failed`, failed: `${work} failed`, cancelled: `${work} cancelled` }[state];
+export function buildRows(build: Build, view: { warnings: boolean; passed?: boolean }, now: number, locale?: string): GitTreeRow[] {
+	const { state, steps, reasons = [] } = build, work = build.kind === 'rebuild' ? 'rebuild' : 'build', counts = buildCounts(build.files, ', ', reasons.length), warned = state === 'succeeded' && build.files.length > 0;
+	const word = steps ? { running: 'running…', succeeded: 'successful', errors: 'failed', failed: 'failed', cancelled: 'cancelled' }[state] : { running: 'running…', succeeded: `${work} finished`, errors: `${work} failed`, failed: `${work} failed`, cancelled: `${work} cancelled` }[state];
+	const title = steps ? `${build.kind === 'rebuild' ? 'Rebuild' : 'Build'} ${build.title}` : build.title;
 	const [icon, color] = state === 'running' ? ['loading codicon-modifier-spin', undefined] : state === 'cancelled' ? ['circle-slash', undefined] : state !== 'succeeded' ? ['error', 'var(--vscode-editorError-foreground)']
 		: warned ? ['warning', 'var(--vscode-editorWarning-foreground)'] : ['check', 'var(--vscode-testing-iconPassed, #5fad65)'];
-	const files: GitTreeRow[] = build.files.flatMap(file => {
+	const fileRows = (own: readonly BuildFile[]): GitTreeRow[] => own.flatMap(file => {
 		const rows = file.problems.map((problem, index): GitTreeRow => ({ key: problemKey(file, index), text: firstLine(problem.text), detail: `:${problem.line}`, data: { file, problem },
 			...problem.severity === 'error' ? { icon: 'error', color: 'var(--vscode-editorError-foreground)' } : { icon: 'warning', color: 'var(--vscode-editorWarning-foreground)' } }))
 			.filter((_, index) => view.warnings || file.problems[index].severity === 'error');
-		return rows.length ? [{ key: `file\0${file.uri}`, text: file.name, file: file.name, detail: [file.folder, buildCounts([{ ...file, problems: file.problems.filter(problem => view.warnings || problem.severity === 'error') }])].filter(Boolean).join(' '), rows, data: { file } }] : [];
+		return rows.length ? [{ key: fileKey(file), text: file.name, file: file.name, detail: [file.folder, buildCounts([{ ...file, problems: file.problems.filter(problem => view.warnings || problem.severity === 'error') }])].filter(Boolean).join(' '), rows, data: { file } }] : [];
 	});
+	const reasonRows = (step?: string): GitTreeRow[] => reasons.flatMap((reason, index): GitTreeRow[] => reason.step === step ? [{ key: reasonKey(index), text: firstLine(reason.text), icon: 'error', color: 'var(--vscode-editorError-foreground)', data: { failure: reason.details } }] : []);
+	// A task is a row with what was found in it below. Those without anything are the successful steps of the filter.
+	const stepRows = (steps ?? []).flatMap((step): GitTreeRow[] => {
+		const own = build.files.filter(file => file.step === step.id), why = reasonRows(step.id), rows = [...why, ...fileRows(own)], isBad = step.state === 'failed' || why.length > 0 || own.some(file => file.problems.some(problem => problem.severity === 'error'));
+		if (!rows.length && !isBad && view.passed === false) return [];
+		const [icon, color] = isBad ? ['error', 'var(--vscode-editorError-foreground)'] : rows.length ? ['warning', 'var(--vscode-editorWarning-foreground)'] : ['noSource', 'skipped'].includes(step.state) ? ['circle-slash', undefined] : ['check', 'var(--vscode-testing-iconPassed, #5fad65)'];
+		return [{ key: `step\0${step.id}`, text: step.path, detail: [step.state === 'upToDate' ? 'UP-TO-DATE' : step.state === 'fromCache' ? 'FROM-CACHE' : '', rows.length ? buildCounts(own, ', ', why.length) : ''].filter(Boolean).join(' '), right: step.time ? buildTime(step.time) : undefined, icon, color, rows: rows.length ? rows : undefined, data: { step } }];
+	});
+	const files = [...reasonRows(), ...fileRows(build.files.filter(file => !file.step)), ...stepRows];
 	if (build.failure) files.unshift({ key: 'failure', text: firstLine(build.failure), icon: 'error', color: 'var(--vscode-editorError-foreground)', data: { failure: build.failure, log: build.log === true } });
-	return [{ key: 'root', text: build.title, pieces: [{ text: `${build.title}:`, className: 'rb-bw-title' }, { text: ` ${word}` }], icon, color, rows: files.length ? files : undefined,
+	return [{ key: 'root', text: build.title, pieces: [{ text: `${title}:`, className: 'rb-bw-title' }, { text: ` ${word}` }], icon, color, rows: files.length ? files : undefined,
 		detail: state === 'running' ? undefined : `${build.upToDate ? 'UP-TO-DATE at' : 'At'} ${buildMoment(build.ended, locale)}${counts ? ` with ${counts}` : ''}`,
 		right: state === 'running' ? runningTime(now - build.started) : buildTime(build.ended - build.started) }];
 }
@@ -78,25 +105,25 @@ export function buildRows(build: Build, view: { warnings: boolean }, now: number
 export function createBuildWindow(host: BuildWorkbench) {
 	const document = host.root.ownerDocument, view = document.defaultView!, node = gitPart(document, 'div', 'rb-gitw rb-bw show-file-icons'), blank = gitPart(document, 'div', 'rb-gitw-blank', 'The builds of the project appear here.');
 	const saved = (() => { try { const value = JSON.parse(host.read(storageKey) ?? '{}'); return value && typeof value === 'object' ? value as Record<string, unknown> : {}; } catch { return {}; } })();
-	const options = { warnings: saved.warnings !== false, steps: saved.steps === true, wrap: saved.wrap === true, end: saved.end !== false, share: typeof saved.share === 'number' && saved.share > .1 && saved.share < .9 ? saved.share : .33 };
+	const options = { warnings: saved.warnings !== false, passed: saved.passed !== false, wrap: saved.wrap === true, end: saved.end !== false, share: typeof saved.share === 'number' && saved.share > .1 && saved.share < .9 ? saved.share : .33 };
 	const save = () => host.write(storageKey, JSON.stringify(options)), aim = createTabAim<Tab>(document);
 	interface Tab { build: Build; pinned: boolean; closed: Set<string>; picked: string }
 	let tabs: Tab[] = [], active: Tab | undefined, rows: GitTreeRow[] = [], strip: HTMLElement | undefined, header: HTMLButtonElement | undefined, clock = 0, shownText = '';
 	const running = () => tabs.some(tab => tab.build.state === 'running');
 
-	const problems = () => (rows[0]?.rows ?? []).flatMap(row => row.rows ?? []);
+	const inner = (list: readonly GitTreeRow[]): GitTreeRow[] => list.flatMap(row => [row, ...inner(row.rows ?? [])]), isProblem = (row: GitTreeRow) => (row.data as { problem?: BuildProblem } | undefined)?.problem !== undefined, problems = () => inner(rows).filter(isProblem);
 	const place = (row: GitTreeRow | undefined) => { const data = row?.data as { file?: BuildFile; problem?: BuildProblem } | undefined, problem = data?.problem ?? data?.file?.problems[0]; return data?.file && problem ? { uri: data.file.uri, line: problem.line, column: problem.column } : undefined; };
 	// The reason of a build that the engine could not finish stands in the log of the Java part.
 	const openLog = () => void host.run('rocketbrain.java.build.log').catch(host.say), hasLog = (row: GitTreeRow | undefined) => (row?.data as { log?: boolean } | undefined)?.log === true;
 	const jump = (keep = false) => { const [row] = tree.picked(), at = place(row); if (at) void host.open(at, keep).catch(host.say); else if (hasLog(row)) openLog(); };
-	const pick = (key: string) => { const parent = rows[0]?.rows?.find(row => row.rows?.some(item => item.key === key)); if (parent) { active?.closed.delete(parent.key); closed.delete(parent.key); } closed.delete('root'); tree.show(rows); tree.select(key); };
+	const pick = (key: string) => { for (const row of inner(rows)) if (row.rows && inner(row.rows).some(item => item.key === key)) { active?.closed.delete(row.key); closed.delete(row.key); } tree.show(rows); tree.select(key); };
 	const step = (by: 1 | -1) => {
-		const all = problems(); if (!all.length) return; const [row] = tree.picked(), at = all.findIndex(item => item.key === row?.key), inside = row?.rows && row.key !== 'root' ? all.findIndex(item => item.key === row.rows![0].key) : -1;
-		const to = at >= 0 ? all[at + by] : inside >= 0 ? all[by > 0 ? inside : inside - 1] : all[by > 0 ? 0 : all.length - 1]; if (to) { pick(to.key); jump(true); }
+		const all = inner(rows), [row] = tree.picked(), at = row?.key === 'root' ? -1 : all.findIndex(item => item.key === row?.key);
+		let to = (at < 0 && by < 0 ? all.length : at) + by; while (all[to] && !isProblem(all[to])) to += by; if (all[to]) { pick(all[to].key); jump(true); }
 	};
 	const rerun = () => void host.run('rocketbrain.java.build.rerun').catch(host.say), stop = () => void host.run('rocketbrain.java.build.stop').catch(host.say);
-	const toggle = (name: 'warnings' | 'steps') => { options[name] = !options[name]; save(); draw(); };
-	const filters = (): RecordedMenuEntry[] => [{ title: 'Show Warnings', checked: options.warnings, run: () => toggle('warnings') }, { title: 'Show Successful Steps', checked: options.steps, run: () => toggle('steps') }];
+	const toggle = (name: 'warnings' | 'passed') => { options[name] = !options[name]; save(); draw(); };
+	const filters = (): RecordedMenuEntry[] => [{ title: 'Show Warnings', checked: options.warnings, run: () => toggle('warnings') }, { title: 'Show Successful Steps', checked: options.passed, run: () => toggle('passed') }];
 	const entries = (row: GitTreeRow | undefined): RecordedMenuEntry[] => {
 		const busy = running(), many = problems().length > 0;
 		return [{ title: 'Rerun \'Build\'', ...busy ? {} : { run: rerun } }, { title: 'Stop', ...busy ? { run: stop } : {} }, '-', { title: 'Jump to Source', key: 'F4', ...place(row) ? { run: () => jump() } : {} }, '-', { title: 'Exclude from Compile' }, { title: 'Exclude from Validation' }, '-', ...filters(), '-',
@@ -128,16 +155,19 @@ export function createBuildWindow(host: BuildWorkbench) {
 	};
 	const row = (item: BuildLine, error = false) => gitPart(document, 'div', `rb-bw-line${item.bold ? ' rb-bw-bold' : ''}${error ? ' rb-bw-error' : ''}`, item.text || '​');
 	const drawText = () => {
-		if (!active) return; const { build } = active, data = tree.picked()[0]?.data as { file?: BuildFile; problem?: BuildProblem; failure?: string; log?: boolean } | undefined;
-		const own = data?.failure ?? (data?.problem ? `java: ${data.problem.text}` : data?.file?.problems.filter(problem => options.warnings || problem.severity === 'error').map(problem => `java: ${problem.text}`).join('\n'));
+		if (!active) return; const { build } = active, data = tree.picked()[0]?.data as { file?: BuildFile; problem?: BuildProblem; failure?: string; log?: boolean; step?: BuildStep } | undefined;
+		const said = (problem: BuildProblem) => problem.details ?? `java: ${problem.text}`, saidOf = (file: BuildFile) => file.problems.filter(problem => options.warnings || problem.severity === 'error').map(said).join('\n');
+		// A compiler writes beside the text of its task, so what was found in it follows where it is not there.
+		const step = data?.step, wrote = step ? stepText(build.lines, step.path) : [], left = step ? [...(build.reasons ?? []).filter(reason => reason.step === step.id).map(reason => reason.details), ...build.files.filter(file => file.step === step.id).map(saidOf)].filter(item => item && !wrote.join('\n').includes(firstLine(item))) : [];
+		const own = step ? [...wrote, ...left].join('\n') : data?.failure ?? (data?.problem ? said(data.problem) : data?.file ? saidOf(data.file) : undefined);
 		const key = own === undefined ? `log ${build.id}` : own;
-		if (own !== undefined) { if (key !== shownText) { text.replaceChildren(...own.split('\n').map(item => row({ text: item }, true))); if (data?.log) { const link = gitPart(document, 'button', 'rb-se-link', 'Open Log'); link.type = 'button'; link.addEventListener('click', openLog); text.append(link); } text.scrollTop = 0; } }
+		if (own !== undefined) { if (key !== shownText) { text.replaceChildren(...own.split('\n').map((item, index) => row({ text: item }, !step || index >= wrote.length))); if (data?.log) { const link = gitPart(document, 'button', 'rb-se-link', 'Open Log'); link.type = 'button'; link.addEventListener('click', openLog); text.append(link); } text.scrollTop = 0; } }
 		else { const from = key === shownText ? text.childElementCount : 0; if (!from) text.replaceChildren(); text.append(...build.lines.slice(from).map(item => row(item))); if (options.end) text.scrollTop = text.scrollHeight; }
 		shownText = key;
 	};
 	const draw = () => {
 		if (!active) return; rows = buildRows(active.build, options, Date.now()); const before = active.picked; tree.show(rows);
-		const key = [rows[0], ...rows[0].rows ?? [], ...problems()].some(item => item.key === before) ? before : 'root'; if (tree.picked()[0]?.key !== key) tree.select(key); else drawText(); press();
+		const key = inner(rows).some(item => item.key === before) ? before : 'root'; if (tree.picked()[0]?.key !== key) tree.select(key); else drawText(); press();
 	};
 	const tick = () => { view.clearInterval(clock); clock = 0; if (running()) clock = view.setInterval(() => { if (active?.build.state === 'running' && node.isConnected) { rows = buildRows(active.build, options, Date.now()); tree.show(rows); } }, 1000); };
 	const select = (tab: Tab | undefined) => {
@@ -155,21 +185,26 @@ export function createBuildWindow(host: BuildWorkbench) {
 	};
 	const told = (event: BuildEvent) => {
 		if (event.type === 'start') {
-			const build: Build = { id: event.id, title: event.title, kind: event.kind, state: 'running', started: event.started, ended: event.started, lines: [], files: [], upToDate: false };
+			const build: Build = { id: event.id, title: event.title, kind: event.kind, state: 'running', started: event.started, ended: event.started, lines: [], files: [], upToDate: false, ...event.steps ? { steps: [] } : {} };
 			// A build takes the tab of the last one, unless that is pinned.
 			const free = tabs.find(tab => !tab.pinned); if (free) { free.build = build; free.closed.clear(); free.picked = 'root'; if (free === active) { closed.clear(); shownText = ''; active = undefined; } select(free); } else { const tab: Tab = { build, pinned: false, closed: new Set(), picked: 'root' }; tabs.push(tab); select(tab); }
 			host.used(); host.changed(); tick(); return;
 		}
 		const tab = tabs.find(item => item.build.id === event.id), build = tab?.build;
 		if (event.type === 'write') { if (!build) return; build.lines.push(...event.lines); if (build.lines.length > mostLines) { build.lines.splice(0, build.lines.length - mostLines); shownText = ''; } if (tab === active) drawText(); return; }
+		if (event.type === 'steps') {
+			if (!build) return; const now = build.steps ??= []; for (const step of event.steps) { const at = now.findIndex(item => item.id === step.id); if (at < 0) now.push(step); else now[at] = step; }
+			if (tab === active && node.isConnected) { rows = buildRows(build, options, Date.now()); tree.show(rows); } return;
+		}
 		const over = build ?? { id: event.id, title: '', kind: 'build' as const, started: event.ended, lines: [], upToDate: false, files: [], state: event.state, ended: event.ended };
-		Object.assign(over, { state: event.state, ended: event.ended, files: event.files, failure: event.failure, log: event.log, upToDate: event.upToDate === true });
+		Object.assign(over, { state: event.state, ended: event.ended, files: event.files, steps: event.steps ?? build?.steps, reasons: event.reasons, failure: event.failure, log: event.log, upToDate: event.upToDate === true });
 		const summary = buildSummary(over); if (event.failure) over.lines.push({ text: event.failure }); over.lines.push({ text: `${buildMoment(event.ended)} - ${summary}`, bold: true });
 		const errors = event.files.flatMap(file => file.problems.map((problem, index) => ({ file, problem, key: problemKey(file, index) }))).filter(item => item.problem.severity === 'error'), [first] = errors;
 		if (tab) {
-			// Every file but the first is closed at the start.
-			const shut = event.files.slice(first ? 0 : 1).filter(file => file !== first?.file).map(file => `file\0${file.uri}`); if (tab === active) { closed.clear(); for (const key of shut) closed.add(key); } else tab.closed = new Set(shut);
-			tab.picked = first ? first.key : event.failure ? 'failure' : 'root'; if (tab === active) draw();
+			// Every file but the first is closed at the start, and so is every task without an error.
+			const bad = new Set([...errors.map(item => item.file.step), ...(event.reasons ?? []).map(reason => reason.step)]);
+			const shut = [...event.files.slice(first ? 0 : 1).filter(file => file !== first?.file).map(fileKey), ...(event.steps ?? []).filter(step => !bad.has(step.id)).map(step => `step\0${step.id}`)]; if (tab === active) { closed.clear(); for (const key of shut) closed.add(key); } else tab.closed = new Set(shut);
+			tab.picked = first ? first.key : event.failure ? 'failure' : event.reasons?.length ? reasonKey(0) : 'root'; if (tab === active) draw();
 		}
 		drawTabs(); tick(); host.changed();
 		if (event.notify !== false && event.state !== 'cancelled') host.note(event.state === 'succeeded' ? event.files.length ? 2 : 1 : 3, summary);

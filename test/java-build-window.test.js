@@ -110,6 +110,50 @@ test('what is done for a build elsewhere stands in its text', async t => {
   assert.deepEqual(r.told.filter(event => event.type === 'write').flatMap(event => event.lines.map(line => line.text)), ['Compiling', 'Compiling sea again without annotation processors']);
 });
 
+const compiled = [
+  '> Task :compileJava FAILED', at('src/main/java/shop/Main.java') + ':5: warning: [deprecation] size() in Old has been deprecated', '        String size = Old.size();', '                         ^',
+  at('src/main/java/shop/Main.java') + ':5: error: incompatible types: int cannot be converted to String', '        String size = Old.size();', '                              ^', '1 error', '1 warning', '', '> Task :web:compileJava',
+  at('web/src/main/java/shop/Page.java') + ':4: warning: [deprecation] size() in Old has been deprecated', '    int count = Old.size();', '                   ^', '1 warning', '',
+  'FAILURE: Build completed with 2 failures.', '', '1: Task failed with an exception.', '-----------', '* What went wrong:', "Execution failed for task ':compileJava'.", '> Compilation failed; see the compiler output below.',
+  '  ' + at('src/main/java/shop/Main.java') + ':5: error: incompatible types: int cannot be converted to String', '          String size = Old.size();', '                                ^', '', '* Try:', '> Check your code', '',
+  '2: Task failed with an exception.', '-----------', '* Where:', "Build file '" + at('build.gradle') + "' line: 20", '', '* What went wrong:', "Execution failed for task ':breaks'.", '> The shelf is broken', '', '* Try:', '> Run with --scan', '', 'BUILD FAILED in 5s', ''].join('\n');
+
+test('a build of Gradle tells its tasks as they end, and each problem below its own task', async t => {
+  const r = rig(t), times = new Map([[':compileJava', 751], [':breaks', 18]]);
+  const { state, files } = await r.builds.run({ engine: false, console: true, steps: true, work: async ({ write, gradle }) => {
+    const own = gradle(); own.times = () => times;
+    // The search for the tasks comes before.
+    own.write('> Task :help\n'); own.start();
+    for (const piece of [compiled.slice(0, 900), compiled.slice(900), '> Task :breaks FAILED\n']) { write(piece); own.write(piece); }
+    return 'errors';
+  } });
+  assert.equal(state, 'errors'); assert.equal(r.told[0].steps, true);
+  assert.deepEqual(r.told.filter(event => event.type === 'steps').flatMap(event => event.steps), [{ id: '0:compileJava', path: ':compileJava', state: 'failed' }, { id: '0:web:compileJava', path: ':web:compileJava', state: 'done' }, { id: '0:breaks', path: ':breaks', state: 'failed' }]);
+  assert.deepEqual(r.end().steps, [{ id: '0:compileJava', path: ':compileJava', state: 'failed', time: 751 }, { id: '0:web:compileJava', path: ':web:compileJava', state: 'done' }, { id: '0:breaks', path: ':breaks', state: 'failed', time: 18 }]);
+  // What Gradle 9 repeats below its reason is not told twice, and a reason with a place in a script is a problem there.
+  assert.deepEqual(files.map(file => [file.step, file.name, file.folder.replaceAll('\\', '/'), file.problems.map(item => [item.severity, item.line, item.text.split('\n')[0]])]), [
+    ['0:breaks', 'build.gradle', '', [['error', 20, 'The shelf is broken']]],
+    ['0:compileJava', 'Main.java', 'src/main/java/shop', [['warning', 5, '[deprecation] size() in Old has been deprecated'], ['error', 5, 'incompatible types: int cannot be converted to String']]],
+    ['0:web:compileJava', 'Page.java', 'web/src/main/java/shop', [['warning', 4, '[deprecation] size() in Old has been deprecated']]]]);
+  assert.equal(files[1].problems[1].details.split('\n')[0], at('src/main/java/shop/Main.java') + ':5: error: incompatible types: int cannot be converted to String'); assert.equal('reasons' in r.end(), false);
+});
+
+test('a reason without a place is told of its task, and the tasks of a second project do not mix with those of the first', async t => {
+  const r = rig(t), failure = "FAILURE: Build failed with an exception.\n\n* What went wrong:\nExecution failed for task ':test'.\n> There were failing tests.\n\n* Try:\n> Run with --scan\n\nBUILD FAILED in 1s\n";
+  const { state } = await r.builds.run({ engine: false, console: true, steps: true, work: async ({ gradle }) => { for (const text of ['> Task :test\n', '> Task :test FAILED\n\n' + failure]) { const own = gradle(); own.start(); own.write(text); } return 'errors'; } });
+  assert.equal(state, 'errors'); assert.deepEqual(r.end().steps.map(step => [step.id, step.state]), [['0:test', 'done'], ['1:test', 'failed']]);
+  assert.deepEqual(r.end().reasons, [{ text: 'There were failing tests.', details: "Execution failed for task ':test'.\n> There were failing tests.", step: '1:test' }]);
+  // Errors of the compiler that could not be read are told as Gradle says them.
+  const other = rig(t); await other.builds.run({ engine: false, console: true, steps: true, work: async ({ gradle }) => { const own = gradle(); own.start(); own.write("> Task :compileJava FAILED\nFAILURE: \n* What went wrong:\nExecution failed for task ':compileJava'.\n> Compilation failed; see the compiler error output for details.\n"); return 'errors'; } });
+  assert.deepEqual(other.end().reasons.map(reason => [reason.step, reason.text]), [['0:compileJava', 'Compilation failed; see the compiler error output for details.']]);
+  // A script that cannot be read has no tasks, but a reason with a place.
+  const script = rig(t), heard = []; await script.builds.run({ engine: false, console: true, steps: true, work: async ({ gradle }) => { const own = gradle(); heard.push(own.hasReason()); own.write("> Task :help\nFAILURE: Build failed with an exception.\n\n* Where:\nBuild file '" + at('web/build.gradle') + "' line: 6\n\n* What went wrong:\nA problem occurred evaluating project ':web'.\n> Could not get unknown property 'nothing' for project ':web'.\n\n* Try:\n"); heard.push(own.hasReason()); return 'errors'; } });
+  assert.deepEqual(heard, [false, true]); assert.deepEqual([script.end().steps, script.told.some(event => event.type === 'steps')], [[], false]); assert.deepEqual(script.end().files.map(file => [file.name, file.step, file.problems.map(item => [item.line, item.text])]), [['build.gradle', undefined, [[6, "Could not get unknown property 'nothing' for project ':web'."]]]]);
+  // Beside the engine the window keeps to the files.
+  const both = rig(t); await both.builds.run({ console: true, work: async ({ write, gradle }) => { const own = gradle(); own.start(); own.write(compiled); write(compiled); return 'errors'; } });
+  assert.deepEqual([both.told.some(event => event.type === 'steps'), 'steps' in both.end(), 'steps' in both.told[0], both.end().files.map(file => [file.name, file.problems.length, 'step' in file])], [false, false, false, [['Main.java', 2, false], ['Page.java', 1, false]]]);
+});
+
 test('a warning that only a build tells is told by the build that compiles, and by none that has nothing to do', async t => {
   const r = rig(t, {}, root, { hidden: () => [[{ scheme: 'file', fsPath: at('A.java'), toString: () => 'file:a' }, [{ source: 'Java', severity: 1, code: '103', message: 'old', range: { start: { line: 2, character: 4 } } }]]] });
   const run = more => r.builds.run({ whole: true, work: async () => 'succeeded', ...more }), told = answer => answer.files.flatMap(one => one.problems.map(problem => [problem.severity, problem.text, problem.line]));
