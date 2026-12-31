@@ -119,7 +119,10 @@ const DROPS = {
 };
 const OTHER_DROPS = { exists: OBJECTS, cascade: ['table', 'view'], unnamed: true };
 
-function dropSql(target, names, { qualify = 'auto', ifExists = false, cascade = false } = {}) {
+/** ALTER TABLE of SQLite takes a foreign key out of a table since 3.54.0. Before that it took a check only. `version`: that of the SQLite that comes with this Node.js. */
+const dropsForeignKeys = version => { const [major, minor] = String(version ?? '').split('.').map(Number); return !(major < 3 || major === 3 && minor < 54); };
+
+function dropSql(target, names, { qualify = 'auto', ifExists = false, cascade = false, sqlite = process.versions.sqlite } = {}) {
   const { label } = names, { kind, name } = target, engine = engineOf(names), form = Object.hasOwn(DROPS, engine) ? DROPS[engine] : OTHER_DROPS;
   const before = names.prefix(target, qualify), exists = ifExists && form.exists.includes(kind) ? 'if exists ' : '';
   const others = of => !cascade || !form.cascade.includes(of) ? '' : engine === 'oracle' && of !== 'constraint' ? ' cascade constraints' : ' cascade';
@@ -138,6 +141,7 @@ function dropSql(target, names, { qualify = 'auto', ifExists = false, cascade = 
     case 'column': return alter(table(), (engine === 'firebird' ? `drop ${label(name)}` : `drop column ${label(name)}`) + (engine === 'derby' && !cascade ? ' restrict' : others(kind)));
     case 'key': case 'foreignKey': case 'check': {
       if (form.never?.includes(kind)) throw Error(`${form.name} cannot drop ${said(target)} from a table.`);
+      if (names.family === 'sqlite' && kind === 'foreignKey' && !dropsForeignKeys(sqlite)) throw Error(`SQLite ${sqlite} cannot drop a foreign key from a table. Take it out in Modify Table…, which makes the table again.`);
       if (engine === 'mysql' && kind !== 'check') return alter(table(), kind === 'foreignKey' ? `drop foreign key ${label(name)}` : target.primary ? 'drop primary key' : `drop key ${label(name)}`);
       if (name) return alter(table(), `drop constraint ${label(name)}${others('constraint')}`);
       if (target.primary && form.unnamed) return alter(table(), 'drop primary key');

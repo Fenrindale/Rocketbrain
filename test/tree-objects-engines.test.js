@@ -110,8 +110,15 @@ test('Drop goes from the parts of other tables over the views to the tables, and
 test('SQLite: a check and a foreign key leave the table, and a key is told to stay', () => {
   const db = new DatabaseSync(':memory:'), names = named('sqlite', 'sqlite'), at = more => ({ schema: 'main', table: 'crate', ...more });
   db.exec('create table shelf (id integer primary key); create table crate (id integer primary key, size integer, constraint size_ck check (size > 0), constraint size_uq unique (size), constraint size_fk foreign key (size) references shelf (id))');
-  for (const target of [at({ kind: 'check', name: 'size_ck' }), at({ kind: 'foreignKey', name: 'size_fk' })]) db.exec(dropSql(target, names, { ifExists: true, cascade: true }));
-  assert.doesNotMatch(db.prepare("select sql from sqlite_master where name = 'crate'").get().sql, /_ck|_fk/u);
+  const link = at({ kind: 'foreignKey', name: 'size_fk' }), text = () => db.prepare("select sql from sqlite_master where name = 'crate'").get().sql;
+  db.exec(dropSql(at({ kind: 'check', name: 'size_ck' }), names, { ifExists: true, cascade: true }));
+  assert.doesNotMatch(text(), /_ck/u);
+  // SQLite takes a foreign key out since 3.54. An older one, as the desktop app can have it, is not asked at all: Modify Table makes the table again.
+  const refused = version => ({ message: `SQLite ${version} cannot drop a foreign key from a table. Take it out in Modify Table…, which makes the table again.` }), statement = dropSql(link, names, { sqlite: '3.54.0' });
+  assert.equal(statement, 'alter table main.crate\n    drop constraint size_fk;');
+  assert.throws(() => dropSql(link, names, { sqlite: '3.53.4' }), refused('3.53.4'));
+  if (Number(process.versions.sqlite.split('.')[1]) >= 54) { db.exec(dropSql(link, names)); assert.doesNotMatch(text(), /_fk/u); }
+  else { assert.throws(() => db.exec(statement), /may not be dropped/u); assert.throws(() => dropSql(link, names), refused(process.versions.sqlite)); }
   assert.throws(() => db.exec('alter table crate drop constraint size_uq'), 'SQLite itself');
   assert.throws(() => dropSql(at({ kind: 'key', name: 'size_uq' }), names), { message: 'SQLite cannot drop a key from a table.' });
   db.close();

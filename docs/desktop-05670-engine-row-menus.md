@@ -47,3 +47,4 @@ Database Explorer에서 이 네 엔진의 행을 오른쪽 단추로 누르면 D
 - H2의 뷰와 제약 조건은 이름을 바꿔도 그것을 쓰는 다른 뷰의 원문은 바꾸지 않는다. SQL 파일 안의 이름도 바꾸지 않는다.
 - PostgreSQL의 규칙과 기본값, Oracle의 패키지와 동의어, H2의 상수, 서버의 역할과 사용자는 아직 트리에 없다.
 - HSQLDB, Derby, Firebird, ClickHouse, DuckDB, CockroachDB는 전처럼 SQLite의 메뉴를 쓴다. 원본의 메뉴를 보지 못했다.
+- SQLite의 외래 키는 SQLite 3.54.0부터 Drop으로 지울 수 있다. 그보다 옛 SQLite는 외래 키를 지우는 문장을 받지 않으므로 실행하지 않고 `Modify Table…`에서 빼라고 알린다. 그 창은 표를 다시 만든다. 데스크톱 앱에는 Node.js와 함께 온 SQLite가 들어 있으며, 0.438.0에서 읽은 버전은 3.53.4였다.
