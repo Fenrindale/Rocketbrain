@@ -57,9 +57,11 @@ function createStoredRows({ live, sourceOf, targetOf, children, objectSources, c
   }
   /** The tab with the definition of one row, and the caret on the name there. */
   async function goTo(row) {
-    const source = sourceOf(itemOf(row)), { kind, schema, what } = placeOf(row); if (!what) throw Error('Select one object to go to.');
+    const { kind, schema, what } = placeOf(row); if (!what) throw Error('Select one object to go to.');
     // Two routines can have one name: the number of each keeps their tabs apart.
-    const own = kind === 'routines' ? /^procedure$/iu.test(row.element.type) ? 'procedure' : 'function' : WORDS[kind];
+    return openAt(sourceOf(itemOf(row)), { kind, schema, what, own: kind === 'routines' ? /^procedure$/iu.test(row.element.type) ? 'procedure' : 'function' : WORDS[kind] });
+  }
+  function openAt(source, { kind, schema, what, own }) {
     return objectSources.openSourceDefinition(kind === 'routines' ? routineTab(source, schema, what, own) : tabOf(source, { kind, schema, what, own, read: () => source.ask(async query => {
       const [item] = await found(query, { kind, schema, what }), { text, at } = definitionOf(kind, item, { naming: source.names.naming, heading: true });
       return { text, at, dialect: 'postgresql' };
@@ -76,7 +78,17 @@ function createStoredRows({ live, sourceOf, targetOf, children, objectSources, c
       return { text: one.text, at: one.at, base: one.base, dialect: 'postgresql' };
     } });
   }
-  return { goTo, textOf };
+  /** The same for what Search Everywhere found, which has no row: { id, kind, schema, name, specific, own }. */
+  function namedOf({ id, kind, schema, name, specific, own }) {
+    const item = live()?.find(id); if (!item || !Object.values(KINDS).includes(kind)) throw Error('This data source was removed or changed. Search again.');
+    return { source: sourceOf(item), place: { kind, schema, what: { name, specific }, own: kind === 'routines' ? own : WORDS[kind] } };
+  }
+  async function openNamed(target) { const { source, place } = namedOf(target); return openAt(source, place); }
+  async function textNamed(target) {
+    const { source, place } = namedOf(target);
+    return source.ask(async query => { const [item] = await found(query, place); return definitionOf(place.kind, item, { naming: source.names.naming, heading: true }).text; });
+  }
+  return { goTo, textOf, openNamed, textNamed };
 }
 
 module.exports = { createStoredRows, isStored };

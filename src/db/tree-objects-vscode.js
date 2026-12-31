@@ -969,7 +969,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   // Not commands: the data sources, for the other windows that work on them, and the Export Data window of a grid.
   return Object.defineProperties(actions, { places: { value: places }, dumpOf: { value: dumpOf }, definitionText: { value: row => ddlOf(row) },
     // What src/db/name-rows-vscode.js needs for the rows that the driver only names.
-    stored: { value: { goTo: stored.goTo, textOf: storedText, copy, toConsole: async (row, text) => newConsole(liveSource(live().ofNode(row), 'jdbc'), text) } },
+    stored: { value: { goTo: stored.goTo, openNamed: stored.openNamed, textNamed: stored.textNamed, textOf: storedText, copy, toConsole: async (row, text) => newConsole(liveSource(live().ofNode(row), 'jdbc'), text) } },
     // The console of Generate DDL to Query Console for a row that has no place in a schema (db/server-objects-vscode.js).
     openConsole: { value: (id, text) => newConsole(places.ofId(id), text) },
     // The same by name, for a word of a console: { kind, schema, name, table } as Find Usages names it.

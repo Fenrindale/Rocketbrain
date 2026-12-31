@@ -22,6 +22,8 @@ export type SeTab = 'all' | 'classes' | 'files' | 'symbols' | 'actions' | 'text'
 export interface SeFound {
 	id: string; type: string; label: string; description: string; preview: string; external: boolean;
 	folder?: string; module?: string; container?: string; line?: number; kind?: string; source?: string;
+	/** The letters of the name that were found, where they are not the text of the field: [from, to] each. */
+	marks?: readonly (readonly [number, number])[];
 	/** Where the row stands in its file: the preview shows it, marked when mark is true. */
 	place?: SePlace;
 }
@@ -34,6 +36,8 @@ const searchPreviewKey = 'rocketbrain.workbench.searchEverywhere.preview';
 const searchObjectKindsKey = 'rocketbrain.workbench.searchEverywhere.objectKinds';
 // waiting: the Java server is still starting or indexing, and classes and symbols may come later.
 interface SeAnswer { revision: number; stale?: boolean; recent?: boolean; waiting?: boolean; partial?: boolean; items: SeFound[] }
+/** The data sources for the scope of the Database tab. context: that of the editor in front. */
+export interface SeSources { sources: readonly { id: string; name: string; engine: string; label: string; isConnected?: boolean }[]; context?: string }
 interface SeConfigurations { sessionId: string; rows: { id: string; label: string; kind: string }[] }
 /** A row of the main menu as it stands: a menu, or a command and what it needs to run. */
 export interface SeMenuItem { title?: unknown; submenu?: unknown; when?: SeCondition; group?: string; order?: number; command?: { id: string; title?: unknown; precondition?: SeCondition } }
@@ -87,7 +91,7 @@ const searchCommands: Record<'java' | 'database', readonly (readonly [string, st
 };
 // The kinds of objects the database search of Rocketbrain gives for a /db command; the other /db commands have no kind here.
 const searchDatabaseKinds: Record<string, readonly string[] | undefined> = { db: [], 'db.columns': ['column'], 'db.constraints': ['constraint'], 'db.data-sources': ['data-source'], 'db.indices': ['index'],
-	'db.namespaces': ['schema'], 'db.scripting': ['procedure', 'function', 'package', 'package-body'], 'db.tables': ['table', 'view'] };
+	'db.namespaces': ['schema'], 'db.scripting': ['procedure', 'function', 'package', 'package-body'], 'db.tables': ['table', 'view'], 'db.types': ['type'] };
 const searchTabs: Record<'java' | 'database', readonly (readonly [SeTab, string])[]> = {
 	java: [['all', 'All'], ['classes', 'Classes'], ['files', 'Files'], ['symbols', 'Symbols'], ['actions', 'Actions'], ['text', 'Text']],
 	database: [['all', 'All'], ['database', 'Database'], ['files', 'Files'], ['symbols', 'Code'], ['actions', 'Actions'], ['text', 'Text']],
@@ -101,7 +105,7 @@ const searchSymbolKinds: readonly (readonly [string, string])[] = [['class', 'Cl
 // Rocketbrain each row stands for. A row without kinds keeps its mark and cannot change.
 const searchObjectKinds: readonly (readonly [string, string, boolean, readonly string[]])[] = [['data-sources', 'Data Sources', true, ['data-source']],
 	['schemas', 'Databases, Schemas…', true, ['schema']], ['tables', 'Tables, Views…', true, ['table', 'view']],
-	['routines', 'Routines, Packages…', true, ['procedure', 'function', 'package', 'package-body']], ['types', 'Types', true, []], ['synonyms', 'Synonyms', true, []],
+	['routines', 'Routines, Packages…', true, ['procedure', 'function', 'package', 'package-body']], ['types', 'Types', true, ['type']], ['synonyms', 'Synonyms', true, []],
 	['roles', 'User, Roles…', false, []], ['columns', 'Columns', false, ['column']], ['indexes', 'Indexes', false, ['index']], ['constraints', 'Constraints', false, ['constraint']],
 	['servers', 'Servers', false, []], ['other', 'Other objects', false, ['trigger', 'event', 'sequence']]];
 /** The rows of the Filter that are ticked when the window opens: those saved, or those DataGrip ticks at first. */
@@ -271,6 +275,8 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 
 	let tab: SeTab = tabs.some(([id]) => id === options.tab) ? options.tab! : options.tab === 'symbols' ? 'symbols' : 'all';
 	let rows: SeRow[] = [], chosen = 0, revision = 0, timer: number | undefined, closed = false, opening = false, lastShift = 0, message = '', isPartial = false;
+	// source: 'all', 'connected', 'context' or the id of a data source. without: the kinds of databases that are not ticked.
+	let source = 'all', without = new Set<string>(), found: SeSources | undefined;
 	let everywhere = false, disabledActions = false, mask = '', popup: HTMLElement | undefined, searched = false;
 	// Preview stays as it was left, in every tab that has it.
 	let previewOn = host.storage?.getItem(searchPreviewKey) === 'true', preview: SePreview | undefined, previewAsked = false;
@@ -326,6 +332,35 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		const button = searchPart(document, 'button', 'rb-se-tool'); button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); button.append(seIcon(document, icon));
 		if (run) button.addEventListener('click', run); else button.disabled = true; return button;
 	};
+	// The data sources that the Database tab looks into. The originals begin with all of them each time the window opens.
+	const drawSourceScope = () => {
+		const names: Record<string, string> = { context: 'Context Data Sources', connected: 'Connected Data Sources', all: 'All Data Sources' };
+		const button = searchPart(document, 'button', 'rb-se-scope'), one = found?.sources.find(item => item.id === source); button.type = 'button'; button.setAttribute('aria-haspopup', 'listbox');
+		button.append(seIcon(document, 'database', source === 'connected' ? 'rb-se-connected' : ''), searchPart(document, 'span', '', names[source] ?? one?.name ?? names.all), seIcon(document, 'chevron-down', 'rb-se-small')); button.classList.toggle('rb-se-scope-on', source !== 'all');
+		button.addEventListener('click', () => void askSources().then(() => { if (!closed && tab === 'database') openPopup(button, target => {
+			target.classList.add('rb-se-sources'); target.setAttribute('role', 'listbox'); target.setAttribute('aria-label', 'Data sources to search');
+			const lines = [...['context', 'connected', 'all'].map(id => [id, names[id], false] as const), ...(found?.sources ?? []).map(item => [item.id, item.name, true] as const)].map(([id, label, own]) => {
+				const line = searchPart(document, 'button', `rb-se-popup-row${own ? ' rb-se-popup-own' : ''}`); line.type = 'button'; line.setAttribute('role', 'option'); line.setAttribute('aria-selected', String(id === source)); line.classList.toggle('rb-se-popup-chosen', id === source);
+				line.append(seIcon(document, 'database', id === 'connected' ? 'rb-se-connected' : ''), searchPart(document, 'span', '', label));
+				line.addEventListener('click', () => { source = id; closePopup(); drawHead(); search(true); field.focus(); }); target.append(line); return line;
+			});
+			target.addEventListener('keydown', event => {
+				const at = lines.indexOf(document.activeElement as HTMLButtonElement), to = event.key === 'ArrowDown' ? at + 1 : event.key === 'ArrowUp' ? at - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? lines.length - 1 : undefined;
+				if (to === undefined) return; event.preventDefault(); event.stopPropagation(); lines[(to + lines.length) % lines.length].focus();
+			});
+			view.setTimeout(() => lines.find(line => line.classList.contains('rb-se-popup-chosen'))?.focus(), 0);
+		}); }));
+		return button;
+	};
+	const askSources = async () => { try { found = await host.run<SeSources | undefined>('rocketbrain.db.searchSources'); } catch { /* The three names stay. */ } };
+	// The kinds of databases among the sources, all of them at first.
+	const enginesButton = () => {
+		const button = toolButton('server-environment', 'Data Source Types', () => void askSources().then(() => { if (closed || tab !== 'database') return; const engines = new Map((found?.sources ?? []).map(item => [item.label, item.label] as const));
+			const on = new Set([...engines.keys()].filter(engine => !without.has(engine)));
+			openPopup(button, target => { if (!engines.size) { target.append(searchPart(document, 'div', 'rb-se-popup-empty', 'No data sources')); return; }
+				checkList(target, [...engines].sort((a, b) => a[1].localeCompare(b[1])), on, () => { without = new Set([...engines.keys()].filter(engine => !on.has(engine))); button.classList.toggle('rb-se-tool-on', without.size > 0); search(true); }); }); }));
+		button.classList.toggle('rb-se-tool-on', without.size > 0); return button;
+	};
 	const scopeLink = () => {
 		const button = searchPart(document, 'button', 'rb-se-scope'); button.type = 'button'; button.append(searchPart(document, 'span', '', everywhere ? 'All Places' : 'Project Files'), seIcon(document, 'chevron-down', 'rb-se-small'));
 		button.addEventListener('click', () => openPopup(button, target => {
@@ -370,8 +405,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 			types.value = mask; types.addEventListener('change', () => { mask = types.value; search(true); });
 			tools.append(scopeLink(), types, preview, findButton(true));
 		} else if (tab === 'database') {
-			const scope = searchPart(document, 'button', 'rb-se-scope'); scope.type = 'button'; scope.disabled = true; scope.append(seIcon(document, 'database'), searchPart(document, 'span', '', 'All Data Sources'), seIcon(document, 'chevron-down', 'rb-se-small'));
-			tools.append(scope, preview, filterButton(searchObjectKinds.map(([id, label, on, kinds]) => [id, label, !kinds.length, on] as const), objectKinds,
+			tools.append(drawSourceScope(), preview, enginesButton(), filterButton(searchObjectKinds.map(([id, label, on, kinds]) => [id, label, !kinds.length, on] as const), objectKinds,
 				() => { try { host.storage?.setItem(searchObjectKindsKey, JSON.stringify([...objectKinds])); } catch { /* They stay for this window only. */ } }), findButton(false));
 		} else tools.append(scopeLink(), preview, tab === 'files' ? filterButton(searchFileTypes, fileTypes) : filterButton(searchSymbolKinds, symbolKinds), findButton(true));
 		hint.hidden = tab !== 'all' && tab !== 'database';
@@ -384,8 +418,9 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 	const turn = (id: SeTab) => { if (tab === id) return; tab = id; closePopup(); drawHead(); search(true); };
 
 	// ---- The rows
-	const marked = (text: string, query: string) => {
+	const marked = (text: string, query: string, marks?: readonly (readonly [number, number])[]) => {
 		const span = searchPart(document, 'span', 'rb-se-name'), word = query.trim().toLocaleLowerCase(), at = word ? text.toLocaleLowerCase().indexOf(word) : -1;
+		if (marks?.length) { let from = 0; for (const [start, end] of marks) { if (start > from) span.append(searchPart(document, 'span', '', text.slice(from, start))); span.append(searchPart(document, 'span', 'rb-se-hit', text.slice(start, end))); from = end; } if (from < text.length) span.append(searchPart(document, 'span', '', text.slice(from))); return span; }
 		if (at < 0) span.textContent = text;
 		else span.append(searchPart(document, 'span', '', text.slice(0, at)), searchPart(document, 'span', 'rb-se-hit', text.slice(at, at + word.length)), searchPart(document, 'span', '', text.slice(at + word.length)));
 		return span;
@@ -401,7 +436,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		const blank = () => line.append(searchPart(document, 'span', 'rb-se-icon'));
 		const right = (text: string) => line.append(searchPart(document, 'span', 'rb-se-right', text));
 		if (row.kind === 'found') {
-			const parts = searchFoundParts(row.item); icon(parts.icon); line.append(marked(parts.label, query.startsWith('/') ? searchSlash(query).rest : query));
+			const parts = searchFoundParts(row.item); icon(parts.icon); line.append(marked(parts.label, query.startsWith('/') ? searchSlash(query).rest : query, row.item.marks));
 			if (parts.after) line.append(searchPart(document, 'span', 'rb-se-after', parts.after));
 			if (parts.right) { right(parts.right); if (parts.module) line.append(seIcon(document, 'folder', 'rb-se-module')); }
 			line.classList.toggle('rb-se-external', row.item.external);
@@ -465,7 +500,8 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		if (!as) return [];
 		await host.ready('rocketbrain.searchEverywhere'); if (closed || now !== revision) return [];
 		const answer = await host.run<SeAnswer>('rocketbrain.searchEverywhere.collect', { sessionId, revision: now, query, tab: as, scope: everywhere ? 'all' : 'project',
-			fileTypes: tab === 'text' && mask ? [mask] : [...fileTypes], symbolKinds: [...symbolKinds], textOptions: { ...textOptions }, ...as === 'database' ? { databaseKinds: searchKindsOf(objectKinds) } : {}, ...more });
+			fileTypes: tab === 'text' && mask ? [mask] : [...fileTypes], symbolKinds: [...symbolKinds], textOptions: { ...textOptions }, ...as === 'database' || as === 'all' && mode === 'database' ? { databaseKinds: searchKindsOf(objectKinds) } : {},
+			...as === 'database' ? { databaseSource: source, databaseWithout: [...without] } : {}, ...more });
 		if (answer?.waiting === true && now === revision) waiting = now;
 		if (now === revision) isPartial = answer?.partial === true;
 		return closed || now !== revision || answer?.stale || !Array.isArray(answer?.items) ? [] : answer.items;
@@ -481,7 +517,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		// The endpoints of the project; without a word all of them.
 		if (complete && name === 'url' && mode === 'java') return (await collect(rest, now, {}, 'endpoints')).map(item => ({ kind: 'found', item }));
 		if (complete && mode === 'database' && searchDatabaseKinds[name] !== undefined) {
-			if (rest.length < 2) return [];
+			if (!rest) return [];
 			const kinds = searchDatabaseKinds[name]!;
 			return (await collect(rest, now, { databaseKinds: kinds.length ? kinds : searchObjectKinds.flatMap(([, , , own]) => own) }, 'database')).map(item => ({ kind: 'found', item }));
 		}

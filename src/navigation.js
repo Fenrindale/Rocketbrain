@@ -8,6 +8,7 @@ const { createTextMatcher, textSearchOptions } = require('./navigation-text-sear
 const { ignoredPatterns, excludeGlob } = require('./ignored-files');
 const { keepFiles } = require('./kept-project-files');
 const { sqlFilesOf } = require('./inspections/sql-files');
+const { nameMatcher, byRank } = require('./db/name-match');
 
 const HISTORY_KEY = 'rocketbrain.recentFiles';
 const MAX_RECENT_FILES = 30;
@@ -26,11 +27,13 @@ const MAX_TEXT_BYTES = 16 * 1024 * 1024;
 // The folders a search for files always skips, then Editor | File Types | Ignored Files and Folders (ignored-files.js).
 const EXCLUDED = ['node_modules', '.git'], EXCLUDED_BASE = EXCLUDED.map(name => `**/${name}/**`);
 const DATABASE_KINDS = new Set(['data-source', 'schema', 'table', 'view', 'procedure', 'function', 'trigger',
-  'event', 'sequence', 'package', 'package-body', 'column', 'index', 'constraint']);
+  'event', 'sequence', 'package', 'package-body', 'type', 'column', 'index', 'constraint']);
 const DATABASE_KIND_COMMANDS = Object.freeze({ databases: 'schema', schemas: 'schema', tables: 'table',
   views: 'view', procedures: 'procedure', functions: 'function', triggers: 'trigger', events: 'event',
   sequences: 'sequence', packages: 'package', 'package-bodies': 'package-body', columns: 'column',
   indexes: 'index', constraints: 'constraint' });
+// What the names that are kept of MySQL and MariaDB do not hold: the server is asked for these.
+const SERVER_KINDS = ['event', 'sequence', 'package', 'package-body'];
 
 function databaseKindCommand(value) {
   const match = /^\/([a-z][a-z-]*)(?:[ \t]+(.+))?$/i.exec(value);
@@ -41,7 +44,7 @@ function databaseKindCommand(value) {
 
 const searchHint = 'Search files, symbols, actions, settings and Git · # symbols · > actions · @ settings · % Git · $ database';
 
-function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase = () => false, liveSourceName = () => undefined,
+function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase = () => false, liveSourceName = () => undefined, keepsMysqlNames = false, isSourceSearched = () => true,
   getMode = () => undefined, desktop = false, declarationCommandRegistered = false, allTextTime = ALL_TEXT_TIME } = {}) {
   let disposed = false;
   let recentFiles = readHistory(context.workspaceState.get(HISTORY_KEY, []));
@@ -282,25 +285,31 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       async function databaseItems() {
         // The explicit `$` route predates desktop modes and also serves VSIX callers.
         // All-tab callers are separately limited to DataGrip below.
-        if (term.length < 2 || term.length > 128 || !vscode.workspace.isTrusted) return [];
+        // One letter finds the names that begin with it.
+        if (term.length < (keepsMysqlNames ? 1 : 2) || term.length > 128 || !vscode.workspace.isTrusted) return [];
         const saved = await savedDatabaseItems();
         if (token?.isCancellationRequested) return [];
-        if (!databaseSearch || !hasLiveDatabase()) return firstDatabaseMatches(saved, term);
+        if (!databaseSearch || !hasLiveDatabase() || !asksServer()) return firstDatabaseMatches(saved, term);
         // A live search that fails says so only when the saved files found nothing.
         const live = await liveDatabaseItems().catch(error => { if (!saved.length) throw error; return []; });
-        return firstDatabaseMatches([...saved, ...live], term);
+        if (!keepsMysqlNames) return firstDatabaseMatches([...saved, ...live], term);
+        const match = nameMatcher(term);
+        return firstDatabaseMatches(byRank([...saved, ...live.filter(item => SERVER_KINDS.includes(item.objectKind)).map(item => ({ ...item, ...match(item.label, [item.objectSchema]) }))]), term);
       }
-      // Saved SQLite files and JDBC catalogs. A selected MySQL schema excludes other sources.
+      const asksServer = () => !keepsMysqlNames || term.length > 1 && Boolean(filters.databaseKinds && SERVER_KINDS.some(kind => filters.databaseKinds.has(kind))) && isSourceSearched(filters.databaseSource, filters.databaseWithout);
+      // The names of the data sources. A selected MySQL schema excludes other sources.
       async function savedDatabaseItems() {
         if (databaseKindCommand(term) || filters.databaseSchemas) return [];
         const kinds = filters.databaseKinds ? [...filters.databaseKinds] : undefined;
         // Without the database part of the extension there are no saved files to search.
-        const found = await (async () => vscode.commands.executeCommand('rocketbrain.db.searchSavedObjects', { term, ...kinds ? { kinds } : {} }))().catch(() => []);
+        const found = await (async () => vscode.commands.executeCommand('rocketbrain.db.searchSavedObjects', { term, ...kinds ? { kinds } : {}, ...keepsMysqlNames ? { withMysql: true } : {},
+          ...filters.databaseSource ? { scope: filters.databaseSource } : {}, ...filters.databaseWithout ? { without: filters.databaseWithout } : {} }))().catch(() => []);
         return (Array.isArray(found) ? found : []).filter(object => object && typeof object.name === 'string').map(object => ({ type: 'database', label: object.name,
           description: [object.kind, object.schema, object.source].filter(Boolean).join(' · '), objectKind: object.kind, objectSchema: object.schema,
-          objectSource: object.source, previewUri: typeof object.preview === 'string' ? object.preview : undefined,
+          objectSource: object.source, previewUri: typeof object.preview === 'string' ? object.preview : undefined, rank: object.rank, marks: object.marks,
           // A data source or schema opens the console of the data source, a trigger its source, a column or an index the data of its table, as DataGrip did.
           open: () => object.target?.jdbc === true ? vscode.commands.executeCommand('rocketbrain.db.openJdbcSearchResult', object.target)
+            : object.target?.mysql === true || object.target?.ddl === true ? vscode.commands.executeCommand('rocketbrain.db.openNamedSearchResult', object.target)
             : ['data-source', 'schema'].includes(object.kind) ? vscode.commands.executeCommand('rocketbrain.db.files.openDefaultConsole', { profileId: object.target?.profileId })
             : object.kind === 'trigger' ? vscode.commands.executeCommand('rocketbrain.sqlite.openSavedDefinition', { profileId: object.target?.profileId, revision: object.target?.revision,
               name: object.target?.trigger, kind: 'trigger', table: object.target?.object?.name })
@@ -412,7 +421,10 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     const filterSymbols = Array.isArray(request?.symbolKinds);
     const acceptedSymbolKinds = new Set(filterSymbols ? request.symbolKinds.filter(type =>
       ['class', 'method', 'field', 'other'].includes(type)) : []);
-    const filterDatabase = tab === 'database' && Array.isArray(request?.databaseKinds);
+    const isDatabaseTab = tab === 'database' || tab === 'all', filterDatabase = isDatabaseTab && Array.isArray(request?.databaseKinds);
+    // Which data sources: 'all', 'connected', 'context' (that of the editor in front) or the id of one, and the kinds of databases that are left out.
+    const databaseSource = isDatabaseTab && typeof request?.databaseSource === 'string' && request.databaseSource.length <= 200 && request.databaseSource !== 'all' ? request.databaseSource : undefined;
+    const databaseWithout = isDatabaseTab && Array.isArray(request?.databaseWithout) ? request.databaseWithout.filter(engine => typeof engine === 'string').slice(0, 40) : [];
     const acceptedDatabaseKinds = new Set(filterDatabase ? request.databaseKinds.filter(type =>
       DATABASE_KINDS.has(type)) : []);
     const hasSchemaScope = tab === 'database' && request?.databaseSchemas !== undefined;
@@ -426,7 +438,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     const filters = { scope, textOptions,
       fileTypes: filterFiles ? acceptedFileTypes : undefined,
       symbolKinds: filterSymbols ? acceptedSymbolKinds : undefined,
-      databaseKinds: filterDatabase ? acceptedDatabaseKinds : undefined,
+      databaseKinds: filterDatabase ? acceptedDatabaseKinds : undefined, databaseSource, databaseWithout: databaseWithout.length ? databaseWithout : undefined,
       requireAllDatabaseSchemas: tab === 'database', databaseSchemas, databaseScopeRevision };
     const session = popupSession(sessionId);
     if (revision <= session.revision) return { revision, stale: true, items: [] };
@@ -513,7 +525,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     // A saved object shows its definition; that of a table or view is marked whole, as DataGrip did (docs/desktop-04620-search-everywhere-definition.md).
     if (item.type === 'database' && item.previewUri) parts.place = { uri: item.previewUri, line: 1, column: 1, endLine: Number.MAX_SAFE_INTEGER, endColumn: Number.MAX_SAFE_INTEGER,
       mark: ['table', 'view'].includes(item.objectKind), whole: true };
-    if (item.type === 'database') { parts.kind = item.objectKind; if (item.objectContainer ?? item.objectSchema) parts.container = item.objectContainer ?? item.objectSchema; if (item.objectSource) parts.source = item.objectSource; }
+    if (item.type === 'database') { parts.kind = item.objectKind; if (item.objectContainer ?? item.objectSchema) parts.container = item.objectContainer ?? item.objectSchema; if (item.objectSource) parts.source = item.objectSource; if (item.marks?.length) parts.marks = item.marks; }
     return parts;
   }
 

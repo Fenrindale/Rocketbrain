@@ -3,7 +3,7 @@
 const fs = require('node:fs/promises'), path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { createTreeRows } = require('./source-tree');
-const { readDdl } = require('./ddl-files');
+const { readDdl, statementText } = require('./ddl-files');
 const { SQL_DIALECTS } = require('./sql-dialect-mappings');
 const { catalogObjectAt } = require('./sql-catalog-object');
 const { liveCompletions, subjectAt } = require('./live/console-completion');
@@ -131,6 +131,8 @@ function createDdlTree(vscode, { store, options, read = readSource }) {
     outline, again,
     /** What was read of a source, or nothing while it has not been. */
     read: source => kept.get(source.id)?.found,
+    /** The statement at a place that an outline names, or nothing where the source was not read. */
+    textAt(source, { file, offset }) { const own = texts.get(source.id)?.texts?.get(file); return own && statementText(own.text, offset, readsAs(source.dialect)); },
     /** Whether files of a source are in a folder. One that is being read just now may have some. */
     holds(id, folder) { const reading = kept.get(id); return Boolean(reading) && (!reading.found || foldersOf(reading.found).has(plain(folder))); },
     /** Looks at the files again when a source is asked for the next time, and reads those that are not as they were. */

@@ -304,4 +304,10 @@ function readDdl(files, { dialect } = {}) {
   return { schemas: outline.filter(schema => schema.objects.length || schema.name !== start) };
 }
 
-module.exports = { readDdl };
+/** The statement around a place of a file, as it is written there. */
+function statementText(text, offset, dialect) {
+  const own = statementsOf(text, dialect).find(tokens => tokens[0].start <= offset && offset < tokens.at(-1).end);
+  return own && `${text.slice(own[0].start, own.at(-1).end)};`;
+}
+
+module.exports = { readDdl, statementText };

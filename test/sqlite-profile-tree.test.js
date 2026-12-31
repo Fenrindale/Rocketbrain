@@ -151,14 +151,14 @@ test('Search Everywhere finds the schemas, tables, views and columns of the save
     throw Error('unable to open database file');
   } });
   assert.deepEqual(await source.search('CRA'), [
-    { name: 'crate', kind: 'table', schema: 'main', source: 'first.sqlite', target: { profileId: 'first', revision: 'r1', object: { name: 'crate', kind: 'table' } } },
-    { name: 'crate_view', kind: 'view', schema: 'main', source: 'first.sqlite', target: { profileId: 'first', revision: 'r1', object: { name: 'crate_view', kind: 'view' } } }]);
+    { name: 'crate', kind: 'table', schema: 'main', source: 'first.sqlite', rank: 1, marks: [[0, 3]], target: { profileId: 'first', revision: 'r1', object: { name: 'crate', kind: 'table' } } },
+    { name: 'crate_view', kind: 'view', schema: 'main', source: 'first.sqlite', rank: 1, marks: [[0, 3]], target: { profileId: 'first', revision: 'r1', object: { name: 'crate_view', kind: 'view' } } }]);
   // The kinds asked, and nothing for an empty text or a system table; the file that cannot be read is left out.
   assert.deepEqual((await source.search('cra', ['view'])).map(found => found.name), ['crate_view']);
   assert.deepEqual([await source.search('  '), await source.search('sequence')], [[], []]);
   // A schema stands in its data source, a column in its schema and table.
-  assert.deepEqual(await source.search('mai', ['schema']), [{ name: 'main', kind: 'schema', schema: 'first.sqlite', source: 'first.sqlite', target: { profileId: 'first', revision: 'r1', schema: 'main' } }]);
-  assert.deepEqual(await source.search('lab', ['column']), [{ name: 'label', kind: 'column', schema: 'main.crate', source: 'first.sqlite',
+  assert.deepEqual(await source.search('mai', ['schema']), [{ name: 'main', kind: 'schema', schema: 'first.sqlite', source: 'first.sqlite', rank: 1, marks: [[0, 3]], target: { profileId: 'first', revision: 'r1', schema: 'main' } }]);
+  assert.deepEqual(await source.search('lab', ['column']), [{ name: 'label', kind: 'column', schema: 'main.crate', source: 'first.sqlite', rank: 1, marks: [[0, 3]],
     target: { profileId: 'first', revision: 'r1', object: { name: 'crate', kind: 'table' }, column: 'label' } }]);
   const [main] = await source.search('main', ['schema']), [label] = await source.search('label', ['column']);
   assert.deepEqual([await source.definitionText(main.target), await source.definitionText(label.target)], ['-- SQLite stores no definition for it', 'alter table crate\n    add label text;']);

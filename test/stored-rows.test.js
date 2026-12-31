@@ -112,3 +112,10 @@ test('Go to DDL opens the source of a routine and of a view as a text that can b
   await twice.migration.open({ name: 'other', oid: '77' }).catch(() => {}); assert.deepEqual([at.opened.at(-1).key, at.opened.at(-1).object.name], ['jdbc:p:other_77', 'other']);
   at.item.readOnly = true; await at.treeObjects.goToDdl(row); await at.run('goToDdl', at.twice); for (const one of at.opened.slice(-2)) { assert.equal(one.migration, undefined); assert.equal((await one.read()).base, undefined); }
 });
+
+test('Search Everywhere opens the same tab for a name that has no row', async () => {
+  const at = setup(), { stored } = at.treeObjects, named = { id: 'p', kind: 'routines', schema: 'public', name: 'twice', specific: 'twice_21', own: 'function' };
+  await stored.openNamed(named); await at.run('goToDdl', at.other); const [one, two] = at.opened; assert.equal(one.key, two.key); assert.deepEqual(one.object, { schema: 'public', name: 'twice', kind: 'function' });
+  assert.match(await stored.textNamed(named), /create function twice\(n text\) returns integer\n/u); await stored.openNamed({ id: 'p', kind: 'types', schema: 'public', name: 'colour', own: 'type' }); assert.match((await at.opened[2].read()).text, /\ncreate type colour as enum/u);
+  await assert.rejects(stored.openNamed({ ...named, kind: 'tables' }), /removed or changed/); assert.equal(at.left(), 0);
+});

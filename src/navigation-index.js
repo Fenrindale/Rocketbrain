@@ -127,7 +127,9 @@ function rankItems(items, query) {
     const name = item.label.toLowerCase();
     const detail = [item.description, item.searchText, item.hash].filter(Boolean).join(' ').toLowerCase();
     let score;
-    if (!term || name === term) score = 0;
+    // The names of a database were compared before (src/db/name-match.js): `sn` finds shelf_name.
+    if (term && Number.isInteger(item.rank)) score = [0, 10 + name.length / 10000, 15, 20, 25][item.rank] ?? 25;
+    else if (!term || name === term) score = 0;
     else if (name.startsWith(term)) score = 10 + name.length / 10000;
     else if (name.includes(term)) score = 20 + name.indexOf(term) / 100;
     else if (detail.includes(term)) score = 30 + detail.indexOf(term) / 1000;
@@ -153,14 +155,15 @@ function rankItems(items, query) {
 // data sources. An exact name at the end of a large catalog must still be reachable.
 function firstDatabaseMatches(items, query) {
   if (items.length <= MAX_RESULTS) return items;
-  const word = query.trim().toLowerCase(), exact = [], prefix = [], other = [];
+  const word = query.trim().toLowerCase(), groups = [[], [], [], [], []];
   for (const item of items) {
     const name = (item.label ?? item.name).toLowerCase();
-    const group = name === word ? exact : name.startsWith(word) ? prefix : other;
+    // The rank of src/db/name-match.js, where the item has one.
+    const group = groups[Number.isInteger(item.rank) ? Math.min(item.rank, 4) : name === word ? 0 : name.startsWith(word) ? 1 : 3];
     if (group.length < MAX_RESULTS) group.push(item);
-    if (exact.length === MAX_RESULTS) break;
+    if (groups[0].length === MAX_RESULTS) break;
   }
-  return [...exact, ...prefix, ...other].slice(0, MAX_RESULTS);
+  return groups.flat().slice(0, MAX_RESULTS);
 }
 
 module.exports = { settingsIndex, actionsIndex, gitIndex, gitSummary, rankItems, firstDatabaseMatches, MAX_RESULTS };

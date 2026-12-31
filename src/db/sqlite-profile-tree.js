@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const { createTreeRows } = require('./source-tree');
 const { createSqliteSource } = require('./live/sqlite-source');
 const { sourceDocumentation } = require('./source-documentation');
+const { nameMatcher } = require('./name-match');
 const { sqliteName } = require('./live/sqlite-definition');
 const { sqliteTarget } = require('./kept-outline');
 
@@ -211,33 +212,31 @@ function createSqliteProfileTree(vscode, { adapter, options, contents, changed, 
     /** The schemas, tables, views and columns of the saved files whose names hold the term, for Search Everywhere
      *  (docs/desktop-04610-search-everywhere-sqlite.md, docs/desktop-04620-search-everywhere-definition.md). The kinds are those asked;
      *  a file that cannot be read contributes only its last known names. A schema stands in the data source, a column in its schema and table. */
-    async search(term, kinds = ['table', 'view']) {
-      const word = String(term ?? '').trim().toLowerCase(), wanted = new Set(kinds), found = [];
-      if (!vscode.workspace.isTrusted || !word || !['schema', 'table', 'view', 'column', 'index', 'constraint', 'trigger'].some(kind => wanted.has(kind))) return found;
-      const holds = name => String(name).toLowerCase().includes(word);
+    async search(term, kinds = ['table', 'view'], isWanted = () => true) {
+      const match = nameMatcher(term), wanted = new Set(kinds), found = [];
+      if (!vscode.workspace.isTrusted || !String(term ?? '').trim() || !['schema', 'table', 'view', 'column', 'index', 'constraint', 'trigger'].some(kind => wanted.has(kind))) return found;
       for (const row of adapter.list()) {
         if (!vscode.workspace.isTrusted) return [];
+        if (!isWanted(row.id)) continue;
+        const add = (name, places, item) => { const hit = match(String(name), places); if (hit) found.push({ name, source: row.profile.name, ...hit, ...item }); };
         let read;
         try { read = await outline(row); } catch { continue; }
         for (const schema of read.schemas ?? []) {
-          if (wanted.has('schema') && holds(schema.name)) found.push({ name: schema.name, kind: 'schema', schema: row.profile.name, source: row.profile.name,
-            target: { profileId: row.id, revision: row.revision, schema: schema.name } });
+          if (wanted.has('schema')) add(schema.name, [], { kind: 'schema', schema: row.profile.name, target: { profileId: row.id, revision: row.revision, schema: schema.name } });
           for (const object of schema.objects ?? []) {
             if (object.system) continue;
             const kind = object.kind === 'view' ? 'view' : 'table', target = objectRow(row, object).objectTarget;
-            if (wanted.has(kind) && holds(object.name)) found.push({ name: object.name, kind, schema: schema.name, source: row.profile.name, target });
-            const within = `${schema.name}.${object.name}`;
-            if (wanted.has('column')) for (const column of object.columns ?? []) if (holds(column.name))
-              found.push({ name: column.name, kind: 'column', schema: within, source: row.profile.name, target: { ...target, column: column.name } });
+            if (wanted.has(kind)) add(object.name, [schema.name], { kind, schema: schema.name, target });
+            const within = `${schema.name}.${object.name}`, places = [schema.name, object.name];
+            if (wanted.has('column')) for (const column of object.columns ?? []) add(column.name, places, { kind: 'column', schema: within, target: { ...target, column: column.name } });
             // The indexes SQLite makes for keys are found too, as DataGrip finds them.
-            if (wanted.has('index')) for (const index of object.indexes ?? []) if (holds(index.name))
-              found.push({ name: index.name, kind: 'index', schema: within, source: row.profile.name,
+            if (wanted.has('index')) for (const index of object.indexes ?? []) add(index.name, places, { kind: 'index', schema: within,
                 target: { ...target, index: { name: index.name, unique: index.unique === true, columns: index.columns ?? [] } } });
             // Keys, and the foreign keys and checks that have a name; SQLite keeps no text of their own.
-            if (wanted.has('constraint')) for (const part of [...object.keys ?? [], ...object.foreignKeys ?? [], ...object.checks ?? []]) if (part?.name && holds(part.name))
-              found.push({ name: part.name, kind: 'constraint', schema: within, source: row.profile.name, target: { ...target, constraint: part.name } });
-            if (wanted.has('trigger')) for (const trigger of object.triggers ?? []) if (holds(trigger.name))
-              found.push({ name: trigger.name, kind: 'trigger', schema: within, source: row.profile.name, target: { ...target, trigger: trigger.name } });
+            if (wanted.has('constraint')) for (const part of [...object.keys ?? [], ...object.foreignKeys ?? [], ...object.checks ?? []]) if (part?.name)
+              add(part.name, places, { kind: 'constraint', schema: within, target: { ...target, constraint: part.name } });
+            if (wanted.has('trigger')) for (const trigger of object.triggers ?? [])
+              add(trigger.name, places, { kind: 'trigger', schema: within, target: { ...target, trigger: trigger.name } });
           }
         }
       }

@@ -227,22 +227,23 @@ test('DataGrip Search Everywhere has the Database tab with its kinds and the /db
   const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
     'rocketbrain.searchEverywhere.collect': request => { queries.push(request); return { revision: request.revision, items: [
       { id: `${request.revision}:0`, type: 'database', label: 'crate', description: 'table · main', preview: '', external: false, kind: 'table', container: 'main' }] }; },
+    'rocketbrain.db.searchSources': () => ({ sources: [{ id: 'my-1', name: 'Books', engine: 'mysql', label: 'MySQL', isConnected: true }, { id: 'pg-1', name: 'Shop', engine: 'postgresql', label: 'PostgreSQL' }] }),
     'rocketbrain.searchEverywhere.closeSession': () => {}
   } });
   const w = searchWindowParts(workbench);
   await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog'); await w.wait();
   assert.deepEqual(w.all(element => element.className === 'rb-se-tab').map(element => element.textContent), ['All', 'Database', 'Files', 'Code', 'Actions', 'Text']);
   w.tab('Database').click(); await w.wait();
-  assert.equal(w.find(element => element.className === 'rb-se-scope').disabled, true, 'All Data Sources has no behavior yet');
+  assert.equal(w.text(w.find(element => element.className === 'rb-se-scope')), 'All Data Sources');
   assert.equal(w.named('Open in Find Tool Window').disabled, true);
   w.type('cra'); await w.wait();
   assert.equal(queries.at(-1).tab, 'database');
   // The Filter of DataGrip: its rows and first marks; columns, indexes and constraints are left out until they are ticked.
-  assert.deepEqual([...queries.at(-1).databaseKinds], ['data-source', 'schema', 'table', 'view', 'procedure', 'function', 'package', 'package-body']);
+  assert.deepEqual([...queries.at(-1).databaseKinds], ['data-source', 'schema', 'table', 'view', 'procedure', 'function', 'package', 'package-body', 'type']);
   w.named('Filter').click();
   const lines = workbench.root.children.find(element => element.className === 'rb-se-popup').children[0].children;
   assert.deepEqual(lines.map(line => `${line.children[0].disabled ? '-' : ''}${line.children[0].checked ? '[x]' : '[ ]'} ${line.children[1].textContent}`), ['[x] Data Sources',
-    '[x] Databases, Schemas…', '[x] Tables, Views…', '[x] Routines, Packages…', '-[x] Types', '-[x] Synonyms', '-[ ] User, Roles…', '[ ] Columns', '[ ] Indexes', '[ ] Constraints',
+    '[x] Databases, Schemas…', '[x] Tables, Views…', '[x] Routines, Packages…', '[x] Types', '-[x] Synonyms', '-[ ] User, Roles…', '[ ] Columns', '[ ] Indexes', '[ ] Constraints',
     '-[ ] Servers', '[ ] Other objects']);
   const tables = lines.find(line => line.children[1]?.textContent === 'Tables, Views…'), columns = lines.find(line => line.children[1]?.textContent === 'Columns');
   tables.children[0].checked = false; tables.children[0].listeners.get('change')(); await w.wait();
@@ -258,15 +259,27 @@ test('DataGrip Search Everywhere has the Database tab with its kinds and the /db
   w.type('/db.tables cr'); await w.wait();
   assert.equal(queries.at(-1).query, 'cr');
   assert.deepEqual([...queries.at(-1).databaseKinds], ['table', 'view']);
-  // The ticked rows stay when the window opens again, as in DataGrip.
+  // The scope: three names and the data sources. It is another button then, and the search runs again.
+  const popupOf = () => workbench.root.children.find(element => element.className === 'rb-se-popup'), scope = () => w.find(element => element.className === 'rb-se-scope');
+  scope().click(); await w.wait();
+  assert.deepEqual(popupOf().children.map(line => [w.text(line), line.attributes.get('aria-selected'), line.className.includes('rb-se-popup-own')]), [['Context Data Sources', 'false', false], ['Connected Data Sources', 'false', false], ['All Data Sources', 'true', false], ['Books', 'false', true], ['Shop', 'false', true]]);
+  popupOf().children[4].click(); await w.wait();
+  assert.equal(popupOf(), undefined); assert.equal(w.text(scope()), 'Shop'); assert.equal(scope().classList.contains('rb-se-scope-on'), true); assert.equal(queries.at(-1).databaseSource, 'pg-1'); assert.equal(w.field(), workbench.activeElement);
+  // The kinds of databases among them: all are ticked at first.
+  w.named('Data Source Types').click(); await w.wait();
+  const engines = popupOf().children[0].children; assert.deepEqual(engines.map(line => [line.children[1].textContent, line.children[0].checked]), [['MySQL', true], ['PostgreSQL', true]]);
+  engines[0].children[0].checked = false; engines[0].children[0].listeners.get('change')(); await w.wait(); assert.deepEqual([...queries.at(-1).databaseWithout], ['MySQL']);
+  popupOf().listeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  // The ticked rows stay when the window opens again, as in DataGrip. The scope begins with all sources again.
   w.type('cra'); w.key('Escape'); await w.wait();
   assert.equal(w.box(), undefined);
   await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog'); await w.wait();
   w.tab('Database').click(); await w.wait();
-  assert.deepEqual([...queries.at(-1).databaseKinds], ['data-source', 'schema', 'procedure', 'function', 'package', 'package-body', 'column']);
+  assert.deepEqual([...queries.at(-1).databaseKinds], ['data-source', 'schema', 'procedure', 'function', 'package', 'package-body', 'type', 'column']);
+  assert.deepEqual([queries.at(-1).databaseSource, [...queries.at(-1).databaseWithout]], ['all', []]);
   w.named('Filter').click();
   const again = workbench.root.children.find(element => element.className === 'rb-se-popup').children[0].children;
-  assert.deepEqual(again.filter(line => line.children[0]?.checked && !line.children[0].disabled).map(line => line.children[1].textContent), ['Data Sources', 'Databases, Schemas…', 'Routines, Packages…', 'Columns']);
+  assert.deepEqual(again.filter(line => line.children[0]?.checked && !line.children[0].disabled).map(line => line.children[1].textContent), ['Data Sources', 'Databases, Schemas…', 'Routines, Packages…', 'Types', 'Columns']);
 });
 
 test('Search Everywhere Actions tab lists the main menu rows with their keys and menus', async () => {

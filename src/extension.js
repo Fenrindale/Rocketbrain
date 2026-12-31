@@ -265,6 +265,7 @@ async function activate(context) {
     captureFileUsages: (...args) => sqlAnalysis.captureCatalogFileUsages(...args) });
   database.setResultObjectDefinition(objectSources.definition, objectSources.openTableDefinition);
   dbConnections.attachDefinitions?.(objectSources.openSourceDefinition);
+  dbConnections.attachSearchTabs?.({ mysql: { open: objectSources.openTableDefinition, text: objectSources.sourceText } });
   const routineCalls = require('./db/routine-call-vscode').registerRoutineCalls(vscode, { database });
   context.subscriptions.push(routineCalls);
   const schemaCatalog = require('./db/schema-catalog-vscode').registerSchemaCatalog(context, vscode,
@@ -298,6 +299,8 @@ async function activate(context) {
   context.subscriptions.push(sqlGenerator);
   const navigation = registerNavigation(vscode, context, {
     databaseSearch, hasLiveDatabase: () => Boolean(database.liveCatalogSnapshot()), liveSourceName: () => database.activeConnectionProfile?.()?.name,
+    // Of MySQL and MariaDB the names are searched as well; the server is only asked for what is not among them.
+    keepsMysqlNames: desktop && Boolean(database.sources?.records), isSourceSearched: (scope, without) => dbConnections?.sourceSearch?.isSearched(database.activeConnectionProfile?.()?.id, scope, without) !== false,
     getMode: () => workspaceMode, desktop, declarationCommandRegistered: desktop
   });
   if (desktop) context.subscriptions.push(...require('./typed-pairs').registerTypedPairs(vscode));
@@ -471,6 +474,7 @@ async function activate(context) {
   let scriptRuns;
   const treeObjects = desktop && require('./db/tree-objects-vscode').registerTreeObjects(context, vscode, { database, dbConnections, objectSources, renames: () => schemaRename, memory: context.globalState, scripts: () => scriptRuns });
   if (desktop) database.attachRowExport(treeObjects.exportGrid, treeObjects.copyGrid);
+  if (desktop) dbConnections.attachSearchTabs?.({ stored: treeObjects.stored });
   if (desktop) dbConnections.ddlSources?.attachObjects(treeObjects.dumpOf);
   // Full-text Search shows the definitions the sources give, as Database Explorer does.
   if (desktop) context.subscriptions.push(require('./db/full-text-search-vscode').registerFullTextSearch(vscode, { context, database, live: () => dbConnections.liveConsoles, nameOf: sourceNameOf,

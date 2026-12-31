@@ -11,6 +11,7 @@ const { isSourceRow, rowSource } = require('./row-source');
 const { createLiveConsoles } = require('./live/live-consoles');
 const { createJdbcSources } = require('./live/jdbc-source');
 const { createJdbcSearch } = require('./jdbc-search');
+const { createSourceSearch } = require('./source-search');
 const { createJdbcDocumentation } = require('./jdbc-documentation');
 const { watchSourceContents } = require('./contents-focus');
 const { firstDatabaseMatches } = require('../navigation-index');
@@ -462,7 +463,11 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const live=createLiveConsoles({sourceOptions,onStartupError:(id,name,messages)=>database.startupFailed?.(id,name,messages),sqliteTree,execute:(id,...args)=>vscode.commands.executeCommand(id,...args),isTrusted:()=>!closed&&vscode.workspace.isTrusted,database,sources,sqliteAdapter,jdbc,
   onRefreshError:name=>void vscode.window.showWarningMessage(`Could not refresh ${name} after the schema change. Refresh the data source in Database Explorer.`),
   adapters:{sqlserver:sqlServerAdapter,oracle:oracleAdapter,h2:h2Adapter,hsqldb:hsqldbAdapter,derby:derbyAdapter,cockroach:cockroachAdapter,firebird:firebirdAdapter,clickhouse:clickhouseAdapter}});
- const driverSearch=createJdbcSearch({live,jdbc,contents,trusted:()=>!closed&&vscode.workspace.isTrusted,execute:(id,...args)=>vscode.commands.executeCommand(id,...args)});
+ let searchTabs;
+ const driverSearch=createJdbcSearch({live,jdbc,contents,trusted:()=>!closed&&vscode.workspace.isTrusted,execute:(id,...args)=>vscode.commands.executeCommand(id,...args),stored:()=>searchTabs?.stored});
+ // Search Everywhere: the names of all sources (docs/desktop-05750-database-search.md). The editor in front says what Context Data Sources is.
+ const sourceSearch=createSourceSearch({live,database,sqliteTree,driverSearch,trusted:()=>!closed&&vscode.workspace.isTrusted,execute:(id,...args)=>vscode.commands.executeCommand(id,...args),definitions:()=>searchTabs?.mysql,ddl:()=>ddl,
+  contextOf:()=>{const document=vscode.window.activeTextEditor?.document;return document&&(live.ofFile(document.uri)?.id??database.consoleSourceId?.(document));}});
  const {kept}=driverSearch;
  live.jdbcOutline=kept?.read;
  live.jdbcCatalog=driverSearch.catalog;
@@ -676,15 +681,15 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  // The data sources of every engine stand by their names alone and open their consoles (docs/desktop-04630-search-everywhere-sources.md).
  command('rocketbrain.db.searchSavedObjects',async request=>{
   if(closed||!vscode.workspace.isTrusted||typeof request?.term!=='string'||request.term.length>128)return [];
-  const kinds=Array.isArray(request.kinds)?request.kinds.filter(kind=>typeof kind==='string'):undefined,word=request.term.trim().toLowerCase();
-  if(!word||kinds?.length===0)return [];
-  const [files,drivers]=await Promise.all([sqliteTree?.search(request.term,kinds)??[],driverSearch.searchAll(request.term,kinds)]);
+  const kinds=Array.isArray(request.kinds)?request.kinds.filter(kind=>typeof kind==='string'):undefined;
+  const all=await sourceSearch.search({term:request.term,kinds,scope:request.scope,without:request.without,withMysql:request.withMysql===true});
   if(closed||!vscode.workspace.isTrusted)return [];
-  const sources=kinds?.includes('data-source')?live.rows().filter(row=>String(row.name).toLowerCase().includes(word))
-   .map(row=>({name:row.name,kind:'data-source',schema:'',source:'',target:{profileId:row.id,dataSource:true}})):[];
-  return firstDatabaseMatches([...sources,...files,...drivers],word).map(found=>({...found,
+  return firstDatabaseMatches(all,request.term).map(found=>({...found,
    preview:`${searchDefinitionScheme}:/${encodeURIComponent(String(found.name).replace(/[\\/]/g,'_'))}.sql?${encodeURIComponent(JSON.stringify(found.target))}`}));
  });
+ // The list of the window: the sources, and that of the editor in front.
+ command('rocketbrain.db.searchSources',async()=>sourceSearch.list());
+ command('rocketbrain.db.openNamedSearchResult',target=>sourceSearch.open(target));
  // A host without content providers (the tests) gets none; the list of disposables then has no hole.
  if(vscode.workspace.registerTextDocumentContentProvider)subscriptions.push(vscode.workspace.registerTextDocumentContentProvider(searchDefinitionScheme,{
   async provideTextDocumentContent(uri,token){
@@ -692,6 +697,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    let target;try{target=JSON.parse(uri.query);}catch{return '';}
     if(target?.dataSource===true)return '-- A data source has no definition';
     if(target?.jdbc===true)return driverSearch.definitionText(target,token);
+    if(target?.mysql===true||target?.ddl===true)return sourceSearch.definitionText(target);
     if(!sqliteTree)return '';
    return sqliteTree.definitionText(target).catch(error=>`-- ${error.message}`);
   }}));
@@ -1732,6 +1738,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   attachSqlFileDialect(read){sqlFileDialect=read;},
   attachSchemaCatalog(catalog){schemaCatalog=catalog;},
   attachDefinitions(open){openDefinition=open;},
+  // What opens and reads the definitions that Search Everywhere finds: { mysql: { open, text }, stored: { openNamed, textNamed } }.
+  sourceSearch,attachSearchTabs(tabs){searchTabs={...searchTabs,...tabs};},
    oracleDialogAdapter:oracleAdapter,h2DialogAdapter:h2Adapter,hsqldbDialogAdapter:hsqldbAdapter,derbyDialogAdapter:derbyAdapter,cockroachDialogAdapter:cockroachAdapter,firebirdDialogAdapter:firebirdAdapter,clickhouseDialogAdapter:clickhouseAdapter,dynamoDbLocalDialogAdapter:dynamoDbLocalAdapter,
   openEditor,handle,chooseSchemaComparisonOrigin,captureSource,revealSource,
   closeEditor(id){editors.get(id)?.panel.dispose();},editors:()=>[...editors.keys()],tree,
