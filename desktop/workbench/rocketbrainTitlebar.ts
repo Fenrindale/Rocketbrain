@@ -158,10 +158,11 @@ import { connectIntentions } from './rocketbrainIntentionPopup.js';
 import { connectImportHint, createExcludedNames, excludedNamesKey, importPopupsKey, type ImportHintEditor } from './rocketbrainImportHint.js';
 import { createInspectionsPage } from './rocketbrainInspectionsPage.js';
 import { createIntentionsPage } from './rocketbrainIntentionsPage.js';
-import { createEditorBanner, setEditorInset, editorBannerHeight, gitConflictBanner, gitConflictBannerApplies, gitConflictFilesKey, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, runSqlDialectBanner, showDownloadJdkDialog, showSdkPopup, showSqlDialectsDialog, sqlDialectBanner, sqlDialectBannerApplies, sqlDialectBannerKey, sqlSchemaBanner, validSqlDialects } from './rocketbrainEditorBanner.js';
-import type { DownloadJdkInfo, EditorBannerSpec, SdkPopupJdk, SqlDialectsRequest } from './rocketbrainEditorBanner.js';
+import { createEditorBanner, setEditorInset, editorBannerHeight, gitConflictBanner, gitConflictBannerApplies, gitConflictFilesKey, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, runSqlDialectBanner, showSdkPopup, showSqlDialectsDialog, sqlDialectBanner, sqlDialectBannerApplies, sqlDialectBannerKey, sqlSchemaBanner, validSqlDialects } from './rocketbrainEditorBanner.js';
+import type { EditorBannerSpec, SdkPopupJdk, SqlDialectsRequest } from './rocketbrainEditorBanner.js';
+import { showDownloadJdkDialog } from './rocketbrainDownloadJdk.js';
 import { openStructureDialog, showBuildArtifacts } from './rocketbrainProjectStructure.js';
-import type { StructureActions } from './rocketbrainProjectStructure.js';
+import type { StructureActions, StructureSdk } from './rocketbrainProjectStructure.js';
 import { editTerminalVariables, openRunConfigurationsDialog } from './rocketbrainRunConfigurations.js';
 import { terminalVariablesPage, terminalProject, validTerminalVariables } from './rocketbrainTerminalEnvironment.js';
 import type { RunConfigurationsOptions } from './rocketbrainRunConfigurations.js';
@@ -3198,7 +3199,7 @@ class RocketbrainWorkbench {
 		this.depending = connectDependencies({ ...shared, dialogs: panes(), folder, part: usages => this.finding.part(usages), editor: () => this.editors.activeEditorPane?.focus(), viewer: toolHost('Dependency Viewer', dependencyContainer, 'rocketbrain.dependencies'), modules: toolHost('Module Dependencies', moduleContainer, 'rocketbrain.moduleDependencies', true) });
 		this.disposables.add(this.depending);
 		this.disposables.add(connectCodeTools({ ...shared, dialogs: panes() }));
-		this.disposables.add(connectProjectWizard({ ...shared, dialogs: panes(), downloadJdk: () => this.downloadJdk(), trust: folder => this.workspaceTrust.setUrisTrust([URI.file(folder)], true),
+		this.disposables.add(connectProjectWizard({ ...shared, dialogs: panes(), downloadJdk: async () => (await this.structureActions().downloadJdk())?.path, trust: folder => this.workspaceTrust.setUrisTrust([URI.file(folder)], true),
 			openProject: (folder, newWindow) => this.commands.executeCommand('vscode.openFolder', URI.file(folder), { forceNewWindow: newWindow }), folderCount: () => Number(this.context.getContextKeyValue('workspaceFolderCount')) || 0,
 			openIn: () => { const value = this.configuration.getValue('rocketbrain.java.openProjectIn'); return value === 'newWindow' || value === 'thisWindow' ? value : 'ask'; } }));
 		this.disposables.add(connectFullTextSearch({ ...shared, dialogs: panes() }));
@@ -7113,7 +7114,7 @@ class RocketbrainWorkbench {
 
 	private async runEditorBannerChoice(spec: EditorBannerSpec, link: HTMLElement, banner: HTMLElement): Promise<void> {
 		if (spec.state === 'conflict') { await this.commands.executeCommand('rocketbrain.desktop.git', 'conflicts'); return; }
-		const choices = await this.commands.executeCommand<{ jdks?: SdkPopupJdk[]; download?: DownloadJdkInfo }>('rocketbrain.java.sdkBanner.choices');
+		const choices = await this.commands.executeCommand<{ jdks?: SdkPopupJdk[] }>('rocketbrain.java.sdkBanner.choices');
 		if (this.disposed || banner.isConnected === false) return;
 		const linkBox = link.getBoundingClientRect(), bannerBox = banner.getBoundingClientRect();
 		const choice = await showSdkPopup(this.fileActionsHost(), Array.isArray(choices?.jdks) ? choices.jdks : [],
@@ -7121,8 +7122,7 @@ class RocketbrainWorkbench {
 		if (!choice || this.disposed) return;
 		if (choice.kind === 'jdk') await this.commands.executeCommand('rocketbrain.java.sdkBanner.useJdk', choice.path);
 		else if (choice.kind === 'disk') await this.commands.executeCommand('rocketbrain.java.sdkBanner.addFromDisk');
-		else if (choices?.download && await showDownloadJdkDialog(this.fileActionsHost(), choices.download))
-			await this.commands.executeCommand('rocketbrain.java.sdkBanner.install');
+		else { const wanted = await showDownloadJdkDialog(this.fileActionsHost(), this.structureActions()); if (wanted) await this.commands.executeCommand('rocketbrain.java.sdkBanner.install', wanted); }
 	}
 
 	// Ctrl+Alt+Shift+L: the Reformat File dialog for the file in the editor.
@@ -9198,16 +9198,10 @@ class RocketbrainWorkbench {
 			this.closeDialog = undefined;
 			try { return await run(); } finally { if (!this.closeDialog) this.closeDialog = outer; }
 		};
-		return { execute: <T>(command: string, request?: unknown) => this.commands.executeCommand<T>(command, request) as Promise<T>,
-			download: info => over(() => showDownloadJdkDialog(host, info)), refuse: (title, detail) => over(() => showRefusalDialog(host, title.slice(0, 200), detail.slice(0, 2000))),
+		const execute = <T>(command: string, request?: unknown) => this.commands.executeCommand<T>(command, request) as Promise<T>;
+		return { execute, downloadJdk: async () => { const wanted = await over(() => showDownloadJdkDialog(host, { execute })); return wanted && await execute<StructureSdk | undefined>('rocketbrain.java.jdkDownload.install', wanted) || undefined; },
+			refuse: (title, detail) => over(() => showRefusalDialog(host, title.slice(0, 200), detail.slice(0, 2000))),
 			createModule: id => { void this.commands.executeCommand(id === 'new' ? 'rocketbrain.project.newModule' : 'rocketbrain.java.moduleFromExistingSources'); } };
-	}
-
-	// Download JDK… of New Project asks as Setup SDK does, and answers with the folder of the new JDK.
-	private async downloadJdk(): Promise<string | undefined> {
-		const actions = this.structureActions(), choices = await actions.execute<{ download?: DownloadJdkInfo }>('rocketbrain.java.sdkBanner.choices');
-		if (!choices?.download || !await actions.download(choices.download)) return undefined;
-		return (await actions.execute<{ path?: string }>('rocketbrain.java.projectStructure.downloadSdk'))?.path;
 	}
 
 	// Open Module Settings starts at the module of a folder (docs/desktop-03900-module-settings.md).

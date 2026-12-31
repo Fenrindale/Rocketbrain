@@ -23,7 +23,7 @@ const source = (folder, kind, at = root) => ({ path: `${at}\\${folder}`, name: f
 const moduleAt = (id, name, at, values) => ({ id, uri: `file:///${id}`, root: at, name, tool: 'java', jdk, languageLevel: '21', ownLevel: false, outputRoots: [`${at}\\bin`], testOutputRoots: [], excluded: [], sourceRoots: [], libraries: [],
   facets: [], editableSources: true, revision: `${id}-1`, artifactRevision: `${id}-a`, artifacts: [], ...values });
 const saved = { id: 'a1', name: 'old:jar', jarName: 'old.jar', moduleUri: 'file:///one', mainClass: '', libraryMode: 'copy', includeTests: false, manifestDirectory: root, outputDirectory: `${root}\\out\\artifacts\\old_jar` };
-const model = () => ({ name: 'demo', restricted: false, problem: null, languageLevel: '', projectSdk: jdk, download: { version: '25', vendor: 'Eclipse Temurin', location: 'C:\\jdks' },
+const model = () => ({ name: 'demo', restricted: false, problem: null, languageLevel: '', projectSdk: jdk,
   sdks: [{ name: '17', detail: 'Oracle OpenJDK 17', path: older, major: 17 }, { name: '21', detail: 'Oracle OpenJDK 21', path: jdk, major: 21 }],
   projects: [moduleAt('one', 'demo', root, { sourceRoots: [source('src', 'source'), source('test', 'test')], excluded: [`${root}\\build`],
     libraries: [{ name: 'tools', path: `${root}\\lib\\tools.jar`, scope: 'Compile' }, { name: 'checks', path: `${root}\\lib\\checks.jar`, scope: 'Test' }, { name: 'web', path: `${root}\\web\\bin`, scope: 'Compile', module: 'two' }] }),
@@ -67,7 +67,7 @@ async function open(t, { change = value => value, start, popup = false } = {}) {
       if (id === 'save') return { status: 'applied', artifacts: [], model: structuredClone(window.model) };
       return undefined;
     };
-    window.actions = { execute, download: async info => { calls.push(['ask download', info.version]); return window.accept === true; }, refuse: async (title, detail) => { calls.push(['refuse', title, detail]); }, createModule: id => { calls.push(['module', id]); } };
+    window.actions = { execute, downloadJdk: async () => { calls.push(['ask download']); return window.accept ? answer.downloadSdk : undefined; }, refuse: async (title, detail) => { calls.push(['refuse', title, detail]); }, createModule: id => { calls.push(['module', id]); } };
     if (popup) void made.showBuildArtifacts(host, actions, message => calls.push(['report', message])); else made.openStructureDialog(host, actions, start);
   }, [change(model()), start, popup]);
   await page.waitForFunction(() => calls.length > 0);
@@ -158,7 +158,7 @@ test('a JDK from disk or a download joins the list and is used at once; nothing 
   assert.deepEqual(await view.popup(), ['Download JDK…', 'Add JDK from disk…']);
   await view.choose('Download JDK…');
   await page.waitForFunction(() => calls.some(call => call[0] === 'ask download'));
-  assert.deepEqual(await view.calls('downloadSdk'), [], 'Cancel in the download dialog downloads nothing');
+  assert.deepEqual(await view.rows(), ['17', '21', '25'], 'Cancel in the download dialog adds nothing');
   await page.evaluate(() => { window.accept = true; });
   await view.button('Add New SDK').click(); await view.choose('Download JDK…');
   await page.waitForFunction(() => document.querySelectorAll('.rb-ps-row').length === 4);

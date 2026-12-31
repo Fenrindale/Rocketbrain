@@ -2,7 +2,7 @@
 
 // "Project JDK is not defined" above a Java file, as IntelliJ IDEA shows it, with the rows of its Setup SDK list
 // (desktop/workbench/rocketbrainEditorBanner.ts). The language engine is inside the app and needs nothing from the user.
-function registerProjectSdkBanner(vscode, { hasProjectJdk, discoverJdks, describeJdk = jdk => jdk.version, downloadLocation = '', install, save, output }) {
+function registerProjectSdkBanner(vscode, { hasProjectJdk, discoverJdks, describeJdk = jdk => jdk.version, install, save, output }) {
   let working = false, published, timer;
 
   // Nothing shows during a download or where Java cannot run yet.
@@ -38,9 +38,8 @@ function registerProjectSdkBanner(vscode, { hasProjectJdk, discoverJdks, describ
 
   return {
     refresh, publishBanner,
-    // What Setup SDK lists: the JDKs found, and what Download JDK… installs and where.
-    sdkChoices: () => ({ jdks: discoverJdks().map(jdk => ({ label: describeJdk(jdk), path: jdk.path })),
-      download: { version: '25', vendor: 'Eclipse Temurin', location: downloadLocation } }),
+    // What Setup SDK lists: the JDKs found.
+    sdkChoices: () => ({ jdks: discoverJdks().map(jdk => ({ label: describeJdk(jdk), path: jdk.path })) }),
     useJdk: home => work(async () => {
       if (typeof home !== 'string' || !home) throw Error('Choose a JDK.');
       await save(home);
@@ -50,7 +49,8 @@ function registerProjectSdkBanner(vscode, { hasProjectJdk, discoverJdks, describ
         title: 'Select Home Directory for JDK' });
       if (selection?.[0]?.scheme === 'file') await save(selection[0].fsPath);
     }),
-    install: () => work(install),
+    // What Download JDK… answered. The new JDK is the one of the project, and Cancel changes nothing.
+    install: choice => work(async () => { const home = await install(choice); if (home) await save(home); }),
     dispose: () => clearTimeout(timer)
   };
 }

@@ -7,8 +7,7 @@ import type { SqlDialectDraft, SqlDialectRun } from './rocketbrainDatabaseMiscPa
 // BEGIN ROCKETBRAIN EDITOR BANNER
 // The banner IntelliJ IDEA 2026.3 shows above a Java file of a project without a JDK, "Project JDK is not defined"
 // with Setup SDK at its right end, and what Setup SDK opens: a list of the JDKs found, Download JDK… and Add JDK from
-// disk…, and the Download JDK dialog (research/captures/original-dialogs-20261211, idea-no-jdk-frame.png,
-// idea-setup-sdk-popup.png, idea-download-jdk.png).
+// disk… (research/captures/original-dialogs-20261211, idea-no-jdk-frame.png, idea-setup-sdk-popup.png).
 // The banner DataGrip 2026.3 shows above an SQL file of the project with neither a dialect nor a data source, its "Change dialect to…"
 // dialog, SQL Dialects, and the list behind its gear (docs/desktop-04130-sql-dialect-banner.md).
 
@@ -21,7 +20,6 @@ export interface EditorBannerHost {
 export interface EditorBannerSpec { readonly state: 'jdk' | 'conflict' | 'dialect' | 'schema'; readonly text: string; readonly link: string; readonly more?: readonly string[]; readonly gear?: boolean }
 export interface SdkPopupJdk { readonly label: string; readonly path: string }
 export type SdkPopupChoice = { readonly kind: 'jdk'; readonly path: string } | { readonly kind: 'download' } | { readonly kind: 'disk' };
-export interface DownloadJdkInfo { readonly version: string; readonly vendor: string; readonly location: string }
 
 // The Java extension publishes 'jdk' while no JDK is chosen or found.
 export const javaSdkBannerKey = 'rocketbrain.java.sdkBanner';
@@ -224,81 +222,6 @@ export function showSdkPopup(host: EditorBannerHost, jdks: readonly SdkPopupJdk[
 	});
 }
 
-// Version, Vendor and Location as the original dialog lays them out. Rocketbrain installs one JDK build, so the
-// choices show it and stay fixed; Download starts the managed installation.
-export function showDownloadJdkDialog(host: EditorBannerHost, info: DownloadJdkInfo): Promise<boolean> {
-	if (host.closeDialog) return Promise.resolve(false);
-	const document = host.root.ownerDocument;
-	const previous = document.activeElement as HTMLElement | null;
-	const backdrop = host.element('div', 'rb-dialog-backdrop');
-	const dialog = host.element('div', 'rb-dialog rb-download-jdk-dialog');
-	dialog.setAttribute('role', 'dialog');
-	dialog.setAttribute('aria-modal', 'true');
-	dialog.setAttribute('aria-label', 'Download JDK');
-	const heading = host.element('h2', 'rb-dialog-title');
-	heading.textContent = 'Download JDK';
-	const form = host.element('div', 'rb-download-jdk-form');
-	const row = (caption: string, control: HTMLElement, ...extra: HTMLElement[]) => {
-		const label = host.element('label', 'rb-download-jdk-label');
-		label.textContent = caption;
-		const field = host.element('div', 'rb-download-jdk-field');
-		field.append(control, ...extra);
-		form.append(label, field);
-	};
-	const select = (caption: string, value: string) => {
-		const control = host.element('select', 'rb-dialog-input');
-		control.setAttribute('aria-label', caption);
-		const option = host.element('option', '');
-		option.value = value; option.textContent = value;
-		control.append(option);
-		control.disabled = true;
-		return control;
-	};
-	row('Version:', select('Version', String(info.version).slice(0, 40)));
-	row('Vendor:', select('Vendor', String(info.vendor).slice(0, 80)));
-	const location = host.element('input', 'rb-dialog-input');
-	location.type = 'text'; location.readOnly = true;
-	// Code OSS gives storage paths a lower-case drive letter; Windows and the originals write it in upper case.
-	location.value = String(info.location).slice(0, 4096).replace(/^[a-z]:/, drive => drive.toUpperCase());
-	location.setAttribute('aria-label', 'Location');
-	const browse = host.element('button', 'rb-dialog-button rb-download-jdk-browse');
-	browse.type = 'button'; browse.disabled = true; browse.setAttribute('aria-label', 'Browse…');
-	browse.append(host.element('span', 'codicon codicon-folder'));
-	row('Location:', location, browse);
-	const footer = host.element('div', 'rb-dialog-actions');
-	const download = host.element('button', 'rb-dialog-button rb-dialog-primary');
-	download.type = 'button'; download.textContent = 'Download';
-	const cancel = host.element('button', 'rb-dialog-button');
-	cancel.type = 'button'; cancel.textContent = 'Cancel';
-	footer.append(download, cancel);
-	dialog.append(heading, form, footer);
-	backdrop.append(dialog);
-	host.root.append(backdrop);
-	return new Promise(resolve => {
-		let finished = false;
-		const finish = (accepted: boolean) => {
-			if (finished) return;
-			finished = true;
-			if (host.closeDialog === close) host.closeDialog = undefined;
-			backdrop.remove();
-			previous?.focus?.();
-			resolve(accepted);
-		};
-		const close = () => finish(false);
-		host.closeDialog = close;
-		download.addEventListener('click', () => finish(true));
-		cancel.addEventListener('click', () => finish(false));
-		dialog.addEventListener('keydown', event => {
-			if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(false); }
-			else if (event.key === 'Enter' && event.target !== cancel) { event.preventDefault(); event.stopPropagation(); finish(true); }
-			else if (event.key === 'Tab') {
-				event.preventDefault();
-				(document.activeElement === download ? cancel : download).focus();
-			}
-		});
-		download.focus();
-	});
-}
 // The list under the gear of the SQL dialect banner, its right edge under the gear's, with the first row selected. Answers the chosen row.
 export function showBannerOptions(host: EditorBannerHost, rows: readonly BannerOption[], anchor: { right: number; y: number }): Promise<BannerOption | undefined> {
 	const document = host.root.ownerDocument, view = document.defaultView, previous = document.activeElement as HTMLElement | null;

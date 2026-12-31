@@ -160,11 +160,11 @@ test('a Java file shows Project JDK is not defined, and Setup SDK lists the JDKs
     onDidChangeModel() { return { dispose() {} }; }, onDidDispose() { return { dispose() {} }; } });
   const controls = [], calls = [];
   const workbench = createWorkbench('intellij', false, 1, [], { visibleTextEditorControls: controls, externalCommands: {
-    'rocketbrain.java.sdkBanner.choices': () => ({ jdks: [{ label: '25 Eclipse Temurin 25.0.1', path: 'C:\\jdks\\temurin-25' }],
-      download: { version: '25', vendor: 'Eclipse Temurin', location: 'c:\\data\\java-engine' } }),
+    'rocketbrain.java.sdkBanner.choices': () => ({ jdks: [{ label: '25 Eclipse Temurin 25.0.1', path: 'C:\\jdks\\temurin-25' }] }),
+    'rocketbrain.java.jdkDownload.list': () => { calls.push(['list']); return new Promise(() => {}); },
     'rocketbrain.java.sdkBanner.useJdk': path => calls.push(['use', path]),
     'rocketbrain.java.sdkBanner.addFromDisk': () => calls.push(['disk']),
-    'rocketbrain.java.sdkBanner.install': () => calls.push(['install']) } });
+    'rocketbrain.java.sdkBanner.install': assert.fail } });
   await flush();
   const box = () => {
     const container = workbench.root.ownerDocument.createElement('div');
@@ -202,19 +202,16 @@ test('a Java file shows Project JDK is not defined, and Setup SDK lists the JDKs
   key('End'); key('Enter');
   await flush(); await flush();
   assert.deepEqual(calls.at(-1), ['disk']);
-  // Download JDK… shows the original's Version, Vendor and Location, then installs.
+  // Download JDK… opens its dialog, which has tests of its own (desktop-download-jdk.test.js).
   await open();
   key('ArrowDown'); key('Enter');
   await flush(); await flush();
   const dialog = workbench.root.querySelector('.rb-dialog-backdrop').children[0];
   assert.equal(dialog.children[0].textContent, 'Download JDK');
-  const form = dialog.children[1];
-  assert.deepEqual(form.children.filter((_, index) => index % 2 === 0).map(label => label.textContent), ['Version:', 'Vendor:', 'Location:']);
-  assert.equal(form.children[5].children[0].value, 'C:\\data\\java-engine', 'the drive letter is upper case, as Windows writes it');
-  assert.deepEqual(dialog.children[2].children.map(button => button.textContent), ['Download', 'Cancel']);
-  dialog.children[2].children[0].click();
+  assert.deepEqual(calls.at(-1), ['list']);
+  dialog.children[2].children[1].click();
   await flush(); await flush();
-  assert.deepEqual(calls.at(-1), ['install']);
+  assert.equal(workbench.root.querySelector('.rb-dialog-backdrop'), undefined);
   await open();
   key('Escape');
   await flush();
@@ -293,6 +290,6 @@ test('the button of a moved tool window stands on the bar of its side', async ()
   await move('Project', 'Bottom Left');
   assert.deepEqual([labels('javaBottomTools')[0], labels('javaRightTools')], ['Project', right], 'above the others at the bottom');
   await move('Project', 'Left Top');
-  assert.deepEqual(labels('javaTools'), ['Structure', 'Project'], 'after the others at the left');
+  assert.deepEqual(labels('javaTools'), ['Project', 'Structure'], 'above Structure, which has the second place at the left');
   workbench.dispose();
 });

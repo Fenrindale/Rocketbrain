@@ -27,11 +27,11 @@ export interface StructureModule {
 export interface StructureSdk { name: string; detail: string; path: string; major: number }
 export interface StructureModel {
 	name?: string; projects: StructureModule[]; restricted: boolean; problem: string | null; languageLevel?: string;
-	sdks?: StructureSdk[]; projectSdk?: string; download?: { version: string; vendor: string; location: string } | null;
+	sdks?: StructureSdk[]; projectSdk?: string;
 }
 export interface StructureActions {
 	execute<T>(command: string, request?: unknown): Promise<T>;
-	download(info: { version: string; vendor: string; location: string }): Promise<boolean>;
+	downloadJdk(): Promise<StructureSdk | undefined>;
 	refuse(title: string, detail: string): Promise<void>;
 	// New Module and Import Module of the + list on the Modules page.
 	createModule(id: 'new' | 'import'): void;
@@ -218,7 +218,7 @@ const structureButton = (host: StructureHost, label: string, icon: string, run: 
 	return button;
 };
 // A folder button inside the right end of its field.
-const structureField = (host: StructureHost, label: string, value: string, options: { onInput?: (value: string) => void; browse?: (() => void) | null; readonly?: boolean } = {}): { box: HTMLElement; input: HTMLInputElement } => {
+export const structureField = (host: StructureHost, label: string, value: string, options: { onInput?: (value: string) => void; browse?: (() => void) | null; readonly?: boolean } = {}): { box: HTMLElement; input: HTMLInputElement } => {
 	const box = host.element('div', 'rb-ps-field'), input = host.element('input', 'rb-ps-input');
 	input.type = 'text'; input.value = value; input.setAttribute('aria-label', label); input.spellcheck = false;
 	input.disabled = !options.onInput && !options.readonly; input.readOnly = Boolean(options.readonly);
@@ -227,7 +227,7 @@ const structureField = (host: StructureHost, label: string, value: string, optio
 	if (options.browse !== undefined) { box.classList.add('rb-ps-field-browse'); box.append(structureButton(host, 'Browse…', 'folder', options.browse ?? undefined, 'rb-ps-browse')); }
 	return { box, input };
 };
-const structureCombo = (host: StructureHost, label: string, value: { text: string; detail?: string; icon?: string; tone?: string }, open?: (anchor: { x: number; y: number; width: number; above: number }) => void): HTMLButtonElement => {
+export const structureCombo = (host: StructureHost, label: string, value: { text: string; detail?: string; icon?: string; tone?: string }, open?: (anchor: { x: number; y: number; width: number; above: number }) => void): HTMLButtonElement => {
 	const combo = host.element('button', 'rb-ps-combo');
 	combo.type = 'button'; combo.setAttribute('role', 'combobox'); combo.setAttribute('aria-label', label); combo.setAttribute('aria-haspopup', 'listbox'); combo.disabled = !open;
 	if (value.icon) combo.append(structureIcon(host, value.icon));
@@ -284,7 +284,7 @@ function showStructureChild<T>(host: StructureHost, options: { title: string; wi
 		(focus ?? ok).focus();
 	});
 }
-function moveStructureFocus(dialog: HTMLElement, back: boolean): void {
+export function moveStructureFocus(dialog: HTMLElement, back: boolean): void {
 	const stops = [...dialog.querySelectorAll<HTMLElement>('button, input, [tabindex="0"]')].filter(item => !(item as HTMLButtonElement).disabled && (item.offsetParent !== null || item.offsetParent === undefined));
 	const active = dialog.ownerDocument.activeElement as HTMLElement | null, index = active ? stops.indexOf(active) : -1;
 	stops[(index + (back ? stops.length - 1 : 1) + (index < 0 && back ? 1 : 0)) % stops.length]?.focus();
@@ -490,7 +490,7 @@ export function openStructureDialog(host: StructureHost, actions: StructureActio
 		try {
 			let sdk: StructureSdk | null | undefined;
 			if (kind === 'disk') sdk = await actions.execute<StructureSdk | null>('rocketbrain.java.projectStructure.pickSdk');
-			else if (model?.download && await actions.download(model.download)) sdk = await actions.execute<StructureSdk | null>('rocketbrain.java.projectStructure.downloadSdk');
+			else sdk = await actions.downloadJdk();
 			if (!sdk || closed) return undefined;
 			const known = sdkAt(sdk.path);
 			if (known) return known;

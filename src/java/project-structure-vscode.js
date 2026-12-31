@@ -26,7 +26,6 @@ const OPEN_MODULE_SETTINGS = 'rocketbrain.java.openModuleSettings';
 const ADD_AS_LIBRARY = 'rocketbrain.java.addAsLibrary';
 const MARK_FILE = 'rocketbrain.java.markFile';
 const PICK_SDK = 'rocketbrain.java.projectStructure.pickSdk';
-const DOWNLOAD_SDK = 'rocketbrain.java.projectStructure.downloadSdk';
 // What this window chose for language levels: the project's level and the modules with one of their own. '' is no level: isSdkDefault says that SDK
 // default was chosen for the project, and '' for a module that it has the project's in spite of the one in its module file.
 const LEVELS = 'rocketbrain.java.languageLevels.v1';
@@ -161,7 +160,7 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
       projects.push(publicProject(item, workspaceRoots(), snapshot.projects, { ownLevels: modules, testClasspath: await testClasspath(item) }));
     }
     return { name: vscode.workspace.name || projects[0]?.name || '', projects, restricted: !vscode.workspace.isTrusted, problem,
-      languageLevel: project || (isSdkDefault ? '' : projectLevel(snapshot.projects)), sdks: sdks?.list() || [], projectSdk: sdks?.current() ?? '', download: sdks?.download || null };
+      languageLevel: project || (isSdkDefault ? '' : projectLevel(snapshot.projects)), sdks: sdks?.list() || [], projectSdk: sdks?.current() ?? '' };
   };
   const subscriptions = [];
   let applying = false;
@@ -240,10 +239,6 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     const picked = (await vscode.window.showOpenDialog({ canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
       title: 'Select Home Directory for JDK' }))?.[0];
     return picked?.scheme === 'file' || picked && !picked.scheme ? java.projectSdks.inspect(picked.fsPath) : null;
-  }
-  async function downloadSdk() {
-    trusted();
-    return java.projectSdks.install();
   }
 
   // Apply and OK: everything the dialog staged. Each part is checked against the model as it is now, and what the Java engine took is
@@ -443,7 +438,7 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
 
   for (const [name, handler] of [[MARK_DIRECTORY, shown(markDirectory)], [MARK_FILE, shown(markFile)], [OPEN_MODULE_SETTINGS, shown(openModuleSettings)], [ADD_AS_LIBRARY, shown(addAsLibrary)], [OPEN, open], [ARTIFACT_BUILD, buildArtifactCommand], [MAIN_CLASSES, mainClassesCommand],
     [PICK_DIRECTORY, pickDirectory], [SAVE, save], [FOLDERS, folders], [SDK_CONTENTS, sdkContentsCommand],
-    [PICK_SDK, pickSdk], [DOWNLOAD_SDK, downloadSdk]]) {
+    [PICK_SDK, pickSdk]]) {
     subscriptions.push(vscode.commands.registerCommand(name, handler));
   }
   return { dispose() { for (const item of subscriptions) item.dispose(); } };

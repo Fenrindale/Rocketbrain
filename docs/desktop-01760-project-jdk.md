@@ -34,7 +34,7 @@ Java Setup 탭은 명령 팔레트의 Java Setup과 Java 엔진 설치 명령으
 ## 남은 차이
 
 - Setup SDK 목록에는 Rocketbrain의 Java 언어 엔진이 쓸 수 있는 JDK 25 이상만 나온다. 원본은 찾은 JDK를 버전과 상관없이 모두 보인다.
-- Download JDK 창의 Version과 Vendor는 바꿀 수 없다. Rocketbrain은 Eclipse Temurin 25를 관리 폴더에 설치하고, Location도 그 폴더로 고정이다. 내려받을 크기 줄은 없다.
+- Download JDK 창의 Version, Vendor, Location은 [0.566.0](desktop-05660-download-jdk.md)부터 고를 수 있다. 그 전에는 Eclipse Temurin 25만 정해진 폴더에 설치했다.
 - 원본에는 언어 엔진이 따로 없으므로 "Java language engine is not installed" 배너는 원본에 없는 상태다. 같은 자리, 같은 모양으로 Install 링크 하나만 둔다.
 - 원본 배너 높이는 37픽셀, Rocketbrain은 32픽셀이다.
 

@@ -160,4 +160,4 @@ async function provision(options) {
 }
 
 if (require.main === module) provision(parseArgs(process.argv.slice(2))).then(result => console.log(JSON.stringify(result, null, 2))).catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { parseArgs, provision, sha256, download, extract, COMPLETE_FILE, JDT_FILE, JDT_SHA256 };
+module.exports = { parseArgs, provision, sha256, download, extract, tarCommand, retryWindowsFileOperation, runTool: run, COMPLETE_FILE, JDT_FILE, JDT_SHA256 };

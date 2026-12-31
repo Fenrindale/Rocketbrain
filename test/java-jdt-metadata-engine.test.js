@@ -108,6 +108,8 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
     ['../workspace-mode', { isRocketbrainDesktop: () => true }],
     ['./startup', { ...startup, registerJavaAutostart: () => disposable() }],
     ['./bundled-engine', { bundledEngine: () => undefined }],
+    ['./auto-import', require('../src/java/auto-import')],
+    ['./auto-import-vscode', { excludedNames: () => [], registerAutoImport: disposable }],
     ['./project-analysis-core', projectAnalysis],
     ['./workbench-model', require('../src/java/workbench-model')],
     ['./definition-feedback', definitionFeedback],

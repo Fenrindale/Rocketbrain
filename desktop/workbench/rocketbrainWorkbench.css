@@ -5560,10 +5560,12 @@
 .monaco-workbench.rb-workbench .rb-sdk-popup-separator { height: 1px; margin: 4px 6px; background: var(--vscode-menu-separatorBackground, var(--vscode-panel-border)); }
 .monaco-workbench.rb-workbench .rb-download-jdk-dialog { width: min(494px, 100%); padding: 16px 20px; }
 .monaco-workbench.rb-workbench .rb-download-jdk-dialog .rb-dialog-title { font-size: 13px; font-weight: 400; margin-bottom: 14px; }
-.monaco-workbench.rb-workbench .rb-download-jdk-form { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 8px 10px; margin-bottom: 16px; }
-.monaco-workbench.rb-workbench .rb-download-jdk-field { display: flex; gap: 6px; min-width: 0; }
-.monaco-workbench.rb-workbench .rb-download-jdk-field > select, .monaco-workbench.rb-workbench .rb-download-jdk-field > input { flex: 1 1 auto; min-width: 0; }
-.monaco-workbench.rb-workbench .rb-download-jdk-browse { width: 30px; min-width: 30px; padding: 0; }
+.monaco-workbench.rb-workbench .rb-download-jdk-form { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 12px 12px; margin-bottom: 16px; }
+.monaco-workbench.rb-workbench .rb-download-jdk-size { min-height: 16px; margin-top: -6px; color: var(--vscode-descriptionForeground); font-size: 12px; line-height: 16px; }
+.monaco-workbench.rb-workbench .rb-download-jdk-problem { margin-top: -4px; color: var(--vscode-errorForeground); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.monaco-workbench.rb-workbench .rb-download-jdk-problem[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-download-jdk-again { padding: 0; border: 0; background: none; color: var(--vscode-textLink-foreground); font: inherit; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-download-jdk-again:hover, .monaco-workbench.rb-workbench .rb-download-jdk-again:focus-visible { text-decoration: underline; }
 
 /* The Switcher (Ctrl+Tab): a 500px popup in the middle of the window with a title row, the tool windows on the left, the
    recent files on the right and the selected entry's location at the bottom. */

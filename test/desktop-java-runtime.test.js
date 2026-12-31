@@ -96,13 +96,12 @@ test('a project without a JDK shows the Project JDK banner, and Setup SDK choose
     commands: { async executeCommand(id, key, value) { if (id === 'setContext') contexts.push([key, value]); } }
   };
   const banner = registerProjectSdkBanner(vscode, { hasProjectJdk: () => has, discoverJdks: () => [desktopJavaHome(found)], describeJdk: desktopJdkLabel,
-    downloadLocation: path.join(root, 'java-engine'), output: { appendLine: assert.fail },
-    async install() { installs.push(contexts.at(-1)[1]); has = true; }, async save(home) { saved.push(home); } });
+    output: { appendLine: assert.fail },
+    async install(choice) { installs.push([choice, contexts.at(-1)[1]]); if (!choice) return undefined; has = true; return found; }, async save(home) { saved.push(home); } });
   t.after(() => banner.dispose());
   assert.equal(banner.publishBanner(), 'jdk');
   assert.deepEqual(contexts, [['rocketbrain.java.sdkBanner', 'jdk']]);
-  assert.deepEqual(banner.sdkChoices(), { jdks: [{ label: '25 Eclipse Temurin 25.0.5', path: found }],
-    download: { version: '25', vendor: 'Eclipse Temurin', location: path.join(root, 'java-engine') } });
+  assert.deepEqual(banner.sdkChoices(), { jdks: [{ label: '25 Eclipse Temurin 25.0.5', path: found }] });
   await banner.useJdk(found);
   await banner.addJdkFromDisk();
   assert.deepEqual(saved, [found, found]);
@@ -110,8 +109,9 @@ test('a project without a JDK shows the Project JDK banner, and Setup SDK choose
   assert.equal(dialogs[0].canSelectFolders, true);
   await assert.rejects(banner.useJdk(''), /Choose a JDK/);
   assert.equal(banner.publishBanner(), 'jdk', 'a refused choice leaves the banner');
-  await banner.install();
-  assert.deepEqual(installs, [''], 'the banner hides while the JDK downloads');
+  await banner.install(); assert.equal(saved.length, 2, 'a cancelled download changes nothing'); assert.equal(banner.publishBanner(), 'jdk');
+  await banner.install({ id: 'one', folder: 'x' });
+  assert.deepEqual(installs, [[undefined, ''], [{ id: 'one', folder: 'x' }, '']], 'the banner hides while the JDK downloads'); assert.deepEqual(saved.splice(2), [found], 'the project uses the new JDK');
   assert.equal(banner.publishBanner(), '');
   // An untrusted workspace cannot run Java yet, so it shows nothing.
   has = false; trusted = false;

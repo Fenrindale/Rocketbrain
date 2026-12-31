@@ -12,6 +12,7 @@ const { desktopJavaHome, desktopJdkLabel, discoverDesktopJdk, discoverDesktopJdk
 const { bundledEngine, setProjectSdk } = require('./bundled-engine');
 const { createSdkTable, keptProjectJdk } = require('./project-sdks');
 const { registerProjectSdkBanner } = require('./project-sdk-banner');
+const { registerJdkDownload } = require('./jdk-download-vscode');
 const { triggerFiles, addTestFolders } = require('./source-root-start');
 const { isRocketbrainDesktop } = require('../workspace-mode');
 const { registerSpringFeatures } = require('./spring');
@@ -1759,7 +1760,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     await writeEngineSettings({ [key]: value });
     await reloadSetup();
   }
-  async function installEngine(javaHome, onProgress, signal, { choose = true } = {}) {
+  async function installEngine(javaHome, onProgress, signal) {
     if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace before installing and starting the Java engine.');
     if (installing) throw new Error('Java engine installation is already running.');
     signal?.throwIfAborted();
@@ -1796,7 +1797,6 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       }));
       signal?.throwIfAborted();
       if (separateProjectJdk()) {
-        if (!choose) return result;
         await saveProjectSdk(result.javaHome);
         return api.getState();
       }
@@ -1826,10 +1826,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     chosenVersion: () => chosenProjectJdk()?.major,
     inspect: home => publicSdk(projectJdk(home)),
     update: sdkTable.update,
-    choose: saveProjectSdk,
-    // Download JDK…: the list gets the new one; which project uses it is the dialog's business.
-    install: async () => { const result = await installEngine(undefined, undefined, undefined, { choose: false }); return publicSdk(projectJdk(result.javaHome)); },
-    download: { version: '25', vendor: 'Eclipse Temurin', location: managedEngine }
+    choose: saveProjectSdk
   };
   api.librarySources=require('./library-source-vscode').registerLibrarySources(vscode,{
     java:api,output,
@@ -1844,8 +1841,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   subscriptions.push(api.librarySources);
 
   if (desktop) {
+    // Download JDK…: the list gets the new one; which project uses it is the business of the dialog that asked.
+    const jdkDownload = registerJdkDownload(vscode, { output, async publish(home) { const sdk = publicSdk(projectJdk(home)); await sdkTable.update({ added: [home] }); return sdk; } });
+    subscriptions.push(jdkDownload);
     sdkBanner = registerProjectSdkBanner(vscode, { hasProjectJdk: () => openedProjectSdk() !== '' && projectJdks().length > 0, discoverJdks: () => sdkTable.list(), describeJdk: desktopJdkLabel,
-      downloadLocation: managedEngine, install: () => installEngine(), save: home => saveSetup('javaHome', home), output });
+      install: async choice => (await jdkDownload.install(choice))?.path, save: home => saveSetup('javaHome', home), output });
     subscriptions.push(sdkBanner, vscode.workspace.onDidGrantWorkspaceTrust(sdkBanner.refresh),
       vscode.workspace.onDidChangeWorkspaceFolders(sdkBanner.refresh), vscode.workspace.onDidOpenTextDocument(sdkBanner.refresh));
     sdkBanner.refresh();
@@ -1866,7 +1866,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     vscode.commands.registerCommand('rocketbrain.java.sdkBanner.choices', () => sdkBanner.sdkChoices()),
     vscode.commands.registerCommand('rocketbrain.java.sdkBanner.useJdk', home => sdkBanner.useJdk(home).catch(reportSetupError)),
     vscode.commands.registerCommand('rocketbrain.java.sdkBanner.addFromDisk', () => sdkBanner.addJdkFromDisk().catch(reportSetupError)),
-    vscode.commands.registerCommand('rocketbrain.java.sdkBanner.install', () => sdkBanner.install().catch(reportSetupError)));
+    vscode.commands.registerCommand('rocketbrain.java.sdkBanner.install', choice => sdkBanner.install(choice).catch(reportSetupError)));
   if (desktop) subscriptions.push(vscode.commands.registerCommand(jdtCommand,
     async (original, about) => {
       await bracketsLater(vscode, about, bracketsAfter); showParametersLater(vscode); if (about?.key) void context.globalState.update(recentCompletionsKey, chosen(context.globalState.get(recentCompletionsKey, []), about.key));

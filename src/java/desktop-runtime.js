@@ -125,7 +125,8 @@ const discoverProjectJdks = (target, options = {}) => discoverDesktopJdks(target
 // The names IntelliJ IDEA gives common JDK builds in its SDK lists, from the release file's IMPLEMENTOR.
 const JDK_VENDOR_NAMES = new Map([['eclipse adoptium', 'Eclipse Temurin'], ['oracle corporation', 'Oracle OpenJDK'],
   ['microsoft', 'Microsoft OpenJDK'], ['amazon.com inc.', 'Amazon Corretto'], ['bellsoft', 'BellSoft Liberica'],
-  ['azul systems, inc.', 'Azul Zulu'], ['ibm corporation', 'IBM Semeru'], ['eclipse foundation', 'Eclipse OpenJ9']]);
+  ['azul systems, inc.', 'Azul Zulu'], ['ibm corporation', 'IBM Semeru'], ['international business machines corporation', 'IBM Semeru'],
+  ['graalvm community', 'GraalVM Community Edition'], ['sap se', 'SAP SapMachine'], ['eclipse foundation', 'Eclipse OpenJ9']]);
 
 // "25 Eclipse Temurin 25.0.1": the feature version, the vendor and the full version, as the original's SDK popup lists a JDK.
 function desktopJdkLabel(jdk) {
