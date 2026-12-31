@@ -9,7 +9,7 @@ export interface DebugFrameInfo { type: string; method: string; static: boolean;
 export interface DebugDumpRow { name: string; state: string; kind: 'run' | 'wait' | 'sleep' | 'io' | 'lock'; daemon: boolean; platform: boolean; text: string; similar: number }
 export interface DebugLink { from: number; to: number; kind: 'frame' | 'file' | 'url' | 'exception' | 'difference'; type?: string; file?: string; line?: number; column?: number; library?: boolean }
 
-const debugBoxes = /^(?:Integer|Long|Short|Byte|Double|Float|Character|Boolean)@\d+$/u;
+const debugBoxes = /^(?:java\.lang\.)?(?:Integer|Long|Short|Byte|Double|Float|Character|Boolean)@\d+$/u;
 // The engine writes `HashMap@21 size=2`, the window `{HashMap@21} size = 2`.
 export function debugValue(raw: string): { type?: string; text: string; kind: 'text' | 'number' | 'plain' } {
 	const value = raw.replace(/\r\n?/gu, '\n'), object = /^([\p{L}_$][^\s"@]*@\d+)(?:\s+([\s\S]*))?$/u.exec(value);
@@ -41,8 +41,8 @@ export function debugThreadLabel(thread: Pick<DebugThreadInfo, 'id' | 'name' | '
 }
 
 // The lines of a frame's method without comments and strings, so that only names of the code are left.
-function debugPlainCode(text: string): string {
-	return text.replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\/\/[^\n]*|\/\*[\s\S]*?\*\//gu, found => found.replace(/[^\n]/gu, ' '));
+export function debugPlainCode(text: string): string {
+	return text.replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\/\/[^\n]*|\/\*[\s\S]*?\*\//gu, found => found.replace(/[^\n]/g, ' '));
 }
 // The fields a method uses: its own by their name, those of a variable as `variable.field`.
 export function debugUsedFields(text: string, first: number, end: number, fields: readonly string[], locals: ReadonlySet<string>): string[] {

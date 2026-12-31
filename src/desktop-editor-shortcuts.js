@@ -79,6 +79,10 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     const existing = vscode.debug.breakpoints.filter(point => point instanceof vscode.SourceBreakpoint &&
       point.location.uri.toString() === uri.toString() && point.location.range.start.line === line &&
       point.location.range.start.character === 0);
+    // Settings > Debugger: the Debug window asks before one goes that has something written into it.
+    if (existing.some(point => point.condition || point.logMessage || point.mode) && vscode.workspace.getConfiguration?.('rocketbrain.debug')?.get('confirmRemoval') === true) {
+      return Promise.resolve(execute('rocketbrain.desktop.debug.mayRemove', uri.toString(), line + 1)).then(may => { if (may !== false) vscode.debug.removeBreakpoints(existing); return false; });
+    }
     if (existing.length) vscode.debug.removeBreakpoints(existing);
     else vscode.debug.addBreakpoints([new vscode.SourceBreakpoint(new vscode.Location(uri, new vscode.Position(line, 0)))]);
     return !existing.length;

@@ -7531,6 +7531,7 @@
 /* A table Rocketbrain edits (TODO patterns and filters) and the labels over it are drawn at full strength. */
 .monaco-workbench.rb-workbench .rb-dbmisc-table[aria-disabled="false"] { opacity: 1; outline: none; }
 .monaco-workbench.rb-workbench .rb-dbmisc-todo > .rb-dbmisc-text { opacity: 1; }
+.monaco-workbench.rb-workbench .rb-dbmisc-recorded > .rb-dbmisc-text.rb-dbmisc-live { opacity: 1; }
 .monaco-workbench.rb-workbench .rb-dbmisc-table[aria-disabled="false"] > .rb-dbmisc-row { cursor: default; }
 /* A box in a wide column of its own (TODO's Case Sensitive) is 16 px and centered, as the originals draw it. */
 .monaco-workbench.rb-workbench .rb-dbmisc-table.rb-dbmisc-inset { padding-top: 5px; }
@@ -9795,7 +9796,8 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-dbg-name { color: var(--vscode-debugTokenExpression-name, #cf8e6d); }
 .monaco-workbench.rb-workbench .rb-dbg-detail { color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-dbg-name.rb-dbg-changed { color: var(--vscode-charts-blue, #56a8f5); }
-.monaco-workbench.rb-workbench .rb-dbg-type { color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench :is(.rb-dbg-type, .rb-dbg-declared) { color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-dbg-declared { white-space: pre; }
 .monaco-workbench.rb-workbench .rb-dbg-text.rb-dbg-value, .monaco-workbench.rb-workbench .rb-dbg-value.rb-dbg-text { padding: 0; font: inherit; color: var(--vscode-debugTokenExpression-string, #6aab73); }
 .monaco-workbench.rb-workbench :is(.rb-dbg-list:focus, .rb-dbg-tree:focus) > [aria-selected="true"] > * { color: inherit; }
 .monaco-workbench.rb-workbench .rb-dbg-edit { flex: 1 0 180px; height: 22px; margin-left: 6px; }

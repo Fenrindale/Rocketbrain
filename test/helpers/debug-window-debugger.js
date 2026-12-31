@@ -1,5 +1,6 @@
 // A stand-in for the debugger of Code OSS on the page of debug-window-page.js: programs that stop, step and print, and the breakpoints.
 
+const window_ = globalThis;
 const emitter = () => { const all = new Set(); const event = run => { all.add(run); return { dispose: () => all.delete(run) }; }; return { event, fire: value => { for (const run of [...all]) run(value); } }; };
 const uriOf = path => ({ scheme: 'file', path, fsPath: path, toString: () => `file://${path}` });
 
@@ -9,7 +10,7 @@ export function createDebugger(say) {
   const breakpoints = [], methods = [], fields = [], exceptions = [], told = new Map();
   // A value: [text, type, children, changed]; children are [name, value] pairs.
   const made = (name, [value, type, inside, changed] = [], evaluateName = name) => ({ name, value, type, evaluateName, hasChildren: !!inside, valueChanged: !!changed, getId: () => `${name}:${ids++}`, available: value !== undefined,
-    async getChildren() { return (inside ?? []).map(([child, data]) => made(child, data, `${evaluateName}.${child}`)); }, async setVariable(text) { await say('setVariable', name, text); } });
+    async getChildren() { return (inside ?? []).map(([child, data]) => made(child, data, /^\d+$/.test(child) ? `${evaluateName}[${child}]` : `${evaluateName}.${child}`)); }, async setVariable(text) { await say('setVariable', name, text); } });
   const expression = name => { const id = `watch-${ids++}`, item = { name, value: 'not available', available: false, hasChildren: false, valueChanged: false, getId: () => id, getChildren: async () => [],
     async evaluate(session, frame) { const found = frame?.data.values?.[item.name]; Object.assign(item, found ? { available: true, value: found[0], type: found[1], hasChildren: !!found[2], getChildren: () => made(item.name, found).getChildren() } : { available: false, value: `Cannot find ${item.name}`, hasChildren: false }); } }; return item; };
   const threadOf = (session, data) => {
@@ -26,7 +27,7 @@ export function createDebugger(say) {
     start(name, { run = false, quiet = false, type = 'rocketbrain-java', window, more } = {}) {
       const id = `session-${ids++}`, output = [], repl = emitter(), renamed = emitter(); let threads = [];
       const session = { configuration: { name, type, noDebug: run, ...window && { rocketbrainRunWindow: window }, ...more }, unresolvedConfiguration: undefined, state: 0, root: undefined, getId: () => id, getLabel: () => name, getAllThreads: () => threads, getReplElements: () => output, onDidChangeReplElements: repl.event, onDidChangeName: renamed.event,
-        removeReplExpressions() { output.length = 0; repl.fire(); }, addReplExpression: async (frame, text) => say('repl', text), getDebugProtocolBreakpoint: id => told.get(id), async disconnect(restart, suspend) { await say('disconnect', restart, suspend); }, evaluate: async text => ({ body: { result: `text of ${text}` } }),
+        removeReplExpressions() { output.length = 0; repl.fire(); }, addReplExpression: async (frame, text) => say('repl', text), getDebugProtocolBreakpoint: id => told.get(id), async disconnect(restart, suspend) { await say('disconnect', restart, suspend); }, evaluate: async text => ({ body: { result: window_.evaluated?.(text) ?? `text of ${text}` } }),
         async customRequest(request, args) { await say(request, args); const answer = answers[args.action]; if (answer instanceof Error) throw answer; return { body: typeof answer === 'function' ? answer(args) : answer }; } };
       const program = { session, print(text, error = false) { const piece = `out-${ids++}`; output.push({ value: text, severity: error ? 3 : 1, getId: () => piece, toString: () => { program.reads++; return text; } }); repl.fire(); }, reads: 0,
         stop(list) { threads = list.map(data => threadOf(session, data)); session.state = 2; const thread = threads.find(item => item.stopped); focus(thread?.getTopStackFrame(), thread, session); events.state.fire(2); events.stack.fire(); events.frame.fire({ stackFrame: seen.frame, explicit: false, session }); },

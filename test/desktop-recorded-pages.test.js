@@ -21,9 +21,11 @@ return { recordedSettingsPages, recordedPageSettings, recordedPageId, recordedPa
 const nothing = { value: () => undefined, stage() {}, redraw() {}, state: { classRow: -1, customBrowser: false } };
 const stepFilters = require('../package.json').contributes.configuration.properties['rocketbrain.java.stepFilters'].default;
 
+const debugSettings = Object.fromEntries(Object.entries(require('../package.json').contributes.configuration.properties).filter(([key]) => /^rocketbrain\.(?:debug|java\.debugger)\./u.test(key)).map(([key, { default: usual }]) => [key, usual]));
+
 async function open(mode, pagePath, stored = {}, project = {}) {
   const writes = [], values = new Map(Object.entries(stored)), known = new Map(Object.entries({
-    'rocketbrain.java.coverage.whenGathered': 'ask', 'rocketbrain.java.coverage.activateView': true, 'rocketbrain.java.coverage.showInProject': true, 'rocketbrain.java.coverage.collectTests': false, 'debug.openDebug': 'openOnDebugBreak', 'debug.focusWindowOnBreak': true, 'debug.inlineValues': 'auto', 'workbench.externalBrowser': undefined,
+    'rocketbrain.java.coverage.whenGathered': 'ask', 'rocketbrain.java.coverage.activateView': true, 'rocketbrain.java.coverage.showInProject': true, 'rocketbrain.java.coverage.collectTests': false, 'debug.openDebug': 'openOnDebugBreak', 'debug.focusWindowOnBreak': true, 'debug.inlineValues': 'auto', ...debugSettings, 'workbench.externalBrowser': undefined,
     'diffEditor.hideUnchangedRegions.contextLineCount': 4, 'rocketbrain.java.stepFilters': stepFilters, 'rocketbrain.sshWorkspace.profiles': [],
     'markdown.preview.fontSize': 14, 'markdown.preview.scrollPreviewWithEditor': true, 'markdown.preview.scrollEditorWithPreview': true, 'markdown.editor.drop.enabled': 'smart',
     'html.autoCreateQuotes': true, 'html.autoClosingTags': true, 'editor.linkedEditing': false, 'json.schemaDownload.enable': true, 'json.schemas': [],
@@ -109,6 +111,62 @@ test('Debugger: the debug window and focus boxes change Code OSS settings on App
   assert.equal(values.box('Show values inline').checked, true);
   values.tick('Show values inline', false); await values.apply();
   assert.deepEqual(values.writes, [['debug.inlineValues', 'off']]);
+});
+
+test('Debugger: the window at the end, the line of a stop, the numbers and the question before a removal', async () => {
+  for (const [mode, name] of [['intellij', 'Build, Execution, Deployment > Debugger'], ['datagrip', 'Tools > Debugger']]) {
+    const view = await open(mode, name), names = ['Hide debug window on process termination', 'Scroll execution point to center', 'Click line number to perform run to cursor', 'Confirm removal of conditional or logging breakpoints'];
+    assert.deepEqual(names.map(row => [view.box(row).checked, view.box(row).disabled]), [[false, false], [false, false], [true, false], [false, false]]);
+    for (const row of names) view.tick(row, !view.box(row).checked); await view.apply();
+    assert.deepEqual(view.writes, [['rocketbrain.debug.hideWindowOnEnd', true], ['rocketbrain.debug.centerExecutionPoint', true], ['rocketbrain.debug.runToCursorByNumber', false], ['rocketbrain.debug.confirmRemoval', true]]);
+    for (const row of ['Click with left mouse button', ...mode === 'intellij' ? ['Socket', 'Attach memory agent'] : []]) assert.equal(view.box(row).disabled, true, row);
+  }
+  for (const [mode, name] of [['intellij', 'Build, Execution, Deployment > Debugger > Data Views'], ['datagrip', 'Tools > Debugger > Data Views']]) {
+    const view = await open(mode, name), delay = () => view.control('Value tooltip delay (ms):'), type = text => { delay().value = text; delay().listeners.get('input')({}); };
+    assert.deepEqual([view.box('Sort values alphabetically').checked, view.box('Show value tooltip.').checked, delay().value, delay().disabled], [false, true, '700', false]);
+    view.tick('Sort values alphabetically', true); type('250'); type('fast'); view.tick('Show value tooltip.', false); assert.equal(delay().disabled, true); await view.apply();
+    assert.deepEqual(view.writes, [['rocketbrain.debug.sortValues', true], ['rocketbrain.debug.valueTooltipDelay', 250], ['rocketbrain.debug.valueTooltip', false]]);
+    assert.equal(view.box('Show value tooltip on code selection').disabled, true);
+  }
+});
+
+test('Data Views > Java: what goes with another box, and the classes whose toString is used', async () => {
+  const view = await open('intellij', 'Build, Execution, Deployment > Debugger > Data Views > Java'), key = 'rocketbrain.java.debugger.dataViews', state = name => [view.box(name).checked, view.box(name).disabled];
+  const own = ['Declared type', 'Synthetic fields', '$val fields as local variables', 'Fully qualified names', 'Object id', 'Static fields', 'Show hex value for primitives', 'Hide null elements in arrays and collections', 'Enable alternative view for Collections classes', "Enable 'toString()' object view:"];
+  assert.deepEqual(own.map(name => state(name)), [false, true, true, false, true, false, false, true, true, true].map(checked => [checked, false])); assert.deepEqual(state('Static final fields'), [false, true]);
+  for (const name of ['Show type for strings', 'Autoscroll to new local variables', "Auto populate Throwable object's stack trace"]) assert.equal(view.box(name).disabled, true, name);
+  view.tick('Static fields', true); view.tick('Static final fields', true); view.tick('Synthetic fields', false); assert.deepEqual([state('$val fields as local variables'), state('Static final fields')], [[false, true], [true, false]]);
+  view.tick('Show hex value for primitives', true); await view.apply(); const [[written, value]] = view.writes; assert.equal(written, key);
+  assert.deepEqual(value, { ...debugSettings[key], staticFields: true, staticFinalFields: true, syntheticFields: false, hexValues: true }); view.writes.length = 0;
+  // The list belongs to the second choice, and the box above turns both off.
+  const table = () => view.all().filter(view.has('rb-dbmisc-table')).find(element => element.attributes.get('aria-label') === 'Classes shown by toString()'), rows = () => table().children.map(row => row.children[0].children.at(-1).textContent);
+  view.tick('For classes from the list:', true); view.button('Add').click(); view.everywhere().filter(view.has('rb-recorded-menu-item'))[1].click(); const field = view.everywhere().find(element => element.tag === 'input' && element.parentElement?.className === 'rb-recorded-filter-name'); field.value = 'shop.*'; view.everywhere().filter(element => element.tag === 'button' && element.textContent === 'OK').at(-1).click();
+  assert.deepEqual(rows(), ['shop.*']); await view.apply(); assert.deepEqual(Object.fromEntries(view.writes.map(([name, next]) => [name, next.toStringClasses ?? next])), { [key]: ['shop.*'], 'rocketbrain.java.debugger.toStringFor': 'listed' });
+  view.tick("Enable 'toString()' object view:", false); assert.deepEqual([view.box('For classes from the list:').disabled, view.button('Add').disabled], [true, true]);
+});
+
+test('Java Type Renderers: a list of renderers, and what each of them writes and shows', async () => {
+  const name = 'Build, Execution, Deployment > Debugger > Data Views > Java Type Renderers', key = 'rocketbrain.java.debugger.typeRenderers', view = await open('intellij', name);
+  const list = () => view.all().filter(view.has('rb-dbmisc-table')).find(element => element.attributes.get('aria-label') === 'Java Type Renderers'), rows = () => list().children.map(row => `${row.attributes.get('aria-selected') === 'true' ? '> ' : ''}${row.children[0].children[0].checked ? '[x]' : '[ ]'} ${row.children[0].children.at(-1).textContent}`);
+  const type = (field, text) => { const item = view.control(field); assert.equal(item.disabled, false, field); item.value = text; item.listeners.get('input')({}); }, choose = way => { const radio = view.control(way); radio.checked = true; radio.listeners.get('change')({}); }, tools = () => ['Add', 'Remove', 'Up', 'Down', 'Duplicate'].filter(tool => !view.button(tool).disabled).join(), written = async () => { await view.apply(); return view.writes.splice(0).at(-1)?.[1]; };
+  assert.deepEqual([rows(), tools(), view.control('Renderer name:')], [[], 'Add', undefined]);
+  // A new one is for every object and changes nothing yet.
+  view.button('Add').click(); assert.deepEqual([rows(), tools(), view.control('Renderer name:').value, view.control('Apply renderer to objects of type').value, view.box('Show type and object id').checked], [['> [x] unnamed'], 'Add,Remove,Duplicate', 'unnamed', 'java.lang.Object', true]);
+  assert.deepEqual(['When rendering a node: Use default renderer', 'When rendering a node: Use following expression:', 'When expanding a node: Use default renderer', 'When expanding a node: Use following expression:', 'When expanding a node: Use list of expressions:'].map(way => view.control(way).checked), [true, false, true, false, false]);
+  for (const field of ['Expression for the text of the node', 'Expression for the children of the node', 'Test if a node can be expanded']) assert.equal(view.control(field).disabled, true, field);
+  for (const row of ['On-demand', 'Append default children']) assert.equal(view.box(row).disabled, true, row); assert.deepEqual([view.button('...').disabled, view.button('Add expression').disabled], [true, true]);
+  type('Renderer name:', 'Item'); type('Apply renderer to objects of type', ' shop.Item '); choose('When rendering a node: Use following expression:'); type('Expression for the text of the node', 'price'); assert.deepEqual(await written(), [{ name: 'Item', type: 'shop.Item', label: 'price' }]);
+  view.tick('Show type and object id', false); choose('When expanding a node: Use following expression:'); type('Expression for the children of the node', 'parts'); assert.deepEqual(await written(), [{ name: 'Item', type: 'shop.Item', label: 'price', showType: false, children: 'parts' }]);
+  view.tick('Show type and object id', true); choose('When rendering a node: Use default renderer'); choose('When expanding a node: Use list of expressions:');
+  // The rows of the list, in their order.
+  const cells = part => view.all().filter(element => element.tag === 'input' && element.attributes.get('aria-label') === part), cell = (part, index, text) => { const item = cells(part)[index]; item.listeners.get('focus')({}); item.value = text; item.listeners.get('input')({}); };
+  assert.deepEqual([cells('Expression of the row').length, view.button('Add expression').disabled, view.button('Remove expression').disabled], [0, false, true]);
+  view.button('Add expression').click(); cell('Expression of the row', 0, 'price * 2'); cell('Name of the row', 0, 'double'); view.button('Add expression').click(); cell('Expression of the row', 1, 'name'); view.tick('Append default children', true); assert.deepEqual(await written(), [{ name: 'Item', type: 'shop.Item', children: [{ expression: 'price * 2', name: 'double' }, { expression: 'name' }], appendDefault: true }]);
+  cells('Expression of the row')[1].listeners.get('focus')({}); assert.deepEqual(['Up expression', 'Down expression'].map(tool => view.button(tool).disabled), [false, true]); view.button('Up expression').click(); view.button('Down expression').click(); view.button('Up expression').click(); cells('Expression of the row')[1].listeners.get('focus')({}); view.button('Remove expression').click(); assert.deepEqual((await written())[0].children, [{ expression: 'name' }]);
+  // The first renderer that fits is used, so their order counts.
+  view.button('Duplicate').click(); type('Renderer name:', 'Copy'); assert.equal(tools(), 'Add,Remove,Up,Duplicate'); view.button('Up').click(); assert.deepEqual([rows(), tools()], [['> [x] Copy', '[x] Item'], 'Add,Remove,Down,Duplicate']);
+  const second = list().children[1].children[0].children[0]; second.checked = false; second.listeners.get('change')({}); assert.deepEqual([rows(), view.control('Renderer name:').value], [['[x] Copy', '> [ ] Item'], 'Item']); assert.deepEqual((await written()).map(item => [item.name, item.enabled]), [['Copy', undefined], ['Item', false]]);
+  view.button('Remove').click(); assert.deepEqual(rows(), ['> [x] Copy']); view.button('Remove').click(); assert.deepEqual([rows(), await written()], [[], []]);
 });
 
 test('Coverage: what happens with new data, the window, the Project view and the test folders', async () => {
@@ -277,6 +335,35 @@ test('CSV Formats is under Tools in IntelliJ IDEA mode', async () => {
 });
 
 const runtime = browserRuntime();
+test('the form of a renderer in a real page: its place, its keys and the name in the list', { skip: runtime.skip }, async t => {
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 660, height: 680 } }), bundle = require('esbuild').buildSync({ stdin: { contents: `export { createDatabaseMiscPage } from './rocketbrainDatabaseMiscPages'; export { recordedSettingsPages } from './rocketbrainRecordedPages';`, resolveDir: workbenchDir, loader: 'ts' }, bundle: true, format: 'iife', globalName: 'rb', write: false }).outputFiles[0].text;
+  await page.setContent(`<style>${fs.readFileSync(path.join(__dirname, 'helpers', 'webview-palette.css'), 'utf8')}</style><body style="margin:0"><div class="monaco-workbench rb-workbench vs-dark" style="font: 13px/1.4 'Segoe UI', sans-serif; color: var(--vscode-foreground); background: var(--vscode-editor-background); height: 680px"><div class="rb-settings-content" style="position: absolute; left: 10px; top: 10px; width: 640px; height: 640px"></div></div>`);
+  await page.addStyleTag({ content: fs.readFileSync(path.join(workbenchDir, 'rocketbrainWorkbench.css'), 'utf8') }); await page.addScriptTag({ content: bundle });
+  await page.evaluate(() => {
+    const host = { element(tag, className) { const item = document.createElement(tag); if (className) item.className = className; return item; } }, content = document.querySelector('.rb-settings-content'), key = 'rocketbrain.java.debugger.typeRenderers', values = window.values = { [key]: [{ name: 'shop.Item', type: 'shop.Item', children: [{ expression: 'price' }], appendDefault: true }, { name: 'unnamed', type: 'java.lang.Object' }] };
+    const recorded = rb.recordedSettingsPages.find(item => item.path.endsWith('Java Type Renderers')), value = name => values[name], stage = (name, next) => { values[name] = next; }; window.kept = () => values[key]; document.addEventListener('keydown', event => { if (event.key === 'Enter') window.entered = true; });
+    const context = { content, value, stage, redraw: () => drawn.render(), state: { classRow: -1, customBrowser: false } }, drawn = rb.createDatabaseMiscPage(host, { content, title: '', className: 'rb-dbmisc-recorded', height: recorded.height, rows: () => recorded.rows(611, context), value, stage }); drawn.render();
+  });
+  const names = () => page.$$eval('[aria-label="Java Type Renderers"] .rb-dbmisc-cell-name', items => items.map(item => item.textContent)), kept = () => page.evaluate(() => kept()), focused = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+  // Where the original has them, from the top left of the page.
+  const at = selector => page.$eval(selector, item => { const page = document.querySelector('.rb-dbmisc-page').getBoundingClientRect(), { left, top, width, height } = item.getBoundingClientRect(); return [left - page.left, top - page.top, width, height].map(Math.round); });
+  assert.deepEqual([await at('[aria-label="Renderer name:"]'), await at('[aria-label="Apply renderer to objects of type"]'), await at('[aria-label="Expressions below the node"]')].map(([left, top]) => [left, top]), [[272, 0], [188, 59], [219, 500]].map(([left, top]) => [left, top]));
+  // No two controls lie over each other, and every name is whole.
+  assert.deepEqual(await page.evaluate(() => {
+    const items = [...document.querySelectorAll('.rb-dbmisc-page > *')].filter(item => !item.classList.contains('rb-dbmisc-field-icon')).map(item => ({ item, box: item.getBoundingClientRect(), text: item.getAttribute('aria-label') ?? item.textContent.slice(0, 40) })), found = [];
+    for (const [index, one] of items.entries()) for (const two of items.slice(index + 1)) if (Math.min(one.box.right, two.box.right) - Math.max(one.box.left, two.box.left) > 6 && Math.min(one.box.bottom, two.box.bottom) - Math.max(one.box.top, two.box.top) > 6) found.push(`${one.text} | ${two.text}`);
+    for (const item of document.querySelectorAll('.rb-dbmisc-column, .rb-dbmisc-name, .rb-dbmisc-label')) if (item.scrollWidth > item.clientWidth + 1 && item.clientWidth) found.push(`${item.textContent} is cut`); return found;
+  }), []);
+  assert.equal(await page.isVisible('text=Append default children'), true); if (process.env.ROCKETBRAIN_TEST_PICTURE) await page.screenshot({ path: process.env.ROCKETBRAIN_TEST_PICTURE });
+  await page.fill('[aria-label="Renderer name:"]', 'Items'); assert.deepEqual([await names(), await focused()], [['Items', 'unnamed'], 'Renderer name:'], 'the list follows the field, which stays open');
+  await page.click('[aria-label="When rendering a node: Use following expression:"]'); assert.equal(await focused(), 'Expression for the text of the node'); await page.keyboard.type('price + 1');
+  // The key adds a row, Enter ends its cell and not the window.
+  await page.click('[aria-label="Expression of the row"]'); await page.keyboard.press('Alt+Insert'); assert.equal(await focused(), 'Expression of the row'); await page.keyboard.type('name'); await page.keyboard.press('Enter'); assert.equal(await page.evaluate(() => window.entered), undefined);
+  assert.deepEqual((await kept())[0], { name: 'Items', type: 'shop.Item', children: [{ expression: 'price' }, { expression: 'name' }], appendDefault: true, label: 'price + 1' });
+  await page.click('[aria-label="Expression of the row"] >> nth=0'); await page.keyboard.press('Alt+Delete'); assert.deepEqual((await kept())[0].children, [{ expression: 'name' }]);
+  await page.focus('[aria-label="Java Type Renderers"]'); await page.keyboard.press('ArrowDown'); assert.deepEqual([await page.inputValue('[aria-label="Renderer name:"]'), await focused()], ['unnamed', 'Java Type Renderers']); await page.keyboard.press('Alt+Delete'); assert.deepEqual(await names(), ['Items']);
+});
 test('the recorded pages keep their names whole and their controls apart in a real page', { skip: runtime.skip }, async t => {
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());

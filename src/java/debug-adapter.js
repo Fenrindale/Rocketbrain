@@ -4,6 +4,7 @@ const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 const { TemporarySourceBreakpoints } = require('./debug-temporary-breakpoints');
 const { ProgramConsole } = require('./debug-console');
+const { BlockStep, STEP_OUT_OF_BLOCK, tellTypes } = require('./debug-views');
 
 function sameSource(raw, file) {
   if (typeof raw!=='string') return false;
@@ -18,7 +19,7 @@ const GOES_ON = /^(?:continue|next|stepIn|stepOut|rocketbrain\/force\w+)$/u;
 
 // Own DAP transport: the public Java engine still owns Java/JDI semantics.
 class JavaDebugAdapter {
-  constructor(vscode, port, observe = () => {}, output, observeRequest = () => {}, sourceLines, verifiedFieldPort, sourceLinePort, onTemporaryChange = () => {}, consoleEncoding, consoleOptions, exceptionActions) {
+  constructor(vscode, port, observe = () => {}, output, observeRequest = () => {}, sourceLines, verifiedFieldPort, sourceLinePort, onTemporaryChange = () => {}, consoleEncoding, consoleOptions, exceptionActions, views = () => ({})) {
     this.emitter = new vscode.EventEmitter(); this.onDidSendMessage = this.emitter.event;
     this.buffer = Buffer.alloc(0); this.stops = 0; this.mutations = new Set(); this.disposed = false; this.observe = observe; this.output = output;
     this.observeRequest = observeRequest;
@@ -26,6 +27,8 @@ class JavaDebugAdapter {
     this.sourceLinePort=sourceLinePort;
     this.verifiedFieldPort=verifiedFieldPort;
     this.exceptionActions=exceptionActions;
+    this.views=views;
+    this.block = new BlockStep({ write: message => this.put(message), send: message => this.send(message), deliver: message => { this.deliver(message); this.flush(); }, stops: () => this.stops });
     this.vscode=vscode;
     this.temporaryBreakpoints = new TemporarySourceBreakpoints({
       write: message => this.write(message), publish: message => this.send(message), onChange: onTemporaryChange
@@ -72,18 +75,24 @@ class JavaDebugAdapter {
       catch { return this.fail(new Error('Invalid DAP JSON.')); }
       this.buffer = this.buffer.subarray(end + 4 + count);
       if (message.type === 'response' && message.command === 'initialize' && message.success) message = { ...message, body: { ...message.body, supportsSetExpression: true } };
+      message = tellTypes(message, this.views().qualified === true);
       if (message.type === 'response' && this.mutations.delete(message.request_seq)) {
-        message = { ...message, command: 'setExpression', body: message.success ? { value: message.body?.result, type: message.body?.type, variablesReference: message.body?.variablesReference || 0, namedVariables: message.body?.namedVariables, indexedVariables: message.body?.indexedVariables } : message.body };
+        message = { ...message, command: 'setExpression', body: message.success ? { value: message.body?.result, type: message.body?.type, presentationHint: message.body?.presentationHint, variablesReference: message.body?.variablesReference || 0, namedVariables: message.body?.namedVariables, indexedVariables: message.body?.indexedVariables } : message.body };
       }
       if (message.type === 'event' && message.event === 'terminated') this.terminated = true;
       if (message.type === 'event' && message.event === 'stopped') this.stops++;
-      const visible = this.temporaryBreakpoints.transform(message);
-      const shown = visible && this.program ? this.program.fromEngine(visible) : visible;
-      if (shown) { this.show(shown); this.program?.afterEngine(shown); }
+      if (!this.block.take(message)) this.deliver(message);
     }
+  }
+  deliver(message) {
+    const visible = this.temporaryBreakpoints.transform(message);
+    const shown = visible && this.program ? this.program.fromEngine(visible) : visible;
+    if (shown) { this.show(shown); this.program?.afterEngine(shown); }
   }
   handleMessage(message) {
     if (this.disposed || this.program?.fromClient(message)) return;
+    if (message.type === 'request' && message.command === STEP_OUT_OF_BLOCK) return this.block.start(message);
+    if (message.type === 'request' && message.command === 'pause') this.block.pause();
     let outgoing = message;
     if (message.type==='request' && message.command==='attach') {
       const args={...message.arguments};
@@ -132,6 +141,9 @@ class JavaDebugAdapter {
   }
   write(message) {
     this.observeRequest(message);
+    this.put(message);
+  }
+  put(message) {
     const body = Buffer.from(JSON.stringify(message));
     this.socket.write(Buffer.concat([Buffer.from(`Content-Length: ${body.length}\r\n\r\n`), body]));
   }
@@ -140,6 +152,7 @@ class JavaDebugAdapter {
     this.disposed = true;
     this.program?.dispose();
     this.mutations.clear();
+    this.block.dispose();
     this.temporaryBreakpoints.dispose();
     this.socket.destroy();
     this.emitter.dispose();

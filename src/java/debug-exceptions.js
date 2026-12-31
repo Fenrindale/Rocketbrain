@@ -36,13 +36,14 @@ function exceptionPolicy(value) {
   return Object.fromEntries(fields.map(key => [key, filterList(value[key], key)]));
 }
 
-function debugSettings(policy, { javaHome, mode, updated = false, decompiledSources = true } = {}) {
+function debugSettings(policy, { javaHome, mode, updated = false, decompiledSources = true, views = {} } = {}) {
   return JSON.stringify({
     hotCodeReplace: mode === 'never' ? 'never' : 'manual',
     logLevel: 'WARNING', javaHome,
     debugSupportOnDecompiledSource: decompiledSources ? 'on' : 'off',
     exceptionFilters: exceptionPolicy(policy),
-    exceptionFiltersUpdated: updated
+    exceptionFiltersUpdated: updated,
+    ...views
   });
 }
 
@@ -55,7 +56,7 @@ function checkEngine(policy, build) {
 // The exception breakpoints of the Breakpoints window are the workbench's; what they ask for is held here for the window and given
 // to the debugger, not written into the project (IntelliJ IDEA keeps breakpoints out of the project's files). A workspace setting
 // written by hand is still read until the window asks for others, and again after it changes.
-function createExceptionControls(vscode, { run, ensureTrusted, engineState, hasSessions, output, tell = () => {} }) {
+function createExceptionControls(vscode, { run, ensureTrusted, engineState, hasSessions, output, tell = () => {}, views = () => ({}) }) {
   let queued = Promise.resolve();
   let applied, held, actions = {};
   const config = () => vscode.workspace.getConfiguration?.('rocketbrain.java');
@@ -74,7 +75,8 @@ function createExceptionControls(vscode, { run, ensureTrusted, engineState, hasS
         javaHome: engine.javaHome,
         mode: config()?.get('hotCodeReplace', 'manual'),
         updated: needsRefresh,
-        decompiledSources: config()?.get('debugDecompiledSources',true)!==false
+        decompiledSources: config()?.get('debugDecompiledSources',true)!==false,
+        views: views()
       }));
       applied = next;
       return policy;

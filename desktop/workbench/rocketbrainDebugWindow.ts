@@ -4,6 +4,8 @@ import { debugDumpRows, debugDumpText, debugFieldLines, debugFilters, debugFrame
 import type { DebugDumpFrame, DebugDumpRow, DebugFrameInfo, DebugLink, DebugThreadInfo } from './rocketbrainDebugText.js';
 import { createDebugTree } from './rocketbrainDebugTree.js';
 import type { DebugNode, DebugTree } from './rocketbrainDebugTree.js';
+import { addClassWatch, changeClassWatch, createDebugLook, debugBlock, debugEngineViews, debugFullType, debugRenderersSetting, debugShown, debugSortSetting, readDebugViews } from './rocketbrainDebugViews.js';
+import type { DebugLook, DebugViewOptions, DebugViewRow } from './rocketbrainDebugViews.js';
 import { gitButton, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 import { gitSash } from './rocketbrainGitWindow.js';
@@ -47,7 +49,7 @@ export interface DebugWindowHost extends GitDialogHost {
 	evaluate(expression: string, frame: IStackFrame | undefined): void;
 	ask(title: string): Promise<string | undefined>;
 	terminate(name: string): Promise<'terminate' | 'disconnect' | undefined>;
-	inspect(name: string, value: IExpression): void;
+	inspect(name: string, value: IExpression, known?: DebugNode): void;
 	viewText(text: string): void;
 	// What the extension does with a run: start it again, change its configuration, open a line of a stack trace.
 	rerun(session: IDebugSession, kind: DebugKind): Promise<void>;
@@ -60,6 +62,12 @@ export interface DebugWindowHost extends GitDialogHost {
 	picked?(run: DebugRun): void;
 	// The editor an answer is read in.
 	viewer?(options: HttpViewerOptions): HttpViewer;
+	// The settings of the values (rocketbrainDebugViews.ts) and of the debugger; the class or pattern that stepping is to pass over; the
+	// tool window goes out of sight.
+	setting?(key: string): unknown;
+	change?(key: string, value: unknown): void;
+	filter?(type: string): Promise<string | undefined>;
+	hide?(kind: DebugKind): void;
 	// A stored value of the Run window apart from its options, such as those of the test runner.
 	keep?(key: string, value?: string): string | null;
 }
@@ -68,7 +76,10 @@ interface DebugOptions { frames: boolean; threads: boolean; variables: boolean; 
 const debugUsual: DebugOptions = { frames: true, threads: false, variables: true, console: true, watches: false, library: false, hint: true, inline: true, sort: false, unmute: false, preview: true,
 	left: 260, right: 262, dumps: 376, merge: true, groups: true, platform: false, byName: false, history: [] };
 export const debugWindowStorageKey = 'rocketbrain.workbench.debugWindow.v1';
-export const debugWindowRequest = 'rocketbrain/debugWindow', debugConsoleRequest = 'rocketbrain/console';
+export const debugWindowRequest = 'rocketbrain/debugWindow', debugConsoleRequest = 'rocketbrain/console', debugBlockRequest = 'rocketbrain/stepOutOfBlock';
+export const debugHideSetting = 'rocketbrain.debug.hideWindowOnEnd', debugFiltersSetting = 'rocketbrain.java.stepFilters';
+// What the engine was told of the views. Until it is told something it reads the settings itself.
+interface DebugTelling { setting(key: string): unknown; tell(views: DebugViewOptions): Promise<boolean> }
 export function readDebugOptions(raw: string | null): DebugOptions {
 	let saved: Record<string, unknown> = {};
 	try { const value = JSON.parse(raw ?? '{}'); if (value && typeof value === 'object' && !Array.isArray(value)) saved = value; } catch { /* Start again with the usual layout. */ }
@@ -87,6 +98,8 @@ export interface RunContent extends Pick<TestRunner, 'node' | 'before' | 'after'
 export interface DebugRun {
 	session: IDebugSession; kind: DebugKind; name: string; order: number; ended: boolean; started: boolean; view: string; message: string; console?: DebugConsole; dumps: DebugDump[]; result?: DebugWatch; failed?: boolean;
 	threads: DebugThreadInfo[]; frames: Map<number, DebugDumpFrame[]>; info: Map<string, Promise<DebugFrameInfo | undefined>>; ticket: number; drop: (() => void)[]; all?: boolean; stopping?: boolean; paused?: boolean; actuator?: DebugActuator;
+	// Mute Renderers: the values of this program as they are in memory.
+	muted?: boolean;
 	// A run of tests or of HTTP requests: their own view stands in place of the console, and its id names the run in the extension.
 	tests?: RunContent; testRun?: string; httpRun?: string;
 	// Tests that are debugged show their tree, the threads once one of them stops, and the tree again at the end, until a tab was chosen.
@@ -137,7 +150,11 @@ const debugClock = (document: Document) => new Intl.DateTimeFormat(document.defa
 
 export function createDebugWindows(host: DebugWindowHost, options = readDebugOptions(host.read())) {
 	const save = () => host.write(JSON.stringify(options));
-	const sides: Partial<Record<DebugKind, DebugWindowSide>> = {}, side = (kind: DebugKind) => sides[kind] ??= createDebugSide(host, kind, options, save);
+	// The order by name was an option of this window before it became the one of Settings.
+	if (options.sort) { options.sort = false; save(); if (host.setting?.(debugSortSetting) !== true) host.change?.(debugSortSetting, true); }
+	const setting = (key: string) => host.setting?.(key); let told = JSON.stringify(debugEngineViews(readDebugViews(setting)));
+	const telling: DebugTelling = { setting, tell: async views => { const next = JSON.stringify(debugEngineViews(views)), before = told; if (next === told) return false; told = next; try { await host.run('rocketbrain.java.debugWindow.views', JSON.parse(next)); return true; } catch { told = before; return false; } } };
+	const sides: Partial<Record<DebugKind, DebugWindowSide>> = {}, side = (kind: DebugKind) => sides[kind] ??= createDebugSide(host, kind, options, save, telling);
 	const { debug } = host, model = debug.getModel(), view = debug.getViewModel(), root = (session: IDebugSession): IDebugSession => session.parentSession && session.parentSession !== session ? root(session.parentSession) : session;
 	// A program stays in the window it opened in until its type moves to another one.
 	const kinds = new WeakMap<IDebugSession, DebugKind>();
@@ -175,13 +192,15 @@ export function createDebugWindows(host: DebugWindowHost, options = readDebugOpt
 		testChanged(id: string) { for (const item of Object.values(sides)) item.testChanged(id); },
 		// The address of a Spring Boot program's Actuator was found, or lost.
 		actuator(id?: string) { for (const item of Object.values(sides)) for (const run of item.runs) if (id === undefined || run.session.getId() === id) run.actuator?.read(); },
+		// The settings of the values were changed.
+		viewed() { for (const item of debugging()) item.viewed(); },
 		wrapped() { for (const item of Object.values(sides)) for (const run of item.runs) run.console?.refresh(); },
 		get running() { return Object.values(sides).flatMap(item => item.runs).filter(run => !run.ended); },
 		dispose() { for (const item of listeners) item.dispose(); for (const item of Object.values(sides)) item.dispose(); host.inline(undefined, []); },
 	};
 }
 
-function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugOptions, save: () => void) {
+function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugOptions, save: () => void, telling: DebugTelling) {
 	const document = host.root.ownerDocument, window = document.defaultView!, { debug } = host, model = debug.getModel(), focus = debug.getViewModel(), label = debugLabels[kind], way = debugWay(kind), debugging = way === 'debug', service = kind === 'services' || kind === 'servicesDebug';
 	const node = gitPart(document, 'div', `rb-dbg rb-dbg-${way}${service ? ' rb-dbg-service' : ''}`), bar = gitPart(document, 'div', 'rb-dbg-bar'), content = gitPart(document, 'div', 'rb-dbg-content');
 	bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', label); node.append(bar, content);
@@ -260,6 +279,18 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 		const top = onTop(run), expression = top && await host.ask('Exception To Throw'); if (!top || expression === undefined) return;
 		await ask(top.thread.session, debugWindowRequest, { action: 'throw', frameId: top.frameId, expression }); await top.thread.continue();
 	};
+	// The engine steps by lines, so a block is told by its lines (src/java/debug-views.js). In the body of a method there is none, and the method is left.
+	const leaveBlock = async (run: DebugRun) => {
+		const thread = stoppedThread(run), top = thread?.getTopStackFrame(), source = top && host.text(top), block = source ? debugBlock(source, top!.range.startLineNumber) : undefined; if (!thread) return;
+		if (block) await thread.session.customRequest(debugBlockRequest, { threadId: thread.threadId, ...block }); else await thread.stepOut();
+	};
+	// A running program has the filters it was started with, so a new one acts from the next start.
+	const addFilter = async (run: DebugRun, item: IStackFrame) => {
+		const pattern = await host.filter?.((await frameInfo(run, item))?.type ?? ''); if (!pattern) return;
+		const raw = telling.setting(debugFiltersSetting), saved = (raw && typeof raw === 'object' ? raw : {}) as { skipClasses?: string[]; inactiveClasses?: string[] }, { inactiveClasses = [], skipClasses = [], ...rest } = saved, off = inactiveClasses.filter(name => name !== pattern);
+		host.change?.(debugFiltersSetting, { ...rest, skipClasses: skipClasses.includes(pattern) ? skipClasses : [...skipClasses, pattern], ...off.length && { inactiveClasses: off } });
+	};
+	const reread = (run: DebugRun | undefined) => { if (!run) return; frameOf(run)?.forgetScopes(); run.info.clear(); refresh(true); };
 	const canReset = (run: DebugRun, item?: IStackFrame) => { const thread = stoppedThread(run), stack = thread?.getCallStack() ?? [], at = item ?? frameOf(run); return !!at?.canRestart && stack.indexOf(at) < stack.length - 1; };
 	const reset = (item: IStackFrame | undefined) => { if (item) fail(item.restart()); };
 
@@ -310,13 +341,13 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 		if (!debugging) return run?.tests ? run.tests.moreRows(modify) : [modify];
 		const can = paused() && java(), top = !!onTop(run);
 		return [{ title: 'Force Step Over', key: 'Alt+Shift+F8', ...when(can, command('rocketbrain.java.forceStepOver')) }, { title: 'Force Step Into', key: 'Alt+Shift+F7', ...when(can, command('rocketbrain.java.forceStepInto')) },
-			{ title: 'Smart Step Into', key: 'Shift+F7', ...when(can, command('rocketbrain.java.smartStepInto')) }, { title: 'Step Out of Code Block' }, '-',
+			{ title: 'Smart Step Into', key: 'Shift+F7', ...when(can, command('rocketbrain.java.smartStepInto')) }, { title: 'Step Out of Code Block', ...when(can, () => fail(leaveBlock(run!))) }, '-',
 			{ title: 'Run to Cursor', key: 'Alt+F9', ...when(paused(), command('editor.debug.action.runToCursor')) }, { title: 'Force Run to Cursor', key: 'Ctrl+Alt+F9', ...when(can, command('rocketbrain.java.forceRunToCursor')) }, '-',
 			{ title: 'Show Execution Point', key: 'Alt+F10', ...when(paused(), command('workbench.action.debug.callStackTop')) }, '-',
 			{ title: 'Evaluate Expression…', key: 'Alt+F8', ...when(!!run && !run.ended, () => host.evaluate('', run && frameOf(run))) }, ...run && canReset(run) ? [{ title: 'Reset Frame', run: () => reset(frameOf(run)) }] : [],
 			{ title: 'Get Thread Dump', ...when(!!run && !run.ended && java(), () => fail(dump(run!))) }, { title: 'Force Return', ...when(can && top, () => fail(forceReturn(run!))) }, { title: 'Throw Exception', ...when(can && top, () => fail(throwing(run!))) }, '-',
 			{ title: 'Debugger Settings', rows: [{ title: 'Open Files in Preview Tab', ...toggle('preview') }, { title: 'Show Variable Values in Editor', ...toggle('inline', () => refresh(true)) }, '-', { title: 'Show Method Return Values', checked: false }, { title: 'Show Variables Near Execution Point Only', checked: false },
-				{ title: 'Sort Variables Alphabetically', ...toggle('sort', () => refresh(true)) }, '-', { title: 'Unmute Breakpoints on Session Finish', ...toggle('unmute') }] }, ...run?.tests ? ['-' as const, ...run.tests.moreRows(modify)] : [modify]];
+				{ title: 'Sort Variables Alphabetically', checked: telling.setting(debugSortSetting) === true, ...when(!!host.change, () => { host.change!(debugSortSetting, telling.setting(debugSortSetting) !== true); refresh(true); }) }, '-', { title: 'Unmute Breakpoints on Session Finish', ...toggle('unmute') }] }, ...run?.tests ? ['-' as const, ...run.tests.moreRows(modify)] : [modify]];
 	};
 	type DebugSwitch = { [K in keyof DebugOptions]: DebugOptions[K] extends boolean ? K : never }[keyof DebugOptions];
 	const toggle = (name: DebugSwitch, then: () => void = () => undefined) => ({ checked: options[name], run: () => { options[name] = !options[name]; save(); then(); } });
@@ -395,14 +426,21 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 			const can = debugJava(item.thread.session), top = item.thread.getTopStackFrame() === item, stack = item.thread.getCallStack();
 			host.menu(point, 'Frames', [...canReset(run, item) ? [{ title: 'Reset Frame', run: () => reset(item) }] : [], { title: 'Throw Exception', ...when(can && top, () => fail(throwing(run))) }, { title: 'Force Return', ...when(can && top, () => fail(forceReturn(run))) },
 				{ title: 'Copy Stack', run: () => host.copy(stack.map((each, index) => { const { text, detail } = frameText(run, item.thread, each, index); return `${text}${detail}`; }).join('\n')) },
-				{ title: 'Hide Frames from Libraries', checked: !options.library, run: () => { options.library = !options.library; run.all = false; save(); frames(); } }, { title: 'Async Stack Traces', checked: true }, { title: 'Customize Threads View…' }, { title: 'Add Stepping Filter…' },
+				{ title: 'Hide Frames from Libraries', checked: !options.library, run: () => { options.library = !options.library; run.all = false; save(); frames(); } }, { title: 'Async Stack Traces', checked: true }, { title: 'Customize Threads View…' }, { title: 'Add Stepping Filter…', ...when(can && !!host.filter, () => fail(addFilter(run, item))) },
 				{ title: 'Export Threads…', ...when(can, () => fail(exportThreads(run))) }]);
 		};
 
 		// Variables come from the frame, watches from the workbench; a change of the frame reads both again.
-		let ticket = 0;
-		const node = (key: string, name: string, icon: DebugNode['icon'], expression: IExpression, more: Partial<DebugNode> = {}): DebugNode => ({ key, name, icon, expression, value: expression.value, type: expression.type, changed: expression.valueChanged,
-			...expression.hasChildren ? { children: async () => (await expression.getChildren()).map(child => node(`${key}/${child.name}`, child.name, debugInside(child), child, { owner: expression })) } : {}, ...more });
+		let ticket = 0, look: DebugLook | undefined;
+		// `by`: the options and the frame the row was read with, also for what is below it.
+		const node = (key: string, name: string, icon: DebugNode['icon'], expression: IExpression, more: Partial<DebugNode> = {}, by = look): DebugNode => ({ key, name, icon, expression, value: expression.value, type: expression.type, changed: expression.valueChanged, ...by && { shown: debugShown(expression, by.views) },
+			...expression.hasChildren ? { children: async () => { const list = await expression.getChildren(); return by ? Promise.all((await by.rows(expression, list)).map(row => rowNode(key, row, expression, by))) : list.map(child => node(`${key}/${child.name}`, child.name, debugInside(child), child, { owner: expression }, by)); } } : {}, ...more });
+		const rowNode = async (key: string, row: DebugViewRow, owner: IExpression, by: DebugLook): Promise<DebugNode> => {
+			const { expression } = row; if (!expression) return { key: `${key}/${row.name}`, icon: 'info', name: '', note: row.note };
+			const failed = !!row.watch && (expression as DebugWatch).available === false; return complete(node(`${key}/${row.name}`, row.label, row.icon ?? debugInside(expression), expression, { owner, declared: row.declared, classWatch: row.watch, ...failed && { failed, children: undefined } }, by), by);
+		};
+		// What a renderer or toString says has to be asked for.
+		const complete = async (item: DebugNode, by = look): Promise<DebugNode> => item.expression && by && !item.failed && item.value !== undefined ? { ...item, shown: await by.shown(item.expression) } : item;
 		const watchNode = (item: DebugWatch, index: number, run: DebugRun, there: boolean): DebugNode => { const good = there && item.available !== false; return { ...node(`watch:${index}`, item.name, 'watch', item), watch: true, data: item.getId(), ...there ? {} : { value: undefined, children: undefined }, ...there && !good ? { failed: true, children: undefined } : {} }; };
 		const values = async () => {
 			const run = active, item = run && frameOf(run), now = ++ticket; middle.hidden = !options.variables; extra.hidden = !options.threads; right.hidden = !options.watches; sashes[1].hidden = !options.threads && !options.watches; right.style.width = extra.style.width = `${options.right}px`;
@@ -413,28 +451,33 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 				if (run?.ended === false && debugging) host.inline(undefined, []);
 				put(watched.map((watch, index) => watchNode(watch, index, run!, false)), run && !run.ended && run.message ? [{ key: 'message', icon: 'info', name: '', note: run.message }] : []); showThreads(); return;
 			}
-			const session = item.thread.session, extraRows: DebugNode[] = []; run.paused = true;
+			const session = item.thread.session, extraRows: DebugNode[] = [], views = readDebugViews(telling.setting, !!run.muted); run.paused = true;
+			if (debugJava(session) && await telling.tell(views)) { item.forgetScopes(); run.info.clear(); } if (now !== ticket) return;
+			const by = look = createDebugLook(views, session, item, debugJava(session), host.expression);
 			await Promise.all(watched.map(watch => watch.evaluate(session, item, 'watch').catch(() => undefined)));
 			if (run.result && !run.failed) await run.result.evaluate(session, item, 'watch').catch(() => undefined);
 			const [info, scopes] = await Promise.all([frameInfo(run, item), item.getScopes().catch(() => [])]);
 			if (now !== ticket || disposed) return;
 			const first = scopes.find(scope => !scope.expensive) ?? scopes[0], locals = first ? await first.getChildren().catch(() => [] as IExpression[]) : [], source = host.text(item); if (now !== ticket) return;
-			const own = locals.filter(local => local.name !== 'this'), names = new Set(own.map(local => local.name)), parameters = new Set(info?.parameters ?? []), that = locals.find(local => local.name === 'this'), returned = own.filter(local => local.name.startsWith('⎯►'));
+			Object.assign(by.about, { info, source, that: locals.find(local => local.name === 'this') });
+			const own = locals.filter(local => local.name !== 'this' && !by.isStatic(local, locals)), names = new Set(own.map(local => local.name)), parameters = new Set(info?.parameters ?? []), that = locals.find(local => local.name === 'this'), returned = own.filter(local => local.name.startsWith('⎯►'));
 			const simple = (value: IExpression) => !value.hasChildren && debugValue(value.value).type === undefined;
-			if (info?.static) { const members = info.fields.filter(entry => entry.static && entry.own); extraRows.push({ key: 'static', icon: 'static', name: 'static', detail: `members of ${info.type.slice(info.type.lastIndexOf('.') + 1)}`, children: async () => readNames(session, item, members.map(entry => entry.name), 'static', 'field') }); }
-			if (that) extraRows.push(node('this', 'this', 'object', that));
-			const sorted = options.sort ? [...own].sort((a, b) => a.name.localeCompare(b.name)) : own;
-			extraRows.push(...sorted.filter(local => !returned.includes(local)).map(local => node(`local:${local.name}`, local.name, parameters.has(local.name) ? 'parameter' : simple(local) ? 'bits' : 'object', local, { owner: first as unknown as IExpression })));
+			if (info?.static) { const members = info.fields.filter(entry => entry.static && entry.own); extraRows.push({ key: 'static', icon: 'static', name: 'static', detail: `members of ${info.type.slice(info.type.lastIndexOf('.') + 1)}`, children: () => staticRows(session, item, members.map(entry => entry.name), by) }); }
+			const mine = [...that ? [node('this', 'this', 'object', that)] : [], ...own.filter(local => !returned.includes(local)).map(local => node(`local:${local.name}`, local.name, parameters.has(local.name) ? 'parameter' : simple(local) ? 'bits' : 'object', local, { owner: first as unknown as IExpression, declared: by.declared(local) })),
+				...(await by.caught()).map(row => node(`caught:${row.name}`, row.label, simple(row.expression!) ? 'bits' : 'object', row.expression!, { owner: that, declared: row.declared }))];
+			extraRows.push(...views.sort ? mine.sort((a, b) => a.name.localeCompare(b.name)) : mine);
 			if (info && !info.parameters.length && own.length === 0 && info.end < 0) extraRows.push({ key: 'none', icon: 'info', name: '', note: 'Variables debug info not available' });
 			const statics = new Set(info?.fields.filter(entry => entry.static).map(entry => entry.name)), used = info && source ? debugUsedFields(source, info.first, info.end, info.fields.map(entry => entry.name), names) : [];
 			used.sort((a, b) => Number(statics.has(b)) - Number(statics.has(a)));
 			const near = await readNames(session, item, used.slice(0, 20), 'near', 'watch'); if (now !== ticket) return;
-			extraRows.push(...near, ...scopes.filter(scope => scope !== first).map(scope => ({ key: `scope:${scope.name}`, icon: 'object' as const, name: scope.name, children: async () => (await scope.getChildren()).map(child => node(`scope:${scope.name}/${child.name}`, child.name, simple(child) ? 'bits' as const : 'object' as const, child, { owner: scope as unknown as IExpression })) })));
+			extraRows.push(...near, ...scopes.filter(scope => scope !== first).map(scope => ({ key: `scope:${scope.name}`, icon: 'object' as const, name: scope.name, children: async () => Promise.all((await scope.getChildren()).map(child => complete(node(`scope:${scope.name}/${child.name}`, child.name, simple(child) ? 'bits' as const : 'object' as const, child, { owner: scope as unknown as IExpression }, by), by))) })));
 			const result = run.result && !run.failed ? [{ ...node('result', 'result', 'result', run.result), changed: false }] : [];
-			put([...result, ...watched.map((watch, index) => watchNode(watch, index, run, true))], extraRows); showThreads(); showInline(item, info, source, own, that, near, now);
+			const [above, below] = await Promise.all([[...result, ...watched.map((watch, index) => watchNode(watch, index, run, true))], extraRows].map(list => Promise.all(list.map(row => complete(row, by))))); if (now !== ticket || disposed) return;
+			put(above, below); showThreads(); showInline(item, info, source, own, that, near, now);
 		};
 		const readNames = async (session: IDebugSession, item: IStackFrame, list: string[], key: string, icon: DebugNode['icon']) => (await Promise.all(list.map(async name => { const value = host.expression(name); await value.evaluate(session, item, 'watch').catch(() => undefined); return { name, value }; })))
 			.filter(({ value }) => value.available !== false).map(({ name, value }) => node(`${key}:${name}`, name, icon, value));
+		const staticRows = async (session: IDebugSession, item: IStackFrame, names: string[], by: DebugLook) => Promise.all((await readNames(session, item, names, 'static', 'field')).map(row => complete(row, by)));
 		const showInline = async (item: IStackFrame, info: DebugFrameInfo | undefined, source: string | undefined, locals: IExpression[], that: IExpression | undefined, near: DebugNode[], now: number) => {
 			if (!options.inline || !source) { host.inline(item, []); return; }
 			const known = new Map<string, { value: string; changed: boolean }>(), here = item.range.startLineNumber; const start = info ? debugMethodLine(source, info.first > 0 ? info.first : here, info.method === '<init>' ? info.type.slice(Math.max(info.type.lastIndexOf('.'), info.type.lastIndexOf('$')) + 1) : info.method) : Math.max(1, here - 60);
@@ -458,13 +501,19 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 		// The menu and the keys of a variable or watch.
 		const setValue = async (tree: DebugTree, item: DebugNode) => {
 			const run = active, at = run && frameOf(run), target = item.expression as IExpression & { setVariable?(value: string, frame: IStackFrame): Promise<void>; errorMessage?: string } | undefined;
-			if (!run || !at || !target) return;
+			if (!run || !at || !target) return; if (item.classWatch) { await editClassWatch(tree, item); return; }
 			if (item.watch) { const name = await tree.edit({ ...item }, item.name, 'Watch'); if (name?.trim()) debug.renameWatchExpression(String(item.data), name.trim()); return; }
 			if (!target.setVariable) return;
 			const value = await tree.edit(item, debugValue(item.value ?? '').text || item.value || '', `Value of ${item.name}`); if (value === undefined) return;
 			await target.setVariable(value, at); if (target.errorMessage) host.say(Error(target.errorMessage));
 			at.forgetScopes(); run.info.clear(); refresh(true);
 		};
+		// A class level watch stands first below every object of its class. The settings keep it, and their change draws the rows again.
+		const newClassWatch = async (tree: DebugTree, item: DebugNode) => {
+			const type = debugFullType(item.expression!), text = (await tree.edit({ key: `${item.key}/watch:new`, icon: 'watch', name: '' }, '', 'New Class Level Watch', item))?.trim(); if (type && text) host.change?.(debugRenderersSetting, addClassWatch(telling.setting(debugRenderersSetting), type, text));
+		};
+		const setClassWatch = ({ renderer, index }: NonNullable<DebugNode['classWatch']>, expression?: string) => host.change?.(debugRenderersSetting, changeClassWatch(telling.setting(debugRenderersSetting), renderer, index, expression));
+		const editClassWatch = async (tree: DebugTree, item: DebugNode) => { const { renderer, index } = item.classWatch!, now = Array.isArray(renderer.children) ? renderer.children[index].expression : '', text = (await tree.edit(item, now, 'Class Level Watch'))?.trim(); if (text && text !== now) setClassWatch({ renderer, index }, text); };
 		const newWatch = async () => {
 			const tree = options.watches ? watches : variables, item: DebugNode = { key: 'watch:new', icon: 'watch', name: '' }; tree.show([item]); const name = await tree.edit(item, '', 'New Watch'); if (name?.trim()) debug.addWatchExpression(name.trim()); else refresh(true);
 		};
@@ -474,17 +523,19 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 		function nodeMenu(this: unknown, item: DebugNode | undefined, point: { x: number; y: number }) {
 			const run = active, at = run && frameOf(run), tree = item && watches.selected() === item ? watches : variables, value = item?.expression, has = !!value && item.value !== undefined, source = at && host.text(at), can = !!at && debugJava(at.thread.session);
 			const declared = item && at && source && item.key.startsWith('local:') ? source.split('\n').findIndex((text, index) => index < at.range.startLineNumber + 400 && new RegExp(`[\\w>\\]]\\s+${item.name.replace(/[$]/gu, '\\$&')}\\s*[=;:,)]`, 'u').test(text) && index >= 0) + 1 : 0;
-			host.menu(point, 'Variables', [{ title: 'New Watch…', key: 'Insert', run: () => fail(newWatch()) }, { title: 'New Class Level Watch…' }, { title: 'Remove All Watches', ...when(model.getWatchExpressions().length > 0, () => debug.removeWatchExpressions()) }, '-',
-				{ title: 'Inspect…', ...when(has, () => host.inspect(item!.name, value!)) }, { title: 'Set Value…', key: 'F2', ...when(has && !!at, () => fail(setValue(tree, item!))) }, { title: 'Copy Value', key: 'Ctrl+C', ...when(has, () => fail(toText(item!).then(text => host.copy(text)))) },
+			const classy = can && has && !!host.change && !!item!.children && !item!.failed && /^[\p{L}_$][^\s"@]*@\d+/u.test(item!.value!) && !debugFullType(value!)?.endsWith('[]'), java = !run || debugJava(run.session);
+			host.menu(point, 'Variables', [...item?.classWatch ? [{ title: 'Remove Watch', key: 'Delete', run: () => setClassWatch(item.classWatch!) }, { title: 'Edit…', key: 'F2', run: () => fail(editClassWatch(tree, item)) }] : [], { title: 'New Watch…', key: 'Insert', run: () => fail(newWatch()) }, { title: 'New Class Level Watch…', ...when(classy, () => fail(newClassWatch(tree, item!))) }, { title: 'Remove All Watches', ...when(model.getWatchExpressions().length > 0, () => debug.removeWatchExpressions()) }, '-',
+				{ title: 'Inspect…', ...when(has, () => host.inspect(item!.name, value!, item)) }, { title: 'Set Value…', key: 'F2', ...when(has && !!at, () => fail(setValue(tree, item!))) }, { title: 'Copy Value', key: 'Ctrl+C', ...when(has, () => fail(toText(item!).then(text => host.copy(text)))) },
 				{ title: 'Compare Value with Clipboard', ...when(has, () => fail(toText(item!).then(text => host.run('rocketbrain.java.debugWindow.compare', text)))) }, { title: 'Copy Name', ...when(!!item?.name, () => host.copy(item!.name)) }, '-',
 				{ title: 'Evaluate Expression…', key: 'Alt+F8', ...when(!!run && !run.ended, () => host.evaluate(item && has ? path(item) : '', at)) }, { title: 'Add to Watches', ...when(has && !item?.watch, () => debug.addWatchExpression(path(item!))) }, { title: 'Show Referring Objects…' }, { title: 'Show Instances' }, { title: 'Show PSI Structure…' }, '-',
 				{ title: 'Jump To Source', key: 'F4', ...when(declared > 0, () => host.reveal(at!, declared)) }, { title: 'Jump To Type Source', key: 'Shift+F4', ...when(can && !!value?.type && /[.\w]/u.test(value.type), () => fail(host.run('rocketbrain.java.debugWindow.openType', value!.type))) }, '-',
-				{ title: 'View Text', ...when(has, () => { const shown = debugValue(item!.value!); if (shown.kind === 'text') fail(toText(item!).then(text => host.viewText(text))); else host.viewText(shown.text); }) }, { title: 'View as' }, { title: 'Show types', checked: true }, { title: 'Mute Renderers' }, { title: 'Customize Data Views…' }]);
+				{ title: 'View Text', ...when(has, () => { const shown = debugValue(item!.value!); if (shown.kind === 'text') fail(toText(item!).then(text => host.viewText(text))); else host.viewText(shown.text); }) }, { title: 'View as' }, { title: 'Show types', checked: true }, { title: 'Mute Renderers', checked: !!run?.muted, ...when(can, () => { run!.muted = !run!.muted; reread(run); }) }, { title: 'Customize Data Views…', ...when(java, () => fail(host.run('rocketbrain.desktop.settingsDialog', { page: 'recorded:Build, Execution, Deployment > Debugger > Data Views > Java' }))) }]);
 		}
 		function nodeKey(event: KeyboardEvent, item: DebugNode | undefined): boolean {
 			const tree = item && watches.selected() === item && options.watches ? watches : variables, plain = !event.ctrlKey && !event.altKey && !event.shiftKey;
 			if (event.key === 'Insert' && plain) { fail(newWatch()); return true; }
 			if (event.key === 'F2' && plain && item?.expression) { fail(setValue(tree, item)); return true; }
+			if (event.key === 'Delete' && plain && item?.classWatch) { setClassWatch(item.classWatch); return true; }
 			if (event.key === 'Delete' && plain && item?.watch) { debug.removeWatchExpressions(String(item.data)); return true; }
 			if (event.key.toLowerCase() === 'c' && event.ctrlKey && !event.altKey && !event.shiftKey && item?.expression) { fail(toText(item).then(text => host.copy(text))); return true; }
 			return false;
@@ -620,8 +671,11 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 			if (debugging) { const listener = run.session.onDidChangeReplElements(() => { const said = run.session.getReplElements().slice(-4).map(item => String(item)).join('').match(/Connected to the target VM, [^\n]+/u)?.[0]; if (!said) return; listener.dispose(); if (!run.message) { run.message = said; refresh(true); } }); run.drop.push(() => listener.dispose()); }
 			drawTabs(); refresh();
 		},
+		viewed: () => reread(active && !active.ended ? active : undefined),
 		ended(session: IDebugSession) {
 			const run = runs.find(item => item.session === session); if (!run) return; run.ended = true; run.result = undefined; run.info.clear(); run.frames.clear(); run.threads = []; run.ticket++; run.console?.ended(); if (debugging && options.unmute && !model.areBreakpointsActivated()) fail(debug.setBreakpointsActivated(true)); if (active === run) host.inline(undefined, []); drawTabs(); refresh(true); host.changed();
+			// Settings > Debugger: the window goes with the last program in it.
+			if (kind === 'debug' && telling.setting(debugHideSetting) === true && runs.every(item => item.ended)) host.hide?.(kind);
 		},
 		focused(session: IDebugSession) { const run = runs.find(item => inRun(item).includes(session)); if (run && run !== active) select(run); else refresh(); },
 		// A program that goes on has no frames, and its last result is gone.

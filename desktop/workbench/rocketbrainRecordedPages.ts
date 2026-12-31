@@ -9,7 +9,7 @@ export interface RecordedPageContext {
 	// The setting as it would be after Apply, with the parts of an object setting nobody changed from its default.
 	value(key: string): unknown; stage(key: string, value: unknown): void;
 	redraw(): void;
-	state: { classRow: number; customBrowser: boolean };
+	state: { classRow: number; customBrowser: boolean; listRow?: number };
 	// The name of the open folder, or nothing.
 	project?: string;
 	// The setting as the open project keeps it, for pages that list what belongs to the project.
@@ -32,6 +32,13 @@ const coverageGathered = (on: string) => ({ key: 'rocketbrain.java.coverage.when
 const syncsAfter = (on: string) => ({ key: 'rocketbrain.java.build.syncAfterChanges', on });
 const syncsAlone: MiscSetting = { key: 'rocketbrain.java.build.syncAfterChanges', redraws: true, test: value => value !== 'never', change: (_, checked) => checked ? 'external' : 'never' };
 const focusOnBreakpoint: MiscSetting = { key: 'debug.focusWindowOnBreak' };
+// Debugger: what the Debug window and the editor do (rocketbrainDebugConnect.ts, desktop/debug-value-tooltip.cjs), and how the values of a
+// Java program are shown (rocketbrainDebugViews.ts).
+const debugging = (name: string): MiscSetting => ({ key: `rocketbrain.debug.${name}` });
+const tooltipDelay = { key: 'rocketbrain.debug.valueTooltipDelay', read: (value: unknown) => String(value ?? ''), write: (text: string, current: unknown) => /^\d{1,5}$/u.test(text.trim()) && Number(text) <= 10000 ? Number(text) : current };
+const dataViewsKey = 'rocketbrain.java.debugger.dataViews', toStringForKey = 'rocketbrain.java.debugger.toStringFor';
+const dataViewsOf = (page: RecordedPageContext) => { const value = page.value(dataViewsKey); return (value && typeof value === 'object' ? value : {}) as Record<string, unknown>; };
+const dataView = (prop: string, redraws = false): MiscSetting => ({ key: dataViewsKey, prop, redraws });
 const inlineValues: MiscSetting = { key: 'debug.inlineValues', test: value => value !== 'off', change: (_, checked) => checked ? 'auto' : 'off' };
 // Context lines: how many unchanged lines a comparison keeps around a change when it folds the rest. The last mark, Disable, turns the
 // folding off, which Code OSS does with a button of the comparison itself, so the handle stops before it.
@@ -74,18 +81,21 @@ export function isClassPattern(text: string): boolean {
 	if (text.length > 240) return false;
 	return name.test(text) || text.startsWith('*') && name.test(text.slice(1).replace(/^\./, '')) || text.endsWith('*') && name.test(text.slice(0, -1).replace(/\.$/, ''));
 }
-function stepFilterTable(page: RecordedPageContext, box: { top: number; left: number; width: number; height: number }): MiscRow {
-	const filters = stepFiltersOf(page.value(stepFiltersKey)), patterns = classList(filters.skipClasses), inactive = new Set(classList(filters.inactiveClasses));
-	const on = filters.useSkipClasses !== false, selected = Math.min(page.state.classRow, patterns.length - 1);
+type PatternBox = { top: number; left: number; width: number; height: number };
+const stepFilterTable = (page: RecordedPageContext, box: PatternBox) => patternTable(page, { ...box, emptyTop: box.top + 95 }, { key: stepFiltersKey, list: 'skipClasses', off: 'inactiveClasses', on: stepFiltersOf(page.value(stepFiltersKey)).useSkipClasses !== false, label: 'Classes not stepped into' });
+// A list of classes and patterns in an object setting, with those that are not ticked in a list of their own.
+function patternTable(page: RecordedPageContext, box: PatternBox & { emptyTop: number }, { key, list, off: offList, on, label }: { key: string; list: string; off: string; on: boolean; label: string }): MiscRow {
+	const filters = stepFiltersOf(page.value(key)) as Record<string, unknown>, patterns = classList(filters[list]), inactive = new Set(classList(filters[offList]));
+	const selected = Math.min(page.state.classRow, patterns.length - 1);
 	const save = (next: string[], off: Iterable<string>) => {
-		const { inactiveClasses: _, ...rest } = filters, listed = [...off].filter(pattern => next.includes(pattern));
-		page.stage(stepFiltersKey, { ...rest, skipClasses: next, ...listed.length ? { inactiveClasses: listed } : {} });
+		const { [offList]: _, ...rest } = filters, listed = [...off].filter(pattern => next.includes(pattern));
+		page.stage(key, { ...rest, [list]: next, ...listed.length ? { [offList]: listed } : {} });
 		page.redraw();
 	};
 	return { kind: 'table', ...box, columns: [], rows: patterns.map(pattern => [pattern]), checks: patterns.map(pattern => !inactive.has(pattern)),
-		tools: ['Remove', 'Add'], rowHeight: 28, inset: 0, scroll: true, selected: on ? selected : undefined, empty: 'No class patterns configured', emptyTop: box.top + 95,
+		tools: ['Remove', 'Add'], rowHeight: 28, inset: 0, scroll: true, selected: on ? selected : undefined, empty: 'No class patterns configured',
 		live: on ? {
-			label: 'Classes not stepped into', select: index => { page.state.classRow = index; }, open: () => undefined,
+			label, select: index => { page.state.classRow = index; }, open: () => undefined,
 			check: (index, checked) => {
 				const off = new Set(inactive); if (checked) off.delete(patterns[index]); else off.add(patterns[index]);
 				save(patterns, off);
@@ -97,6 +107,92 @@ function stepFilterTable(page: RecordedPageContext, box: { top: number; left: nu
 				}),
 			},
 		} : undefined };
+}
+// Debugger > Data Views > Java Type Renderers: own texts and rows for the objects of a class. What is written here rocketbrainDebugViews.ts
+// readDebugRenderers reads; the first renderer that fits an object is used, and class level watches are kept in the same list.
+export const renderersKey = 'rocketbrain.java.debugger.typeRenderers';
+interface RendererRow { name?: string; expression?: string }
+interface RendererDraft { name?: string; type?: string; enabled?: boolean; showType?: boolean; label?: string; children?: string | RendererRow[]; appendDefault?: boolean }
+const renderersOf = (value: unknown): RendererDraft[] => (Array.isArray(value) ? value : []).filter(item => item && typeof item === 'object');
+function rendererRows(page: RecordedPageContext): MiscRow[] {
+	// The fields write without drawing the page again, so what changes the list reads it anew.
+	const now = () => renderersOf(page.value(renderersKey)), list = now(), at = Math.min(Math.max(page.state.classRow, 0), list.length - 1), chosen = list[at];
+	// What says nothing is left out, so that a change that is taken back is none.
+	const tidy = (next: RendererDraft[]) => JSON.parse(JSON.stringify(next)) as RendererDraft[];
+	const put = (value: unknown, part: RendererDraft, row = at) => tidy(renderersOf(value).map((item, index) => index === row ? { ...item, ...part } : item));
+	const save = (next: RendererDraft[], row = at) => { page.state.classRow = row; page.state.listRow = -1; page.stage(renderersKey, tidy(next)); page.redraw(); };
+	const swapped = (to: number) => { const next = now(); [next[at], next[to]] = [next[to], next[at]]; return next; };
+	const table: MiscRow = { kind: 'table', top: 0, left: 0, width: chosen ? 180 : 169, height: 540, columns: [], rows: list.map(item => [item.name || item.type || 'unnamed']), checks: list.map(item => item.enabled !== false), rowHeight: 25, inset: 0, scroll: true,
+		tools: ['Add', 'Remove', 'Up', 'Down', 'Duplicate'], empty: 'No renderers', emptyTop: 192, selected: chosen ? at : undefined, live: {
+			label: 'Java Type Renderers', select: index => { page.state.classRow = index; page.state.listRow = -1; }, open: () => undefined,
+			check: (index, checked) => page.stage(renderersKey, put(now(), { enabled: checked ? undefined : false }, index)),
+			tools: {
+				Add: () => save([...now(), { name: 'unnamed', type: 'java.lang.Object' }], list.length), Remove: chosen ? () => save(now().filter((_, index) => index !== at), Math.min(at, list.length - 2)) : undefined,
+				Up: at > 0 ? () => save(swapped(at - 1), at - 1) : undefined, Down: chosen && at < list.length - 1 ? () => save(swapped(at + 1), at + 1) : undefined, Duplicate: chosen ? () => save([...now(), now()[at]], list.length) : undefined,
+			} } };
+	if (!chosen) return [table];
+	const document = page.content.ownerDocument, make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] => { const item = document.createElement(tag); item.className = className; if (text) item.textContent = text; return item; };
+	const said = (text: string, top: number): MiscRow => ({ kind: 'own', top, left: 188, make: () => make('span', 'rb-dbmisc-text rb-dbmisc-live', text) });
+	const box = (text: string, top: number, left: number, checked: boolean, part: (checked: boolean) => RendererDraft): MiscRow => ({ kind: 'box', text, top, left, checked, setting: { key: renderersKey, test: () => checked, change: (value, on) => put(value, part(on)) } });
+	const field = (aria: string, top: number, text: string | undefined, part: (text: string) => RendererDraft): MiscRow => ({ kind: 'field', text: '', aria, top, at: 215, width: 399, icons: ['screen-full'], value: '',
+		...text !== undefined && { setting: { key: renderersKey, read: () => text, write: (next: string, value: unknown) => put(value, part(next)) } } });
+	// Choosing one of the ways draws its controls anew, and an expression can be typed at once.
+	const way = (group: string, text: string, top: number, checked: boolean, part: RendererDraft, focus?: string): MiscRow => ({ kind: 'own', top, left: 198, make: () => {
+		const label = make('label', 'rb-dbmisc-box rb-dbmisc-radio rb-dbmisc-live'), radio = make('input', 'rb-dbmisc-check'); radio.type = 'radio'; radio.name = `${renderersKey}:${group}`; radio.checked = checked; radio.setAttribute('aria-label', `${group}: ${text}`);
+		radio.addEventListener('change', () => { if (!radio.checked) return; save(put(now(), part)); if (focus) (page.content.querySelector(`input[aria-label="${focus}"]`) as HTMLElement | null)?.focus(); });
+		label.append(radio, make('span', 'rb-dbmisc-label', text)); return label;
+	} });
+	const { label, children } = chosen, listed = Array.isArray(children), node = 'When rendering a node', below = 'When expanding a node', own = 'Expression for the text of the node', parts = 'Expression for the children of the node';
+	return [table,
+		{ kind: 'field', text: 'Renderer name:', nameLeft: 188, top: 0, nameDy: 11, at: 272, width: 339, setting: { key: renderersKey, read: () => chosen.name ?? '', write: (text, value) => {
+			const shown = page.content.querySelector('.rb-dbmisc-selected')?.querySelector('.rb-dbmisc-cell-name'); if (shown) shown.textContent = text || now()[at]?.type || 'unnamed';
+			return put(value, { name: text });
+		} } },
+		said('Apply renderer to objects of type (fully qualified name):', 39),
+		{ kind: 'field', text: '', aria: 'Apply renderer to objects of type', top: 59, at: 188, width: 389, height: 29, setting: { key: renderersKey, read: () => chosen.type ?? '', write: (text, value) => put(value, { type: text.trim() }) } },
+		{ kind: 'button', text: '...', top: 59, left: 577, width: 28 },
+		said(node, 109), box('Show type and object id', 124, 195, chosen.showType !== false, on => ({ showType: on ? undefined : false })),
+		way(node, 'Use default renderer', 149, label === undefined, { label: undefined }), way(node, 'Use following expression:', 174, label !== undefined, { label: label ?? '' }, own),
+		field(own, 197, label, text => ({ label: text })), { kind: 'box', text: 'On-demand', top: 228, left: 218, checked: false },
+		said(below, 275), way(below, 'Use default renderer', 290, children === undefined, { children: undefined, appendDefault: undefined }),
+		way(below, 'Use following expression:', 315, typeof children === 'string', { children: typeof children === 'string' ? children : '', appendDefault: undefined }, parts), field(parts, 338, typeof children === 'string' ? children : undefined, text => ({ children: text })),
+		{ kind: 'text', text: 'Test if a node can be expanded (optional):', top: 375, left: 218 }, { kind: 'field', text: '', aria: 'Test if a node can be expanded', top: 388, at: 215, width: 399, icons: ['screen-full'], value: '' },
+		way(below, 'Use list of expressions:', 419, listed, { children: listed ? children : [] }),
+		{ kind: 'own', top: 449, left: 218, width: 393, height: 116, make: () => rendererExpressions(page, make, listed ? children : undefined, next => page.stage(renderersKey, put(page.value(renderersKey), { children: next }))) },
+		listed ? box('Append default children', 567, 213, chosen.appendDefault === true, on => ({ appendDefault: on || undefined })) : { kind: 'box', text: 'Append default children', top: 567, left: 213, checked: false },
+	];
+}
+// The expressions of a renderer, each with the name of its row. Their fields are always open, so a click writes in them.
+function rendererExpressions(page: RecordedPageContext, make: <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) => HTMLElementTagNameMap[K], given: RendererRow[] | undefined, stage: (rows: RendererRow[]) => void): HTMLElement {
+	const rows = (given ?? []).map(row => ({ ...row })), columns = '126px 126px 1fr', at = () => Math.min(page.state.listRow ?? -1, rows.length - 1);
+	const frame = make('div', 'rb-dbmisc-frame'), tools = make('div', 'rb-dbmisc-tools'), header = make('div', 'rb-dbmisc-header'), table = make('div', 'rb-dbmisc-table rb-dbmisc-scroll'), lines: HTMLElement[] = [];
+	tools.setAttribute('role', 'toolbar'); table.setAttribute('role', 'table'); table.setAttribute('aria-label', 'Expressions below the node'); table.setAttribute('aria-disabled', String(!given)); header.style.gridTemplateColumns = columns;
+	const redraw = (row: number) => { page.state.listRow = row; stage(rows); page.redraw(); (page.content.querySelectorAll('.rb-dbmisc-table[aria-label="Expressions below the node"] .rb-jcp-cell')[row * 2 + 1] as HTMLElement | undefined)?.focus(); };
+	const swap = (to: number) => { const from = at(); [rows[from], rows[to]] = [rows[to], rows[from]]; redraw(to); };
+	const add = () => { rows.push({ expression: '' }); redraw(rows.length - 1); }, remove = () => { rows.splice(at(), 1); redraw(Math.min(at(), rows.length - 1)); };
+	const buttons = ([['Add', 'add', add, () => true], ['Remove', 'remove', remove, () => at() >= 0], ['Up', 'arrow-up', () => swap(at() - 1), () => at() > 0], ['Down', 'arrow-down', () => swap(at() + 1), () => at() >= 0 && at() < rows.length - 1]] as [string, string, () => void, () => boolean][]).map(([name, icon, run, can]) => {
+		const tool = make('button', `rb-dbmisc-tool codicon codicon-${icon}`); tool.type = 'button'; tool.title = name; tool.setAttribute('aria-label', `${name} expression`); tool.addEventListener('mousedown', event => event.preventDefault()); tool.addEventListener('click', run); tools.append(tool); return { tool, can };
+	});
+	const mark = () => { lines.forEach((line, index) => { line.classList.toggle('rb-dbmisc-selected', index === at()); }); for (const { tool, can } of buttons) tool.disabled = !given || !can(); };
+	header.append(...['Name', 'Expression', 'On-demand'].map(name => make('span', 'rb-dbmisc-column', name)));
+	rows.forEach((row, index) => {
+		const line = make('div', 'rb-dbmisc-row'), demand = make('span', 'rb-dbmisc-cell rb-dbmisc-box-column'), check = make('input', 'rb-dbmisc-check'); line.style.gridTemplateColumns = columns; line.setAttribute('role', 'row'); check.type = 'checkbox'; check.disabled = true; check.setAttribute('aria-label', 'On-demand'); demand.style.display = 'grid'; demand.style.placeItems = 'center'; demand.append(check);
+		for (const part of ['name', 'expression'] as const) {
+			const cell = make('input', 'rb-jcp-cell'); cell.type = 'text'; cell.value = row[part] ?? ''; cell.setAttribute('aria-label', part === 'name' ? 'Name of the row' : 'Expression of the row');
+			cell.addEventListener('focus', () => { page.state.listRow = index; mark(); });
+			cell.addEventListener('input', () => { if (part === 'name' && !cell.value) delete row.name; else row[part] = cell.value; stage(rows); });
+			line.append(cell);
+		}
+		line.append(demand); lines.push(line); table.append(line);
+	});
+	// Enter ends the cell and not the window.
+	frame.addEventListener('keydown', event => {
+		if (event.altKey && event.key === 'Insert' && given) { event.preventDefault(); event.stopPropagation(); add(); }
+		else if (event.altKey && event.key === 'Delete' && at() >= 0) { event.preventDefault(); event.stopPropagation(); remove(); }
+		else if (event.key === 'Enter' && (event.target as HTMLElement).classList.contains('rb-jcp-cell')) { event.preventDefault(); event.stopPropagation(); (event.target as HTMLElement).blur(); }
+	});
+	frame.append(tools, header, table); mark();
+	return frame;
 }
 // Add… opens the originals' two choices. Add Class… needs a class chooser inside Settings, which Rocketbrain does not have yet.
 function openClassFilterMenu(page: RecordedPageContext, button: HTMLElement | undefined, add: (pattern: string) => void): void {
@@ -348,13 +444,13 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 	{ path: 'Build, Execution, Deployment > Debugger', mode: 'java', height: 550, rows: w => [
 		{ kind: 'box', text: 'Show debug window on breakpoint', top: 2, left: 0, checked: true, setting: showDebugWindow },
 		{ kind: 'box', text: 'Focus application on breakpoint', top: 31, left: 24, checked: true, setting: focusOnBreakpoint },
-		{ kind: 'box', text: 'Hide debug window on process termination', top: 60, left: 0, checked: false },
-		{ kind: 'box', text: 'Scroll execution point to center', top: 89, left: 0, checked: false },
-		{ kind: 'box', text: 'Click line number to perform run to cursor', top: 118, left: 0, checked: true },
+		{ kind: 'box', text: 'Hide debug window on process termination', top: 60, left: 0, checked: false, setting: debugging('hideWindowOnEnd') },
+		{ kind: 'box', text: 'Scroll execution point to center', top: 89, left: 0, checked: false, setting: debugging('centerExecutionPoint') },
+		{ kind: 'box', text: 'Click line number to perform run to cursor', top: 118, left: 0, checked: true, setting: debugging('runToCursorByNumber') },
 		{ kind: 'text', text: 'Remove breakpoint:', top: 151, left: 4 },
 		{ kind: 'radio', text: 'Click with left mouse button', top: 172, left: 24, checked: true },
 		{ kind: 'radio', text: 'Drag to the editor or click with middle mouse button', top: 201, left: 24, checked: false },
-		{ kind: 'box', text: 'Confirm removal of conditional or logging breakpoints', top: 230, left: 24, checked: false },
+		{ kind: 'box', text: 'Confirm removal of conditional or logging breakpoints', top: 230, left: 24, checked: false, setting: debugging('confirmRemoval') },
 		{ kind: 'heading', text: 'Java', top: 274, width: w },
 		{ kind: 'text', text: 'Transport:', top: 304, left: 0 },
 		{ kind: 'radio', text: 'Socket', top: 300, left: 63, checked: true },
@@ -371,40 +467,39 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 		{ kind: 'box', text: 'Throttle async stack traces on significant overhead', top: 41, left: 10, checked: true },
 	] },
 	{ path: 'Build, Execution, Deployment > Debugger > Data Views', mode: 'java', height: 230, rows: w => [
-		{ kind: 'box', text: 'Sort values alphabetically', top: -4, left: -4, checked: false },
+		{ kind: 'box', text: 'Sort values alphabetically', top: -4, left: -4, checked: false, setting: debugging('sortValues') },
 		{ kind: 'box', text: 'Enable auto expressions in Variables view', top: 25, left: -4, checked: true },
 		{ kind: 'heading', text: 'Editor', top: 78, width: w },
 		{ kind: 'box', text: 'Show values inline', top: 103, left: 20, checked: true, setting: inlineValues },
-		{ kind: 'field', text: 'Value tooltip delay (ms):', nameLeft: 158, top: 133, at: 293, width: 50, nameDy: 8, value: '700' },
-		{ kind: 'box', text: 'Show value tooltip.', top: 137, left: 20, checked: true, room: 136 },
+		{ kind: 'field', text: 'Value tooltip delay (ms):', nameLeft: 158, top: 133, at: 293, width: 50, nameDy: 8, value: '700', setting: tooltipDelay, enabledBy: 'rocketbrain.debug.valueTooltip' },
+		{ kind: 'box', text: 'Show value tooltip.', top: 137, left: 20, checked: true, room: 136, setting: debugging('valueTooltip') },
 		{ kind: 'comment', text: 'Hold Alt to show or hide a value when this is off', top: 170, left: 48, width: w - 48 },
 		{ kind: 'box', text: 'Show value tooltip on code selection', top: 195, left: 20, checked: false },
 	] },
-	{ path: 'Build, Execution, Deployment > Debugger > Data Views > Java', mode: 'java', height: 594, rows: () => [
+	{ path: 'Build, Execution, Deployment > Debugger > Data Views > Java', mode: 'java', height: 594, rows: (_width, page) => { const views = dataViewsOf(page), on = (name: string) => views[name] === true; return [
 		{ kind: 'box', text: 'Autoscroll to new local variables', top: 4, left: 0, checked: true },
 		{ kind: 'box', text: 'Predict condition values and exceptions based on data flow analysis', top: 33, left: 0, checked: true },
 		{ kind: 'box', text: 'Gray out blocks of code that are predicted to be unreachable', top: 62, left: 0, checked: true },
 		{ kind: 'heading', text: 'Show', top: 98, width: 580 },
-		{ kind: 'box', text: 'Declared type', top: 124, left: 20, checked: false, room: 110 },
-		{ kind: 'box', text: 'Synthetic fields', top: 124, left: 132, checked: true, room: 118 },
-		{ kind: 'box', text: '$val fields as local variables', top: 124, left: 252, checked: true, room: 184 },
-		{ kind: 'box', text: 'Fully qualified names', top: 124, left: 438, checked: false },
-		{ kind: 'box', text: 'Object id', top: 153, left: 20, checked: true },
-		{ kind: 'box', text: 'Static fields', top: 153, left: 132, checked: false },
-		{ kind: 'box', text: 'Static final fields', top: 153, left: 252, checked: false },
+		{ kind: 'box', text: 'Declared type', top: 124, left: 20, checked: false, room: 110, setting: dataView('declaredType') },
+		{ kind: 'box', text: 'Synthetic fields', top: 124, left: 132, checked: true, room: 118, setting: dataView('syntheticFields', true) },
+		// These two go with another box, and say nothing without it.
+		{ kind: 'box', text: '$val fields as local variables', top: 124, left: 252, checked: on('syntheticFields') && on('valFieldsAsLocals'), room: 184, ...on('syntheticFields') && { setting: dataView('valFieldsAsLocals') } },
+		{ kind: 'box', text: 'Fully qualified names', top: 124, left: 438, checked: false, setting: dataView('qualifiedNames') },
+		{ kind: 'box', text: 'Object id', top: 153, left: 20, checked: true, setting: dataView('objectIds') },
+		{ kind: 'box', text: 'Static fields', top: 153, left: 132, checked: false, setting: dataView('staticFields', true) },
+		{ kind: 'box', text: 'Static final fields', top: 153, left: 252, checked: on('staticFinalFields'), ...on('staticFields') && { setting: dataView('staticFinalFields') } },
 		{ kind: 'box', text: 'Show type for strings', top: 188, left: 0, checked: false },
-		{ kind: 'box', text: 'Show hex value for primitives', top: 217, left: 0, checked: false },
-		{ kind: 'box', text: 'Hide null elements in arrays and collections', top: 246, left: 0, checked: true },
+		{ kind: 'box', text: 'Show hex value for primitives', top: 217, left: 0, checked: false, setting: dataView('hexValues') },
+		{ kind: 'box', text: 'Hide null elements in arrays and collections', top: 246, left: 0, checked: true, setting: dataView('hideNulls') },
 		{ kind: 'box', text: 'Auto populate Throwable object\'s stack trace', top: 275, left: 0, checked: true },
-		{ kind: 'box', text: 'Enable alternative view for Collections classes', top: 304, left: 0, checked: true },
-		{ kind: 'box', text: 'Enable \'toString()\' object view:', top: 333, left: 0, checked: true },
-		{ kind: 'radio', text: 'For all classes that override \'toString()\' method', top: 358, left: 12, checked: true },
-		{ kind: 'radio', text: 'For classes from the list:', top: 383, left: 12, checked: false },
-		{ kind: 'table', top: 408, left: 12, width: 568, height: 177, columns: [], rows: [], tools: ['Remove', 'Add'], empty: 'No class patterns configured', emptyTop: 479 },
-	] },
-	{ path: 'Build, Execution, Deployment > Debugger > Data Views > Java Type Renderers', mode: 'java', height: 549, rows: () => [
-		{ kind: 'table', top: 0, left: 0, width: 169, height: 540, columns: [], rows: [], tools: ['Add', 'Remove', 'Up', 'Down', 'Duplicate'], empty: 'No renderers', emptyTop: 192 },
-	] },
+		{ kind: 'box', text: 'Enable alternative view for Collections classes', top: 304, left: 0, checked: true, setting: dataView('collectionView') },
+		{ kind: 'box', text: 'Enable \'toString()\' object view:', top: 333, left: 0, checked: true, setting: dataView('toStringView', true) },
+		{ kind: 'radio', text: 'For all classes that override \'toString()\' method', top: 358, left: 12, checked: page.value(toStringForKey) !== 'listed', ...on('toStringView') && { setting: { key: toStringForKey, on: 'all' } } },
+		{ kind: 'radio', text: 'For classes from the list:', top: 383, left: 12, checked: page.value(toStringForKey) === 'listed', ...on('toStringView') && { setting: { key: toStringForKey, on: 'listed' } } },
+		patternTable(page, { top: 408, left: 12, width: 568, height: 177, emptyTop: 479 }, { key: dataViewsKey, list: 'toStringClasses', off: 'inactiveToStringClasses', on: on('toStringView'), label: 'Classes shown by toString()' }),
+	]; } },
+	{ path: 'Build, Execution, Deployment > Debugger > Data Views > Java Type Renderers', mode: 'java', height: 549, rows: (_width, page) => rendererRows(page) },
 	{ path: 'Build, Execution, Deployment > Debugger > Data Views > JavaScript', mode: 'java', height: 265, rows: w => [
 		{ kind: 'box', text: 'Show the following properties for an object node:', top: -4, left: -4, checked: false },
 		{ kind: 'table', top: 29, left: 0, width: w, height: 227, columns: [], rows: [['id'], ['name']], tools: ['Add', 'Remove'] },
@@ -499,21 +594,21 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 	{ path: 'Tools > Debugger', mode: 'database', height: 265, rows: () => [
 		{ kind: 'box', text: 'Show debug window on breakpoint', top: 2, left: 0, checked: true, setting: showDebugWindow },
 		{ kind: 'box', text: 'Focus application on breakpoint', top: 31, left: 24, checked: true, setting: focusOnBreakpoint },
-		{ kind: 'box', text: 'Hide debug window on process termination', top: 60, left: 0, checked: false },
-		{ kind: 'box', text: 'Scroll execution point to center', top: 89, left: 0, checked: false },
-		{ kind: 'box', text: 'Click line number to perform run to cursor', top: 118, left: 0, checked: true },
+		{ kind: 'box', text: 'Hide debug window on process termination', top: 60, left: 0, checked: false, setting: debugging('hideWindowOnEnd') },
+		{ kind: 'box', text: 'Scroll execution point to center', top: 89, left: 0, checked: false, setting: debugging('centerExecutionPoint') },
+		{ kind: 'box', text: 'Click line number to perform run to cursor', top: 118, left: 0, checked: true, setting: debugging('runToCursorByNumber') },
 		{ kind: 'text', text: 'Remove breakpoint:', top: 151, left: 4 },
 		{ kind: 'radio', text: 'Click with left mouse button', top: 172, left: 24, checked: true },
 		{ kind: 'radio', text: 'Drag to the editor or click with middle mouse button', top: 201, left: 24, checked: false },
-		{ kind: 'box', text: 'Confirm removal of conditional or logging breakpoints', top: 230, left: 24, checked: false },
+		{ kind: 'box', text: 'Confirm removal of conditional or logging breakpoints', top: 230, left: 24, checked: false, setting: debugging('confirmRemoval') },
 	] },
 	{ path: 'Tools > Debugger > Data Views', mode: 'database', height: 230, rows: w => [
-		{ kind: 'box', text: 'Sort values alphabetically', top: -4, left: -4, checked: false },
+		{ kind: 'box', text: 'Sort values alphabetically', top: -4, left: -4, checked: false, setting: debugging('sortValues') },
 		{ kind: 'box', text: 'Enable auto expressions in Variables view', top: 25, left: -4, checked: true },
 		{ kind: 'heading', text: 'Editor', top: 78, width: w },
 		{ kind: 'box', text: 'Show values inline', top: 103, left: 20, checked: true, setting: inlineValues },
-		{ kind: 'field', text: 'Value tooltip delay (ms):', nameLeft: 158, top: 133, at: 293, width: 50, nameDy: 8, value: '700' },
-		{ kind: 'box', text: 'Show value tooltip.', top: 137, left: 20, checked: true, room: 136 },
+		{ kind: 'field', text: 'Value tooltip delay (ms):', nameLeft: 158, top: 133, at: 293, width: 50, nameDy: 8, value: '700', setting: tooltipDelay, enabledBy: 'rocketbrain.debug.valueTooltip' },
+		{ kind: 'box', text: 'Show value tooltip.', top: 137, left: 20, checked: true, room: 136, setting: debugging('valueTooltip') },
 		{ kind: 'comment', text: 'Hold Alt to show or hide a value when this is off', top: 170, left: 48, width: w - 48 },
 		{ kind: 'box', text: 'Show value tooltip on code selection', top: 195, left: 20, checked: false },
 	] },
@@ -1614,15 +1709,18 @@ export function recordedPageText(page: RecordedPage): string {
 }
 const markdownSettings = [{ key: 'markdown.preview.fontSize', label: 'Preview font size' }, { key: 'markdown.preview.scrollPreviewWithEditor', label: 'Sync scroll in the editor and preview' }, { key: 'markdown.preview.scrollEditorWithPreview', label: 'Sync scroll in the editor and preview' }];
 const schemaSettings = [{ key: 'json.schemaDownload.enable', label: 'Allow downloading JSON Schemas from remote sources' }];
+const debuggerSettings = [['debug.openDebug', 'Show debug window on breakpoint'], ['debug.focusWindowOnBreak', 'Focus application on breakpoint'], ['rocketbrain.debug.hideWindowOnEnd', 'Hide debug window on process termination'], ['rocketbrain.debug.centerExecutionPoint', 'Scroll execution point to center'],
+	['rocketbrain.debug.runToCursorByNumber', 'Click line number to perform run to cursor'], ['rocketbrain.debug.confirmRemoval', 'Confirm removal of conditional or logging breakpoints']].map(([key, label]) => ({ key, label }));
+const valueSettings = [['rocketbrain.debug.sortValues', 'Sort values alphabetically'], ['debug.inlineValues', 'Show values inline'], ['rocketbrain.debug.valueTooltip', 'Show value tooltip'], ['rocketbrain.debug.valueTooltipDelay', 'Value tooltip delay']].map(([key, label]) => ({ key, label }));
 // The settings behind a page's rows, for its own Apply and Revert changes.
 export const recordedPageSettings: Readonly<Record<string, readonly { key: string; label: string }[]>> = {
 	'Build, Execution, Deployment > Compiler': [{ key: showFirstError.key, label: 'Automatically show first error in editor' }, { key: notifyBuild.key, label: 'Display notification on build completion' }],
 	'Build, Execution, Deployment > Coverage': [['whenGathered', 'When New Coverage Is Gathered'], ['activateView', 'Activate Coverage View'], ['showInProject', 'Show coverage in the project view'], ['collectTests', 'Collect coverage in test folders']].map(([name, label]) => ({ key: `rocketbrain.java.coverage.${name}`, label })),
-	'Build, Execution, Deployment > Debugger': [{ key: 'debug.openDebug', label: 'Show debug window on breakpoint' }, { key: 'debug.focusWindowOnBreak', label: 'Focus application on breakpoint' }],
-	'Build, Execution, Deployment > Debugger > Data Views': [{ key: 'debug.inlineValues', label: 'Show values inline' }],
+	'Build, Execution, Deployment > Debugger': debuggerSettings, 'Tools > Debugger': debuggerSettings,
+	'Build, Execution, Deployment > Debugger > Data Views': valueSettings, 'Tools > Debugger > Data Views': valueSettings,
+	'Build, Execution, Deployment > Debugger > Data Views > Java': [{ key: dataViewsKey, label: 'Data Views of Java' }, { key: toStringForKey, label: 'Enable \'toString()\' object view' }],
+	'Build, Execution, Deployment > Debugger > Data Views > Java Type Renderers': [{ key: renderersKey, label: 'Java Type Renderers' }],
 	'Build, Execution, Deployment > Debugger > Stepping': [{ key: stepFiltersKey, label: 'Do not step into the classes' }],
-	'Tools > Debugger': [{ key: 'debug.openDebug', label: 'Show debug window on breakpoint' }, { key: 'debug.focusWindowOnBreak', label: 'Focus application on breakpoint' }],
-	'Tools > Debugger > Data Views': [{ key: 'debug.inlineValues', label: 'Show values inline' }],
 	'Tools > HTTP Client': [{ key: httpMethods.key, label: 'Custom HTTP methods' }],
 	'Tools > Diff & Merge': [{ key: contextLines.key, label: 'Context lines' }],
 	'Tools > Web Browsers and Preview': [{ key: externalBrowserKey, label: 'Default Browser' }],

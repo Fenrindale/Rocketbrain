@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.571.163",
+  "version": "0.572.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -5894,6 +5894,117 @@
             "exceptionTypes": { "type": "array", "items": { "type": "string" }, "maxItems": 24, "description": "Exact Java binary names. Includes subtypes. An empty list matches all exception types." },
             "allowClasses": { "type": "array", "items": { "type": "string" }, "maxItems": 24, "description": "Throw-site class names or prefix/suffix wildcard patterns. Every listed pattern must match." },
             "skipClasses": { "type": "array", "items": { "type": "string" }, "maxItems": 24, "description": "Throw-site class names or prefix/suffix wildcard patterns to exclude." }
+          }
+        },
+        "rocketbrain.debug.hideWindowOnEnd": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Close the Debug tool window when the last debugged program in it ends."
+        },
+        "rocketbrain.debug.centerExecutionPoint": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Scroll the editor so that the line where a program stopped stands in the middle, also when it was in sight already."
+        },
+        "rocketbrain.debug.runToCursorByNumber": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Run a paused program to a line with a click on the number of the line. It has an effect only while the marks of breakpoints do not stand over the line numbers."
+        },
+        "rocketbrain.debug.confirmRemoval": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Ask before a breakpoint with a condition or an expression to log is removed in the editor."
+        },
+        "rocketbrain.debug.sortValues": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Show variables and fields by name in the Debug tool window, not in the order they are declared in."
+        },
+        "rocketbrain.debug.valueTooltip": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Show the value of the expression under the pointer while a program is paused. When it is off, the value appears as long as Alt is held."
+        },
+        "rocketbrain.debug.valueTooltipDelay": {
+          "type": "integer",
+          "default": 700,
+          "minimum": 0,
+          "maximum": 10000,
+          "scope": "application",
+          "description": "Milliseconds the pointer has to rest on an expression before its value is shown."
+        },
+        "rocketbrain.java.debugger.dataViews": {
+          "type": "object",
+          "default": {
+            "declaredType": false,
+            "objectIds": true,
+            "syntheticFields": true,
+            "valFieldsAsLocals": true,
+            "staticFields": false,
+            "staticFinalFields": false,
+            "qualifiedNames": false,
+            "hexValues": false,
+            "hideNulls": true,
+            "collectionView": true,
+            "toStringView": true
+          },
+          "scope": "window",
+          "additionalProperties": false,
+          "description": "How the Debug tool window shows the values of Java programs.",
+          "properties": {
+            "declaredType": { "type": "boolean", "description": "Show the declared type behind the names of variables and fields." },
+            "objectIds": { "type": "boolean", "description": "Show the number that tells two objects of one class apart." },
+            "syntheticFields": { "type": "boolean", "description": "Show the fields that the compiler made." },
+            "valFieldsAsLocals": { "type": "boolean", "description": "Show the variables that a local or anonymous class caught by their own names, and among the variables of its methods." },
+            "staticFields": { "type": "boolean", "description": "Show the static fields of an object before its others." },
+            "staticFinalFields": { "type": "boolean", "description": "Show constants too where static fields are shown." },
+            "qualifiedNames": { "type": "boolean", "description": "Show types with their packages." },
+            "hexValues": { "type": "boolean", "description": "Add the hexadecimal value to whole numbers and characters." },
+            "hideNulls": { "type": "boolean", "description": "Leave out the elements of arrays and collections that are null." },
+            "collectionView": { "type": "boolean", "description": "Show the size and the elements of collections and maps in place of their fields." },
+            "toStringView": { "type": "boolean", "description": "Show what toString() returns beside an object." },
+            "toStringClasses": { "type": "array", "items": { "type": "string" }, "description": "Classes whose toString() is used when rocketbrain.java.debugger.toStringFor is \"listed\". A pattern may start or end with *." },
+            "inactiveToStringClasses": { "type": "array", "items": { "type": "string" }, "description": "Entries of toStringClasses that are kept in the list but not used." }
+          }
+        },
+        "rocketbrain.java.debugger.toStringFor": {
+          "type": "string",
+          "enum": ["all", "listed"],
+          "default": "all",
+          "scope": "window",
+          "description": "Whether toString() is used for all classes that have their own one or for the listed classes only."
+        },
+        "rocketbrain.java.debugger.typeRenderers": {
+          "type": "array",
+          "default": [],
+          "scope": "window",
+          "description": "Renderers for the objects of chosen classes in the Debug tool window. The first one that fits is used. Class level watches are kept here too.",
+          "items": {
+            "type": "object",
+            "required": ["type"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "description": "Name in the list of the renderers." },
+              "type": { "type": "string", "description": "Full name of the class. It is used for the objects of its subclasses too." },
+              "enabled": { "type": "boolean", "default": true, "description": "Set to false to keep the renderer without using it." },
+              "showType": { "type": "boolean", "default": true, "description": "Show the type and the number of the object." },
+              "label": { "type": "string", "description": "Java expression, written as inside of the class, whose value is shown beside the object." },
+              "children": {
+                "description": "A Java expression whose elements or fields are shown below the object, or a list of expressions with a row each.",
+                "oneOf": [
+                  { "type": "string" },
+                  { "type": "array", "items": { "type": "object", "required": ["expression"], "additionalProperties": false, "properties": { "name": { "type": "string" }, "expression": { "type": "string" } } } }
+                ]
+              },
+              "appendDefault": { "type": "boolean", "description": "Show the usual rows below those of the list." }
+            }
           }
         },
         "rocketbrain.java.stepFilters": {

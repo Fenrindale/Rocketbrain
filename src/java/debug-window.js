@@ -93,6 +93,8 @@ function registerJavaDebugWindow(vscode, { java, workbench, debugTools, output, 
       if (JSON.stringify(exceptionPolicy(next)) !== JSON.stringify(policy)) await debugTools.exceptions.update(next);
       return next.exceptionTypes;
     }),
+    // How the values are shown, as far as the engine has to know it.
+    run('views', told => debugTools.showValues(told)),
     run('locate', async ({ class: type, member } = {}) => {
       const found = await source({ type });
       if (!found) return undefined;

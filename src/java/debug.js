@@ -12,6 +12,7 @@ const { CONSOLE_MARKER, LAUNCH_OPTIONS } = require('./debug-console');
 const { createJavaBreakpointTools } = require('./debug-breakpoints');
 const { createTemporaryBreakpointTools } = require('./debug-temporary-breakpoints');
 const { createExceptionControls, EXCEPTION_ACTIONS_REQUEST } = require('./debug-exceptions');
+const { createDebugViews } = require('./debug-views');
 const {createSmartStep,mergeStepFilters,FORCE_STEP_REQUEST,FORCE_OVER_REQUEST,FORCE_CURSOR_REQUEST} = require('./debug-step');
 const { createFrameRestart } = require('./debug-frames');
 const { createExpressionEvaluation } = require('./debug-evaluate');
@@ -134,7 +135,9 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
     ensureTrusted(); await api.start();
     return runReady(command, ...args);
   };
+  const values = createDebugViews(vscode);
   const exceptions = createExceptionControls(vscode, {
+    views: values.engine,
     run: runReady, ensureTrusted, engineState: () => api.getState(), output,
     hasSessions: () => [...sessions.values()].some(info => info.state !== 'terminated'),
     tell: actions => Promise.all([...sessions.values()].filter(info => info.adapter && info.state !== 'terminated' && info.debugBuild === BREAKPOINT_ACTIONS_BUILD)
@@ -263,7 +266,7 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
       session.configuration.hostName==='127.0.0.1' ? session.configuration.port : undefined,
       evidence ? owned.target.port : undefined, temporary.refresh,
       session.configuration[CONSOLE_MARKER] === true ? session.configuration.encoding || 'UTF-8' : undefined, session.configuration[LAUNCH_OPTIONS],
-      info.debugBuild === BREAKPOINT_ACTIONS_BUILD ? exceptions.actions : undefined);
+      info.debugBuild === BREAKPOINT_ACTIONS_BUILD ? exceptions.actions : undefined, values.read);
     info.adapter = adapter;
     try { await temporary.prepare(session,adapter.temporaryBreakpoints); }
     catch (error) {
@@ -272,6 +275,11 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
     }
     return new vscode.DebugAdapterInlineImplementation(adapter);
   } };
+  // Programs that run get the new view of their values at once, others with their start.
+  async function showValues(told) {
+    ensureTrusted(); values.tell(told);
+    if (api.getState().state === 'running' && [...sessions.values()].some(info => info.state !== 'terminated')) await exceptions.sync();
+  }
   async function attachProcess(selection, { folder, projectName, sourcePaths, name } = {}) {
     ensureTrusted();
     const target = processAttachTarget(selection);
@@ -360,7 +368,7 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
     evaluation.refresh();
     temporary.refresh();
   }));
-  return { breakpoints, exceptions, smartStep, frames, localValues, kotlinLocals, kotlinFields, processes: { ...discovery, attach: attachProcess }, hotCodeReplace,
+  return { breakpoints, exceptions, showValues, smartStep, frames, localValues, kotlinLocals, kotlinFields, processes: { ...discovery, attach: attachProcess }, hotCodeReplace,
     registerKotlinSourceLines: (token,target,evidence) => registerSourceLines(token,target,evidence,false),
     registerGroovySourceLines: (token,target,evidence) => registerSourceLines(token,target,evidence,true),
     verifiedLocalPid(session) {

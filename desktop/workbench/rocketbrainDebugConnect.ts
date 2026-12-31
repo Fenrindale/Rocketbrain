@@ -20,12 +20,14 @@ import { IDebugService } from '../contrib/debug/common/debug.js';
 import type { IBreakpoint, IDataBreakpoint, IDebugSession, IFunctionBreakpoint, IStackFrame } from '../contrib/debug/common/debug.js';
 import { Expression } from '../contrib/debug/common/debugModel.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
+import { IViewsService } from '../services/views/common/viewsService.js';
 import { breakpointAction, breakpointDrawn, breakpointGrounds, breakpointLineKind, breakpointMarks, breakpointMemberLine, breakpointNumbersSetting, breakpointSight, isBreakpointByNumber, isBreakpointOverNumber, toggleFieldWatchpoint } from './rocketbrainBreakpointLook.js';
 import { consoleFolding } from './rocketbrainConsoleFolds.js';
 import { connectConsoleFolds } from './rocketbrainDebugConsole.js';
-import { showDebugAsk, showDebugBreakpoints, showDebugEvaluate, showDebugInspect, showDebugParallel, showDebugPointPopup, showDebugTerminate, showDebugText } from './rocketbrainDebugDialogs.js';
+import { showDebugAsk, showDebugBreakpoints, showDebugEvaluate, showDebugFilter, showDebugInspect, showDebugParallel, showDebugPointPopup, showDebugRemoval, showDebugTerminate, showDebugText } from './rocketbrainDebugDialogs.js';
 import type { DebugExceptionState, DebugExpressionHost, DebugPointData, DebugPoints } from './rocketbrainDebugDialogs.js';
 import { createHttpViewer } from './rocketbrainHttpViewer.js';
+import { debugRenderersSetting, debugSortSetting, debugTextsSetting, debugViewsSetting } from './rocketbrainDebugViews.js';
 import { createDebugWindows, debugOwner, debugWay, debugWindowStorageKey, readDebugOptions } from './rocketbrainDebugWindow.js';
 import type { DebugInlineLine, DebugKind, DebugRun, DebugWatch, DebugWay, DebugWindowHost } from './rocketbrainDebugWindow.js';
 import { openTraceLink, showStackTrace, stackTraceType } from './rocketbrainStackTrace.js';
@@ -75,6 +77,8 @@ export function readDebugPoints(raw: string | null): DebugPointStore {
 		types: Array.isArray(saved.types) ? saved.types.filter(type => typeof type?.name === 'string').slice(0, 24).map(type => ({ name: type.name, enabled: type.enabled !== false })) : [] };
 }
 export const debugSoftWrapSetting = 'rocketbrain.editor.consoleSoftWraps';
+// Settings > Debugger: the line where a program stops, the numbers of the lines, and breakpoints with something written into them.
+const debugCenterSetting = 'rocketbrain.debug.centerExecutionPoint', debugNumberSetting = 'rocketbrain.debug.runToCursorByNumber', debugRemovalSetting = 'rocketbrain.debug.confirmRemoval', debugToggleCommand = 'editor.debug.action.toggleBreakpoint';
 const debugScheme = (session: IDebugSession) => session.configuration.type === 'rocketbrain-java';
 
 export function connectDebug(workbench: DebugWorkbench) {
@@ -85,7 +89,7 @@ export function connectDebug(workbench: DebugWorkbench) {
 	// Runs once, with the services of the workbench.
 	const start = (accessor: ServicesAccessor) => {
 		if (windows) return;
-		const debug = accessor.get(IDebugService), models = accessor.get(IModelService), texts = accessor.get(ITextModelService), editors = accessor.get(IEditorService), opener = accessor.get(IOpenerService), files = accessor.get(IFileService), pick = accessor.get(IFileDialogService), make = accessor.get(IInstantiationService), code = accessor.get(ICodeEditorService), clipboard = accessor.get(IClipboardService), model = debug.getModel();
+		const debug = accessor.get(IDebugService), models = accessor.get(IModelService), texts = accessor.get(ITextModelService), editors = accessor.get(IEditorService), opener = accessor.get(IOpenerService), files = accessor.get(IFileService), pick = accessor.get(IFileDialogService), make = accessor.get(IInstantiationService), code = accessor.get(ICodeEditorService), clipboard = accessor.get(IClipboardService), views = accessor.get(IViewsService), model = debug.getModel();
 		const options = readDebugOptions(workbench.read(debugWindowStorageKey));
 
 		drops.push(connectConsoleFolds({ root: workbench.root, get closeDialog() { return workbench.dialogs.closeDialog; }, set closeDialog(value) { workbench.dialogs.closeDialog = value; }, menu: workbench.menu,
@@ -111,7 +115,8 @@ export function connectDebug(workbench: DebugWorkbench) {
 			softWrap: value => { if (value !== undefined) workbench.change(debugSoftWrapSetting, wrapped = value); return wrapped ?? workbench.setting(debugSoftWrapSetting) === true; },
 			text: frame => models.getModel(frame.source.uri)?.getValue(), inline: (frame, lines) => { if (frame) mark(frame.source.uri, lines); else unmark(); },
 			reveal: (frame: IStackFrame, line: number) => fail(editors.openEditor({ resource: frame.source.uri, options: { selection: { startLineNumber: line, startColumn: 1 }, pinned: !options.preview } })),
-			evaluate: expression => showDebugEvaluate(host, expression), ask: title => showDebugAsk(host, title), inspect: (name, value) => showDebugInspect(host, name, value), viewText: text => showDebugText(host, text),
+			evaluate: expression => showDebugEvaluate(host, expression), ask: title => showDebugAsk(host, title), inspect: (name, value, known) => showDebugInspect(host, name, value, known), setting: workbench.setting, change: workbench.change, filter: type => showDebugFilter(host, type),
+			hide: kind => { if (kind === 'debug') { views.closeViewContainer('workbench.view.extension.rocketbrain-java-debug'); workbench.changed(); } }, viewText: text => showDebugText(host, text),
 			terminate: async name => { if (!asks('terminate')) return 'terminate'; const answer = await showDebugTerminate(host, name); if (answer && !answer.again) asks('terminate', false); return answer?.how; },
 			rerun: async (session, kind) => {
 				if (await workbench.run<boolean>('rocketbrain.java.debugWindow.rerun', { session: session.getId(), debug: debugWay(kind) === 'debug', ...kind === 'cover' && { coverage: true } }).catch(error => { if (debugScheme(session)) throw error; return false; })) return;
@@ -185,6 +190,22 @@ export function connectDebug(workbench: DebugWorkbench) {
 			accessor.get(IConfigurationService).onDidChangeConfiguration((event: { affectsConfiguration(key: string): boolean }) => { if (event.affectsConfiguration(breakpointNumbersSetting)) drawMembersSoon(); })];
 		drops.push(() => { if (membersTimer !== undefined) clearTimeout(membersTimer); for (const own of members.values()) { for (const item of own.drops) item.dispose(); own.marks.clear(); } members.clear(); for (const item of memberDrops) item.dispose(); });
 
+		// The editor has opened the frame by now and shows its line, wherever it stands.
+		const center = (frame: IStackFrame) => {
+			const uri = frame.source.uri.toString(), shows = (editor: ICodeEditor | undefined | null) => !!editor && !editor.isSimpleWidget && editor.getModel()?.uri.toString() === uri, now = code.getActiveCodeEditor(), editor = shows(now) ? now : code.listCodeEditors().find(shows);
+			if (editor && frame.range.startLineNumber > 0) editor.revealLineInCenter(frame.range.startLineNumber, 1 /* at once */);
+		};
+		const mayRemove = async (points: readonly IBreakpoint[]): Promise<boolean> => {
+			const told = workbench.setting(debugRemovalSetting) === true ? points.map(point => ({ condition: point.condition, log: breakpointAction(point).log })).find(item => item.condition || item.log) : undefined; if (!told) return true;
+			const answer = await showDebugRemoval(host, told); if (answer && !answer.again) workbench.change(debugRemovalSetting, false); return !!answer;
+		};
+		const removeHere = async (points: readonly IBreakpoint[]) => { if (await mayRemove(points)) for (const point of points) await debug.removeBreakpoints(point.getId()); };
+		// The key for a breakpoint takes one away as a click does.
+		const toggling = CommandsRegistry.getCommand?.(debugToggleCommand);
+		if (toggling) { const item = CommandsRegistry.registerCommand(debugToggleCommand, (services: ServicesAccessor, ...args: unknown[]) => {
+			const editor = code.getFocusedCodeEditor() ?? code.getActiveCodeEditor(), uri = editor?.getModel()?.uri, line = editor?.getPosition()?.lineNumber, here = uri && line && workbench.setting(debugRemovalSetting) === true ? model.getBreakpoints({ uri, lineNumber: line }) : [];
+			return here.some((point: IBreakpoint) => point.condition || breakpointAction(point).log) ? removeHere(here) : toggling.handler(services, ...args);
+		}); drops.push(() => item.dispose()); }
 		// A breakpoint that was hit may go, or let the one that waited for it sleep again.
 		const hits = (session: IDebugSession) => {
 			for (const thread of session.getAllThreads()) {
@@ -204,7 +225,8 @@ export function connectDebug(workbench: DebugWorkbench) {
 			fail(debug.removeBreakpoints([]).then(() => model.getSessions().length > 1 ? debug.sendAllBreakpoints() : undefined));
 		};
 		const listeners = [model.onDidChangeBreakpoints(event => { filters(); for (const point of event?.removed ?? []) { for (const name of ['once', 'stay'] as const) points.option(point.getId(), name, false); if (breakpointAction(point).once) setTimeout(() => spent(point.getId(), 'uri' in point ? 'line' : 'name' in point ? 'method' : 'field'), 0); } }), debug.onWillNewSession(() => { filters(); classes(); }),
-			debug.getViewModel().onDidFocusStackFrame(({ session }) => { if (session) hits(session); })];
+			debug.getViewModel().onDidFocusStackFrame(({ stackFrame, session }) => { if (session) hits(session); if (stackFrame && workbench.setting(debugCenterSetting) === true) center(stackFrame); }),
+			accessor.get(IConfigurationService).onDidChangeConfiguration((event: { affectsConfiguration(key: string): boolean }) => { if ([debugViewsSetting, debugTextsSetting, debugRenderersSetting, debugSortSetting].some(key => event.affectsConfiguration(key))) windows?.viewed(); })];
 		drops.push(() => { for (const item of listeners) item.dispose(); });
 		// The classes chosen before this page existed stay chosen.
 		if (workbench.read(debugPointsStorageKey) === null) void workbench.run<string[]>('rocketbrain.java.debugWindow.exceptions', {}).then(types => { if (types?.length && !store.types.length) { store.types = types.map(name => ({ name, enabled: true })); save(); } }).catch(() => undefined);
@@ -218,12 +240,20 @@ export function connectDebug(workbench: DebugWorkbench) {
 			popup?.close(); editor.revealLine(line); const box = node.getBoundingClientRect(), { glyphMarginLeft, glyphMarginWidth, lineNumbersLeft, lineNumbersWidth } = editor.getLayoutInfo(), place = editor.getScrolledVisiblePosition({ lineNumber: line, column: 1 }), height = place?.height ?? 19, top = box.top + (place?.top ?? 0);
 			popup = showDebugPointPopup(host, points, point.getId(), { x: box.left + (isOver(editor) ? lineNumbersLeft + lineNumbersWidth - 8 : glyphMarginLeft + glyphMarginWidth / 2), y: top + height }, () => editor.focus(), point.condition || point.hitCondition || point.logMessage || point.mode ? undefined : removed.get(lineOf(point.uri, line))); return !!popup;
 		};
+		// A press on the number of a line and its release there run a paused program to the line. The numbers are free for it only where no breakpoints stand over them.
+		let numbered: { editor: ICodeEditor; line: number } | undefined;
+		const released = (event: MouseEvent) => {
+			const from = numbered; numbered = undefined; if (!from || event.button) return; const uri = from.editor.getModel()?.uri, spot = from.editor.getTargetAtClientPoint(event.clientX, event.clientY);
+			if (uri && spot?.type === 3 && spot.position?.lineNumber === from.line && debug.state === 2) fail(debug.runTo(uri, from.line));
+		};
 		const pressed = (event: MouseEvent) => {
+			numbered = undefined;
 			const target = event.target as Element | null, right = event.button === 2; if (!right && (event.button || event.type === 'contextmenu') || !target?.closest?.('.margin') || target.closest('.rb-dialog')) return;
 			// An editor may stand in another one, as in a peek. A row between the lines, as that of the usages, names the line beside it and is none (type 5).
 			const own = target.closest('.monaco-editor'), editor = code.listCodeEditors().find(item => item.getDomNode() === own), spot = editor?.getTargetAtClientPoint(event.clientX, event.clientY), line = spot?.position?.lineNumber, text = editor?.getModel(); if (!editor || !line || !text || spot.type === 5) return;
 			const { uri } = text, here = model.getBreakpoints({ uri, lineNumber: line }), member = members.get(editor)?.at.get(line);
 			const { glyphMarginLeft, glyphMarginWidth, lineNumbersLeft, lineNumbersWidth } = editor.getLayoutInfo(), x = event.clientX - editor.getDomNode()!.getBoundingClientRect().left, onNumber = isOver(editor) && x >= lineNumbersLeft && x < lineNumbersLeft + lineNumbersWidth;
+			if (!right && event.type === 'mousedown' && !isOver(editor) && x >= lineNumbersLeft && x < lineNumbersLeft + lineNumbersWidth && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && debug.state === 2 && debug.getViewModel().focusedStackFrame && workbench.setting(debugNumberSetting) !== false && debug.canSetBreakpointsIn(text)) { numbered = { editor, line }; return; }
 			if (!onNumber && (x < glyphMarginLeft || x > glyphMarginLeft + glyphMarginWidth) || right && !here.length && !member) return;
 			if (!right) {
 				if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey && !(onNumber && here.length)) return;
@@ -236,15 +266,15 @@ export function connectDebug(workbench: DebugWorkbench) {
 			if (event.type === 'contextmenu') { if (here.length) pointPopup(editor, line); else showDebugBreakpoints(host, points, member); }
 			else if (event.type !== 'mousedown' || right) return;
 			else if (event.shiftKey) { const on = !here.some((point: IBreakpoint) => point.enabled); for (const point of here) fail(debug.enableOrDisableBreakpoints(on, point)); }
-			// A click takes a breakpoint with a condition away without a question; its popup can bring the condition back.
-			else if (here.length) for (const point of here) fail(debug.removeBreakpoints(point.getId()));
+			// A click takes a breakpoint with a condition away without a question, unless the settings want one; its popup can bring the condition back.
+			else if (here.length) fail(removeHere(here));
 			else if (member) fail(model.getDataBreakpoints().some((point: IDataBreakpoint) => point.getId() === member) ? debug.removeDataBreakpoints(member) : debug.removeFunctionBreakpoints(member));
 			else {
 				const field = points.java() && toggleFieldWatchpoint(debug, text, line);
 				fail(field || debug.addBreakpoints(uri, [{ lineNumber: line }]));
 			}
 		};
-		const page = workbench.root.ownerDocument; for (const type of ['mousedown', 'pointerdown', 'contextmenu']) { page.addEventListener(type, pressed as EventListener, true); drops.push(() => page.removeEventListener(type, pressed as EventListener, true)); } drops.push(() => popup?.close());
+		const page = workbench.root.ownerDocument; page.addEventListener('mouseup', released, true); drops.push(() => page.removeEventListener('mouseup', released, true)); for (const type of ['mousedown', 'pointerdown', 'contextmenu']) { page.addEventListener(type, pressed as EventListener, true); drops.push(() => page.removeEventListener(type, pressed as EventListener, true)); } drops.push(() => popup?.close());
 		// The earlier test runs, for Run > Test History.
 		const testHistory = (rows: unknown) => { const known = Array.isArray(rows) ? (rows as TestRunnerPast[]).map(row => ({ id: row.id, title: testHistoryTitle(row) })) : []; nameTestHistoryRows(() => known); workbench.rows?.(); };
 		const commands: Record<string, (...args: never[]) => unknown> = {
@@ -252,6 +282,8 @@ export function connectDebug(workbench: DebugWorkbench) {
 			breakpointHere: () => { const editor = code.getActiveCodeEditor(), line = editor?.getPosition()?.lineNumber; if (!editor || !line || !pointPopup(editor, line)) showDebugBreakpoints(host, points, undefined); },
 			breakpoints: (id?: string) => showDebugBreakpoints(host, points, typeof id === 'string' ? id : undefined), evaluate: (expression?: string) => showDebugEvaluate(host, typeof expression === 'string' ? expression : ''), export: exporting, search: (text: string) => opener.open(`https://www.google.com/search?q=${encodeURIComponent(text.trim().slice(0, 500))}`, { fromUserGesture: true }),
 			exceptionBreakpoint: (name: string) => { if (!store.types.some(type => type.name === name && type.enabled)) points.keep({ ...points.exceptions(), types: [...store.types.filter(type => type.name !== name), { name, enabled: true }] }); showDebugBreakpoints(host, points, `exception:${name}`); },
+			// Asked by the extension, whose command removes the breakpoint of a line in a Java file.
+			mayRemove: (uri: string, line: number) => mayRemove(model.getBreakpoints({ uri: URI.parse(uri), lineNumber: line })),
 			parallel: async (name: string) => { if (!asks('parallel')) return true; const answer = await showDebugParallel(host, name); if (answer && !answer.again) asks('parallel', false); return !!answer; },
 			...Object.fromEntries((['resetFrame', 'forceReturn', 'throwException', 'threadDump'] as const).map(name => [name, () => windows!.debugged.act(name)])),
 			// Code > Analyze Stack Trace or Thread Dump…

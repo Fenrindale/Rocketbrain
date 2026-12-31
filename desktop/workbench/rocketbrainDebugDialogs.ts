@@ -3,6 +3,7 @@ import type { BreakpointTold } from './rocketbrainBreakpointLook.js';
 import { debugInside } from './rocketbrainDebugText.js';
 import { createDebugTree } from './rocketbrainDebugTree.js';
 import type { DebugNode } from './rocketbrainDebugTree.js';
+import { debugShown, readDebugViews } from './rocketbrainDebugViews.js';
 import type { DebugWatch, DebugWindowHost } from './rocketbrainDebugWindow.js';
 import { createGitTree, gitButton, gitChoice, gitDialog, gitField, gitInput, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost, GitTreeRow } from './rocketbrainGitDialogs.js';
@@ -37,6 +38,20 @@ export function showDebugAsk(host: DebugExpressionHost, title: string): Promise<
 		return { focus: field.input, read: () => { const value = read(); if (value) host.history(value); return value; } };
 	});
 }
+// Add Stepping Filter: the class of the frame, or a pattern made of it.
+export function showDebugFilter(host: GitDialogHost, type: string): Promise<string | undefined> {
+	return gitDialog(host, { title: 'Add Stepping Filter', width: 360 }, (body, frame) => {
+		const input = gitInput(host.root.ownerDocument, type, 'Class or pattern not to step into'); body.append(input); input.select();
+		return { focus: input, read: () => { const value = input.value.trim(); if (/^(?:\*\.?)?[\p{L}_$][\p{L}\p{N}_$.]*(?:\.?\*)?$/u.test(value) && value.length <= 240) return value; frame.say('Enter a class name, or one that starts or ends with *.'); return undefined; } };
+	});
+}
+// Settings > Debugger: a breakpoint somebody wrote something into is asked about before it goes.
+export function showDebugRemoval(host: GitDialogHost, { condition, log }: { condition?: string; log?: string }): Promise<{ again: boolean } | undefined> {
+	return gitDialog(host, { title: 'Confirm Removal', width: 400, ok: 'Remove', mark: 'question', text: [...condition ? [`Condition: ${condition}`] : [], ...log ? [`Logs: ${log}`] : []].join('\n') }, body => {
+		const box = gitChoice(host.root.ownerDocument, 'checkbox', "Don't ask again", false); body.append(box.row);
+		return { read: () => ({ again: !box.input.checked }) };
+	});
+}
 export function showDebugTerminate(host: GitDialogHost, name: string): Promise<{ how: 'terminate' | 'disconnect'; again: boolean } | undefined> {
 	return gitDialog(host, { title: `Process '${name}' Is Running`, width: 440, ok: 'Terminate', mark: 'warning', text: `Do you want to terminate the process '${name}'?` }, (body, frame) => {
 		const document = host.root.ownerDocument, box = gitChoice(document, 'checkbox', "Don't ask again", false), leave = gitPart(document, 'button', 'rb-dialog-button', 'Disconnect');
@@ -56,16 +71,18 @@ export function showDebugText(host: GitDialogHost, text: string): void {
 		return { focus: area, read: () => text };
 	});
 }
-const debugResult = (name: string, value: IExpression, icon: DebugNode['icon'], failed = false): DebugNode => {
-	const walk = (key: string, item: IExpression, label: string, kind: DebugNode['icon']): DebugNode => ({ key, name: label, icon: kind, expression: item, value: item.value, type: item.type,
+const debugResult = (name: string, value: IExpression, icon: DebugNode['icon'], failed = false, setting?: (key: string) => unknown): DebugNode => {
+	const views = setting && readDebugViews(setting);
+	const walk = (key: string, item: IExpression, label: string, kind: DebugNode['icon']): DebugNode => ({ key, name: label, icon: kind, expression: item, value: item.value, type: item.type, ...views && { shown: debugShown(item, views) },
 		...item.hasChildren && !failed ? { children: async () => (await item.getChildren()).map(child => walk(`${key}/${child.name}`, child, child.name, debugInside(child))) } : {} });
 	return { ...walk('value', value, name, icon), failed };
 };
-export function showDebugInspect(host: GitDialogHost, name: string, value: IExpression): void {
+// `known`: the row it was opened from, whose own rows look as they do there.
+export function showDebugInspect(host: GitDialogHost, name: string, value: IExpression, known?: DebugNode): void {
 	void gitDialog<never>(host, { title: `Inspect '${name}'`, width: 320, height: 600 }, (body, frame) => {
 		const document = host.root.ownerDocument, bar = gitPart(document, 'div', 'rb-dbgd-bar'), tree = createDebugTree(document, { label: name }); frame.dialog.classList.add('rb-dbg-free'); frame.footer.hidden = true;
 		for (const [icon, title] of [['folder-active', 'Set Value…'], ['arrow-left', 'Back'], ['arrow-right', 'Forward']]) { const button = gitButton(document, icon, title, () => undefined); button.disabled = true; bar.append(button); }
-		const item = debugResult(name, value, 'watch'); tree.show([item]); if (item.children) tree.toggle(item, true); tree.choose('value'); body.append(bar, tree.node);
+		const item: DebugNode = known ? { ...known, key: 'value', name, icon: 'watch' } : debugResult(name, value, 'watch'); tree.show([item]); if (item.children) tree.toggle(item, true); tree.choose('value'); body.append(bar, tree.node);
 		return { focus: tree.node, read: () => undefined };
 	});
 }
@@ -76,7 +93,7 @@ export function showDebugEvaluate(host: DebugWindowHost & DebugExpressionHost, e
 		const evaluate = async () => {
 			const text = field.input.value.trim(), now = ++turn; if (!text) return;
 			host.history(text); const value: DebugWatch = host.expression(text), at = host.debug.getViewModel().focusedStackFrame; await value.evaluate(at?.thread.session ?? host.debug.getViewModel().focusedSession, at, 'watch').catch(() => undefined); if (now !== turn) return;
-			const failed = value.available === false; field.box.classList.toggle('rb-dbgd-wrong', failed); const item = debugResult('result', value, 'result', failed); result.clearState(); result.show([item]); if (item.children) result.toggle(item, true); holder.replaceChildren(result.node);
+			const failed = value.available === false; field.box.classList.toggle('rb-dbgd-wrong', failed); const item = debugResult('result', value, 'result', failed, host.setting); result.clearState(); result.show([item]); if (item.children) result.toggle(item, true); holder.replaceChildren(result.node);
 		};
 		const field = debugExpression(host, 'Expression', expression, { enter: () => void evaluate() }), note = gitPart(document, 'div', 'rb-dbgd-hint', 'Use Ctrl+Shift+Enter to add to Watches');
 		field.input.addEventListener('keydown', event => { if (event.key === 'Enter' && event.ctrlKey && event.shiftKey && field.input.value.trim()) { event.preventDefault(); event.stopPropagation(); host.debug.addWatchExpression(field.input.value.trim()); } }, true);
