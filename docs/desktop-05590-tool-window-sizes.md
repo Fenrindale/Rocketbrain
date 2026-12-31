@@ -34,3 +34,7 @@
 - 아래쪽에 함께 열린 두 창의 높이를 원본이 어떻게 기억하는지는 보지 못했다. Rocketbrain은 첫째 창의 높이를 쓴다.
 - 나란히 선 두 창의 머리글은 위아래로 설 때와 같이 22px이다.
 - 화면으로 대조한 것은 IntelliJ IDEA다. DataGrip은 같은 설정 화면이 있는 것만 확인했다.
+
+## 설치본 확인
+
+이 버전은 0.562.0과 함께 묶어 공개한다. [Windows x64 빌드 52878697455](https://github.com/Fenrindale/Rocketbrain/actions/runs/52878697455)의 격리 설치본에서 IntelliJ IDEA 모드 54건, DataGrip 모드 15건, 모두 **69건**을 확인했다. 나란히 놓기와 크기 기억, 넓은 화면 배치, 창 제목의 이름과 경로, Switcher의 아이콘·Git 색·폴더 이름, More Tool Windows에서 글자로 찾기를 검사했다.

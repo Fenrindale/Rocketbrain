@@ -34,3 +34,7 @@
 - 이름에 빈칸이 있어도 끌어 넣은 글에는 따옴표가 붙지 않는다.
 - 데이터 소스 줄을 편집기로 끌면 원본은 설정을 XML로 넣는다. Rocketbrain은 아무것도 넣지 않는다.
 - `Scripted Source`와 `Disable indexes and triggers`는 아직 꺼져 있다.
+
+## 설치본 확인
+
+이 버전은 0.562.0과 함께 묶어 공개한다. [Windows x64 빌드 52878697455](https://github.com/Fenrindale/Rocketbrain/actions/runs/52878697455)의 격리 설치본과 일회용 MySQL 8.4.13에서 **29건**을 확인했다. 결과를 새 표와 있는 표로 복사하는 것, 고친 문장의 미리보기와 실행, 화면에 다 나오지 않은 결과의 모든 행, 트리의 줄을 편집기와 스키마로 끄는 것을 검사했다.

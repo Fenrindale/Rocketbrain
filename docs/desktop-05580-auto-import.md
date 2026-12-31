@@ -57,3 +57,9 @@ IntelliJ IDEA 2026.3의 **Settings ▸ Editor ▸ General ▸ Auto Import**에�
 - `com.sun`, `sun`, `jdk` 같은 JDK 내부 패키지는 목록과 관계없이 늘 뺀다.
 - 파일이 1MB를 넘으면 붙여넣기와 편집하는 동안의 import를 하지 않는다.
 - Kotlin, Groovy, XML, JSP 부분은 이 버전에서 바뀌지 않았다.
+
+## 설치본 확인
+
+이 버전은 0.562.0과 함께 묶어 공개한다. [Windows x64 빌드 52878697455](https://github.com/Fenrindale/Rocketbrain/actions/runs/52878697455)의 격리 설치본에서 **31건**을 확인했다. 모르는 이름의 정적 메서드·필드·클래스를 `Alt+Enter`로 넣는 것, 목록에서 빼기와 설정에 저장, 정적 멤버의 완성, 붙여넣은 코드가 가져오는 import와 한 번의 Undo, 편집하는 동안 넣고 지우는 것을 검사했다. 붙여넣기는 시스템 클립보드를 쓰지 않고 편집기에 붙여넣기 이벤트를 보내 확인했다.
+
+설정을 적용하면 Java 서버가 한 번 다시 시작되어 몇 초 동안 완성 목록이 비어 있을 수 있다. 시험도 한 번 여기에 걸려 다시 돌렸다.
