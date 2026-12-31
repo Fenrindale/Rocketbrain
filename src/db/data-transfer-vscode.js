@@ -14,6 +14,7 @@ const { workbookWriter } = require('./result-xlsx');
 const { createStatement, detectFormat, familyOf, fileColumns, mysqlFieldType, newType, readerOf, seenType, transferRows } = require('./data-transfer');
 const { runsAgain } = require('./run-again');
 const jdbc = require('./jdbc-transfer');
+const { advanceCounters, detailOf, isOverriding, openCounters, plainCopy, readDefinition, takenNames, tableCopy } = require('./jdbc-copy');
 const { sqliteCopy } = require('./sqlite-copy');
 const { mysqlCopy, changed: mysqlCopyChanged } = require('./mysql-copy');
 const { sqliteFileId } = require('./live/sqlite-source');
@@ -171,6 +172,9 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
     source.destination?.current?.();
     return source;
   }
+  /** What the window says of a source or a destination, without the word that stands for the only place of an engine that has no schemas. */
+  const placed = (entry, item) => item?.schema === jdbc.NAMELESS && item.source !== undefined && sourceIn(entry, item.source).destination?.isNameless ? { ...item, schema: '' } : item;
+  const shownPlace = (entry, item) => item.schema === '' && item.source !== undefined && sourceIn(entry, item.source).destination?.isNameless ? { ...item, schema: jdbc.NAMELESS } : item;
   const found = id => windows.get(String(id)) ?? (() => { throw Error('The window was closed.'); })();
 
   // Export Data to File.
@@ -293,7 +297,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   function destination(source, schema) {
     if (source.isReadOnly) throw Error('The destination is read-only.');
     if (source.family !== 'jdbc') return;
-    if (!source.destination) throw Error('Choose a connected PostgreSQL, H2, HSQLDB or Derby destination.');
+    if (!source.destination) throw Error('Choose a connected PostgreSQL, H2, HSQLDB, Derby, Firebird or DuckDB destination.');
     return source.destination(schema);
   }
   /**
@@ -303,7 +307,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   async function importData({ from, to, grid }) {
     const entry = { read: new Map(), sources: new Map(), targets: new Map(), copies: new Map(), grid };
     for (const id of [to?.source, ...from.filter(item => !item.grid).map(({ source }) => source)]) if (id !== undefined) sourceIn(entry, id);
-    const answer = await show('rocketbrain.desktop.importData', entry, { from, to, temporary: os.tmpdir(), charsets: CHARSETS, formats: formatsOf(vscode).map(({ id, name }) => [id, name]) });
+    const answer = await show('rocketbrain.desktop.importData', entry, { from: from.map(item => shownPlace(entry, item)), to: to && shownPlace(entry, to), temporary: os.tmpdir(), charsets: CHARSETS, formats: formatsOf(vscode).map(({ id, name }) => [id, name]) });
     if (!answer?.list?.length) return { state: 'cancelled' };
     return carry(answer.list, entry.sources, entry);
   }
@@ -416,6 +420,10 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   const copyKey = (from, to) => JSON.stringify([keyOf(from), targetKey(to), to.columns.map(c => [c.from, c.name, c.type]), to.edits]);
   const copyChanged = () => Error('The SQLite definition or mapping changed. Review DDL Preview again.');
   const copyStructure = (from, source, target) => from.kind === 'table' && from.dataOnly === false && source.family === 'sqlite' && target.family === 'sqlite';
+  /** Whether a new column still has the type of its source, which needs no check: a driver told it, and not the user. */
+  const keptIn = (columns, own, dialect) => ({ from, type }) => { const known = columns.find(({ name }) => name === from); return known !== undefined && newType(known, own, dialect) === type; };
+  /** Within one engine that a driver speaks to. */
+  const driverStructure = (from, source, target) => from.kind === 'table' && from.dataOnly === false && source.family === 'jdbc' && target.family === 'jdbc' && source.names.dialect === target.names.dialect;
   const serverStructure = (from, source, target) => from.kind === 'table' && from.dataOnly === false && source.family === 'mysql' && target.family === 'mysql';
   async function mysqlContext(service, { id, session }, schema) {
     const context = await service.observeSqlExecutionContext(id);
@@ -460,6 +468,32 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
     source.assertCurrent?.(); target.assertCurrent?.();
     return plan;
   }
+  const changedDefinition = () => Error('The definition of the source or the names of the destination changed. Review DDL Preview again.');
+  /** What the names of a destination say that a new table has to know: { tables, taken }. `on` is what inSession gives. */
+  async function namesThere(service, on, target, to) {
+    const place = destination(target, to.schema), { dialect } = target.names, { run, session } = on, many = sql => run(sql, 100000);
+    if (place) return { tables: (await service.transferTables(place, session)).filter(({ kind }) => /^(?:BASE )?TABLE$/iu.test(kind)).map(({ name }) => name), taken: await takenNames(many, dialect, place.schema) };
+    // The names of indexes and references belong to a schema of MySQL and to a file of SQLite.
+    if (target.family === 'sqlite') { const { tables, names } = await target.tableModel({ schema: to.schema }); return { tables: tables.map(({ name }) => name), taken: names ?? [] }; }
+    return { tables: [], taken: (await mysqlNames(on, await mysqlContext(service, on, to.schema), to)).taken };
+  }
+  /** The statements of a copy that brings more than the rows, where a driver is on one side at least or the engines differ. `on` is the session that reads the source. */
+  async function driverPlan(reader, on, source, from, to, target, there) {
+    const { dialect, naming } = target.names, own = source.names.dialect, place = source.destination?.(from.schema), many = sql => on.run(sql, 100000);
+    if (source.family === 'jdbc' && !place) throw Error('Use Data Only for this source.');
+    const isSame = driverStructure(from, source, target), at = { ...there, isSameSource: source.id === target.id };
+    if (source.family === 'jdbc') {
+      const { columns } = await jdbc.describe(reader, on.id, place, from.name), definition = await readDefinition(reader, many, { dialect: own, schema: place.schema, catalog: place.catalog, name: from.name }, { isPlain: !isSame });
+      // PostgreSQL has a name of its own for a type that is still the one of its column.
+      const isKept = keptIn(columns, own, dialect), kept = to.columns.map(column => ({ ...column, isKept: isKept(column) }));
+      if (isSame) { for (const { type, isKept } of kept) if (!isKept) jdbc.columnType(type); return tableCopy(definition, from, { ...to, columns: kept }, at, { dialect, naming }); }
+      if (target.family === 'jdbc') for (const { type } of to.columns) jdbc.columnType(type);
+      return plainCopy(definition.detail, from, to, at, { source: own, dialect, naming, table: destinationName(target, to) });
+    }
+    if (target.family === 'jdbc') for (const { type } of to.columns) jdbc.columnType(type);
+    const { model } = await source.tableModel({ schema: from.schema, name: from.name });
+    return plainCopy(detailOf(model), from, to, at, { source: own, dialect, naming, table: destinationName(target, to) });
+  }
   async function copyFiles(source, target, expected) {
     source.assertCurrent?.(); target.assertCurrent?.();
     const files = [source, target].map(item => item.item.route().file);
@@ -472,21 +506,23 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
     await on.run('begin');
     return reader.sqliteCopySchema(from.name, on.session);
   }
-  /** The statement for a new table. A copy with more than the data brings the keys and the references of its source along. */
-  async function statementOf(entry, { from, to }, preview) {
+  /** The statements for a new table: { text, statements, structure, left }. A copy with more than the data brings the other parts of its source along, and `left` names those that stay behind. */
+  async function statementOf(entry, { from, to }) {
+    const plain = text => ({ text, statements: [text] });
     const target = sourceIn(entry, to.source), { dialect, naming } = target.names, about = { table: destinationName(target, to), dialect, naming, columns: to.columns.map(({ name, type }) => ({ name, type: String(type).trim() })) };
     const place = destination(target, to.schema);
     if (!about.columns.length) throw Error('The table has no columns.');
-    for (const { name, type } of about.columns) {
+    const rowsOnly = from.kind !== 'table' || from.dataOnly !== false, isKept = place && rowsOnly && from.kind === 'table' ? keptIn((await described(entry, from)).columns, sourceIn(entry, from.source).names.dialect, dialect) : () => false;
+    for (const [at, { name, type }] of about.columns.entries()) {
       if (!name || /;|--|\/\*/u.test(type)) throw Error('Enter a name and a type for every column.');
-      if (place) { jdbc.identifier(name, dialect); jdbc.columnType(type); }
+      if (place) { jdbc.identifier(name, dialect); if (rowsOnly && !isKept(to.columns[at])) jdbc.columnType(type); }
     }
     if (place) {
       jdbc.identifier(to.table, dialect);
       if (new Set(about.columns.map(column => column.name)).size !== about.columns.length) throw Error('Choose distinct column names.');
     }
     if (to.edits !== undefined && (to.existing || from.kind !== 'table' || from.dataOnly !== false || target.family !== 'mysql')) throw mysqlCopyChanged();
-    if (from.kind !== 'table' || from.dataOnly !== false) return createStatement(about);
+    if (rowsOnly) return plain(createStatement(about));
     const source = sourceIn(entry, from.source);
     if (serverStructure(from, source, target)) {
       const key = copyKey(from, to), review = {};
@@ -499,8 +535,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
       const { text, before, structure } = await source.lend(reader => inSession(reader, options, on => serverPlan(reader, on, source, from, to, target, context, names)));
       if (entry.copies.get(key) !== review) throw mysqlCopyChanged();
       Object.assign(review, { text, before, sqlMode: context.sqlMode });
-      if (preview) preview.structure = structure;
-      return text;
+      return { text, structure };
     }
     if (to.edits !== undefined) throw mysqlCopyChanged();
     if (copyStructure(from, source, target)) {
@@ -514,30 +549,23 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
       await copyFiles(source, target, files);
       if (entry.copies.get(key) !== review) throw copyChanged();
       Object.assign(review, { text, files });
-      return text;
+      return { text };
     }
-    const { columns, key } = await described(entry, from);
-    const taken = new Map(to.columns.filter(column => column.from != null).map(column => [column.from, column.name]));
-    for (const column of about.columns) column.notNull = columns.some(item => item.notNull && taken.get(item.name) === column.name);
-    if (source.family === 'jdbc') {
-      if (!key) throw Error('Use Data Only for this source.');
-      const mapped = key.map(name => taken.get(name));
-      return createStatement({ ...about, keys: mapped.length && mapped.every(Boolean) ? [{ primary: true, columns: mapped }] : [] });
-    }
-    const { model } = await source.tableModel({ schema: from.schema, name: from.name });
-    const name = id => model.columns.find(column => column.id === id)?.name, here = source.id === target.id && fold(from.schema ?? '') === fold(to.schema ?? '');
-    const parts = list => (list ?? []).map(part => ({ ...part, columns: part.columns.map(({ column }) => taken.get(name(column))), targets: part.columns.map(column => column.target).filter(Boolean) })).filter(part => part.columns.length && part.columns.every(Boolean));
-    // The names of references are unique in a MySQL schema.
-    const names = part => part.name && part.name !== 'PRIMARY' && !(here && familyOf(dialect) === 'mysql') ? part.name : undefined;
-    return createStatement({ ...about, keys: parts(model.keys).map(part => ({ primary: part.primary, columns: part.columns, name: names(part) })),
-      foreignKeys: parts(model.foreignKeys).map(part => ({ name: names(part), columns: part.columns, targets: part.targets, table: target.names.label(part.table), onDelete: part.onDelete, onUpdate: part.onUpdate })) });
+    const key = copyKey(from, to), review = {}, options = { readOnly: true, pin: true };
+    entry.copies?.set(key, review);
+    const there = await target.lend(service => inSession(service, options, on => namesThere(service, on, target, to)));
+    const made = await source.lend(reader => inSession(reader, options, on => driverPlan(reader, on, source, from, to, target, there)));
+    if (entry.copies && entry.copies.get(key) !== review) throw changedDefinition();
+    review.text = made.text;
+    return made;
   }
 
   /** Copies the rows of every pair one after another, each in a transaction of its own. */
-  async function carry(list, known = new Map(), previews) {
+  async function carry(asked, known = new Map(), previews) {
     const entry = { read: new Map(), sources: known, targets: previews?.targets, copies: previews?.copies, grid: previews?.grid }, done = [];
-    let at = 0;
+    let at = 0, list = asked;
     try {
+      list = asked.map(({ from, to }) => ({ from: placed(entry, from), to: placed(entry, to) }));
       const review = [];
       for (const { to } of list) {
         const target = sourceIn(entry, to.source);
@@ -596,11 +624,13 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
     const structure = !to.existing && copyStructure(from, source, target);
     const server = !to.existing && serverStructure(from, source, target);
     if (!server && to.edits !== undefined) throw mysqlCopyChanged();
-    const reviewed = (structure || server) && entry.copies?.get(copyKey(from, to));
+    const driver = !to.existing && !structure && !server && from.kind === 'table' && from.dataOnly === false;
+    const reviewed = (structure || server || driver) && { ...entry.copies?.get(copyKey(from, to)) };
     if (server && !reviewed?.text) throw mysqlCopyChanged();
     if (structure && entry.copies && !reviewed?.text) throw copyChanged();
     const files = structure && await copyFiles(source, target, reviewed?.files);
-    const create = server ? reviewed.text : to.existing || structure ? undefined : await statementOf(entry, { from, to });
+    const { statements: creates = [], later = [], generated: computed, counters = [], isOneByOne, text: planned } = server ? { statements: [reviewed.text] } : to.existing || structure ? {} : await statementOf(entry, { from, to });
+    if (driver && reviewed.text && planned !== reviewed.text) throw changedDefinition();
     if (to.errors && !path.isAbsolute(to.errors)) throw Error('Enter the full path of the file for errors.');
     let errors;
     const write = async text => { errors ??= await fs.promises.open(to.errors, 'wx'); await errors.writeFile(text); };
@@ -637,11 +667,15 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
           // reader and check its columns before taking that lock. A failed
           // read should also leave no new table on engines that commit DDL.
           const createOnce = async () => {
-            if (!create || made) return;
+            if (!creates.length || made) return;
             guard();
             creating = true;
-            await run(create);
-            made = true;
+            for (const statement of creates) { guard(); await run(statement); made = true; }
+            for (const statement of openCounters(table, counters, target.names)) await run(statement);
+            // A row can come before the one of the same table that it refers to.
+            if (driver && dialect === 'sqlite') await run('pragma defer_foreign_keys = on');
+            // Firebird knows a new table only in the next transaction.
+            if (dialect === 'firebird') await writer.commit(session);
           };
           if (!server && (!place || !source && !query)) await createOnce();
           if (mysql && !server) {
@@ -659,11 +693,11 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
               if (entry.targets.get(targetKey(to)) !== JSON.stringify(columns)) throw changedColumns();
             }
           }
-          const about = { target: { service: writer, session: id, dialect, naming, table, guard, expectedConnectionId: session.expectedConnectionId, expectedSqlMode: session.expectedSqlMode }, asNull: to.asNull === true, signal, progress, ...(to.errors && { errors: { write } }) };
+          const about = { target: { service: writer, session: id, dialect, naming, table, guard, isOverriding: isOverriding(counters, dialect), isOneByOne, expectedConnectionId: session.expectedConnectionId, expectedSqlMode: session.expectedSqlMode }, asNull: to.asNull === true, signal, progress, ...(to.errors && { errors: { write } }) };
           let moved;
           if (source) {
             moved = await source.lend(reader => inSession(reader, { readOnly: true, pin: !!source.destination || structure || server }, async on => {
-              let generated, counter;
+              let generated = computed, counter;
               if (server) {
                 const names = await mysqlNames(receiver, context, to);
                 const plan = await serverPlan(reader, on, source, from, to, target, context, names);
@@ -693,6 +727,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
                 await copyFiles(source, target, files);
                 generated = plan.generated;
                 for (const statement of plan.statements) { guard(); await run(statement); }
+                await run('pragma defer_foreign_keys = on');
               }
               const own = used.filter(column => !generated?.has(column.name)).map((column, at) => ({ ...column, at }));
               if (!own.length) throw Error('Map at least one writable column.');
@@ -718,6 +753,8 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
           } else moved = await transferRows({ ...about, columns: used.map(column => ({ ...column, at: read.columns.indexOf(column.from) })),
             read: each => readFileRows(from.path, { charset: from.charset, format: read.format, trim: read.trim, header: read.header, rowHeader: read.rowHeader, width: read.columns.length, formats: from.format && from.format === read.format ? formatsOf(vscode) : undefined }, each, signal) });
           guard();
+          for (const statement of later) { guard(); await run(statement); }
+          if (counters.length) await advanceCounters(run, table, counters, target.names);
           if (place) destination(target, to.schema);
           source?.destination?.(from.schema);
           if (structure) await copyFiles(source, target, files);
@@ -726,7 +763,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
         } catch (error) {
           let rolledBack = false;
           try { await writer.rollback(session); rolledBack = true; } catch { /* The connection may already be gone. */ }
-          if (made && ['h2', 'hsqldb'].includes(dialect)) throw Error(`${error.message} The database commits CREATE TABLE separately. Check ${table} before retrying.`);
+          if (made && ['h2', 'hsqldb', 'firebird'].includes(dialect)) throw Error(`${error.message} The database commits CREATE TABLE separately. Check ${table} before retrying.`);
           // Another session can write to or replace a newly created table. A lost COMMIT reply can also mean success.
           // There is no safe compensating DROP by name, even when ROLLBACK was acknowledged.
           if (mysql) {
@@ -750,12 +787,11 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   }
 
   const actions = {
-    exportPreview, exportRun, exportText, browse: (_entry, request) => browse(request), places: entry => places(entry), target: targetOf,
-    read: async (entry, { from, again }) => { const { columns, ...read } = await described(entry, from, again); return { ...read, columns: columns.map(({ name, type, kind }) => ({ name, type, kind })) }; },
-    statement: async (entry, request) => {
-      const preview = {};
-      preview.text = await statementOf(entry, request, preview);
-      return preview;
+    exportPreview, exportRun, exportText, browse: (_entry, request) => browse(request), places: entry => places(entry), target: (entry, request) => targetOf(entry, { ...request, from: placed(entry, request.from), to: placed(entry, request.to) }),
+    read: async (entry, { from, again }) => { const { columns, ...read } = await described(entry, placed(entry, from), again); return { ...read, columns: columns.map(({ name, type, kind }) => ({ name, type, kind })) }; },
+    statement: async (entry, { from, to }) => {
+      const { text, structure, left } = await statementOf(entry, { from: placed(entry, from), to: placed(entry, to) });
+      return { text, structure, ...(left?.length && { left }) };
     },
     remember: async (_entry, { extractor }) => { extractorOf(extractor); if (extractor !== 'xlsx') await memory?.update('rocketbrain.database.dataExtractor', extractor); return {}; }
   };

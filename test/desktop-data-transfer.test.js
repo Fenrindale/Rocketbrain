@@ -322,6 +322,23 @@ test('JDBC Import chooses source, database and schema and waits for the new targ
   assert.deepEqual(await done, { state: 'cancelled' });
 });
 
+test('Copy Table names under DDL Preview what stays behind', { skip: runtime.skip }, async t => {
+  const { page, dialog, field, button, row, transfer, until, shot } = await open(t), { answer } = transfer; let left = ['Counter of ID', 'Check CK_AMOUNT'];
+  transfer.answer = async request => {
+    if (request.action === 'places') return { sources: [{ id: 'fb', name: 'Papers', schemas: ['default'] }] };
+    if (request.action === 'target') return { table: 'BOX', tables: [], existing: false, columns: [{ name: 'ID', type: 'integer', from: 'id' }] };
+    return request.action === 'statement' ? { text: 'create table BOX (ID integer)', ...(left && { left }) } : answer(request);
+  };
+  const done = transfer.importData({ from: [{ kind: 'table', source: 'shop', schema: 'main', name: 'box', dataOnly: false }] }), note = dialog.getByRole('status', { name: 'Not Copied' });
+  await button('Choose').click(); await dialog.locator('.rb-dt-popup').getByRole('treeitem', { name: 'default' }).dblclick(); await until(() => field('Table').inputValue(), 'BOX');
+  assert.equal(await note.isVisible(), false, 'the rows are shown first'); await dialog.getByRole('tab', { name: 'DDL Preview' }).click();
+  await until(() => note.textContent(), 'Not copied: Counter of ID; Check CK_AMOUNT'); assert.equal(await note.isVisible(), true); await shot('dt-left');
+  // The statement has its room, and the note goes with it.
+  const [statement, under] = await Promise.all([dialog.locator('.rb-dt-ddl').boundingBox(), note.boundingBox()]); assert.ok(statement.height > 60 && under.y >= statement.y + statement.height - 1, JSON.stringify([statement, under]));
+  left = undefined; await field('to: Type 1').fill('bigint'); await until(() => note.isVisible(), false);
+  await row('from:').click(); assert.equal(await field('Data Only').isChecked(), false); await page.keyboard.press('Escape'); await page.locator('.rb-gitd-message').getByRole('button', { name: 'OK', exact: true }).click({ timeout: 4000 }).catch(() => {}); assert.deepEqual(await done, { state: 'cancelled' });
+});
+
 test('Import takes a text file, and another source from the New list', { skip: runtime.skip }, async t => {
   const { page, dialog, field, button, row, transfer, until, shot, sql, folder } = await open(t), file = path.join(folder, 'boxes.csv');
   fs.writeFileSync(file, 'id,size,note\n8,1.25,"a, b"\n9,,\n');

@@ -44,20 +44,53 @@ function identityClause({ identity }, dialect) {
   return `generated ${mode.toLowerCase()} as identity (${options.join(dialect === 'derby' ? ', ' : ' ')})`;
 }
 
+const COMMENTED = new Set(['h2', 'hsqldb', 'postgresql', 'firebird', 'duckdb']);
 function commentsOf(detail, dialect, title, label, only, kind = 'table') {
-  if (!['h2', 'hsqldb', 'postgresql', 'firebird', 'duckdb'].includes(dialect)) return '';
+  if (!COMMENTED.has(dialect)) return [];
   if (detail.commentsTruncated) throw Error(`The JDBC driver could not return the complete comments of ${title}.`);
   const quote = text => dialect === 'postgresql' && text.includes('\\') ? `E${quoteText(text.replaceAll('\\', '\\\\'), dialect)}` : quoteText(text, dialect);
-  let text = !only && detail.comment ? `comment on ${kind} ${title} is ${quote(detail.comment)};\n\n` : '';
-  if (dialect === 'h2' && kind === 'view') return text;
+  const list = !only && detail.comment ? [`comment on ${kind} ${title} is ${quote(detail.comment)};\n\n`] : [];
+  if (dialect === 'h2' && kind === 'view') return list;
   for (const column of detail.columns ?? []) if (column.comment && (!only || only.name === column.name)) {
-    text += `comment on column ${title}.${label(column.name)} is ${quote(column.comment)};\n\n`;
+    list.push(`comment on column ${title}.${label(column.name)} is ${quote(column.comment)};\n\n`);
   }
-  return text;
+  return list;
 }
 
-/** `detail` is what Database Explorer shows of the table, `only` the same as for the other writers, `naming` that of quoteName. */
-function jdbcTable({ name, detail, dialect, naming, schema, qualified = false, heading = true, only }) {
+/** What the indexes of a table are, whose names `label` writes: { partsOf, beside, indexOf(key), own() }. */
+function indexesOf({ columns: rows, keys = [], foreignKeys: links = [], indexes = [] }, dialect, label) {
+  /** The columns of an index: a driver writes the direction behind the name, and PostgreSQL and Firebird have expressions among them. */
+  const partsOf = index => index.columns.map(text => {
+    const [, plain, down] = /^(.*?)( desc)?$/isu.exec(text), known = rows.some(row => row.name === text), name = known ? text : plain;
+    return { name, down: !known && Boolean(down), isExpression: /[()]/u.test(name) && !rows.some(row => row.name === name) };
+  });
+  /** What an index of PostgreSQL has beside columns, directions and a condition, in the words of its server: its method, its operators, more columns. */
+  const beside = index => {
+    const [, method, rest] = dialect === 'postgresql' && / USING (\w+) (.*)$/su.exec(index.definition ?? '') || [];
+    if (!method || method === 'btree' && bare(rest) === bare(partsOf(index).map(part => (part.isExpression ? part.name : label(part.name)) + (part.down ? ' desc' : '')).join(',') + (index.where ? `where${index.where}` : ''))) return undefined;
+    return (method === 'btree' ? '' : `using ${method} `) + rest;
+  };
+  // Database Explorer shows a unique index among the keys, but a constraint has no direction, no expression and no condition.
+  const isIndexOnly = index => Boolean(index.where) || partsOf(index).some(part => part.down || part.isExpression) || beside(index) !== undefined;
+  const indexOf = key => key.primary ? undefined : indexes.find(index => index.name != null && index.name === key.name && isIndexOnly(index));
+  return { partsOf, beside, indexOf,
+    /** An engine makes the index of a key itself: those are in this set. Any other one over the same columns was made by somebody. */
+    own() {
+      const own = new Set(), isMade = (index, { columns }) => MADE[dialect]?.test(index.name) && same(columns, index.columns);
+      for (const key of keys) {
+        const can = indexes.filter(index => key.primary || !isIndexOnly(index)), found = can.filter(index => index.name === key.name || index.name === key.index || isMade(index, key));
+        for (const index of found.length ? found : can.filter(item => item.unique && same(key.columns, item.columns)).slice(0, 1)) own.add(index);
+      }
+      for (const link of links) for (const index of indexes) if (NAMED.has(dialect) && index.name === link.name || isMade(index, link)) own.add(index);
+      return own;
+    } };
+}
+
+/**
+ * `detail` is what Database Explorer shows of the table, `only` the same as for the other writers, `naming` that of quoteName. With `asList` the statements
+ * come one by one. `explicit` says that the keys are constraints and all of the indexes were made by somebody.
+ */
+function jdbcTable({ name, detail, dialect, naming, schema, qualified = false, heading = true, only, asList = false, explicit = false }) {
   if (!detail?.columns) throw Error(`Database Explorer has not read the table ${name}. Refresh Database Explorer.`);
   if (detail.truncated) throw Error(`The table ${name} has more columns than Database Explorer reads, so its definition would not be whole.`);
   if (detail.checksTruncated && (!only || only.kind === 'check')) throw Error(`Database Explorer could not read all check constraints of ${name}. Refresh Database Explorer before generating the definition.`);
@@ -73,21 +106,8 @@ function jdbcTable({ name, detail, dialect, naming, schema, qualified = false, h
     if (row.automatic && !row.more) throw Error(`The JDBC driver did not return the identity options of ${row.name}. Refresh Database Explorer before generating the definition.`);
     return row;
   };
-  const rowOf = columns => columns.length === 1 ? rows.find(row => row.name === columns[0]) : undefined, ends = [];
-  /** The columns of an index: a driver writes the direction behind the name, and PostgreSQL and Firebird have expressions among them. */
-  const partsOf = index => index.columns.map(text => {
-    const [, plain, down] = /^(.*?)( desc)?$/isu.exec(text), known = rows.some(row => row.name === text), name = known ? text : plain;
-    return { name, down: !known && Boolean(down), isExpression: /[()]/u.test(name) && !rows.some(row => row.name === name) };
-  });
-  /** What an index of PostgreSQL has beside columns, directions and a condition, in the words of its server: its method, its operators, more columns. */
-  const beside = index => {
-    const [, method, rest] = dialect === 'postgresql' && / USING (\w+) (.*)$/su.exec(index.definition ?? '') || [];
-    if (!method || method === 'btree' && bare(rest) === bare(partsOf(index).map(part => (part.isExpression ? part.name : label(part.name)) + (part.down ? ' desc' : '')).join(',') + (index.where ? `where${index.where}` : ''))) return undefined;
-    return (method === 'btree' ? '' : `using ${method} `) + rest;
-  };
-  // Database Explorer shows a unique index among the keys, but a constraint has no direction, no expression and no condition.
-  const isIndexOnly = index => Boolean(index.where) || partsOf(index).some(part => part.down || part.isExpression) || beside(index) !== undefined;
-  const indexOf = key => key.primary ? undefined : indexes.find(index => index.name != null && index.name === key.name && isIndexOnly(index));
+  const rowOf = columns => columns.length === 1 ? rows.find(row => row.name === columns[0]) : undefined, ends = [], known = indexesOf({ ...detail, keys, foreignKeys: links, indexes }, dialect, label), { partsOf, beside } = known;
+  const indexOf = key => explicit ? undefined : known.indexOf(key);
   const add = (kind, item, inline, whole) => {
     const own = item.name == null ? undefined : label(item.name), row = rowOf(item.columns), lines = constraint(own, whole, 4);
     made.set(`${kind} ${item.name ?? item.number}`, lines);
@@ -125,7 +145,7 @@ function jdbcTable({ name, detail, dialect, naming, schema, qualified = false, h
   };
   if (only?.kind === 'column') {
     const row = rows.find(item => item.name === only.name); if (!row) throw Error(`${only.name} is no longer in the table. Refresh Database Explorer.`);
-    return addColumn(label(name), assertTold(row)) + commentsOf(detail, dialect, label(name), label, only);
+    return addColumn(label(name), assertTold(row)) + commentsOf(detail, dialect, label(name), label, only).join('');
   }
   if (only) {
     const index = only.kind === 'index' ? indexes.find(item => item.name === only.name) : only.kind === 'key' ? indexOf(only) : undefined, lines = made.get(`${only.kind} ${only.name ?? only.number}`);
@@ -133,16 +153,11 @@ function jdbcTable({ name, detail, dialect, naming, schema, qualified = false, h
     if (!lines) throw Error(`${only.name ?? 'This part'} is no longer in the table. Refresh Database Explorer.`);
     return addConstraint(title, lines);
   }
-  // An engine makes the index of a key itself. Any other one over the same columns was made by somebody.
-  const own = new Set(), isMade = (index, { columns }) => MADE[dialect]?.test(index.name) && same(columns, index.columns);
-  for (const key of keys) {
-    const can = indexes.filter(index => key.primary || !isIndexOnly(index)), found = can.filter(index => index.name === key.name || index.name === key.index || isMade(index, key));
-    for (const index of found.length ? found : can.filter(item => item.unique && same(key.columns, item.columns)).slice(0, 1)) own.add(index);
-  }
-  for (const link of links) for (const index of indexes) if (NAMED.has(dialect) && index.name === link.name || isMade(index, link)) own.add(index);
+  const own = explicit ? new Set() : known.own();
   rows.forEach(assertTold);
-  return (heading ? HEADER : '') + createTable(title, { rows, list: ends }) + commentsOf(detail, dialect, title, label) +
-    indexes.filter(index => index.name != null && !own.has(index)).sort((one, other) => one.name < other.name ? -1 : 1).map(indexText).join('');
+  const statements = [createTable(title, { rows, list: ends }), ...commentsOf(detail, dialect, title, label),
+    ...indexes.filter(index => index.name != null && !own.has(index)).sort((one, other) => one.name < other.name ? -1 : 1).map(indexText)];
+  return asList ? statements.map(text => text.trimEnd()) : (heading ? HEADER : '') + statements.join('');
 }
 
 /** Derby and DuckDB return CREATE VIEW. The other engines return its query, which
@@ -164,7 +179,7 @@ function jdbcView({ name, detail, dialect, naming, schema, qualified = false, he
     text = `${prefix} ${title} (${columns.join(', ')}) as\n${source}`;
   }
   return (heading ? HEADER : '') + text + (text.endsWith(';') ? '' : '\n;') + '\n\n' +
-    commentsOf(detail, dialect, title, label, undefined, type === 'materialized view' ? type : 'view');
+    commentsOf(detail, dialect, title, label, undefined, type === 'materialized view' ? type : 'view').join('');
 }
 
 // Resolve simple dependencies between views when the query is understood. Keep
@@ -193,4 +208,4 @@ function jdbcScriptText(targets, details, { dialect, naming, qualified, omit, be
   return ordered(tables) + ordered(views);
 }
 
-module.exports = { jdbcTable, jdbcView, jdbcScriptText, viewReferences };
+module.exports = { indexesOf, jdbcTable, jdbcView, jdbcScriptText, viewReferences };

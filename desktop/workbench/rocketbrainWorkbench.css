@@ -10420,6 +10420,8 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-gsh-message { flex: none; box-sizing: border-box; height: 36px; overflow: auto; padding: 4px; border: 1px solid var(--vscode-panel-border, var(--rb-border)); white-space: pre-wrap; user-select: text; outline: none; }
 .monaco-workbench.rb-workbench .rb-gsh [hidden] { display: none !important; }
 .monaco-workbench.rb-workbench .rb-dt-lower > .rb-dt-ddl { flex: 1 1 0; height: auto; min-height: 0; }
+.monaco-workbench.rb-workbench .rb-dt-left { flex: none; max-height: 4.5em; padding: 4px 8px; overflow: auto; color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-dt-left[hidden] { display: none; }
 .monaco-workbench.rb-workbench .rb-dt-popup { position: absolute; z-index: 5; width: 280px; height: 240px; display: flex; box-sizing: border-box; padding: 4px; background: var(--vscode-menu-background, var(--vscode-editorWidget-background)); border: 1px solid var(--vscode-menu-border, var(--rb-border)); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .36); } .monaco-workbench.rb-workbench .rb-dt-popup > .rb-gitw-tree { flex: 1 1 0; min-width: 0; overflow: auto; }
 .monaco-workbench.rb-workbench .rb-pd-fields .rb-gitd-field { min-height: 32px; }
 .monaco-workbench.rb-workbench .rb-pd-hint { box-sizing: border-box; margin: -4px 0 0; padding-left: 92px; font-size: 12px; color: var(--vscode-descriptionForeground); }

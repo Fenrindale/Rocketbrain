@@ -69,6 +69,14 @@ function derbyValue(text, type) {
   return /^CLOB/iu.test(type) ? derbyClob(text) : pieces(text).map(part => `CAST(${quoteText(part)} AS VARCHAR(${part.length}))`).join(' || ');
 }
 
+// A constant of Firebird has 65,535 bytes, which are 16,383 characters of UTF8. Only a BLOB holds more than that.
+const FIREBIRD = 16000;
+function firebirdValue(text, type) {
+  if (!/^BLOB/iu.test(type)) return undefined;
+  if (isBytes(text) && !/^BLOB SUB_TYPE (?:TEXT|1)\b/iu.test(type)) return text.length <= FIREBIRD * 2 ? undefined : text.slice(2).match(new RegExp(`.{1,${FIREBIRD * 2}}`, 'gu')).map((part, at) => at ? `X'${part}'` : `CAST(X'${part}' AS BLOB SUB_TYPE BINARY)`).join(' || ');
+  return text.length <= FIREBIRD ? undefined : text.match(new RegExp(`[^]{1,${FIREBIRD}}`, 'gu')).map((part, at) => at ? quoteText(part) : `CAST(${quoteText(part)} AS BLOB SUB_TYPE TEXT)`).join(' || ');
+}
+
 /** A text of the grid as this engine wants it for a column of this type. Undefined where the plain form does. */
 function engineValue(text, { name, type = '' }, dialect) {
   // The driver of H2 and HSQLDB gives the sixteen bytes of a UUID.
@@ -81,7 +89,7 @@ function engineValue(text, { name, type = '' }, dialect) {
     if (written === undefined) throw Object.assign(Error(`The elements of ${name} cannot be told apart. An array of texts is written as ARRAY['a', 'b'].`), { code: 'ROCKETBRAIN_GRID_VALUE' });
     return written;
   }
-  return dialect === 'derby' ? derbyValue(text, type) : undefined;
+  return dialect === 'derby' ? derbyValue(text, type) : dialect === 'firebird' ? firebirdValue(text, type) : undefined;
 }
 
 // Single precision under its name in each engine. As a decimal 1.1 is another number than the one such a column holds.

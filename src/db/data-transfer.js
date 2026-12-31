@@ -28,33 +28,61 @@ const KINDS = {
 
 // A file is sampled as INTEGER / DOUBLE PRECISION / TEXT. Use a large text
 // type on engines that do not have TEXT. Preserve JDBC sizes on local copies.
-const TEXT_TYPE = { postgresql: 'text', h2: 'character varying', hsqldb: 'varchar(1000000)', derby: 'clob' };
+const TEXT_TYPE = { postgresql: 'text', h2: 'character varying', hsqldb: 'varchar(1000000)', derby: 'clob', firebird: 'blob sub_type text', duckdb: 'varchar' };
+// The longest text and the most digits a column takes. Firebird counts four bytes for a character.
+const LONGEST = { derby: 32672, firebird: 8191 }, DIGITS = { derby: 31, firebird: 38, duckdb: 38, hsqldb: 1000, h2: 1000, postgresql: 1000 };
+// More than the 64 bits of a bigint.
+const HUGE = { firebird: 'int128', duckdb: 'hugeint', derby: 'numeric(31)' };
+/** A type in small letters, but for the words between quotation marks in it. */
+const lowered = type => type.replace(/('(?:[^']|'')*'|"(?:[^"]|"")*")|[^'"]+/gu, (all, quoted) => quoted ?? all.toLowerCase());
 function jdbcTypeOf(type, jdbcType, from, to) {
   const name = String(type ?? '').trim().toLowerCase(), base = baseOf(name), size = sizeOf(name);
   const text = TEXT_TYPE[to];
   if (from === undefined) return name === 'text' ? text : name;
+  const numeric = size && !(Number(size.split(',')[0]) > DIGITS[to]);
   if (from === to) {
     if (to === 'postgresql') {
       const plain = { int2: 'smallint', int4: 'integer', int8: 'bigint', serial: 'integer', bigserial: 'bigint', smallserial: 'smallint', bool: 'boolean', float4: 'real', float8: 'double precision' };
       if (Object.hasOwn(plain, name)) return plain[name];
       if (base === 'bpchar') return size ? `char(${size})` : 'char';
     }
-    return name || text;
+    return lowered(String(type ?? '').trim()) || text;
   }
   if (base === 'date') return 'date';
+  // Derby has no type with a zone.
+  if (isZonedType(name)) return to === 'derby' ? 'varchar(64)' : `${base.startsWith('timestamp') ? 'timestamp' : 'time'} with time zone`;
   if (base === 'time') return 'time';
-  if (['timestamp', 'datetime'].includes(base)) return 'timestamp';
-  if (['varchar', 'character varying', 'character', 'char'].includes(base) && size && /^\d+$/u.test(size) && Number(size) <= (to === 'derby' ? 32672 : 1000000)) return `varchar(${size})`;
+  if (['timestamp', 'datetime'].includes(base) || /^timestamp_/u.test(base)) return 'timestamp';
+  if (['varchar', 'character varying', 'character', 'char'].includes(base) && size && /^\d+$/u.test(size) && Number(size) <= (LONGEST[to] ?? 1000000)) return `varchar(${size})`;
   const kind = kindOf(type, jdbcType);
-  if (kind === 'binary') return to === 'postgresql' ? 'bytea' : 'blob';
+  if (kind === 'binary') return to === 'postgresql' ? 'bytea' : to === 'firebird' ? 'blob sub_type binary' : 'blob';
   if (kind === 'boolean') return 'boolean';
-  if (kind === 'integer') return 'bigint';
+  if (kind === 'integer') return /^(?:u?hugeint|ubigint|int128|bigint(?:\(\d+\))? unsigned)/u.test(name) ? HUGE[to] ?? 'numeric(39)' : 'bigint';
   if (kind === 'float') return 'double precision';
   if (kind === 'decimal') {
-    if (size) return `numeric(${size})`;
+    if (numeric) return `numeric(${size})`;
     if (to === 'postgresql') return 'numeric';
   }
   return text;
+}
+
+const isZonedType = name => /^(?:time(?:stamp)?tz\b|time.* with time zone$)/u.test(name);
+/** A type of a JDBC engine for MySQL and MariaDB. Theirs for SQLite, where a word says little about the values, are in TYPES. */
+function mysqlTypeOf(type, jdbcType) {
+  const name = String(type ?? '').trim().toLowerCase(), base = baseOf(name), size = sizeOf(name), [digits, scale = 0] = (size ?? '').split(',').map(Number);
+  if (isZonedType(name)) return 'varchar(64)';
+  if (base === 'date') return 'date';
+  if (base === 'time') return 'time(6)';
+  if (['timestamp', 'datetime'].includes(base) || /^timestamp_/u.test(base)) return 'datetime(6)';
+  if (['varchar', 'character varying', 'character', 'char', 'bpchar'].includes(base) && digits > 0 && digits <= 4000) return `varchar(${digits})`;
+  const kind = kindOf(type, jdbcType);
+  if (kind === 'binary') return 'longblob';
+  if (kind === 'boolean') return 'bool';
+  if (kind === 'integer') return /^(?:u?hugeint|ubigint|int128)/u.test(name) ? 'decimal(39)' : 'bigint';
+  if (kind === 'float') return 'double precision';
+  // Without a length MySQL would cut the fraction off. These are the most digits it has.
+  if (kind === 'decimal') return digits > 0 && digits <= 65 && scale >= 0 && scale <= 30 ? `decimal(${size})` : 'decimal(65, 30)';
+  return 'longtext';
 }
 
 /** The type of a column of a new table. `from` and `to` are dialects, `from` is undefined for a file. Within one engine a column keeps its type as it is. */
@@ -62,6 +90,9 @@ function newType({ type, jdbcType }, from, to) {
   const target = familyOf(to), base = baseOf(type), size = sizeOf(type), sized = name => name.endsWith('*') ? name.slice(0, -1) + (size ? `(${size})` : '') : name;
   if (Object.hasOwn(TEXT_TYPE, target)) return jdbcTypeOf(type, jdbcType, from, target);
   if (from === undefined) return String(type).toLowerCase();
+  if (target === 'mysql' && Object.hasOwn(TEXT_TYPE, from)) return mysqlTypeOf(type, jdbcType);
+  // The word for a long text of Firebird begins like that for bytes.
+  if (target === 'sqlite' && Object.hasOwn(TEXT_TYPE, from) && base === 'blob' && kindOf(type, jdbcType) === 'text') return 'text';
   if (familyOf(from) === target) return type ? target === 'sqlite' ? String(type).toLowerCase() : String(type) : target === 'sqlite' ? '' : 'text';
   if (base === 'bit') return target === 'sqlite' && (size ?? '1') === '1' ? 'boolean' : KINDS[target].binary;
   // 255 bytes hold 63 characters of any kind.
@@ -72,12 +103,13 @@ function newType({ type, jdbcType }, from, to) {
 }
 
 /**
- * `table`: the written name, `columns`: [{ name, type, notNull }], `keys`: [{ name, primary, columns }],
- * `foreignKeys`: [{ name, columns, table (written), targets, onDelete, onUpdate }]
+ * `table`: the written name, `columns`: [{ name, type, notNull, initial, comment }], `keys`: [{ name, primary, columns }],
+ * `foreignKeys`: [{ name, columns, table (written), targets, onDelete, onUpdate }]. Only MySQL has a place for a `comment` here.
  */
-function createStatement({ table, columns, keys = [], foreignKeys = [], dialect, naming }) {
+function createStatement({ table, columns, keys = [], foreignKeys = [], comment, dialect, naming }) {
   const label = name => quoteName(name, dialect, naming), mysql = familyOf(dialect) === 'mysql', list = names => `(${names.map(label).join(', ')})`;
-  const rows = columns.map(({ name, type, notNull }) => ({ label: label(name), type, mark: notNull ? 'not null' : mysql ? 'null' : '', below: [] })), ends = [];
+  const about = text => mysql && text ? `comment ${literal(text, { kind: 'text' }, dialect)}` : undefined;
+  const rows = columns.map(({ name, type, notNull, initial, comment: note }) => ({ label: label(name), type, initial, mark: notNull ? 'not null' : mysql ? 'null' : '', tail: about(note), below: [] })), ends = [];
   const add = (name, names, line) => {
     const row = names.length === 1 && rows[columns.findIndex(column => column.name === names[0])];
     if (row && line.inline) row.below.push(...constraint(name, [line.inline, ...line.more ?? []], 8)); else ends.push(constraint(name, [line.whole, ...line.more ?? []], 4));
@@ -88,7 +120,7 @@ function createStatement({ table, columns, keys = [], foreignKeys = [], dialect,
     // MySQL overlooks a reference that stands behind a column.
     add(name && label(name), names, { inline: mysql ? undefined : to, whole: `foreign key ${list(names)} ${to}`, more: acts && [`    ${acts}`] });
   }
-  return createTable(table, { rows, list: ends }).trimEnd();
+  return createTable(table, { rows, list: ends, ...(about(comment) && { options: [about(comment)] }) }).trimEnd();
 }
 
 // Text files.
@@ -198,7 +230,9 @@ function seenType(values) {
 
 // The rows.
 const numbers = new Set(['integer', 'decimal', 'float']);
-const DAY = /^\d{4}[-/.]?\d\d?[-/.]?\d\d?(?:[ T]\d\d?:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?)?$/u, HOUR = /^-?\d{1,3}:\d\d(?::\d\d(?:\.\d+)?)?$/u;
+// PostgreSQL writes +09 and, for years long ago, +08:27:52, and Firebird the name of the zone. There are years of more than four digits, and those before Christ.
+const ZONE = String.raw`(?: ?(?:Z|[+-]\d\d(?::?\d\d){0,2}|[A-Z][A-Za-z_]+(?:/[\w+-]+)*))?`;
+const DAY = new RegExp(String.raw`^(?:\d{4,6}[-/.]?\d\d?[-/.]?\d\d?(?:[ T]\d\d?:\d\d(?::\d\d(?:\.\d+)?)?${ZONE})?(?: BC)?|-?infinity)$`, 'u'), HOUR = new RegExp(String.raw`^-?\d{1,3}:\d\d(?::\d\d(?:\.\d+)?)?${ZONE}$`, 'u');
 /** Whether a column can hold a value. SQLite holds anything anywhere. */
 function fits(value, { kind }, dialect) {
   if (value === null || dialect === 'sqlite' || typeof value.hex === 'string') return true;
@@ -209,27 +243,30 @@ function fits(value, { kind }, dialect) {
   return kind !== 'datetime' || DAY.test(text) || HOUR.test(text) || /^\d{4}$/u.test(text);
 }
 /** A value of one column as the other takes it: bits become a number, and true and false become 1 and 0 in a column of numbers. */
-function carried(value, from, to) {
+function carried(value, from, to, dialect) {
   if (value == null) return null;
   if (typeof value.hex === 'string') return /^bit\b/iu.test(from?.type ?? '') && to.kind !== 'binary' && to.kind !== 'text' ? BigInt('0x' + (value.hex || '0')).toString() : value;
   const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
   if (numbers.has(to.kind) && /^(?:true|false)$/iu.test(text)) return /^t/iu.test(text) ? '1' : '0';
-  return numbers.has(to.kind) ? text.trim() : text;
+  return numbers.has(to.kind) ? text.trim() : to.kind === 'datetime' && Object.hasOwn(TEXT_TYPE, dialect) ? clock(text, dialect) : text;
 }
+/** A time as every engine reads it: +09 and +9:00 are +09:00. Firebird keeps four digits of a second and takes no more. */
+const clock = (text, dialect) => (dialect === 'firebird' ? text.replace(/(:\d\d\.\d{4})\d+/u, '$1') : text).replace(/(:\d\d(?:\.\d+)?)([+-])(\d\d?)(?::?(\d\d))?$/u, (_all, before, sign, hours, minutes = '00') => `${before}${sign}${hours.padStart(2, '0')}:${minutes}`);
 
-const PART = 500, TEXT = 512 * 1024;
+// Firebird has no list of rows in an INSERT. A block of statements stands in for it, which holds 255 of them.
+const PART = 500, BLOCK = 200, TEXT = 512 * 1024;
 const oneLine = error => String(error?.message ?? error).replace(/\s+/gu, ' ').trim();
 
 /**
  * Writes rows into a table, in one transaction of the session. `read(each, signal)` calls each(rows) for every part and waits for it.
- * `target`: { service, session, dialect, table (written) }, `columns`: [{ name, type, at (place in a source row), from (its column there) }].
+ * `target`: { service, session, dialect, table (written), isOverriding (for columns that always count by themselves), isOneByOne }, `columns`: [{ name, type, at (place in a source row), from (its column there) }].
  * With `errors` ({ write(text) }) a row that is refused goes there and the others stay; without it the first one stops everything.
  * `asNull` writes null in place of a value its column cannot hold. Answers { rows, failed }.
  */
 async function transferRows({ read, target, columns, errors, asNull = false, signal, progress }) {
   const { service, session, dialect, table, naming, expectedConnectionId, guard } = target, about = columns.map(column => ({ ...column, kind: kindOf(column.type), write: numbers.has(kindOf(column.from?.type, column.from?.jdbcType)) ? newLiteral : literal }));
-  const head = `insert into ${table} (${about.map(column => quoteName(column.name, dialect, naming)).join(', ')})\nvalues `;
-  const insert = rows => head + rows.map(row => row.text).join(',\n       ');
+  const head = `insert into ${table} (${about.map(column => quoteName(column.name, dialect, naming)).join(', ')})${target.isOverriding ? '\noverriding system value' : ''}\nvalues `;
+  const insert = rows => dialect === 'firebird' && rows.length > 1 ? `execute block as\nbegin\n${rows.map(row => `${head}${row.text};`).join('\n')}\nend` : head + rows.map(row => row.text).join(',\n       ');
   const check = () => {
     if (signal?.aborted) throw Object.assign(Error('The rows were not copied.'), { code: 'ROCKETBRAIN_CANCELLED' });
     guard?.();
@@ -238,9 +275,10 @@ async function transferRows({ read, target, columns, errors, asNull = false, sig
     ...(target.expectedSqlMode && { expectedSqlMode: target.expectedSqlMode }), maxRows: 1, allowUnboundedDml: true, direct: true });
   // A failed INSERT leaves PostgreSQL unable to run any other statements.
   // Undo the entire batch before splitting it, even on a driver that applied a prefix.
-  const recover = errors && Object.hasOwn(TEXT_TYPE, dialect);
+  const recover = errors && dialect !== 'duckdb' && Object.hasOwn(TEXT_TYPE, dialect);
   const mysql = familyOf(dialect) === 'mysql';
   const mark = 'savepoint rb_import' + (dialect === 'derby' ? ' on rollback retain cursors' : '');
+  const most = target.isOneByOne ? 1 : dialect === 'firebird' ? BLOCK : PART;
   let done = 0, failed = 0;
   const refuse = async (row, error) => {
     if (!errors) throw error;
@@ -260,6 +298,8 @@ async function transferRows({ read, target, columns, errors, asNull = false, sig
     let refused;
     try { check(); await send(insert(rows)); }
     catch (error) {
+      // DuckDB has no savepoint, and the first refused statement ends its transaction.
+      if (errors && dialect === 'duckdb' && !error.fatal && !signal?.aborted) throw Object.assign(Error(`${error.message.replace(/\.?\s*$/u, '.')} DuckDB takes back everything when it refuses one row.`), { cause: error, state: error.state, code: error.code });
       // Never retry a failed permission, session or lock check as a series of individual inserts.
       if (!errors || error.fatal || ended() || (mysql || recover) && !/^(?:22|23)/u.test(error.sqlState ?? '')) throw error;
       if (recover) await send('rollback to savepoint rb_import');
@@ -274,7 +314,7 @@ async function transferRows({ read, target, columns, errors, asNull = false, sig
   const written = row => {
     let refused;
     const values = about.map(column => {
-      const value = carried(row[column.at], column.from, column);
+      const value = carried(row[column.at], column.from, column, dialect);
       try {
         if (fits(value, column, dialect)) return column.write(value, column, dialect);
         if (asNull) return 'null';
@@ -292,7 +332,7 @@ async function transferRows({ read, target, columns, errors, asNull = false, sig
     for (const row of rows) {
       const made = written(row);
       if (made.refused) { await refuse(made, made.refused); continue; }
-      if (part.length && (part.length === PART || size + made.text.length > TEXT)) { await put(part); part = []; size = 0; }
+      if (part.length && (part.length === most || size + made.text.length > TEXT)) { await put(part); part = []; size = 0; }
       part.push(made); size += made.text.length;
     }
     await put(part);

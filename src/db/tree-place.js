@@ -7,7 +7,7 @@
 const OBJECTS = { table: 'table', 'virtual table': 'table', dictionary: 'table', view: 'view', 'materialized view': 'view', routine: 'routine', procedure: 'routine', function: 'routine' };
 const ELEMENTS = { column: 'column', key: 'key', 'foreign key': 'foreignKey', index: 'index', check: 'check', trigger: 'trigger', projection: 'index' };
 const folderOf = place => ({ index: 'indexes' })[place] ?? `${place}s`;
-const canImport = row => /^(?:h2|hsqldb|derby)-profile$/u.test(row.kind) ||
+const canImport = row => /^(?:h2|hsqldb|derby|firebird)-profile$/u.test(row.kind) || row.kind === 'jdbc-profile' && Boolean(row.sourceId) && row.dialect === 'duckdb' ||
   row.kind === 'jdbc-profile' && row.contextValue === 'rocketbrain.jdbcProfileActive' && !row.sourceId && row.importAllowed === true;
 
 /** The engines whose own menus were recorded. The rows of the others have those of SQLite. */

@@ -380,17 +380,23 @@ class LiveConsoleService {
   }
 
   /** Import checks the destination on the same connection that will receive its rows. */
-  async transferTables({ catalog, schema }, { sessionId, expectedConnectionId }) {
+  async transferTables({ catalog, schema, isNameless = false }, { sessionId, expectedConnectionId }) {
     const { session, connection } = await this._ready(sessionId);
     this._expect(session, expectedConnectionId);
     const state = connection.state();
     if (!session.readOnly && (state.readOnly || state.autocommit || connection.server?.transactions === false)) throw Error('Import needs a writable connection with transactions.');
-    if (!schema || (state.catalog || '') !== catalog || !(await connection.schemas()).some(row => row.name === schema && (!row.catalog || row.catalog === catalog)))
+    if (isNameless ? this.dialect !== 'firebird' || state.catalog || state.schema : !schema || (state.catalog || '') !== catalog || !(await connection.schemas()).some(row => row.name === schema && (!row.catalog || row.catalog === catalog)))
       throw Error('Choose a schema of the connected database.');
     const { tables, truncated } = await connection.tables({ catalog, schema, limit: MOST_TABLES });
     if (truncated) throw Error('The driver returned an incomplete table list. Choose a smaller schema.');
     if (this.dialect === 'hsqldb') for (const synonym of await synonymsOf(connection, schema)) tables.push({ ...synonym, catalog, schema });
     return tables;
+  }
+  /** The columns that DuckDB computes. Its driver tells them only in a description of the table. */
+  async computedColumns({ catalog, schema, name }, sessionId) {
+    if (this.dialect !== 'duckdb') return [];
+    this._session(sessionId);
+    return (await this.describe({ name, schema, catalog, kind: 'TABLE' })).columns?.filter(column => column.generated).map(column => column.name) ?? [];
   }
   /** The columns of the table behind a result, with what its grid has to know to change them. Undefined where this is no table of its own. */
   async gridTable({ table, schema, catalog, transfer }, sessionId) {

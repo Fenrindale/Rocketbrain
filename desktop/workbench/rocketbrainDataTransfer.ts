@@ -159,8 +159,8 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 		// What the extension says about a source and about the place its rows go to. An answer to an older question is dropped.
 		const turns = new Map<string, number>(), turn = (id: string) => { const next = (turns.get(id) ?? 0) + 1; turns.set(id, next); return () => turns.get(id) === next; };
 		// Validate every mapping, including those whose page is no longer selected.
-		const statements = new Map<string, string>();
-		const clearPreview = (id: string) => { clearTimeout(previews.get(id)); previews.delete(id); statements.delete(id); };
+		const statements = new Map<string, string>(), leftBehind = new Map<string, string[]>();
+		const clearPreview = (id: string) => { clearTimeout(previews.get(id)); previews.delete(id); statements.delete(id); leftBehind.delete(id); };
 		const preview = (to: To) => {
 			clearPreview(to.id);
 			to.ddlError = undefined;
@@ -170,13 +170,13 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 			}
 			const timer = setTimeout(async () => {
 				if (previews.get(to.id) !== timer) return;
-				const answer = await ask<{ text?: string; structure?: CopyStructure }>('statement', pair(to));
+				const answer = await ask<{ text?: string; structure?: CopyStructure; left?: string[] }>('statement', pair(to));
 				if (previews.get(to.id) !== timer) return;
 				previews.delete(to.id);
 				to.ddlError = answer.error;
 				if (!answer.error) to.structure = answer.structure;
-				statements.set(to.id, answer.text ?? '');
-				if (targetOf() === to) statement.value = answer.text ?? '';
+				statements.set(to.id, answer.text ?? ''); leftBehind.set(to.id, answer.left ?? []);
+				if (targetOf() === to) { statement.value = answer.text ?? ''; tellLeft(to); }
 				if (to.editing) draw(); else settle();
 			}, 120);
 			previews.set(to.id, timer);
@@ -427,15 +427,18 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 
 		// Below: the first rows of the source, and the statement for a new table.
 		const under = gitPart(document, 'div', 'rb-dt-lower'), tabs = gitPart(document, 'div', 'rb-dt-tabs'), data = gitPart(document, 'button', 'rb-dt-tab', 'Data Preview'), ddl = gitPart(document, 'button', 'rb-dt-tab', 'DDL Preview'), tool = gitPart(document, 'div', 'rb-te-bar'), about = gitPart(document, 'span', 'rb-dt-about'), table = gitPart(document, 'div', 'rb-dt-rows'), statement = gitPart(document, 'textarea', 'rb-dbd-preview rb-dt-ddl');
+		// What a copy of the whole table cannot bring along.
+		const behind = gitPart(document, 'div', 'rb-dt-left'); behind.setAttribute('role', 'status'); behind.setAttribute('aria-label', 'Not Copied');
+		const tellLeft = (to: To | undefined) => { const list = to ? leftBehind.get(to.id) ?? [] : []; behind.hidden = statement.hidden || !list.length; behind.textContent = list.length ? `Not copied: ${list.join('; ')}` : ''; };
 		tabs.setAttribute('role', 'tablist'); for (const [item, name] of [[data, 'data'], [ddl, 'ddl']] as const) { item.type = 'button'; item.setAttribute('role', 'tab'); item.addEventListener('click', () => { lower = name; show(); }); }
 		statement.readOnly = true; statement.spellcheck = false; statement.setAttribute('aria-label', 'DDL Preview');
 		const reload = gitButton(document, 'refresh', 'Reload Page', () => { const from = sourceOf(); if (from) void readFrom(from, true); });
-		tool.append(reload, gitButton(document, 'edit', 'Modify Source', () => { const from = sourceOf(); if (from) choose(from.id, false); }), about); tabs.append(data, ddl); under.append(tabs, tool, table, statement);
+		tool.append(reload, gitButton(document, 'edit', 'Modify Source', () => { const from = sourceOf(); if (from) choose(from.id, false); }), about); tabs.append(data, ddl); under.append(tabs, tool, table, statement, behind);
 		const show = () => {
 			const from = sourceOf(), to = targetOf(), both = !!to?.schema && !to.existing, editing = parts.has(shown), now = editing ? 'ddl' : both ? lower : 'data'; ddl.hidden = !both; data.hidden = editing;
 			data.setAttribute('aria-selected', String(now === 'data')); ddl.setAttribute('aria-selected', String(now === 'ddl')); tool.hidden = table.hidden = now !== 'data'; statement.hidden = now !== 'ddl';
 			about.textContent = from?.read?.note ?? ''; reload.hidden = from?.kind === 'file';
-			statement.value = to && both ? statements.get(to.id) ?? '' : '';
+			statement.value = to && both ? statements.get(to.id) ?? '' : ''; tellLeft(to && both ? to : undefined);
 			if (!from?.read) { table.replaceChildren(gitPart(document, 'div', 'rb-te-none', !from ? '' : from.error ?? (complete(from) ? 'Loading…' : 'Incomplete definition'))); return; }
 			const grid = gitPart(document, 'table', 'rb-te-grid'), top = gitPart(document, 'tr'), number = from.read.columns.map(({ kind, type }) => kind ? ['integer', 'decimal', 'float'].includes(kind) : type !== 'TEXT');
 			top.append(gitPart(document, 'th'), ...from.read.columns.map(({ name }) => gitPart(document, 'th', '', name)));

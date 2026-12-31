@@ -239,7 +239,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       const jdbc = rows.filter(item => jdbcTransfer.supported(item) && !item.readOnly && item.active?.() && live().jdbcCatalog)
         .map(item => {
           const snapshot = live().jdbcCatalog(item);
-          return { id: item.id, name: item.name, catalog: snapshot?.connection?.catalog, schemas: async () => jdbcTransfer.schemaNames(snapshot) };
+          return { id: item.id, name: item.name, catalog: snapshot?.connection?.catalog, schemas: async () => jdbcTransfer.schemaNames(snapshot, item.dialect) };
         });
       return [...all.filter(record => record.profile && !isReadOnly(record)).map(({ id, profile }) => ({ id, name: profile.name, schemas: () => schemasOf(id) })), ...files, ...jdbc];
     }
@@ -638,8 +638,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   function destinationOf(row) {
     const source = sourceOf(row), target = targetOf(row);
     assertWritable([row], source);
-    const schema = target?.schema ?? [...upwards(row)].map(node => node.schemaName ?? (node.kind === 'source-schema' ? node.label : undefined)).find(Boolean) ?? source.names.current;
-    if (source.family === 'jdbc' && !source.destination) throw Error('Select a connected, writable PostgreSQL, H2, HSQLDB or Derby profile. Read-only PostgreSQL profiles cannot import data.');
+    const schema = (target?.schema || undefined) ?? [...upwards(row)].map(node => node.schemaName ?? (node.kind === 'source-schema' ? node.label : undefined)).find(Boolean) ?? (source.destination?.isNameless ? source.destination.schema : source.names.current);
+    if (source.family === 'jdbc' && !source.destination) throw Error('Select a connected, writable PostgreSQL, H2, HSQLDB, Derby, Firebird or DuckDB data source. Read-only PostgreSQL profiles cannot import data.');
     const isThere = () => {
       if (!source.destination) return;
       if ([...upwards(row)].some(node => node.isCurrent?.() === false)) throw jdbcTransfer.changed();
