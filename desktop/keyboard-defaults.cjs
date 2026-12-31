@@ -634,7 +634,7 @@ const newBindings = [
   ['ctrl+b', 'rocketbrain.schemaCatalog.openFocused', databaseTree + ' && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected'],
   ['delete', 'rocketbrain.db.tree.drop', treeRow('mysql\\.|(?:sqlite|jdbc)\\.(?:tables?|views?|index(?:es)?|triggers?)|jdbc\\.(?:columns?|keys?|foreignKeys?|checks?)\\.(?:postgresql|oracle|sqlserver|h2)') + treeFree],
   ['shift+f6', 'rocketbrain.db.tree.rename', treeRow(`mysql\\.(?:table|view|routine|${treeParts})|sqlite\\.(?:table|column|view|index|trigger)|jdbc\\.(?:table|column)|jdbc\\.(?:key|foreignKey|index|check)\\.(?:postgresql|oracle|sqlserver|h2)|jdbc\\.view\\.(?:postgresql|sqlserver|h2)|jdbc\\.trigger\\.(?:postgresql|oracle|sqlserver)`) + treeFree],
-  ['ctrl+f6', 'rocketbrain.db.tree.modify', treeRow(`mysql\\.(?:table|view|${treeParts})|sqlite\\.(?:table|view|column|index)`) + treeFree],
+  ['ctrl+f6', 'rocketbrain.db.tree.modify', treeRow(`mysql\\.(?:table|view|${treeParts})|sqlite\\.(?:table|view|column|index)|jdbc\\.(?:table|view|column|key|foreignKey|index|check)\\.postgresql`) + treeFree],
   ['f4', 'rocketbrain.db.tree.editData', treeRow(`\\w+\\.(?:table|view|${treeParts.replace('|trigger', '')})`)],
   ['f4', 'rocketbrain.desktop.tree.open', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && !editorTextFocus'],
   ['f5', 'rocketbrain.db.tree.copyTable', treeRow('\\w+\\.(?:table|view|columns|keys|foreignKeys|indexes|checks|triggers)')],

@@ -182,3 +182,13 @@ test('the commands of a named row copy its reference and go to its data source',
   assert.deepEqual(errors, ['Select a routine, a sequence or a type in Database Explorer.', 'Select a routine, a sequence or a type in Database Explorer.']);
   held.dispose(); assert.equal(commands.size, 0);
 });
+
+test('New and Modify are on for the tables and views of PostgreSQL, and off for the engines whose statements are not written', () => {
+  const rows = new Map(databaseTreeMenus([]).map(({ place, items }) => [place, items])), on = (place, title) => { const all = rows.get(place), found = all.concat(all.find(row => row.t === 'New')?.s ?? []).filter(row => row.t === title); assert.equal(found.length, 1, `${place} ${title}`); return found[0].c?.replace('rocketbrain.db.tree.', ''); };
+  const free = "!(viewItem =~ /\\.fixed/)", made = { Column: 'newColumn', 'Unique Key': 'newKey', 'Foreign Key': 'newForeignKey', Index: 'newIndex', Check: 'newCheck', Table: 'newTable', View: 'newView', 'Materialized View': 'newMaterializedView' };
+  for (const [title, command] of Object.entries(made)) { assert.equal(on('database-postgresql-table', title), command); const row = rows.get('database-postgresql-table').find(({ t }) => t === 'New').s.find(({ t }) => t === title); assert.equal(row.e, free, 'only a source that cannot be changed turns it off'); }
+  for (const [place, title] of [['table', 'Table'], ['view', 'View'], ['materializedView', 'Materialized View'], ['column', 'Column'], ['key', 'Key'], ['foreignKey', 'Foreign Key'], ['index', 'Index'], ['check', 'Check']]) { assert.equal(on(`database-postgresql-${place}`, `Modify ${title}…`), 'modify'); assert.equal(rows.get(`database-postgresql-${place}`).find(({ t }) => t === `Modify ${title}…`).e, free); }
+  // The window has no place for the index of a materialized view, nor for a schema or a sequence.
+  assert.equal(on('database-postgresql-materializedView', 'Index'), undefined); for (const title of ['Schema', 'Sequence', 'Operator']) assert.equal(on('database-postgresql-schema', title), undefined);
+  for (const engine of ['oracle', 'sqlserver', 'h2']) { const { e } = rows.get(`database-${engine}-table`).find(({ t }) => t === 'Modify Table…'); assert.match(e, /tree\\\.jdbc/u); }
+});

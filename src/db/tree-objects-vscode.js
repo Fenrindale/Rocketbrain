@@ -1,5 +1,6 @@
 'use strict';
 
+const { randomUUID } = require('node:crypto');
 const { isSourceRow } = require('./row-source');
 const { treePlace, upwards } = require('./tree-place');
 const { targetOf, targetsOf, tablesOf, outermost, dependentsFirst, namesOf, dropSql, refreshSql, truncateSql, truncateAll, choicesFor, withConstraints, renamer, template, statements, isFolder } = require('./tree-objects');
@@ -9,6 +10,7 @@ const { driverDetail, unread } = require('./engine-tree');
 const { readOutline, readScript, readTable } = require('./sqlite-profile-tree');
 const { sqliteObjectSource } = require('./sqlite-object-editor-vscode');
 const { createTableEditor, sqliteTableModel } = require('./table-editor-vscode');
+const { readPostgresqlTable, readPostgresqlView } = require('./postgresql-table-model');
 const { codeStyleOf, nameTemplates } = require('./sql-code-style');
 const { createDataTransfer } = require('./data-transfer-vscode');
 const { textOf } = require('./explorer-drag-vscode');
@@ -43,6 +45,8 @@ const canOf = names => {
 // The boxes of Confirm Drop and what they choose.
 const DROP_BOXES = [['ifExists', 'Use IF EXISTS syntax'], ['cascade', 'Use DROP CASCADE syntax']];
 const CHANGED = 'The settings of this data source were changed since this row was read. Refresh the data source in Database Explorer first.', READ_ONLY = 'The selected data source is read only.';
+// The engines whose tables and views the Create and Modify window writes (docs/desktop-05680-postgresql-tables.md).
+const UNWRITTEN = 'Rocketbrain writes these statements for MySQL, MariaDB, PostgreSQL and SQLite.', isPostgresql = item => item.engine !== 'sqlite' && item.dialect === 'postgresql';
 const plain = ({ kind, schema, name, table, columns, primary, unique, text, names }) => ({ kind, schema, name, table, columns, primary, unique, text, names });
 
 /** The actions of the rows below a data source in Database Explorer, for every engine. `renames` is registerSchemaRename. */
@@ -107,13 +111,24 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       const { schema, detail } = await readOf(what);
       return jdbcTable({ name: what.table ?? what.name, detail, dialect: item.dialect, naming: live().namingOf?.(item), schema, qualified: true, heading: false, ...(what.table && { only: what }), ...options });
     };
+    /** Asks the server for what a window needs, over a connection of its own that only reads. */
+    const asked = work => live().lend(item, async service => {
+      const sessionId = 'model-' + randomUUID(); await service.openSession(sessionId, { readOnly: true });
+      try {
+        return await work(async sql => {
+          const found = await service.query(sql, { ...service.consoleQueryLimits, sessionId, maxRows: 100000 });
+          if (found.truncated || found.cut?.length) throw Error('The server told more of this object than the window can hold.');
+          return found;
+        });
+      } finally { await Promise.resolve(service.closeSession(sessionId)).catch(() => {}); }
+    });
     const canImport = family === 'jdbc' && jdbcTransfer.supported(item) && !item.readOnly && item.active?.() && live().jdbcCatalog;
     let destination;
     return { family, id: item.id, name: item.name, item, names: namesOf({ family, dialect: item.dialect, current: live().workingSchema?.(item) ?? item.database, naming: live().namingOf?.(item) }), script, readOf, describe,
       isReadOnly: item.readOnly,
       get destination() { return canImport ? destination ??= jdbcTransfer.destination(live(), item) : undefined; },
-      tableModel: async ({ name }) => sqliteTableModel(await readTable(item.route().file, name)),
-      viewModel: async ({ name }) => { const { view } = await readTable(item.route().file, name); if (!view) throw Error(`${name} is no longer a view. Refresh Database Explorer.`); return sqliteView(view); },
+      tableModel: async ({ schema, name }) => family === 'jdbc' ? asked(query => readPostgresqlTable(query, { schema, name })) : sqliteTableModel(await readTable(item.route().file, name)),
+      viewModel: async ({ schema, name }) => { if (family === 'jdbc') return asked(query => readPostgresqlView(query, { schema, name })); const { view } = await readTable(item.route().file, name); if (!view) throw Error(`${name} is no longer a view. Refresh Database Explorer.`); return sqliteView(view); },
       run: (sql, options) => live().run(item, sql, options), lend: (work, options) => live().lend(item, work, options), assertCurrent() {
         trusted();
         const now = live().find(item.id);
@@ -497,10 +512,10 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   /** The Create window, or the Modify window of the table a row stands for or is in. `add` is the kind of a part it begins with. */
   async function editObject(item, { create, add } = {}) {
     const row = selected(item), whole = sourceOf(row), target = targetOf(row);
-    if (whole.family === 'jdbc') throw Error('Rocketbrain writes these statements for MySQL, MariaDB and SQLite.');
+    if (whole.family === 'jdbc' && !isPostgresql(whole.item)) throw Error(UNWRITTEN);
     assertWritable([row], whole);
     const around = [...upwards(row)], schema = target?.schema ?? around.map(node => node.schemaName ?? (node.kind === 'source-schema' ? node.label : undefined)).find(Boolean) ?? whole.names.current, source = inSchema(whole, schema);
-    if (create) return create === 'view' ? editors.openView(source, { schema }) : editors.open(source, { schema, add });
+    if (create) return /view$/iu.test(create) ? editors.openView(source, { schema, materialized: create === 'materializedView' }) : editors.open(source, { schema, add });
     if (!add && target?.kind === 'view') return editors.openView(source, { schema, name: target.name });
     const owner = target?.table ?? (target?.kind === 'table' ? target.name : around.map(node => treePlace(node) && targetOf(node)).find(found => found?.kind === 'table')?.name);
     if (!owner || target?.tableKind === 'view') throw Error('Select a table in Database Explorer.');
@@ -521,6 +536,14 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (held.readOnly) readOnly();
     return { source: await consoleSource(held), current: held.database, openData: held.openData, isView: () => false };
   }
+  /** The source of an editor whose tables the Create and Modify window writes. */
+  function writtenSource(item) {
+    if (item.engine !== 'sqlite' && !isPostgresql(item)) throw Error(UNWRITTEN);
+    if (item.readOnly) throw Error(READ_ONLY);
+    return liveSource(item, item.engine === 'sqlite' ? 'sqlite' : 'jdbc');
+  }
+  /** The schema of a name in an editor that has none with it. A SQLite source names no current schema: its own file is main. */
+  const schemaOfEditor = (source, schema) => schema || (source.family === 'sqlite' ? 'main' : source.item.database || undefined);
   /** The Modify window of a table or column a SQL editor names in the connected catalog (Ctrl+F6, docs/desktop-03600-editor-modify-table.md).
    * uri: the editor, whose own data source is asked first; a SQLite file or console has one (docs/desktop-04690-editor-modify-rows.md). */
   async function modifyNamed({ schema, table, column, view, uri } = {}) {
@@ -528,9 +551,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     const file = typeof uri === 'string' ? vscode.Uri?.parse?.(uri) ?? uri : undefined, mine = file && live()?.ofFile?.(file);
     if (mine) {
       if (typeof table !== 'string' || !table) throw Error('Put the caret on a table, view or column of the data source.');
-      if (mine.engine !== 'sqlite') throw Error('Rocketbrain writes these statements for MySQL, MariaDB and SQLite.');
-      // A SQLite source names no current schema: its own file is main.
-      const source = liveSource(mine, 'sqlite'), name = schema || source.names.current || 'main';
+      const source = writtenSource(mine), name = schemaOfEditor(source, schema);
       if (view) return editors.openView(source, { schema: name, name: table });
       return editors.open(source, { schema: name, name: table, target: column ? { kind: 'column', name: column, table } : undefined });
     }
@@ -548,8 +569,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     const file = typeof uri === 'string' ? vscode.Uri?.parse?.(uri) ?? uri : undefined, mine = file && live()?.ofFile?.(file);
     let source, own;
     if (mine) {
-      if (mine.engine !== 'sqlite') throw Error('Rocketbrain writes these statements for MySQL, MariaDB and SQLite.');
-      source = liveSource(mine, 'sqlite'); own = schema || source.names.current || 'main';
+      source = writtenSource(mine); own = schemaOfEditor(source, schema);
     } else {
       const made = await mysqlOf(file);
       own = schema || made.current; source = inSchema(made.source, own);
@@ -665,8 +685,9 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     const file = typeof uri === 'string' ? vscode.Uri?.parse?.(uri) ?? uri : undefined, mine = file && live()?.ofFile?.(file);
     let source, own;
     if (mine) {
-      if (mine.engine !== 'sqlite') throw Error('Rocketbrain writes these statements for MySQL, MariaDB and SQLite.');
-      source = liveSource(mine, 'sqlite'); own = schema || source.names.current || 'main';
+      // Every engine that has a word for it takes a new name; tree-objects.js refuses for the others.
+      if (mine.readOnly) throw Error(READ_ONLY);
+      source = liveSource(mine, mine.engine === 'sqlite' ? 'sqlite' : 'jdbc'); own = schemaOfEditor(source, schema);
     } else {
       const made = await mysqlOf(file);
       source = made.source; own = schema || made.current;
@@ -896,7 +917,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       return { error: `Only one MySQL or MariaDB data source can be connected at a time, so the rows of ${sources.record(ids[0]).profile?.name} cannot be copied to ${sources.record(ids[1]).profile?.name}.` };
     return transfer.answer(request);
   }
-  const actions = { ...passed, ...adds, sqlGenerator, refreshView, dumpDdl: item => execute('rocketbrain.db.ddl.dump', ...(item ? [item] : [])), findUsages: item => execute('rocketbrain.sql.findUsages', usable(item)), showUsages: item => execute('rocketbrain.sql.showUsages', usable(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: answerTransfer, exportData, copyTable, importFiles, dropInto, importIntoEditor, runScript, refresh, editData, goToDdl, copyNames, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+  const actions = { ...passed, ...adds, sqlGenerator, refreshView, dumpDdl: item => execute('rocketbrain.db.ddl.dump', ...(item ? [item] : [])), findUsages: item => execute('rocketbrain.sql.findUsages', usable(item)), showUsages: item => execute('rocketbrain.sql.showUsages', usable(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), newMaterializedView: item => editObject(item, { create: 'materializedView' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: answerTransfer, exportData, copyTable, importFiles, dropInto, importIntoEditor, runScript, refresh, editData, goToDdl, copyNames, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
     viewDefinition: item => write('viewDefinition', item),
     copyDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items))), copyOriginalDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items, { original: true }))),

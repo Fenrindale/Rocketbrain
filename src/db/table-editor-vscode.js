@@ -3,9 +3,14 @@
 const { mysqlChanges } = require('./mysql-table-model');
 const { sqliteModel, sqliteChanges } = require('./sqlite-table-model');
 const { viewChanges } = require('./view-model');
+const { postgresqlChanges, postgresqlViewChanges } = require('./postgresql-table-model');
 
 const KINDS = { column: 'columns', key: 'keys', foreignKey: 'foreignKeys', index: 'indexes', check: 'checks', trigger: 'triggers' };
 const fold = name => String(name).toLowerCase();
+/** What the windows call the engine of a source. */
+const familyOf = source => source.family === 'jdbc' ? source.names.dialect : source.family;
+// These take all statements back when one of them fails.
+const WHOLE = new Set(['sqlite', 'postgresql']);
 
 /** The part of a table a row of Database Explorer stands for: { kind, id }. The index of a key is the key itself here. */
 function partOf(model, target) {
@@ -34,8 +39,9 @@ function createTableEditor({ execute, newConsole, withProgress, say, templates =
   }
   let count = 0;
 
-  function changes({ source, schema, facts, before, tables = [], names = [], dialect, view }, model, { qualify = 'auto', recreate = true } = {}, run = false) {
+  function changes({ source, schema, facts, before, tables = [], names = [], dialect, view, materialized }, model, { qualify = 'auto', recreate = true } = {}, run = false) {
     const prefix = source.names.prefix({ schema }, qualify);
+    if (familyOf(source) === 'postgresql') return view ? postgresqlViewChanges(before, { ...before, ...model, materialized }, { label: source.names.label, prefix, run }) : postgresqlChanges(before, model, { label: source.names.label, prefix, schema, run });
     if (view) return viewChanges(before, model, { family: source.family, label: source.names.label, prefix, run });
     if (source.family === 'mysql') return mysqlChanges(before, { ...model, dialect }, { label: source.names.label, prefix, facts });
     const keys = new Map(tables.map(table => [fold(table.name), table.key])), taken = new Set(names.map(fold));
@@ -48,10 +54,17 @@ function createTableEditor({ execute, newConsole, withProgress, say, templates =
     if (!read) return { state: 'opening' };
     const id = String(++count), before = read.model;
     const entry = { source, schema, before, facts: read.facts, tables: read.tables, names: read.names, dialect: read.dialect };
-    return show(entry, id, 'rocketbrain.desktop.tableEditor', { family: source.family, dialect: read.dialect, place: `${schema} [${source.name}]`,
-      model: before, chosen: before && partOf(before, target), add: add && KINDS[add], tables: read.tables, collations: read.collations, templates: templates() });
+    return show(entry, id, 'rocketbrain.desktop.tableEditor', { family: familyOf(source), dialect: read.dialect, place: `${schema} [${source.name}]`,
+      model: before, chosen: before && partOf(before, target), add: add && KINDS[add], tables: read.tables, collations: read.collations, ...(read.lists && { lists: read.lists }), templates: templates() });
   }
-  async function openView(source, { schema, name }) {
+  async function openView(source, { schema, name, materialized = false }) {
+    if (familyOf(source) === 'postgresql') {
+      const read = await once(source, ['view', schema, name, materialized], () => source.viewModel({ schema, name }));
+      if (!read) return { state: 'opening' };
+      const { model: before, lists } = read, isMaterialized = before?.materialized ?? materialized, { comment = '', owner = '', checkOption = '', options = '', tablespace = '' } = before ?? {};
+      return show({ source, schema, before, view: true, materialized: isMaterialized }, String(++count), 'rocketbrain.desktop.viewEditor', { family: 'postgresql', place: `${schema} [${source.name}]`, materialized: isMaterialized, lists,
+        name: before?.name ?? (isMaterialized ? 'materialized_view_name' : 'view_name'), definer: '', source: before?.source ?? 'select * from my_table', comment, owner, checkOption, options, tablespace });
+    }
     const before = name === undefined ? undefined : await once(source, ['view', schema, name], () => source.viewModel({ schema, name }));
     if (name !== undefined && !before) return { state: 'opening' };
     return show({ source, schema, before, view: true }, String(++count), 'rocketbrain.desktop.viewEditor', { family: source.family, place: `${schema} [${source.name}]`, name: before?.name ?? 'view_name', definer: before?.definer ?? '', source: before?.source ?? 'select * from my_table' });
@@ -78,8 +91,7 @@ function createTableEditor({ execute, newConsole, withProgress, say, templates =
       source.assertCurrent();
       const outcome = await withProgress(entry.before ? `Modify ${(entry.before.table ?? entry.before).name}` : `Create ${(model.table ?? model).name}`, signal => unannounced(source.id, () => source.run(list, { signal })));
       if (!outcome.failure) return { state: 'applied' };
-      // SQLite takes all statements back when one fails.
-      if (!outcome.completed || source.family === 'sqlite') return { error: outcome.failure.message };
+      if (!outcome.completed || WHOLE.has(familyOf(source))) return { error: outcome.failure.message };
       await newConsole(source, `${list.slice(outcome.completed).join('\n\n')}\n`);
       say(`${outcome.failure.message} ${outcome.completed} of ${list.length} statements ran. The others are in a new query console.`);
       return { state: 'partial' };

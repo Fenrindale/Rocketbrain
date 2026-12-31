@@ -10242,6 +10242,11 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-te-ticks { display: flex; align-items: center; gap: 12px; }
 .monaco-workbench.rb-workbench .rb-te-ticks > .rb-dialog-choice { flex: 1 1 0; }
 .monaco-workbench.rb-workbench .rb-te-ticks > .rb-dialog-input { flex: none; width: 85px; }
+/* Min, Max, Step, Cache Size and Cycled of a column of PostgreSQL that counts. */
+.monaco-workbench.rb-workbench .rb-te-counter { display: grid; grid-template-columns: repeat(3, auto 1fr); align-items: center; gap: 5px 10px; padding-left: 10px; }
+.monaco-workbench.rb-workbench .rb-te-counter-cell { display: contents; }
+.monaco-workbench.rb-workbench .rb-te-counter > .rb-dialog-choice { grid-column: span 2; }
+.monaco-workbench.rb-workbench .rb-te-counter .rb-dialog-input { width: 100%; min-width: 0; box-sizing: border-box; }
 .monaco-workbench.rb-workbench .rb-te-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .monaco-workbench.rb-workbench .rb-te-name > .rb-dialog-input { flex: 1 1 0; min-width: 0; }
 .monaco-workbench.rb-workbench .rb-te-new { color: var(--vscode-gitDecoration-addedResourceForeground); }

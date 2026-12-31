@@ -6,20 +6,23 @@ import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 // BEGIN ROCKETBRAIN TABLE EDITOR
 // The Create and Modify window of tables and views, laid out as DataGrip 2026.3 shows it: the parts of the table at the left, the
 // fields of the chosen one at the right and the statements below. The window holds the table as it should be; the extension writes
-// the statements that lead there (src/db/mysql-table-model.js, src/db/sqlite-table-model.js) and runs them.
+// the statements that lead there (src/db/mysql-table-model.js, src/db/postgresql-table-model.js, src/db/sqlite-table-model.js) and runs them.
 
 export type TablePartKind = 'columns' | 'keys' | 'foreignKeys' | 'indexes' | 'checks' | 'triggers';
-interface KeyColumn { column?: string; text?: string; order?: string; target?: string; collate?: string; length?: string }
+interface KeyColumn { column?: string; text?: string; order?: string; target?: string; collate?: string; length?: string; opclass?: string }
 interface TablePart { id: string; name: string; columns?: KeyColumn[]; [field: string]: unknown }
 type TableFields = { name: string } & Record<string, unknown>;
-export type TableModel = { family: 'mysql' | 'sqlite'; dialect: string; table: TableFields } & Record<TablePartKind, TablePart[]> & Record<string, unknown>;
+type TableFamily = 'mysql' | 'sqlite' | 'postgresql';
+// What a PostgreSQL server has besides tables: the names of its types, roles, tablespaces and access methods.
+type ServerLists = Partial<Record<'type' | 'role' | 'space' | 'method' | 'access', readonly string[]>>;
+export type TableModel = { family: TableFamily; dialect: string; table: TableFields } & Record<TablePartKind, TablePart[]> & Record<string, unknown>;
 export interface TableEditorRequest {
-	title: string; family: 'mysql' | 'sqlite'; dialect: string; place: string; model?: TableModel; chosen?: { kind: TablePartKind; id: string }; add?: TablePartKind;
-	tables: readonly { name: string; key: readonly string[]; columns?: readonly string[] }[]; collations?: readonly string[]; collation?: string;
+	title: string; family: TableFamily; dialect: string; place: string; model?: TableModel; chosen?: { kind: TablePartKind; id: string }; add?: TablePartKind;
+	tables: readonly { name: string; key: readonly string[]; columns?: readonly string[] }[]; collations?: readonly string[]; collation?: string; lists?: ServerLists;
 	// Editor > Code Style > SQL > Code Generation: the names that aren't the usual ones.
 	templates?: Partial<Record<TablePartKind, string>>;
 }
-export interface ViewEditorRequest { title: string; place?: string; family: 'mysql' | 'sqlite'; name: string; definer: string; source: string }
+export interface ViewEditorRequest { title: string; place?: string; family: TableFamily; name: string; definer: string; source: string; materialized?: boolean; lists?: ServerLists; comment?: string; owner?: string; checkOption?: string; options?: string; tablespace?: string }
 export interface StatementSettings { qualify: string; recreate: boolean }
 export interface TableEditorActions {
 	preview(model: unknown, settings: StatementSettings): Promise<{ text?: string; error?: string }>;
@@ -33,17 +36,34 @@ const partKinds: Record<TablePartKind, { folder: string; one: string; icon: stri
 };
 const columnTypes: Record<string, readonly string[]> = {
 	sqlite: ['integer', 'real', 'text', 'blob', 'numeric', 'varchar(255)', 'decimal(10, 2)', 'boolean', 'date', 'datetime'],
+	postgresql: ['bigint', 'bit', 'boolean', 'box', 'bytea', 'char(1)', 'cidr', 'circle', 'date', 'double precision', 'inet', 'integer', 'interval', 'json', 'jsonb', 'line', 'lseg', 'macaddr', 'money', 'numeric', 'numeric(10,2)', 'path', 'point', 'polygon', 'real', 'smallint', 'text', 'time', 'time with time zone', 'timestamp', 'timestamp with time zone', 'tsquery', 'tsvector', 'uuid', 'varchar(255)', 'xml'],
 	mysql: ['bigint', 'binary(16)', 'bit', 'blob', 'char(1)', 'date', 'datetime', 'decimal(10, 2)', 'double', "enum ('a')", 'float', 'int', 'int unsigned', 'json', 'longblob', 'longtext', 'mediumint', 'mediumtext', 'smallint', 'text', 'time', 'timestamp', 'tinyint', 'tinyint(1)', 'varbinary(255)', 'varchar(255)', 'year']
 };
 const referenceActions: readonly [string, string][] = ['no action', 'restrict', 'set null', 'set default', 'cascade'].map(action => [action, action.replace(' ', '_')]);
 const conflictActions: readonly [string, string][] = [['', ''], ...['rollback', 'abort', 'fail', 'ignore', 'replace'].map((action): [string, string] => [action, action.toUpperCase()])];
+// The words of the original stand at the right, those of PostgreSQL at the left.
+const generatedKinds: readonly [string, string][] = [['', ''], ['always', 'IDENTITY_ALWAYS'], ['by default', 'IDENTITY_BY_DEFAULT'], ['stored', 'STORED'], ['virtual', 'VIRTUAL']], storageKinds: readonly [string, string][] = [['', ''], ...['plain', 'external', 'extended', 'main'].map((kind): [string, string] => [kind, kind.toUpperCase()])];
+const persistences: readonly [string, string][] = [['permanent', 'PERSISTENT'], ['unlogged', 'UNLOGGED'], ['temporary', 'TEMPORARY']], matchTypes: readonly [string, string][] = [['simple', 'SIMPLE'], ['full', 'FULL']], checkOptions: readonly [string, string][] = [['', 'NONE'], ['local', 'LOCAL'], ['cascaded', 'CASCADED']];
+const unsupported = 'Not supported';
 const indexOrders: readonly [string, string][] = [['', 'NONE'], ['asc', 'ASC'], ['desc', 'DESC']];
 const sameText = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
 const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
 
-function emptyTable(family: 'mysql' | 'sqlite', dialect: string): TableModel {
+function emptyTable(family: TableFamily, dialect: string): TableModel {
+	if (family === 'postgresql') return { family, dialect, columns: [], keys: [], foreignKeys: [], indexes: [], checks: [], triggers: [], table: { name: 'table_name', comment: '', persistence: 'permanent', partitionExpression: '', partitionKey: '', options: '', access: '', tablespace: '', owner: '' } };
 	return { family, dialect, columns: [], keys: [], foreignKeys: [], indexes: [], checks: [], triggers: [], table: family === 'sqlite' ? { name: 'table_name', temporary: false, strict: false, withoutRowId: false }
 		: { name: 'table_name', comment: '', engine: '', collation: '', options: '', versioned: false, partition: [], partitionMethod: '', partitionExpression: '', subpartitionMethod: '', subpartitionExpression: '' } };
+}
+// A constraint of PostgreSQL says when it is looked at, and whether at all.
+const emptyConstraint = { comment: '', deferrable: false, deferred: false, notEnforced: false, notValidated: false };
+function emptyPostgresqlPart(kind: TablePartKind): { name: string } & Record<string, unknown> {
+	switch (kind) {
+		case 'columns': return { name: 'column_name', comment: '', type: 'integer', notNull: false, expression: '', generated: '', storage: '', collation: '', counted: false, start: '', min: '', max: '', step: '', cache: '', cycled: false };
+		case 'keys': return { name: '', ...emptyConstraint, primary: false, columns: [], include: [], period: false, nullsNotDistinct: false, options: '', tablespace: '' };
+		case 'foreignKeys': return { name: '', ...emptyConstraint, schema: '', table: '', columns: [], onDelete: 'no action', onUpdate: 'no action', match: 'simple', period: false, setColumns: [] };
+		case 'indexes': return { name: '', comment: '', unique: false, nullsNotDistinct: false, columns: [], include: [], where: '', method: 'btree', tablespace: '', options: '' };
+		default: return { name: 'check_name', ...emptyConstraint, predicate: '', noInherit: false };
+	}
 }
 function emptyPart(kind: TablePartKind, sqlite: boolean): { name: string } & Record<string, unknown> {
 	switch (kind) {
@@ -126,9 +146,9 @@ function finishing(host: GitDialogHost, frame: { readonly accept: HTMLButtonElem
 }
 
 export function showTableEditor(host: GitDialogHost, request: TableEditorRequest, actions: TableEditorActions, store?: TableEditorStore): Promise<TableEditorAnswer | undefined> {
-	const document = host.root.ownerDocument, sqlite = request.family === 'sqlite';
+	const document = host.root.ownerDocument, sqlite = request.family === 'sqlite', postgres = request.family === 'postgresql', serverLists = request.lists ?? {};
 	return gitDialog<TableEditorAnswer>(host, { title: request.title, width: 800, height: 800, help: true, free: true }, (body, frame) => {
-		const model = structuredClone(request.model ?? emptyTable(request.family, request.dialect)), first = structuredClone(model), kinds: TablePartKind[] = ['columns', 'keys', 'foreignKeys', 'indexes', 'checks', ...sqlite ? [] : ['triggers' as const]];
+		const model = structuredClone(request.model ?? emptyTable(request.family, request.dialect)), first = structuredClone(model), kinds: TablePartKind[] = ['columns', 'keys', 'foreignKeys', 'indexes', 'checks', ...sqlite || postgres ? [] : ['triggers' as const]];
 		const before = (kind: TablePartKind, id: string) => first[kind].find(part => part.id === id), part = (kind: TablePartKind, id: string) => model[kind].find(item => item.id === id), columnName = (id?: string) => id === undefined ? undefined : part('columns', id)?.name;
 		// The names that follow the table and the columns, until one is typed.
 		const automatic = new Set<string>(), lists = new Map<string, string>();
@@ -164,7 +184,7 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 			const virtual = (text: string): GitTreeRow => ({ key: `virtual:${text}`, text, icon: 'folder' });
 			return [{ key: 'table', text: model.table.name, icon: 'table', detail: request.place, pieces: [{ text: model.table.name, className: request.model ? look(model.table, first.table) : 'rb-te-new' }], rows: [...kinds.map((kind): GitTreeRow => {
 				const extra = kind === 'indexes' ? brought() : [], count = model[kind].length + extra.length;
-				return { key: `folder:${kind}`, text: partKinds[kind].folder, icon: 'folder', ...(count ? { detail: String(count), rows: [...extra.map((key): GitTreeRow => ({ key: `brought:${key.id}`, text: String(key.index), icon: partKinds.indexes.icon, detail: `${keyWords(key)} UNIQUE` })),
+				return { key: `folder:${kind}`, text: partKinds[kind].folder, icon: 'folder', ...(count ? { detail: String(count), rows: [...extra.map((key): GitTreeRow => ({ key: `brought:${key.id}`, text: String(key.index), icon: partKinds.indexes.icon, detail: `${keyWords(key)}${key.exclusion === undefined ? ' UNIQUE' : ''}` })),
 					...model[kind].map((item): GitTreeRow => ({ key: `${kind}:${item.id}`, text: item.name, icon: iconOf(kind, item), detail: detail(kind, item), pieces: [{ text: item.name, className: look(item, before(kind, item.id)) }] }))] } : {}) };
 			}), virtual('virtual columns'), virtual('virtual foreign keys')] }];
 		};
@@ -188,8 +208,9 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 
 		// What the buttons above the tree do.
 		const insert = (kind: TablePartKind, from?: TablePart, primary = false) => {
-			const id = `n${++number}`, item: TablePart = { ...(from ? structuredClone(from) : emptyPart(kind, sqlite)), id };
-			delete item.index;
+			const id = `n${++number}`, item: TablePart = { ...(from ? structuredClone(from) : postgres ? emptyPostgresqlPart(kind) : emptyPart(kind, sqlite)), id };
+			// The index of a key, the columns a check reads and the sequence of a counter belong to what is in the database.
+			delete item.index; delete item.uses; if (from && postgres && kind === 'columns' && item.sequence !== undefined) { delete item.sequence; item.start = item.min = item.max = ''; if (!item.generated) item.expression = ''; }
 			if (kind === 'keys') item.primary = primary;
 			if (from || !['keys', 'foreignKeys', 'indexes'].includes(kind)) item.name = unused(kind, item.name || made(kind, item)); else automatic.add(id);
 			model[kind].push(item); tree.closed.delete(`folder:${kind}`); changed(); choose(`${kind}:${id}`, false); nameField?.focus(); nameField?.select();
@@ -212,6 +233,7 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 				if (!key.columns?.some(column => column.column === item.id)) return true;
 				key.columns = key.columns.filter(column => column.column !== item.id); return key.columns.length > 0;
 			});
+			if (postgres && kind === 'columns') for (const other of ['keys', 'indexes'] as const) for (const key of model[other]) if (Array.isArray(key.include)) key.include = (key.include as KeyColumn[]).filter(column => column.column !== item.id);
 			const to = next ? `${kind}:${next.id}` : `folder:${kind}`;
 			chosen = shown = ''; changed(); choose(to, false);
 		};
@@ -245,7 +267,7 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 			input.setAttribute('list', id);
 		};
 		const page = () => {
-			const { head, id, kind, part: item } = place(), owner: Record<string, unknown> | undefined = head === 'table' ? model.table : head === 'brought' ? { ...part('keys', id), name: part('keys', id)?.index, unique: true, comment: '', type: '', where: '' } : item;
+			const { head, id, kind, part: item } = place(), owner: Record<string, unknown> | undefined = head === 'table' ? model.table : head === 'brought' ? { ...part('keys', id), name: part('keys', id)?.index, unique: part('keys', id)?.exclusion === undefined, comment: '', type: '', where: '', method: 'btree' } : item;
 			const old: Record<string, unknown> | undefined = head === 'table' ? request.model && first.table : kind && item ? before(kind, item.id) : undefined, fixed = head === 'brought';
 			marks = []; nameField = undefined; fields.scrollTop = 0; fields.className = 'rb-te-page';
 			if (head === 'folder' && kind) { fields.classList.add('rb-te-grid-page'); fields.replaceChildren(folderPage(kind)); return; }
@@ -253,16 +275,28 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 			const grid = gitPart(document, 'div', 'rb-te-fields'), set = (name: string, value: unknown) => { if (same(owner[name], value)) return; owner[name] = value; changed(); };
 			const label = (text: string, ...names: string[]) => { const node = gitPart(document, 'span', 'rb-te-label', text), mark = () => node.classList.toggle('rb-te-changed', !!old && names.some(name => !same(old[name], owner[name]))); marks.push(mark); mark(); return node; };
 			const line = (caption: string, name: string, control: HTMLElement) => { const row = gitPart(document, 'label', 'rb-te-line'); row.append(label(caption, name), control); grid.append(row); };
+			// An exclusion is a key the server only gives as a text: its name and its comment can be changed.
+			const locked = fixed || kind === 'keys' && item?.exclusion !== undefined;
+			const off = (caption: string, value = '') => { const input = gitInput(document, value, caption); input.disabled = true; input.title = unsupported; const row = gitPart(document, 'label', 'rb-te-line'); row.append(gitPart(document, 'span', 'rb-te-label', caption), input); grid.append(row); };
+			const offTick = (caption: string) => { const choice = gitChoice(document, 'checkbox', caption, false); choice.input.disabled = true; choice.row.title = unsupported; return choice.row; };
+			/** Names of columns in one field: those of the table follow when a column gets another name. */
+			const columnNames = (caption: string, name: string) => {
+				const bare = (word: string) => word.startsWith('"') ? word.slice(1, -1).replaceAll('""', '"') : word, shown = ((owner[name] ?? []) as KeyColumn[]).map(column => columnName(column.column) ?? column.text ?? '').map(word => /^[\p{L}_][\p{L}\p{N}_$]*$/u.test(word) ? word : `"${word.replaceAll('"', '""')}"`);
+				const input = gitInput(document, shown.join(', '), caption); input.disabled = locked;
+				input.addEventListener('input', () => set(name, [...input.value.matchAll(/"(?:[^"]|"")*"|[^\s,]+/gu)].map(([word]) => { const found = model.columns.find(column => column.name === bare(word)); return found ? { column: found.id } : { text: word }; }))); line(caption, name, input);
+			};
 			const text = (caption: string, name: string, values?: readonly string[], off = fixed) => { const input = gitInput(document, String(owner[name] ?? ''), caption); input.disabled = off; if (values) suggest(input, values); input.addEventListener('input', () => set(name, input.value)); line(caption, name, input); return input; };
 			const pick = (caption: string, name: string, values: readonly (readonly [string, string])[], then?: () => void) => { const list = choices(caption, values, String(owner[name] ?? '')); list.disabled = fixed; list.addEventListener('change', () => { set(name, list.value); then?.(); }); line(caption, name, list); };
 			const tick = (caption: string, name: string, then?: (on: boolean) => void) => {
 				const choice = gitChoice(document, 'checkbox', caption, owner[name] === true), mark = () => choice.row.classList.toggle('rb-te-changed', !!old && !same(old[name], owner[name]));
-				choice.input.disabled = fixed; choice.input.addEventListener('change', () => { owner[name] = choice.input.checked; then?.(choice.input.checked); changed(); }); marks.push(mark); mark(); return choice.row;
+				choice.input.disabled = locked; choice.input.addEventListener('change', () => { owner[name] = choice.input.checked; then?.(choice.input.checked); changed(); }); marks.push(mark); mark(); return choice.row;
 			};
 			const ticks = (...choices: HTMLElement[]) => { const row = gitPart(document, 'div', 'rb-te-ticks'); row.append(...choices); grid.append(row); };
 			const code = (caption: string, name: string) => { const area = gitPart(document, 'textarea', 'rb-te-code'); area.value = String(owner[name] ?? ''); area.spellcheck = false; area.setAttribute('aria-label', caption); area.addEventListener('input', () => set(name, area.value)); grid.append(wide(label(caption, name)), wide(area)); };
-			const columns = (kindOf: 'keys' | 'foreignKeys' | 'indexes') => { if (fixed) owner.columns = structuredClone(owner.columns); grid.append(wide(label('Columns', 'columns')), wide(columnList(kindOf, owner as TablePart, fixed))); };
+			const columns = (kindOf: 'keys' | 'foreignKeys' | 'indexes') => { if (fixed) owner.columns = structuredClone(owner.columns); grid.append(wide(label('Columns', 'columns')), wide(columnList(kindOf, owner as TablePart, locked))); };
 
+			/** The boxes of a constraint of PostgreSQL in two rows. What is initially deferred can be deferred. */
+			const whenLooked = () => [[tick('Deferrable', 'deferrable', on => { if (!on) { owner.deferred = false; page(); } }), tick('Defined With Period', 'period')], [tick('Initially Deferred', 'deferred', on => { if (on) { owner.deferrable = true; page(); } }), tick('Not Enforced', 'notEnforced'), tick('Not Validated', 'notValidated')]];
 			// The name, with the button that lets it follow the columns again.
 			nameField = gitInput(document, String(owner.name ?? ''), 'Name'); nameField.disabled = fixed;
 			const name = nameField, holder = gitPart(document, 'div', 'rb-te-name'), follows = item && (kind === 'keys' || kind === 'foreignKeys' || kind === 'indexes') ? item : undefined; holder.append(name);
@@ -273,12 +307,27 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 			name.addEventListener('input', () => { if (follows) automatic.delete(follows.id); set('name', name.value); }); const more = gitButton(document, 'kebab-vertical', 'More', () => undefined); more.disabled = true; holder.append(more); line('Name', 'name', holder);
 
 			if (head === 'table') {
-				if (sqlite) ticks(tick('Temporary', 'temporary'), tick('Strict', 'strict'), tick('Without Row Id', 'withoutRowId'));
+				if (postgres) {
+					text('Comment', 'comment'); pick('Persistence', 'persistence', persistences); ticks(offTick('With OIDs'));
+					// The partition of another table is made by a statement of its own, and a table that is there keeps what it was divided by.
+					off('Partition Expression', String(owner.partitionExpression ?? '')); if (request.model) off('Partition Key', String(owner.partitionKey ?? '')); else text('Partition Key', 'partitionKey', ['range ()', 'list ()', 'hash ()']);
+					text('Options', 'options'); text('Access Method', 'access', serverLists.access ?? ['heap']); text('Tablespace', 'tablespace', serverLists.space ?? []); text('Owner', 'owner', serverLists.role ?? []);
+				} else if (sqlite) ticks(tick('Temporary', 'temporary'), tick('Strict', 'strict'), tick('Without Row Id', 'withoutRowId'));
 				else {
 					text('Comment', 'comment'); text('Engine', 'engine', ['InnoDB', 'MyISAM', 'MEMORY', 'CSV', 'ARCHIVE', ...request.dialect === 'mariadb' ? ['Aria'] : []]); text('Collation', 'collation', request.collations ?? []); text('Options', 'options');
 					// A table that is there keeps its partitions.
 					for (const [caption, field] of [['Partition Method', 'partitionMethod'], ['Partition Expression', 'partitionExpression'], ['Subpartition Method', 'subpartitionMethod'], ['Subpartition Expression', 'subpartitionExpression']] as const) text(caption, field, /Method/u.test(field) ? ['hash', 'key', 'linear hash', 'linear key'] : undefined, !!request.model);
 				}
+			} else if (postgres && kind === 'columns') {
+				text('Comment', 'comment'); text('Data Type', 'type', [...columnTypes.postgresql, ...serverLists.type ?? []]); ticks(tick('Not Null', 'notNull')); text('Default Expression', 'expression', ['null', 'current_timestamp', 'current_date', 'gen_random_uuid()']);
+				pick('Generated Always As', 'generated', generatedKinds, () => { const counts = ['always', 'by default'].includes(String(owner.generated)); if (counts !== (owner.counted === true)) { owner.counted = counts; if (counts) { owner.notNull = true; owner.expression = ''; } changed(); page(); } }); pick('Storage', 'storage', storageKinds);
+				ticks(tick('Identity', 'counted', on => { if (on) { owner.notNull = true; if (['stored', 'virtual'].includes(String(owner.generated))) owner.generated = ''; } else if (['always', 'by default'].includes(String(owner.generated))) owner.generated = ''; page(); }));
+				// The fields of the counter are off without one.
+				const counts = owner.counted === true, row = gitPart(document, 'div', 'rb-te-counter');
+				for (const [caption, name] of [['Min', 'min'], ['Max', 'max'], ['Step', 'step'], ['Cache Size', 'cache']] as const) { const input = gitInput(document, String(owner[name] ?? ''), caption); input.disabled = !counts; if (!counts) input.title = unsupported; input.addEventListener('input', () => set(name, input.value.trim())); const cell = gitPart(document, 'label', 'rb-te-counter-cell'); cell.append(label(caption, name), input); row.append(cell); }
+				const cycled = tick('Cycled', 'cycled'); if (!counts) { const box = cycled.querySelector('input'); if (box) box.disabled = true; cycled.title = unsupported; } row.append(cycled); grid.append(wide(row));
+			} else if (postgres && kind === 'checks') {
+				text('Comment', 'comment'); ticks(offTick('Deferrable'), offTick('Initially Deferred'), tick('No Inherit', 'noInherit')); ticks(tick('Not Enforced', 'notEnforced'), tick('Not Validated', 'notValidated')); text('Predicate', 'predicate');
 			} else if (kind === 'columns') {
 				if (!sqlite) text('Comment', 'comment');
 				text('Data Type', 'type', columnTypes[request.family]);
@@ -288,16 +337,21 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 				if (!sqlite) { if (request.dialect === 'mariadb') ticks(tick('Hidden', 'hidden')); text('On Update', 'onUpdate', ['current_timestamp()']); text('Collation', 'collation', request.collations ?? []); } else { pick('On Null Conflict', 'conflict', conflictActions); text('Collation', 'collation', ['binary', 'nocase', 'rtrim']); }
 			} else if (kind === 'keys') {
 				// A table has one primary key.
-				ticks(tick('Primary', 'primary', on => { if (on) for (const other of model.keys) if (other !== item) other.primary = false; }));
+				const primary = tick('Primary', 'primary', on => { if (on) for (const other of model.keys) if (other !== item) other.primary = false; });
+				if (postgres) { text('Comment', 'comment'); ticks(primary, ...whenLooked()[0]); ticks(...whenLooked()[1]); if (item?.exclusion !== undefined) off('Exclude', String(item.exclusion)); } else ticks(primary);
 				columns('keys'); if (sqlite) pick('On Conflict', 'conflict', conflictActions);
 			} else if (kind === 'foreignKeys') {
 				const names = request.tables.map(table => table.name); if (!names.some(table => sameText(table, model.table.name))) names.push(model.table.name);
-				pick('Target Table', 'table', [['', ''], ...names.map(table => [table, table] as const)], () => page()); columns('foreignKeys');
+				if (postgres) text('Comment', 'comment');
+				pick('Target Table', 'table', [['', ''], ...names.map(table => [table, table] as const)], () => { if (postgres) { owner.schema = ''; changed(); } page(); }); columns('foreignKeys');
+				if (postgres) ticks(...whenLooked()[0], ...whenLooked()[1]);
 				if (sqlite) ticks(tick('Deferrable', 'deferrable', on => { if (!on) { owner.deferred = false; page(); } }), tick('Initially Deferred', 'deferred', on => { if (on) { owner.deferrable = true; page(); } }));
-				pick('On Delete', 'onDelete', referenceActions); pick('On Update', 'onUpdate', referenceActions);
+				pick('On Delete', 'onDelete', referenceActions); pick('On Update', 'onUpdate', referenceActions); if (postgres) pick('Match Type', 'match', matchTypes);
 			} else if (kind === 'indexes' || fixed) {
 				if (!sqlite) text('Comment', 'comment');
-				ticks(tick('Unique', 'unique')); if (!sqlite) text('Type', 'type', ['btree', 'hash', 'fulltext', 'spatial']); columns('indexes'); if (sqlite) text('Condition', 'where');
+				if (postgres) {
+					ticks(tick('Unique', 'unique'), tick('Nulls Not Distinct', 'nullsNotDistinct')); columns('indexes'); text('Condition', 'where'); columnNames('Include Columns', 'include'); text('Access Method', 'method', serverLists.method ?? ['btree', 'hash', 'gist', 'gin', 'spgist', 'brin']); text('Tablespace', 'tablespace', serverLists.space ?? []); text('Options', 'options');
+				} else { ticks(tick('Unique', 'unique')); if (!sqlite) text('Type', 'type', ['btree', 'hash', 'fulltext', 'spatial']); columns('indexes'); if (sqlite) text('Condition', 'where'); }
 			} else if (kind === 'checks') text('Predicate', 'predicate');
 			else if (kind === 'triggers') {
 				text('Definer', 'definer'); text('Events', 'events', ['INSERT', 'UPDATE', 'DELETE']); pick('Turn', 'turn', [['BEFORE', 'BEFORE_ROW'], ['AFTER', 'AFTER_ROW']]); code('Source Text', 'source');
@@ -326,6 +380,8 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 				else line('Column Name', choices('Column Name', [['', ''], ...model.columns.map(item => [item.id, item.name] as const)], column.column ?? ''), value => { if (value) column.column = value; else delete column.column; delete column.length; });
 				if (kind === 'foreignKeys') { const table = request.tables.find(item => sameText(item.name, String(owner.table))), target = sameText(String(owner.table), model.table.name) ? model.columns.map(item => item.name) : table?.columns ?? table?.key ?? []; line('Target Name', choices('Target Name', [['', ''], ...target.map(name => [name, name] as const)], column.target ?? ''), value => { column.target = value; }); }
 				if (kind === 'indexes') line('Order', choices('Order', indexOrders, column.order ?? ''), value => { column.order = value; });
+				if (kind === 'indexes' && postgres) { const field = (caption: string, name: 'collate' | 'opclass') => line(caption, gitInput(document, column[name] ?? '', caption), value => { if (value.trim()) column[name] = value.trim(); else delete column[name]; }); field('Collation', 'collate'); field('Operator Class', 'opclass'); }
+				if (kind === 'keys' && postgres) { const input = gitInput(document, '', 'Exclude operator'); line('Exclude operator', input, () => undefined); input.disabled = true; input.title = unsupported; }
 				if (kind === 'indexes' && sqlite) line('Collate:', gitInput(document, column.collate ?? '', 'Collate'), value => { if (value.trim()) column.collate = value.trim(); else delete column.collate; });
 			};
 			// The words of the rows follow while the fields at the right keep the focus.
@@ -340,11 +396,11 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 		const folderPage = (kind: TablePartKind): HTMLElement => {
 			const yes = (name: string) => (item: TablePart) => String(item[name] === true), word = (name: string) => (item: TablePart) => String(item[name] ?? '');
 			const comment: [string, (item: TablePart) => string][] = sqlite ? [] : [['Comment', word('comment')]], own: Record<TablePartKind, [string, (item: TablePart) => string][]> = {
-				columns: [...comment, ['Data Type', word('type')], ['Not Null', yes('notNull')], ['Auto Increment', yes('counted')], ['Column Kind', word('kind')], ['Default Expression', word('expression')], ...sqlite ? [] : [['Hidden', yes('hidden')] as [string, (item: TablePart) => string], ['On Update', word('onUpdate')] as [string, (item: TablePart) => string]], ['Collation', word('collation')]],
-				keys: [['Primary', yes('primary')]], foreignKeys: [['Target Table', word('table')], ['On Delete', word('onDelete')], ['On Update', word('onUpdate')]], indexes: [...comment, ['Unique', yes('unique')], ...sqlite ? [] : [['Type', word('type')] as [string, (item: TablePart) => string]]],
+				columns: postgres ? [...comment, ['Data Type', word('type')], ['Not Null', yes('notNull')], ['Default Expression', word('expression')], ['Identity', yes('counted')], ['Collation', word('collation')]] : [...comment, ['Data Type', word('type')], ['Not Null', yes('notNull')], ['Auto Increment', yes('counted')], ['Column Kind', word('kind')], ['Default Expression', word('expression')], ...sqlite ? [] : [['Hidden', yes('hidden')] as [string, (item: TablePart) => string], ['On Update', word('onUpdate')] as [string, (item: TablePart) => string]], ['Collation', word('collation')]],
+				keys: [['Primary', yes('primary')]], foreignKeys: [['Target Table', word('table')], ['On Delete', word('onDelete')], ['On Update', word('onUpdate')]], indexes: [...comment, ['Unique', yes('unique')], ...sqlite ? [] : [[postgres ? 'Access Method' : 'Type', word(postgres ? 'method' : 'type')] as [string, (item: TablePart) => string]]],
 				checks: [['Predicate', word('predicate')]], triggers: [['Definer', word('definer')], ['Events', word('events')], ['Turn', item => `${item.turn}_ROW`]] };
 			const heads: [string, (item: TablePart) => string][] = [['Name', word('name')], ...own[kind]], table = gitPart(document, 'table', 'rb-te-grid'), top = gitPart(document, 'tr'), by = heads.find(([name]) => name === sorted?.name);
-			const items = [...kind === 'indexes' ? brought().map(key => ({ ...key, name: String(key.index), unique: true })) : [], ...model[kind]]; if (by) items.sort((one, other) => by[1](one).localeCompare(by[1](other), undefined, { numeric: true }) * (sorted!.down ? -1 : 1));
+			const items = [...kind === 'indexes' ? brought().map(key => ({ ...key, name: String(key.index), unique: key.exclusion === undefined })) : [], ...model[kind]]; if (by) items.sort((one, other) => by[1](one).localeCompare(by[1](other), undefined, { numeric: true }) * (sorted!.down ? -1 : 1));
 			top.append(gitPart(document, 'th'), ...heads.map(([name]) => { const cell = gitPart(document, 'th', '', name), mark = gitPart(document, 'span', `codicon codicon-${by?.[0] === name ? sorted!.down ? 'arrow-down' : 'arrow-up' : 'fold'}`); cell.append(mark);
 				cell.setAttribute('aria-sort', by?.[0] === name ? sorted!.down ? 'descending' : 'ascending' : 'none'); cell.addEventListener('click', () => { sorted = sorted?.name !== name ? { name, down: false } : sorted.down ? undefined : { name, down: true }; page(); }); return cell; }));
 			table.append(top, ...items.map((item, index) => { const row = gitPart(document, 'tr'); row.append(gitPart(document, 'th', '', String(index + 1)), ...heads.map(([, read]) => gitPart(document, 'td', '', read(item)))); return row; }));
@@ -373,9 +429,18 @@ export function showViewEditor(host: GitDialogHost, request: ViewEditorRequest, 
 		const line = (caption: string, control: HTMLElement) => { const row = gitPart(document, 'label', 'rb-te-line'); row.append(gitPart(document, 'span', 'rb-te-label', caption), control); fields.append(row); };
 		source.value = request.source; source.spellcheck = false; source.setAttribute('aria-label', 'Source Text');
 		line('Name', name); if (request.family === 'mysql') line('Definer', definer);
-		const read = () => ({ name: name.value.trim(), definer: definer.value.trim(), source: source.value }), first = read();
+		// A view of PostgreSQL has a comment and an owner; a materialized one lies in a tablespace and has options, the other one looks at what is written through it.
+		const own = new Map<string, HTMLInputElement | HTMLSelectElement>();
+		if (request.family === 'postgresql') {
+			const field = (caption: string, key: 'comment' | 'owner' | 'options' | 'tablespace', values?: readonly string[]) => { const input = gitInput(document, request[key] ?? '', caption); if (values?.length) { const list = gitPart(document, 'datalist'); list.id = `rb-te-list-${++listCount}`; list.append(...values.map(value => { const option = gitPart(document, 'option'); option.value = value; return option; })); fields.append(list); input.setAttribute('list', list.id); } own.set(key, input); line(caption, input); };
+			field('Comment', 'comment');
+			if (request.materialized) { field('Options', 'options'); field('Tablespace', 'tablespace', request.lists?.space); }
+			else { const check = gitPart(document, 'select', 'rb-dialog-input'); check.setAttribute('aria-label', 'Check Option'); check.append(...checkOptions.map(([value, text]) => { const option = gitPart(document, 'option', '', text); option.value = value; return option; })); check.value = request.checkOption ?? ''; own.set('checkOption', check); line('Check Option', check); }
+			field('Owner', 'owner', request.lists?.role);
+		}
+		const read = () => ({ name: name.value.trim(), ...(request.family === 'postgresql' ? Object.fromEntries([...own].map(([key, control]) => [key, control.value.trim()])) : { definer: definer.value.trim() }), source: source.value }), first = read();
 		const statements = statementsPart(host, frame.dialog, { recreate: false, write: settings => actions.preview(read(), settings), done: error => { frame.say(error); frame.accept.disabled = !!error; }, open: text => frame.finish({ console: true, text }) });
-		for (const control of [name, definer, source]) control.addEventListener('input', statements.later);
+		for (const control of [name, definer, source, ...own.values()]) control.addEventListener(control.matches('select') ? 'change' : 'input', statements.later);
 		upper.append(fields, gitPart(document, 'div', 'rb-te-label', 'Source Text'), source); body.classList.add('rb-te'); body.append(upper, statements.node); frame.dialog.classList.add('rb-te-window');
 		void statements.write();
 		return { focus: name, ...finishing(host, frame, { changed: () => request.title === 'Create' || !same(read(), first), apply: () => actions.apply(read(), statements.settings), store }) };

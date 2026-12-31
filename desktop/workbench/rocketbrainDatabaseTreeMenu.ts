@@ -83,13 +83,15 @@ function rowsOf(family: TreeFamily, place: TreePlace | NamePlace, sources: reado
 	const mysql = family === 'mysql', folder = folders.has(place), part = parts.has(place), inTable = part || partFolders.has(place) || place === 'table';
 	const data = place === 'table' || place === 'view', object = data || place === 'routine', only = (command: string) => mysql ? command : undefined;
 
+	// The windows of tables and views know PostgreSQL behind its driver (docs/desktop-05680-postgresql-tables.md), but no index of a materialized view.
+	const written = engine === 'postgresql', writes = written ? free : `${free} && ${told}`;
 	// New begins with what the row itself holds.
-	const made: Record<string, string | undefined> = { Column: 'newColumn', 'Unique Key': 'newKey', 'Foreign Key': 'newForeignKey', Index: 'newIndex', Check: 'newCheck', Trigger: 'newTrigger', Table: 'newTable', View: 'newView', Schema: only('newSchema') };
+	const made: Record<string, string | undefined> = { Column: 'newColumn', 'Unique Key': 'newKey', 'Foreign Key': 'newForeignKey', Index: 'newIndex', Check: 'newCheck', Trigger: 'newTrigger', Table: 'newTable', View: 'newView', 'Materialized View': written ? 'newMaterializedView' : undefined, Schema: only('newSchema') };
 	const inside = many ? ['Column', 'Unique Key', 'Foreign Key', 'Index', 'Check', ...mysql ? ['Trigger'] : []] : ['Column', 'Index'], around = at?.around ?? ['Table', 'View', ...mysql ? ['Sequence', 'Schema', 'User', 'Role'] : []];
 	const first = many && /^key/u.test(place) ? 'Unique Key' : many && /^foreign/u.test(place) ? 'Foreign Key' : /^index/u.test(place) ? 'Index' : many && /^check/u.test(place) ? 'Check' : mysql && /^trigger/u.test(place) ? 'Trigger' : /^view/u.test(place) ? materialized ? 'Materialized View' : 'View' : at && /^sequence/u.test(place) ? 'Sequence' : at && place === 'type' ? 'Check' : undefined;
 	const kinds = [...inTable ? inside : [], ...around], indexed = place === 'view' && at?.indexed === (materialized ? 'materialized' : 'view'), ordered = [...indexed ? ['Index'] : [], ...first ? [first, ...kinds.filter(kind => kind !== first)] : kinds];
 	const create = sub('New', [row('Query Console', 'Ctrl+Shift+Q', 'newConsole'), row('Query File…', 'Ctrl+Alt+Shift+Q', 'rocketbrain.desktop.newQueryFile'), '-',
-		...ordered.map(kind => row(kind, undefined, made[kind], made[kind] && `${free} && ${told}`)), '-',
+		...ordered.map(kind => row(kind, undefined, written && place === 'view' && kind === 'Index' ? undefined : made[kind], made[kind] && writes)), '-',
 		...inTable || place === 'view' ? [row('Virtual Column'), row('Virtual Foreign Key')] : [], row('Virtual View'), '-', ...sources, '-', row('Driver', undefined, 'rocketbrain.desktop.newDriver')]);
 
 	const kind = materialized ? 'Materialized View' : 'View', name = ({ schema: 'Schema', table: 'Table', view: kind, views: kind, column: 'Column', key: 'Key', keys: 'Key', foreignKey: 'Foreign Key', index: 'Index', check: 'Check', checks: 'Check', ...at ? { foreignKeys: 'Foreign Key', tables: 'Table', columns: 'Column', indexes: 'Index', sequence: 'Sequence', sequences: 'Sequence' } : { trigger: 'Trigger', triggers: 'Trigger' } } as Record<string, string | undefined>)[place];
@@ -135,7 +137,7 @@ function rowsOf(family: TreeFamily, place: TreePlace | NamePlace, sources: reado
 	const diagram = place === 'schema' || inTable && !part && !folder || place === 'view' ? (id: string) => id : () => undefined;
 	const drops = mysql || at && place !== 'schema' || /^(?:table|view|trigger)s?$|^index/u.test(place);
 
-	return [create, ...modifies ? at && folder ? [{ t: `Modify ${modifies}…`, k: 'Ctrl+F6', w: ofOne }] : [row(`Modify ${modifies}…`, 'Ctrl+F6', data || part ? 'modify' : undefined, `${free} && ${told}`)] : [],
+	return [create, ...modifies ? at && folder ? [{ t: `Modify ${modifies}…`, k: 'Ctrl+F6', w: ofOne }] : [row(`Modify ${modifies}…`, 'Ctrl+F6', data || part ? 'modify' : undefined, writes)] : [],
 		...folder ? [{ t: 'Copy/Paste', s: [], u: 1 } as MainMenuSpecRow] : [sub('Copy/Paste', [row('Copy Reference', 'Ctrl+Alt+Shift+C', 'copyReference')])],
 		...data || part && place !== 'trigger' ? [row('Edit Data', 'F4', 'editData')] : [], row('Refresh', 'Ctrl+F5', 'refresh'), ...data ? [row('Join Across Data Sources…')] : [], '-',
 		row('Rename…', 'Shift+F6', renamed, renames), ...folder ? [] : [colors], '-', ...about, '-', ...levels, ...place !== 'routine' ? [] : at ? !at.runs ? [] : [{ t: 'Run Procedure…', w: '!(viewItem =~ /\\.function/)' as const }, { t: 'Run Function…', w: 'viewItem =~ /\\.function/' as const }, '-' as const] : [row('Run Procedure…', undefined, 'runRoutine', own), '-' as const],

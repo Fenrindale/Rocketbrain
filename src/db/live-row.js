@@ -35,7 +35,7 @@ const KINDS = {
     schemaCatalog.select schemaCatalog.refresh schemaCatalog.introspectSchema schemaCatalog.loadMoreNamespaces`,
   read: `db.tree.viewDefinition db.tree.copyDdl db.tree.copyOriginalDdl db.tree.ddlToConsole db.tree.sqlGenerator
     db.tree.exportData db.tree.copyTable db.tree.dumpDdl db.inspectViewImpact db.findCatalogUsages`,
-  write: `db.explorer.newView db.explorer.newSchema db.explorer.newDatabase db.tree.newTable db.tree.newView db.tree.newSchema db.tree.newColumn db.tree.newKey db.tree.newForeignKey db.tree.newIndex db.tree.newCheck
+  write: `db.explorer.newView db.explorer.newSchema db.explorer.newDatabase db.tree.newTable db.tree.newView db.tree.newMaterializedView db.tree.newSchema db.tree.newColumn db.tree.newKey db.tree.newForeignKey db.tree.newIndex db.tree.newCheck
     db.tree.newTrigger db.tree.modify db.tree.rename db.tree.drop db.tree.dropPrimaryKey db.tree.truncate db.tree.refreshView db.tree.importFiles db.tree.dropInto`,
   front: `db.explorer.copyDdl db.explorer.ddlToConsole db.explorer.exportDdl db.explorer.sqlGenerator db.explorer.generatePojos db.explorer.runFunction db.explorer.runProcedure
     db.explorer.generateIntrospectorDiagnostics db.tree.generatePojos db.tree.runRoutine db.tree.diagnosticFiles db.sqlGenerator db.refreshObjectMetadata
