@@ -85,7 +85,7 @@ test(`saved source index (${failureCause}) preserves or restores ordinary import
     ['node:crypto', require('node:crypto')],
     ['node:worker_threads', { Worker: class {} }],
     ['node:os', require('node:os')], ['../project-model-changes', require('../src/project-model-changes')],
-    ...['processor-start', 'processor-failure', 'rename-guard', 'open-file-problems'].map(name => ['./' + name, require('../src/java/' + name)]),
+    ...['processor-start', 'processor-failure', 'rename-guard', 'open-file-problems', 'iml-classpath-vscode'].map(name => ['./' + name, require('../src/java/' + name)]),
     ['./bundled-engine', { bundledEngine: () => undefined }],
     ['./auto-import', require('../src/java/auto-import')],
     ['../project-files-vscode', require('../src/project-files-vscode')],

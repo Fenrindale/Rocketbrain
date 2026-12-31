@@ -16,6 +16,18 @@ const inside = (parent, child) => {
   return !relative.startsWith('..') && !path.isAbsolute(relative);
 };
 
+// Rocketbrain describes a module to the Java engine with a .project and a .classpath beside the module file (iml-engine-files.js,
+// iml-jdt-bridge.js); its name for the folder of the classes tells them from the files of an Eclipse project.
+const OUTPUT = '.rocketbrain-jdt-out', DESCRIBED = /<classpathentry\s+kind="output"\s+path="\.rocketbrain-jdt-out"\s*\/>/u;
+const isDescription = classpath => DESCRIBED.test(classpath);
+/** Whether the .project and .classpath of a folder are such a description of the module file in it. */
+function isDescribed(folder) {
+  let names;
+  try { names = fs.readdirSync(folder); } catch { return false; }
+  if (!names.includes('.project') || !names.includes('.classpath') || !names.some(name => /\.iml$/iu.test(name)) || BUILD_FILES.slice(0, 5).some(name => names.includes(name))) return false;
+  try { return isDescription(fs.readFileSync(path.join(folder, '.classpath'), 'utf8')); } catch { return false; }
+}
+
 // The elements of a small XML file with the component each one is in, or null when the file is not one to read.
 function elements(file) {
   try {
@@ -75,7 +87,8 @@ const KINDS = { 'java-source': 'source', 'java-resource': 'resource', 'java-test
 function imlLayout(moduleDir, workspaceRoots = []) {
   let names;
   try { names = fs.readdirSync(moduleDir).filter(name => /\.iml$/iu.test(name)); } catch { return null; }
-  if (names.length !== 1 || BUILD_FILES.some(name => fs.existsSync(path.join(moduleDir, name)))) return null;
+  const isOwn = isDescribed(moduleDir);
+  if (names.length !== 1 || !isOwn && BUILD_FILES.some(name => fs.existsSync(path.join(moduleDir, name)))) return null;
   const file = path.join(moduleDir, names[0]), list = elements(file);
   if (!list || list[0]?.name !== 'module') return null;
   const projectDir = projectDirOf(moduleDir, workspaceRoots);
@@ -87,7 +100,7 @@ function imlLayout(moduleDir, workspaceRoots = []) {
   const roots = own.filter(item => item.name === 'sourceFolder' && item.parent === 'content' && KINDS[item.attributes.type ?? 'java-source'])
     .map(item => {
       const kind = KINDS[item.attributes.type ?? 'java-source'];
-      return { path: at(item), kind: kind === 'source' && item.attributes.isTestSource === 'true' ? 'test' : kind };
+      return { path: at(item), kind: kind === 'source' && item.attributes.isTestSource === 'true' ? 'test' : kind, ...(item.attributes.generated === 'true' && { generated: true }) };
     }).filter(root => within(root.path));
   const excluded = own.filter(item => item.name === 'excludeFolder' && item.parent === 'content').map(at).filter(within), outputs = [];
   if (own.some(item => item.name === 'exclude-output' && item.parent === 'component')) {
@@ -95,7 +108,7 @@ function imlLayout(moduleDir, workspaceRoots = []) {
       : own.filter(item => ['output', 'output-test'].includes(item.name) && item.parent === 'component').map(at)).filter(within));
   }
   const unique = folders => folders.filter((folder, index) => folders.findIndex(other => same(other, folder)) === index);
-  return { file, roots: roots.filter((root, index) => roots.findIndex(other => same(other.path, root.path)) === index), excluded: unique(excluded),
+  return { file, ...(isOwn && { described: true }), roots: roots.filter((root, index) => roots.findIndex(other => same(other.path, root.path)) === index), excluded: unique(excluded),
     outputs: unique(outputs).filter(folder => !excluded.some(other => same(other, folder))) };
 }
 
@@ -103,9 +116,11 @@ function imlLayout(moduleDir, workspaceRoots = []) {
 // root when the module file says so; the roots the engine doesn't have stay in moduleRoots, and the module keeps the module file's
 // excluded folders in moduleExcluded and the output it keeps out in moduleOutputs.
 function applyImlLayout(project, workspaceRoots = []) {
-  if (project?.tool !== 'java' || !project.root) return project;
+  if (project?.tool !== 'java' && project?.tool !== 'eclipse' || !project.root) return project;
   const layout = imlLayout(project.root, workspaceRoots);
-  if (!layout) return project;
+  // An Eclipse project keeps its own files, also with a module file beside them.
+  if (!layout || project.tool === 'eclipse' && !layout.described) return project;
+  if (layout.described) project.described = true;
   const engine = (project.sourceRoots || []).filter(root => !root.unavailable && root.path);
   for (const root of engine) {
     if (root.scope === 'unspecified' && layout.roots.some(item => item.kind === 'test' && same(item.path, root.path))) Object.assign(root, { scope: 'test', moduleTest: true });
@@ -182,4 +197,4 @@ function write(file, original, text) {
 // Sources Root (add) and Unmark as Sources Root, as 0.391.0 wrote them.
 const markInModuleFile = (file, directory, add, workspaceRoots = []) => setFolderInModuleFile(file, directory, add ? 'source' : null, workspaceRoots);
 
-module.exports = { imlLayout, applyImlLayout, markInModuleFile, setFolderInModuleFile, elements, projectDirOf };
+module.exports = { OUTPUT, isDescribed, isDescription, imlLayout, applyImlLayout, markInModuleFile, setFolderInModuleFile, elements, projectDirOf };

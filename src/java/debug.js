@@ -212,6 +212,7 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
       const paths = await run('vscode.java.resolveClasspath', config.mainClass, config.projectName || '');
       if (!Array.isArray(paths) || !Array.isArray(paths[0]) || !Array.isArray(paths[1])) throw new Error('Java engine did not resolve launch classpaths.');
       [config.modulePaths, config.classPaths] = paths;
+      config.classPaths = api.moduleClasspaths?.withoutProvided(config.classPaths, config.projectName) ?? config.classPaths;
     }
     changeClasspath(config);
     if (!config.classPaths?.length && !config.modulePaths?.length) throw new Error('No Java launch classpath was found.');

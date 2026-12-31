@@ -4,11 +4,12 @@
 // engine reads (.project and .classpath); iml-jdt-bridge.js writes the same ones for a module that is taken from existing sources.
 const fs = require('node:fs');
 const path = require('node:path');
-const { reviewImlModule } = require('./existing-iml-module');
+const { OUTPUT } = require('./iml-layout');
+const { readModule } = require('./iml-modules');
 const { xml } = require('./project-layouts');
 
 const BUILD_FILES = ['pom.xml', 'build.gradle', 'build.gradle.kts', '.project', '.classpath'];
-const OUTPUT = '.rocketbrain-jdt-out', JRE = 'org.eclipse.jdt.launching.JRE_CONTAINER';
+const JRE = 'org.eclipse.jdt.launching.JRE_CONTAINER';
 
 /** The two texts for a folder. `release` names a JDK of its own; without it the JDK of the project is used. */
 function engineTexts({ name, sources, release }) {
@@ -36,9 +37,10 @@ const describeNewModule = ({ folder, name, release }) => write(folder, engineTex
 function describeProjectFolder(root) {
   let names; try { names = fs.readdirSync(root).filter(name => /\.iml$/iu.test(name)); } catch { return false; }
   if (names.length !== 1 || BUILD_FILES.some(name => fs.existsSync(path.join(root, name)))) return false;
-  let module; try { module = reviewImlModule(path.join(root, names[0])); } catch { return false; }
-  const sources = module.sourceRoots.map(item => ({ path: path.relative(module.directory, item.path).split(path.sep).join('/'), scope: item.scope }));
-  return sources.length && sources.every(item => item.path) && !module.libraries.length && !module.dependencies.length && module.sdk === 'inherited' ? write(root, engineTexts({ name: module.name, sources })) : false;
+  const module = readModule(path.join(root, names[0])), within = item => { const relative = path.relative(root, item.path); return relative.startsWith('..') || path.isAbsolute(relative) ? undefined : relative.split(path.sep).join('/'); };
+  const sources = (module?.contents ?? []).flatMap(content => content.roots).filter(item => (item.kind === 'source' || item.kind === 'test') && fs.existsSync(item.path)).map(item => ({ path: within(item), scope: item.kind === 'test' ? 'test' : 'main' })).filter(item => item.path !== undefined);
+  // Its libraries, dependencies and JDK follow from the module file (iml-classpath.js).
+  return sources.length && sources.every(item => item.path) ? write(root, engineTexts({ name: module.name, sources })) : false;
 }
 
 module.exports = { OUTPUT, describeNewModule, describeProjectFolder, engineTexts };

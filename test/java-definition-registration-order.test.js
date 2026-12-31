@@ -95,6 +95,7 @@ test('a failed Quick Definition command leaves Java activated and native definit
       inspectEclipseMetadata: () => ({ present: false, incomplete: false }) }],
     ['./gradle-runtime-compat', { resolveGradleImportJdk: () => ({ javaHome: 'C:\\jdk', selectedAutomatically: false }) }],
     ['./engine-client', require('../src/java/engine-client')],
+    ['./iml-classpath-vscode', require('../src/java/iml-classpath-vscode')],
     ['vscode-languageclient/node', { LanguageClient, ErrorAction: { Continue: 1 }, CloseAction: { DoNotRestart: 1 }, RevealOutputChannelOn: { Never: 4 } }],
   ]);
   const source = fs.readFileSync(path.join(__dirname, '../src/java/index.js'), 'utf8');

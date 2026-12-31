@@ -9,10 +9,11 @@ const { readArtifactStore, saveArtifact, removeArtifact, buildArtifact, cleanArt
 const { bundledEngine } = require('./bundled-engine');
 const { sdkContents } = require('./project-sdks');
 const { displayedRecordedModules } = require('./existing-iml-module');
-const { hasBuildNature, editableProject: editable, folderKind, excludedFolders, folderRole, fileRole } = require('./folder-roles');
+const { hasBuildNature, editableProject: editable, folderKind, excludedFolders, folderRole, fileRole, moduleAt } = require('./folder-roles');
 const { setFolderInModuleFile } = require('./iml-layout');
 const { addLibrary, libraryPlace } = require('./iml-libraries');
 const { ownFileLevel, projectFileLevel } = require('./iml-language-level');
+const { filesIn, moduleRows, planStructure, rootKinds, sourceFoldersIn, structureModel, writeAll } = require('./project-structure-modules');
 
 const OPEN = 'rocketbrain.java.projectStructure.open';
 const ARTIFACT_BUILD = 'rocketbrain.java.projectStructure.buildArtifact';
@@ -21,6 +22,10 @@ const PICK_DIRECTORY = 'rocketbrain.java.projectStructure.pickDirectory';
 const SAVE = 'rocketbrain.java.projectStructure.save';
 const FOLDERS = 'rocketbrain.java.projectStructure.folders';
 const SDK_CONTENTS = 'rocketbrain.java.projectStructure.sdkContents';
+const FILES = 'rocketbrain.java.projectStructure.files';
+const ROOT_KINDS = 'rocketbrain.java.projectStructure.rootKinds';
+const SOURCE_FOLDERS = 'rocketbrain.java.projectStructure.sourceFolders';
+const NEW_DIRECTORY = 'rocketbrain.java.projectStructure.newDirectory';
 const MARK_DIRECTORY = 'rocketbrain.java.markDirectory';
 const OPEN_MODULE_SETTINGS = 'rocketbrain.java.openModuleSettings';
 const ADD_AS_LIBRARY = 'rocketbrain.java.addAsLibrary';
@@ -159,7 +164,17 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     for (const item of snapshot.projects) {
       projects.push(publicProject(item, workspaceRoots(), snapshot.projects, { ownLevels: modules, testClasspath: await testClasspath(item) }));
     }
-    return { name: vscode.workspace.name || projects[0]?.name || '', projects, restricted: !vscode.workspace.isTrusted, problem,
+    const structure = structureModel(snapshot.projects, workspaceRoots());
+    for (const project of projects) if (project.editableSources && structure.modules.has(project.uri)) Object.assign(project, structure.modules.get(project.uri));
+    // A folder of sources that the engine reads as one project shows the modules in it, as IntelliJ IDEA does.
+    for (const { uri, module, project, isOwn } of structure.rows) {
+      const whole = projects.find(item => item.uri === project.uri);
+      if (isOwn || !whole?.editableSources) continue;
+      if (!structure.rows.some(row => row.project === project && row.isOwn)) whole.merged = true;
+      projects.push({ id: uri, uri, root: module.dir, name: module.name, tool: 'java', buildOnly: false, jdk: whole.jdk, languageLevel: whole.languageLevel, ownLevel: whole.ownLevel, part: whole.uri, outputRoots: whole.outputRoots, testOutputRoots: whole.testOutputRoots,
+        sourceRoots: [], excluded: [], libraries: [], facets: [], recordedModules: [], recordedModulesProblem: null, editableSources: true, revision: whole.revision, artifacts: [], artifactRevision: '', ...structure.modules.get(uri) });
+    }
+    return { name: vscode.workspace.name || projects[0]?.name || '', projects, libraries: structure.libraries, librariesRevision: structure.librariesRevision, libraryProject: structure.libraryProject, restricted: !vscode.workspace.isTrusted, problem,
       languageLevel: project || (isSdkDefault ? '' : projectLevel(snapshot.projects)), sdks: sdks?.list() || [], projectSdk: sdks?.current() ?? '' };
   };
   const subscriptions = [];
@@ -220,14 +235,38 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
   // The folders under a folder of a module, for the tree of the Sources tab.
   async function folders(request) {
     trusted();
-    const project = observed(getSnapshot(), request?.projectUri);
-    if (!project || typeof request.directory !== 'string') throw Error('The selected Java module is no longer imported.');
+    const snapshot = getSnapshot(), project = observed(snapshot, request?.projectUri), row = moduleRows(snapshot.projects, workspaceRoots()).find(item => item.uri === request?.projectUri);
+    if (!project && !row || typeof request.directory !== 'string') throw Error('The selected Java module is no longer imported.');
     const directory = physicalWorkspacePath(request.directory, workspaceRoots());
-    if (!inside(project.root, directory)) throw Error('Choose a folder inside this Java module.');
+    // A module file can have content roots beside the folder of the module.
+    if (!(row ? inside(row.projectDir, directory) : inside(project.root, directory))) throw Error('Choose a folder inside this Java module.');
     const read = folder => fs.readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isDirectory() && !entry.isSymbolicLink());
     const hasFolders = folder => { try { return read(folder).length > 0; } catch { return false; } };
     return read(directory).map(entry => entry.name).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })).slice(0, 1000)
       .map(name => ({ name, path: path.join(directory, name), folders: hasFolders(path.join(directory, name)) }));
+  }
+
+  // The window chooses files itself: the dialog of Windows shows either files or folders, and a library can have both.
+  const files = request => { trusted(); return filesIn(request ?? {}); };
+  const kinds = request => { trusted(); return rootKinds(request?.paths); };
+  const sourceFolders = request => { trusted(); return sourceFoldersIn(physicalWorkspacePath(request?.directory, workspaceRoots())); };
+  function newDirectory(request) {
+    trusted();
+    const parent = physicalWorkspacePath(request?.directory, workspaceRoots()), name = typeof request.name === 'string' ? request.name.trim() : '';
+    if (!name || /[<>:"|?*\0]/u.test(name) || name.split(/[\\/]/u).some(part => !part || part === '.' || part === '..' || /[. ]$/u.test(part))) throw Error('Enter a name for the directory.');
+    const directory = path.join(parent, name);
+    if (fs.existsSync(directory)) throw Error(`${name} is there already.`);
+    fs.mkdirSync(directory, { recursive: true });
+    return { directory };
+  }
+
+  // Module and library files of the window, then what the Java engine compiles from them.
+  async function saveStructure(request, snapshot) {
+    const { writes, folders: touched } = planStructure(request, snapshot.projects, workspaceRoots());
+    writeAll(writes);
+    for (const { file, text } of writes) output?.appendLine(`Project Structure: ${text === null ? 'removed' : 'wrote'} ${file}.`);
+    const result = await java.moduleClasspaths?.sync(), isRead = folder => result?.fed.some(item => same(item, folder)) && !result.changed.some(item => same(item.root, folder) && item.taken === false);
+    return { snapshot: await refresh(), isConfirmed: touched.every(isRead) };
   }
 
   const sdkContentsCommand = request => {
@@ -276,6 +315,8 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
           }
         }
       }
+      let isRead = true;
+      if (request.structure) ({ snapshot, isConfirmed: isRead } = await saveStructure(request.structure, snapshot));
       if (request.languageLevel !== undefined || request.ownLevels) {
         const before = levels(), own = { ...before.modules }, project = request.languageLevel ?? before.project;
         for (const [uri, level] of Object.entries(request.ownLevels || {})) {
@@ -305,6 +346,7 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
         // The engine starts again with the new SDK; its projects are read once it has.
         try { snapshot = await refresh(); } catch (error) { output?.appendLine('Project Structure: the projects were not read after the SDK change: ' + error.message); }
       }
+      if (!isRead) return { status: 'not-confirmed', message: 'The module files are written, but the Java engine has not confirmed them. It reads them when it starts the next time.', artifacts: saved, model: await publicModel(snapshot) };
       return { status: 'applied', artifacts: saved, model: await publicModel(snapshot) };
     } finally { applying = false; }
   }
@@ -361,17 +403,19 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     if (!uri || uri.scheme && uri.scheme !== 'file') throw Error('Choose a directory of the project.');
     const directory = physicalWorkspacePath(uri.fsPath, workspaceRoots()), snapshot = await current();
     const found = folderRole(snapshot.projects, directory);
-    const project = found && snapshot.projects.filter(each => inside(each.root, directory)).sort((a, b) => b.root.length - a.root.length)[0];
+    const project = found && moduleAt(snapshot.projects.filter(each => inside(each.root, directory)).sort((a, b) => b.root.length - a.root.length)[0], directory);
     if (!project || !editable(project)) throw Error('The source roots of this module come from its build. Change them in the build files.');
     const engine = project.sourceRoots.find(root => !root.unavailable && same(root.path, directory));
     if (!project.moduleFile) {
       if (as !== 'source' && as !== 'unmark') throw Error('Choose how to mark the directory.');
       if (!found.marks || found.role !== (as === 'source' ? 'plain' : 'source') || found.generated) throw Error('The directory changed. Open the menu again.');
-    } else if (!found.kinds || engine?.generated || as === 'notExcluded' && found.role !== 'excluded' || as === 'unmark' && !['source', 'test', 'resource', 'testResource'].includes(found.role)) {
+    } else if (!found.kinds || engine?.generated && !java.moduleClasspaths || as === 'notExcluded' && found.role !== 'excluded' || as === 'unmark' && !['source', 'test', 'resource', 'testResource'].includes(found.role)) {
       throw Error('The directory changed. Open the menu again.');
     }
     const compiled = ['source', 'test', 'generated'].includes(as);
-    const change = as === 'notExcluded' ? null : compiled && !engine ? 'add' : !compiled && engine ? 'remove' : null;
+    // The engine follows the module file (iml-classpath.js); without that it is told of the compiled roots alone.
+    const isFollowed = project.moduleFile && java.moduleClasspaths?.follows(snapshot.projects.find(each => each.uri === project.uri).root);
+    const change = as === 'notExcluded' || isFollowed ? null : compiled && !engine ? 'add' : !compiled && engine ? 'remove' : null;
     if (change) {
       const result = await save({ modules: [{ uri: project.uri, revision: revision(project), [change]: [directory] }] });
       if (result?.status !== 'applied') throw Error(result?.message || 'The Java engine did not confirm the change.');
@@ -379,6 +423,7 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     if (project.moduleFile) {
       try { setFolderInModuleFile(project.moduleFile, directory, as === 'unmark' ? null : as, workspaceRoots()); }
       catch (error) { throw Error(`${change ? 'The source root changed, but ' : ''}${path.basename(project.moduleFile)} could not be written: ${error.message}`); }
+      if (isFollowed) await java.moduleClasspaths.sync();
       // The look of the folder comes from the module file, read again with the model.
       try { await refresh(); } catch { /* The next refresh reads it. */ }
     }
@@ -392,10 +437,11 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     const uri = item?.resourceUri;
     if (!uri || uri.scheme && uri.scheme !== 'file') throw Error('Choose a file of the project.');
     const file = physicalWorkspacePath(uri.fsPath, workspaceRoots(), { directory: false }), snapshot = await current(), found = fileRole(snapshot.projects, file);
-    const project = found && snapshot.projects.filter(each => inside(each.root, file)).sort((a, b) => b.root.length - a.root.length)[0];
+    const project = found && moduleAt(snapshot.projects.filter(each => inside(each.root, file)).sort((a, b) => b.root.length - a.root.length)[0], file);
     if (!found?.kinds || !project?.moduleFile || found.excluded !== (as === 'notExcluded')) throw Error('The file changed. Open the menu again.');
     try { setFolderInModuleFile(project.moduleFile, file, as, workspaceRoots()); }
     catch (error) { throw Error(`${path.basename(project.moduleFile)} could not be written: ${error.message}`); }
+    await java.moduleClasspaths?.sync();
     // The look of the file comes from the module file, read again with the model.
     try { await refresh(); } catch { /* The next refresh reads it. */ }
     return { status: 'marked', file };
@@ -409,9 +455,10 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
     const directory = physicalWorkspacePath(uri.fsPath, workspaceRoots()), snapshot = await current();
     const found = folderRole(snapshot.projects, directory);
     if (!found || !found.content && !['source', 'test', 'resource', 'testResource'].includes(found.role)) return fail('Choose the folder of a module or a root of it.');
-    const project = snapshot.projects.filter(each => inside(each.root, directory)).sort((a, b) => b.root.length - a.root.length)[0];
-    await vscode.commands.executeCommand('rocketbrain.desktop.projectStructureDialog', { section: 'modules', module: project.uri });
-    return { status: 'opened', module: project.uri };
+    const whole = snapshot.projects.filter(each => inside(each.root, directory)).sort((a, b) => b.root.length - a.root.length)[0], part = moduleAt(whole, directory);
+    const module = part === whole ? whole.uri : pathToFileURL(part.moduleFile).href;
+    await vscode.commands.executeCommand('rocketbrain.desktop.projectStructureDialog', { section: 'modules', module });
+    return { status: 'opened', module };
   }
   // Add as Library… of a JAR file or a folder of JAR files (docs/desktop-03960-add-as-library.md): Create Library asks for the name,
   // the level and the module; the library goes to the project's files and the Java engine gets its JAR files when they change.
@@ -437,7 +484,7 @@ function registerProjectStructure(vscode, { getSnapshot, refresh, workspaceRoots
   };
 
   for (const [name, handler] of [[MARK_DIRECTORY, shown(markDirectory)], [MARK_FILE, shown(markFile)], [OPEN_MODULE_SETTINGS, shown(openModuleSettings)], [ADD_AS_LIBRARY, shown(addAsLibrary)], [OPEN, open], [ARTIFACT_BUILD, buildArtifactCommand], [MAIN_CLASSES, mainClassesCommand],
-    [PICK_DIRECTORY, pickDirectory], [SAVE, save], [FOLDERS, folders], [SDK_CONTENTS, sdkContentsCommand],
+    [PICK_DIRECTORY, pickDirectory], [SAVE, save], [FOLDERS, folders], [FILES, files], [ROOT_KINDS, kinds], [SOURCE_FOLDERS, sourceFolders], [NEW_DIRECTORY, newDirectory], [SDK_CONTENTS, sdkContentsCommand],
     [PICK_SDK, pickSdk]]) {
     subscriptions.push(vscode.commands.registerCommand(name, handler));
   }

@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const { pathToFileURL, fileURLToPath } = require('node:url');
 const { reviewEclipseWorkspace, reviewEclipseWorkspaceSelection,
   eclipseXml, eclipseChild } = require('./project-import');
+const { isDescribed } = require('./iml-layout');
 
 const STORAGE_NAME = 'eclipse-isolated-models';
 const XML = value => String(value).replace(/[&<>"']/g, char =>
@@ -202,6 +203,8 @@ function inspectEclipseMetadata(workspaceRoots) {
     gradleProject ||= scan.gradleProject === true;
     buildFiles.push(...scan.buildFiles ?? [], ...ideaLibraries(root.path)); sources.push(...scan.sources ?? []);
     for (const directory of scan.directories) {
+      // Rocketbrain's own description of a module file: with it the engine would not start again after New Module.
+      if (isDescribed(directory)) continue;
       for (const name of ['.project', '.classpath', '.settings']) {
         if (fs.existsSync(path.join(directory, name))) {
           present = true; metadataFiles++;

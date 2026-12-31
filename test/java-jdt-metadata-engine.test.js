@@ -88,7 +88,7 @@ test('Desktop Java reopens its own JDT-generated Maven metadata but reviews an e
     ['node:path', path], ['node:fs', fs], ['node:crypto', require('node:crypto')],
     ['node:worker_threads', { Worker: class {} }],
     ['node:os', require('node:os')], ['../project-model-changes', require('../src/project-model-changes')],
-    ...['processor-start', 'processor-failure', 'rename-guard', 'open-file-problems'].map(name => ['./' + name, require('../src/java/' + name)]),
+    ...['processor-start', 'processor-failure', 'rename-guard', 'open-file-problems', 'iml-classpath-vscode'].map(name => ['./' + name, require('../src/java/' + name)]),
     ['../project-files-vscode', require('../src/project-files-vscode')],
     ['./local-storage', { resolveJavaStorage: () => ({ globalPath: path.join(base, 'global'),
       workspacePath: path.join(base, 'cache'), hasWorkspaceStorage: false }) }],

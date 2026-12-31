@@ -1,5 +1,5 @@
-import { moveStructureFocus, showStructurePopup, structureCombo, structureField } from './rocketbrainProjectStructure.js';
-import type { StructureHost } from './rocketbrainProjectStructure.js';
+import { moveStructureFocus, showStructurePopup, structureCombo, structureField } from './rocketbrainStructureControls.js';
+import type { StructureHost } from './rocketbrainStructureControls.js';
 
 // BEGIN ROCKETBRAIN DOWNLOAD JDK
 // Download JDK… of Setup SDK, Project Structure and New Project as IntelliJ IDEA 2026.3 shows it: a version, a vendor with its build, the folder and

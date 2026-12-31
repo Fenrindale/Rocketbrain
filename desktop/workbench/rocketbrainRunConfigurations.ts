@@ -1,5 +1,5 @@
-import { showStructurePopup } from './rocketbrainProjectStructure.js';
-import type { StructureRow } from './rocketbrainProjectStructure.js';
+import { showStructurePopup } from './rocketbrainStructureControls.js';
+import type { StructureRow } from './rocketbrainStructureControls.js';
 import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 import type { TerminalVariables } from './rocketbrainTerminalEnvironment.js';
 

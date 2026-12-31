@@ -3,6 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {lexJava}=require('../spring/java');
 const {describeSourceLayout,bindProjectOutputs}=require('./workbench-source-layout');
 const {applyImlLayout}=require('./iml-layout');
+const {applyModuleParts}=require('./iml-modules');
 const {pomFacts}=require('./dependency-builds');
 const {hasLombok}=require('./annotation-processing');
 const LIMITS=Object.freeze({projects:64,sourceRoots:100,files:8192,entries:20000,directoryDepth:64,libraries:2000,fileBytes:1024*1024,sourceBytes:32*1024*1024,tasks:4000,configurations:200,arguments:64,argumentBytes:8192,environment:64,environmentBytes:65536,metadataMs:30000,buildMs:600000});
@@ -474,6 +475,7 @@ async function collectProjects({request,folders,cancellation,openText,onRead}={}
   describeSourceLayout(project,settings[keys[4]],settings[keys[2]]);
   await pause();
   applyImlLayout(project,roots);
+  applyModuleParts(project,roots);
   projects.push(project);
  }
  // The libraries of one project after the other: all the outputs are wanted for each, and there may be thousands of libraries.

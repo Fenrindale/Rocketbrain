@@ -12,7 +12,7 @@ const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 const { browserRuntime } = require('./helpers/browser-runtime');
 
 const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench');
-const bundle = options => buildSync({ stdin: { contents: "export * from './rocketbrainProjectStructure';", resolveDir: workbenchDir, loader: 'ts' }, bundle: true, write: false, ...options }).outputFiles[0].text;
+const bundle = options => buildSync({ stdin: { contents: "export * from './rocketbrainProjectStructure'; export * from './rocketbrainStructureControls';", resolveDir: workbenchDir, loader: 'ts' }, bundle: true, write: false, ...options }).outputFiles[0].text;
 const module_ = { exports: {} };
 new Function('module', 'exports', bundle({ format: 'cjs', platform: 'node' }))(module_, module_.exports);
 const { structureArtifactName, newStructureArtifact, structureShortPath, structureRelative, structureLevels } = module_.exports;
@@ -213,7 +213,7 @@ test('Modules > Sources: the roots a module file names are listed by kind, with 
   await page.waitForFunction(() => document.querySelectorAll('.rb-ps-root-group').length === 5);
   assert.deepEqual(await page.locator('.rb-ps-root-group').allInnerTexts(), ['Source Folders', 'Test Source Folders', 'Resource Folders', 'Test Resource Folders', 'Excluded Folders']);
   const tips = await page.locator('.rb-ps-roots [aria-label], .rb-ps-roots [title]').evaluateAll(items => items.map(item => item.getAttribute('aria-label') || item.getAttribute('title')));
-  assert.deepEqual(tips, ['Remove content entry', 'Edit properties', 'Unmark Source', 'Edit properties', 'Unmark Tests', 'Edit properties', 'Unmark Resource', 'Edit properties', 'Unmark Test Resource', 'Remove']);
+  assert.deepEqual(tips, ['Remove content entry', 'Edit properties', 'Unmark Source', 'Edit properties', 'Unmark Tests', 'Edit properties', 'Unmark Resource', 'Edit properties', 'Unmark Test Resource', 'Include']);
 });
 
 test('Open Module Settings starts on the Sources tab of the module it names', { skip }, async t => {

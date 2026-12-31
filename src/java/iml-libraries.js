@@ -6,7 +6,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { elements } = require('./iml-layout');
+const { elements, isDescribed, isDescription } = require('./iml-layout');
 
 const BUILD_FILES = ['pom.xml', 'build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts', '.project', '.classpath'];
 const MODULES = 64, LIBRARY_FILES = 256, JARS = 2000, FOLDER_JARS = 512;
@@ -24,6 +24,8 @@ const folderAt = reading(isFolder, folder => fs.promises.stat(folder).then(stat 
 const anyAt = reading(fs.existsSync, file => fs.promises.access(file).then(() => true, () => false));
 const entriesOf = reading(folder => { try { return fs.readdirSync(folder, { withFileTypes: true }); } catch { return []; } },
   folder => fs.promises.readdir(folder, { withFileTypes: true }).catch(() => []));
+// The files with which Rocketbrain describes a module file to the Java engine are no build files.
+const describedAt = reading(isDescribed, folder => fs.promises.readFile(path.join(folder, '.classpath'), 'utf8').then(isDescription, () => false));
 // The elements are taken in one go; the file was read ahead, so it comes from the memory of the system then.
 const elementsOf = reading(elements, file => fs.promises.readFile(file).catch(() => undefined).then(() => elements(file)));
 const now = steps => (...args) => {
@@ -98,7 +100,7 @@ function* moduleFiles(projectDir) {
   return own.length === 1 ? [path.join(projectDir, own[0])] : [];
 }
 function* hasBuildFile(folder) {
-  for (const name of BUILD_FILES) if (yield anyAt(path.join(folder, name))) return true;
+  for (const name of BUILD_FILES) if (yield anyAt(path.join(folder, name))) return !['.project', '.classpath'].includes(name) || !(yield describedAt(folder));
   return false;
 }
 // Adds the JAR files of a folder of JAR files to a library's own.
@@ -259,6 +261,6 @@ function referencedLibraries(found) {
   return { include: [DEFAULT, ...found.jars], exclude: [], sources };
 }
 
-module.exports = { BUILD_FILES, addressPath, imlLibraryJars: now(imlLibraryJars), referencedLibraries, holdsJars: now(holdsJars), libraryPlace: now(libraryPlace), addLibrary,
+module.exports = { BUILD_FILES, addressPath, moduleFiles: now(moduleFiles), imlLibraryJars: now(imlLibraryJars), referencedLibraries, holdsJars: now(holdsJars), libraryPlace: now(libraryPlace), addLibrary,
   // The same questions for a caller that goes on while the disk is read.
   later: { imlLibraryJars: later(imlLibraryJars), holdsJars: later(holdsJars), libraryPlace: later(libraryPlace) } };

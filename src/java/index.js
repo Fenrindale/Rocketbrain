@@ -6,6 +6,7 @@ const { resolveJavaStorage } = require('./local-storage');
 const { Worker } = require('node:worker_threads');
 const { dropOldIndexes, resolveLaunch, serverSettings, inspectServerPath } = require('./runtime');
 const { imlLibraryJars, referencedLibraries } = require('./iml-libraries');
+const { createModuleClasspaths } = require('./iml-classpath-vscode');
 const { resolveMavenImportSettings } = require('./maven-import-settings');
 const { resolveMavenImporterRuntime } = require('./maven-importer-runtime');
 const { desktopJavaHome, desktopJdkLabel, discoverDesktopJdk, discoverDesktopJdks, discoverProjectJdks, projectJdk, projectRuntimes, inspectDesktopRuntime, updateManagedDebugger } = require('./desktop-runtime');
@@ -430,16 +431,28 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     }
     state={...state,nullChecks:profile};
   }
+  const localFolders = () => (vscode.workspace.workspaceFolders || []).filter(folder => folder.uri.scheme === 'file').map(folder => folder.uri.fsPath);
+  // Sources, libraries, their order and their scope as the module files have them (docs/desktop-05730-module-dependencies.md).
+  const moduleClasspaths = createModuleClasspaths({ output, roots: localFolders,
+    engine: () => client?.isRunning?.() && state.state === 'running' && state.workspaceData && definitionReadiness?.isReady && !disposed && vscode.workspace.isTrusted
+      ? { owner: client, data: state.workspaceData, notify: (method, params) => client.sendNotification(method, params), request: (command, args) => client.sendRequest('workspace/executeCommand', { command, arguments: args }) } : undefined,
+    jreOf(name) {
+      const home = api.projectSdks?.list().find(sdk => sdk.name === name)?.path, runtime = home && projectJdks().find(item => item?.path && path.resolve(item.path).toLowerCase() === path.resolve(home).toLowerCase());
+      return runtime && `org.eclipse.jdt.launching.JRE_CONTAINER/org.eclipse.jdt.internal.debug.ui.launcher.StandardVMType/${runtime.name}`;
+    } });
   // The JAR files of the libraries IntelliJ IDEA module files name; without any the engine keeps its own lib/**/*.jar.
-  function imlReferences() {
-    const roots = (vscode.workspace.workspaceFolders || []).filter(folder => folder.uri.scheme === 'file').map(folder => folder.uri.fsPath);
+  function imlReferences(roots = localFolders()) {
     try { return referencedLibraries(imlLibraryJars(roots)); }
     catch (error) { output.appendLine('IntelliJ IDEA libraries: ' + error.message); return undefined; }
   }
+  const followModules = () => void moduleClasspaths.sync().catch(error => output.appendLine('Module classpath: ' + error.message));
   // A module file or a project library changed: the engine gets the JAR files again (docs/desktop-03950-iml-libraries.md).
   async function syncImlLibraries() {
     if(!client?.isRunning()||!lastSettings||disposed||!vscode.workspace.isTrusted)return;
-    const references=imlReferences()??(lastSettings.java.project?.referencedLibraries?['lib/**/*.jar']:undefined);
+    const {fed}=await moduleClasspaths.sync(),others=localFolders().filter(root=>!fed.some(folder=>path.relative(folder,root)===''));
+    // This setting would only undo what the engine has just been told of the folders that follow their module files.
+    if(fed.length&&!others.length)return;
+    const references=imlReferences(others)??(lastSettings.java.project?.referencedLibraries?['lib/**/*.jar']:undefined);
     if(references===undefined||JSON.stringify(lastSettings.java.project?.referencedLibraries)===JSON.stringify(references))return;
     await tellSettings({java:{...lastSettings.java,project:{...lastSettings.java.project,referencedLibraries:references}}});
   }
@@ -759,6 +772,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         fileWatcher = vscode.workspace.createFileSystemWatcher('**/{*.java,pom.xml,build.gradle,build.gradle.kts,settings.gradle,settings.gradle.kts,gradle.properties,.project,.classpath}');
         const created = fileWatcher.onDidCreate?.(uri => {
           if (uri.scheme === 'file' && path.basename(uri.fsPath) === 'pom.xml') checkAddedMavenProject();
+          // The first class in a source folder that was not there yet.
+          if (uri.scheme === 'file' && moduleClasspaths.isMissing(uri.fsPath)) followModules();
         });
         if (created) subscriptions.push(created);
         subscriptions.push(fileWatcher);
@@ -957,6 +972,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
           }
           if (client === next && state.state === 'running') {
             showStatus();
+            followModules();
             processors.ready(next);
             refreshWithTests(next);
           }
@@ -968,6 +984,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       next.onNotification('language/eventNotification', event => {
         // What is opened while the projects are read for the first time is taken in by the engine itself when it is done.
         if (event?.eventType === 200 && client === next && readiness.isReady) void texts.imported([event.data ?? []].flat()).catch(error => output.appendLine('Java documents: ' + error.message));
+        if (event?.eventType === 100 && client === next && typeof event.data === 'string') moduleClasspaths.changed(event.data);
         if ([100, 200, 210].includes(event?.eventType)) tellProjects('changed');
       });
       next.onNotification('language/progressReport', event => {
@@ -1008,7 +1025,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         (gradleImport.issue ? ` Gradle project import needs attention: ${gradleImport.issue}` : ''));
       // A minute later the disk is quiet: indexes of engines that are gone make room.
       if (desktop) setTimeout(() => { void dropOldIndexes(index.storage, launch.identity).then(dropped => { if (dropped.length) output.appendLine(`Unused Java indexes were deleted: ${dropped.length}.`); }).catch(() => {}); }, 60000).unref?.();
-      if (readiness.isReady) { processors.ready(next); refreshWithTests(next); }
+      if (readiness.isReady) { followModules(); processors.ready(next); refreshWithTests(next); }
       api.codeHints?.refresh();
     } catch (error) {
       refreshProjectModel.cancelAll();
@@ -1812,6 +1829,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     const label = desktopJdkLabel(jdk), name = /^\d+/.exec(label)?.[0] || label;
     return { name, detail: label.slice(name.length).trim(), path: jdk.path, version: jdk.version, major: jdk.major };
   };
+  api.moduleClasspaths = moduleClasspaths; subscriptions.push(moduleClasspaths);
   api.projectSdks = {
     list() {
       const names = new Map();
@@ -2006,7 +2024,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     if(event.affectsConfiguration('rocketbrain.java.nullChecks'))void serial(syncNullChecks).catch(error=>output.appendLine(error.message));
     if(event.affectsConfiguration('rocketbrain.java.annotationProcessing.gradleEnabled'))void processors.gradleChanged();
   }));
-  const imlFiles = vscode.workspace.createFileSystemWatcher?.('**/{*.iml,.idea/libraries/*.xml,.idea/modules.xml}');
+  const imlFiles = vscode.workspace.createFileSystemWatcher?.('**/{*.iml,*.jar,.idea/libraries/*.xml,.idea/modules.xml}');
   if (['onDidCreate', 'onDidChange', 'onDidDelete'].every(name => typeof imlFiles?.[name] === 'function')) {
     let imlTimer;
     const imlChanged = () => { clearTimeout(imlTimer); imlTimer = setTimeout(() => void serial(syncImlLibraries).catch(error => output.appendLine(error.message)), 500); };
