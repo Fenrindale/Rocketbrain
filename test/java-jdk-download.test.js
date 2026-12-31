@@ -88,7 +88,7 @@ function archive(t, tree) {
   const inside = path.join(work, 'in'); for (const [name, text] of Object.entries(tree)) { const file = path.join(inside, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); }
   const file = path.join(work, isWindows ? 'made.zip' : 'made.tar.gz'); execFileSync(tarCommand(), ['-a', '-cf', file, ...fs.readdirSync(inside)], { cwd: inside, windowsHide: true });
   const bytes = fs.readFileSync(file), jdk = { vendor: 'Eclipse Temurin', version: '25.0.5.1', url: 'https://github.com/adoptium/jdk.zip', kind: 'sha256', checksum: crypto.createHash('sha256').update(bytes).digest('hex'), size: bytes.length };
-  return { work, jdk, bytes, homes: path.join(work, 'jdks 가'), fetch: async () => new Response(bytes, { headers: { 'content-length': String(bytes.length) } }) };
+  return { work, jdk, bytes, homes: path.join(work, 'jdks 가ก'), fetch: async () => new Response(bytes, { headers: { 'content-length': String(bytes.length) } }) };
 }
 const TREE = { 'jdk-25.0.5.1+2/release': 'JAVA_VERSION="25.0.5.1"\n', [`jdk-25.0.5.1+2/bin/${java}`]: 'x'.repeat(5000), 'jdk-25.0.5.1+2/legal/LICENSE': 'text' };
 

@@ -60,12 +60,21 @@ function tarCommand() {
   return system && fs.existsSync(system) ? system : 'tar';
 }
 
+/**
+ * Runs tar with an archive in `folder`. The tar of Windows reads its arguments in the code page of the system and loses the letters that are not in it,
+ * so there the archive is named from that folder. CreateProcessW gets the folder itself whole, and with the prefix of a namespace a deep one too.
+ */
+function runTar(how, archive, folder, options) {
+  const isWindows = process.platform === 'win32';
+  return run(tarCommand(), [how, isWindows ? path.relative(folder, archive) : archive], { ...options, cwd: isWindows ? path.toNamespacedPath(folder) : folder });
+}
+
 async function extract(archive, destination, signal, onCommit = () => {}) {
   signal?.throwIfAborted();
   if (fs.existsSync(path.join(destination, COMPLETE_FILE))) return;
   const archivePath = path.resolve(archive);
   const options = { encoding: 'utf8', windowsHide: true, maxBuffer: 20 * 1024 * 1024, signal };
-  const listing = await run(tarCommand(), ['-tf', archivePath], options);
+  const listing = await runTar('-tf', archivePath, path.dirname(archivePath), options);
   for (const entry of listing.stdout.split(/\r?\n/).filter(Boolean)) {
     const normalized = entry.replace(/\\/g, '/');
     if (normalized.startsWith('/') || /^[a-z]:/i.test(normalized) || normalized.split('/').includes('..')) throw new Error('Unsafe archive entry.');
@@ -76,11 +85,7 @@ async function extract(archive, destination, signal, onCommit = () => {}) {
   await fsp.mkdir(staged, { recursive: true });
   let published = false;
   try {
-    // Windows tar can misdecode a non-ASCII -C argument. Let CreateProcessW
-    // set the working directory, using a namespaced path for deep profiles.
-    await run(tarCommand(), ['-xf', archivePath], {
-      ...options, cwd: process.platform === 'win32' ? path.toNamespacedPath(staged) : staged
-    });
+    await runTar('-xf', archivePath, staged, options);
     signal?.throwIfAborted();
     onCommit();
     signal?.throwIfAborted();
@@ -160,4 +165,4 @@ async function provision(options) {
 }
 
 if (require.main === module) provision(parseArgs(process.argv.slice(2))).then(result => console.log(JSON.stringify(result, null, 2))).catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { parseArgs, provision, sha256, download, extract, tarCommand, retryWindowsFileOperation, runTool: run, COMPLETE_FILE, JDT_FILE, JDT_SHA256 };
+module.exports = { parseArgs, provision, sha256, download, extract, runTar, tarCommand, retryWindowsFileOperation, COMPLETE_FILE, JDT_FILE, JDT_SHA256 };

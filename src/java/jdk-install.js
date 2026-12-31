@@ -5,7 +5,7 @@
 
 const fs = require('node:fs'), fsp = fs.promises, path = require('node:path'), crypto = require('node:crypto');
 const { Readable, Transform } = require('node:stream'), { pipeline } = require('node:stream/promises');
-const { tarCommand, retryWindowsFileOperation, runTool } = require('../../scripts/java-provision');
+const { runTar, retryWindowsFileOperation } = require('../../scripts/java-provision');
 
 const LARGEST = 1024 * 1024 * 1024, STALLED = 60_000;
 const megabytes = bytes => `${Math.round(bytes / 1_000_000)} MB`;
@@ -47,8 +47,8 @@ async function installJdk(jdk, folder, { signal, onProgress = () => {}, fetch = 
     const archive = path.join(work, platform === 'win32' ? 'jdk.zip' : 'jdk.tar.gz'), inside = path.join(work, 'jdk');
     onProgress(`Downloading ${jdk.vendor} ${jdk.version}`, 0); await load(jdk, archive, { signal, onProgress, fetch });
     onProgress(`Unpacking ${jdk.vendor} ${jdk.version}`, 100);
-    for (const entry of (await runTool(tarCommand(), ['-tf', archive], options)).stdout.split(/\r?\n/u).filter(Boolean)) { const name = entry.replaceAll('\\', '/'); if (name.startsWith('/') || /^[a-z]:/iu.test(name) || name.split('/').includes('..')) throw Error('The archive names files outside of its folder.'); }
-    await fsp.mkdir(inside); await runTool(tarCommand(), ['-xf', archive], { ...options, cwd: platform === 'win32' ? path.toNamespacedPath(inside) : inside });
+    for (const entry of (await runTar('-tf', archive, work, options)).stdout.split(/\r?\n/u).filter(Boolean)) { const name = entry.replaceAll('\\', '/'); if (name.startsWith('/') || /^[a-z]:/iu.test(name) || name.split('/').includes('..')) throw Error('The archive names files outside of its folder.'); }
+    await fsp.mkdir(inside); await runTar('-xf', archive, inside, options);
     const isHome = place => fs.existsSync(path.join(place, 'release')) || fs.existsSync(path.join(place, 'bin', platform === 'win32' ? 'java.exe' : 'java'));
     let root = inside; while (!isHome(root) && !(platform === 'darwin' && isHome(path.join(root, 'Contents', 'Home')))) { const names = (await fsp.readdir(root)).filter(name => !name.startsWith('.')); if (names.length !== 1 || !fs.statSync(path.join(root, names[0])).isDirectory()) throw Error('The archive does not contain a JDK.'); root = path.join(root, names[0]); }
     signal?.throwIfAborted(); const late = whyNot(target); if (late) throw Error(late);

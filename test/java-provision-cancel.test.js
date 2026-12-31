@@ -123,4 +123,10 @@ test('Java engine archive extracts under a Unicode Windows user path', async t =
   await extract(archive, destination);
   assert.equal(fs.readFileSync(path.join(destination, 'release'), 'utf8'), 'JAVA_VERSION="25"\n');
   assert.equal(fs.readFileSync(path.join(destination, COMPLETE_FILE), 'utf8'), 'complete\n');
+  // The archive may lie in such a folder as well. The code page of a system seldom has this letter.
+  const folder = path.join(root, 'ก'), copy = path.join(folder, 'runtime.tar');
+  fs.mkdirSync(folder);
+  fs.copyFileSync(archive, copy);
+  await extract(copy, path.join(folder, 'engine'));
+  assert.equal(fs.readFileSync(path.join(folder, 'engine', 'release'), 'utf8'), 'JAVA_VERSION="25"\n');
 });
