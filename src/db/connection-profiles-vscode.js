@@ -688,7 +688,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    preview:`${searchDefinitionScheme}:/${encodeURIComponent(String(found.name).replace(/[\\/]/g,'_'))}.sql?${encodeURIComponent(JSON.stringify(found.target))}`}));
  });
  // The list of the window: the sources, and that of the editor in front.
- command('rocketbrain.db.searchSources',async()=>sourceSearch.list());
+ command('rocketbrain.db.searchedSources',async()=>sourceSearch.list());
  command('rocketbrain.db.openNamedSearchResult',target=>sourceSearch.open(target));
  // A host without content providers (the tests) gets none; the list of disposables then has no hole.
  if(vscode.workspace.registerTextDocumentContentProvider)subscriptions.push(vscode.workspace.registerTextDocumentContentProvider(searchDefinitionScheme,{

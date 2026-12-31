@@ -141,7 +141,8 @@ test('the page Schemas waits for Apply, reads a connected source again and leave
   const id = '22222222-2222-4222-8222-222222222222', at = chooserOver([{ ...OPEN, id }]), saves = [], row = { id, revision: 1, engine: 'h2', passwordPolicy: 'never', hasSavedPassword: false, driverStatus: 'ready', profile: { id, name: 'Shop', host: 'localhost', port: 9092, database: 'shop', file: '', user: 'sa', jar: 'h2.jar', connectionType: 'remote' } };
   let rows = [row]; const manager = { list: () => [], async test() {}, async save() {}, async remove() {} };
   const h2Adapter = { list: () => structuredClone(rows), normalize: profile => profile, async test() {}, async save(request) { saves.push(request.profile.name); }, async remove() { rows = []; } };
-  const database = { sources: undefined, activeConnectionProfile: () => ({ id }) }, open = () => createDataSourceDialogSession(manager, { selectedId: id, h2Adapter, database, schemaScopes: at.chooser, connectSaved: async () => assert.fail('nothing is connected') });
+  // The sources of the database service are those of MySQL and MariaDB: this one is not among them.
+  const database = { sources: { has: () => false }, activeConnectionProfile: () => undefined }, open = () => createDataSourceDialogSession(manager, { selectedId: id, h2Adapter, database, schemaScopes: at.chooser, connectSaved: async () => assert.fail('nothing is connected') });
   let dialog = open(), state = await dialog.dispatch({ action: 'tab', value: 'Schemas' });
   assert.deepEqual([state.schemaScope.schemas, state.schemaScope.scope, state.schemaScope.isConnected, state.actions.apply], [['AUDIT', 'INFORMATION_SCHEMA', 'PUBLIC'], scopeOf(), true, false]);
   state = await dialog.dispatch({ action: 'edit', values: { schemaScope: { standard: true, names: ['AUDIT'], patterns: [] } } }); assert.deepEqual([state.schemaScope.scope.names, state.actions.apply, state.dataSources[0].dirty, at.scopes.get(id).names], [['AUDIT'], true, true, []]);

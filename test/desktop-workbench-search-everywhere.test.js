@@ -227,7 +227,7 @@ test('DataGrip Search Everywhere has the Database tab with its kinds and the /db
   const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands: {
     'rocketbrain.searchEverywhere.collect': request => { queries.push(request); return { revision: request.revision, items: [
       { id: `${request.revision}:0`, type: 'database', label: 'crate', description: 'table · main', preview: '', external: false, kind: 'table', container: 'main' }] }; },
-    'rocketbrain.db.searchSources': () => ({ sources: [{ id: 'my-1', name: 'Books', engine: 'mysql', label: 'MySQL', isConnected: true }, { id: 'pg-1', name: 'Shop', engine: 'postgresql', label: 'PostgreSQL' }] }),
+    'rocketbrain.db.searchedSources': () => ({ sources: [{ id: 'my-1', name: 'Books', engine: 'mysql', label: 'MySQL', isConnected: true }, { id: 'pg-1', name: 'Shop', engine: 'postgresql', label: 'PostgreSQL' }] }),
     'rocketbrain.searchEverywhere.closeSession': () => {}
   } });
   const w = searchWindowParts(workbench);

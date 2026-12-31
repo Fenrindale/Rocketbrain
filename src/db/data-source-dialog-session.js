@@ -1181,7 +1181,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      scopeDrafts.delete(id);const own=savedIds.get(id)??id;
      if(!existing(own)||!await schemaScopes.set(own,scope))continue;
      appliedChanges++;batchApplied++;
-     if(isConnected(own)&&pendingConnection?.id!==own)void Promise.resolve(schemaScopes.refresh(own)).catch(error=>schemaScopes.failed?.(own,error));
+     if(schemaScopes.isConnected(own)&&pendingConnection?.id!==own)void Promise.resolve(schemaScopes.refresh(own)).catch(error=>schemaScopes.failed?.(own,error));
     }
     // Before a new source is connected, so that it is read that way from the beginning. A connected one is read again.
     for(const [id,level] of levelDrafts){

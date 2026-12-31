@@ -13,7 +13,7 @@ const { browserRuntime } = require('./helpers/browser-runtime');
 const { alpha, iml, library, own, project, roots, sdk, src, structure, tag, tests } = require('./helpers/module-project');
 
 const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime(), skip = runtime.skip;
-const bundle = () => buildSync({ stdin: { contents: "export * from './rocketbrainProjectStructure'; export * from './rocketbrainStructureControls';", resolveDir: workbenchDir, loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'made' }).outputFiles[0].text;
+const bundle = () => buildSync({ stdin: { contents: "export * from './rocketbrainProjectStructure'; export * from './rocketbrainStructureControls'; export { keepDialogFocus } from './rocketbrainGitDialogs';", resolveDir: workbenchDir, loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'made' }).outputFiles[0].text;
 const core = '<orderEntry type="module" module-name="core" />';
 
 /** The project app with real JAR files, the project library beta that no module has, and the modules of `modules`. */
@@ -36,7 +36,7 @@ async function open(t, f, start, options) {
     const element = (tag, name) => { const item = document.createElement(tag); item.className = name; return item; };
     window.refused = []; window.host = { root: document.querySelector('.monaco-workbench'), closeDialog: undefined, element };
     window.actions = { execute: async (command, request) => { const answer = await ask(command.split('.').pop(), request); if (answer.error) throw Error(answer.error); return answer.value; }, downloadJdk: async () => undefined, refuse: async (title, detail) => { refused.push(`${title}: ${detail}`); }, createModule() {} };
-    made.openStructureDialog(host, actions, start);
+    made.keepDialogFocus(host.root); made.openStructureDialog(host, actions, start);
   }, start);
   await page.locator('.rb-ps-row').first().waitFor();
   const settle = async (read, wanted) => { let last; for (let i = 0; i < 80; i++) { last = await read(); try { assert.deepEqual(last, wanted); return; } catch { await page.waitForTimeout(25); } } assert.deepEqual(last, wanted); };
@@ -58,6 +58,18 @@ const two = t => {
   return f;
 };
 const order = f => tag(f.read('app.iml'), 'orderEntry');
+
+test('Escape closes a window after its Apply, which is switched off and leaves the focus nowhere', { skip }, async t => {
+  const f = two(t), view = await open(t, f, { section: 'modules' }), { page } = view;
+  await view.tab('Dependencies'); await view.line('alpha'); await view.button('Remove', page.locator('.rb-ps-dependency-box')).click(); await view.apply();
+  await view.settle(() => page.evaluate(() => document.activeElement === document.body), true); await page.keyboard.press('Escape'); assert.equal(await page.locator('.rb-ps-main').count(), 0);
+  // Settings and its like stand in a layer of another name.
+  await page.evaluate(() => {
+    const layer = document.createElement('div'); layer.className = 'rb-clone-backdrop rb-settings-backdrop'; layer.innerHTML = '<div class="rb-settings-dialog" role="dialog"><button>Apply</button></div>'; host.root.append(layer);
+    layer.firstChild.addEventListener('keydown', event => { if (event.key === 'Escape') layer.remove(); }); const button = layer.querySelector('button'); button.focus(); button.disabled = true;
+  });
+  await view.settle(() => page.evaluate(() => document.activeElement === document.body), true); await page.keyboard.press('Escape'); assert.equal(await page.locator('.rb-settings-backdrop').count(), 0);
+});
 
 test('Dependencies: a module, a library and files are added under the chosen line, moved, given a scope, exported and removed', { skip }, async t => {
   const f = two(t), before = f.read('app.iml'), view = await open(t, f, { section: 'modules' }, { folders: ['.', 'core'] }), { page, child, button } = view, box = page.locator('.rb-ps-dependency-box');

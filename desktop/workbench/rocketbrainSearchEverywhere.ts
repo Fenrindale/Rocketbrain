@@ -352,7 +352,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		}); }));
 		return button;
 	};
-	const askSources = async () => { try { found = await host.run<SeSources | undefined>('rocketbrain.db.searchSources'); } catch { /* The three names stay. */ } };
+	const askSources = async () => { try { found = await host.run<SeSources | undefined>('rocketbrain.db.searchedSources'); } catch { /* The three names stay. */ } };
 	// The kinds of databases among the sources, all of them at first.
 	const enginesButton = () => {
 		const button = toolButton('server-environment', 'Data Source Types', () => void askSources().then(() => { if (closed || tab !== 'database') return; const engines = new Map((found?.sources ?? []).map(item => [item.label, item.label] as const));

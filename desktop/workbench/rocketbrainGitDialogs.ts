@@ -396,13 +396,13 @@ export function keepDialogFocus(root: HTMLElement): { dispose(): void } {
 	const document = root.ownerDocument;
 	// A button that is switched off while it has the focus, or is pressed while it is off, leaves the focus nowhere. Escape still belongs to the dialog that had it.
 	let kept: HTMLElement | null = null;
-	const focused = (event: Event) => { kept = (event.target as HTMLElement).closest?.('.rb-dialog-backdrop') ?? null; };
+	const focused = (event: Event) => { kept = (event.target as HTMLElement).closest?.('.rb-dialog-backdrop, .rb-clone-backdrop') ?? null; };
 	const escape = (event: KeyboardEvent) => {
 		// The one that is sent on below passes here too, with the dialog as its target.
 		if (event.key !== 'Escape' || !kept?.isConnected || kept.contains(event.target as HTMLElement) || document.activeElement && document.activeElement !== document.body) return;
 		const Key = document.defaultView!.KeyboardEvent;
 		event.preventDefault(); event.stopImmediatePropagation();
-		(kept.querySelector('.rb-dialog') ?? kept).dispatchEvent(new Key('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+		(kept.querySelector('.rb-dialog') ?? kept.querySelector('[role="dialog"], [role="alertdialog"]') ?? kept).dispatchEvent(new Key('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
 	};
 	// The window behind a modal dialog has no keys. One that the dialog leaves alone would go on to the keybindings: Select All and Undo work on the editor
 	// behind it when no field has the focus, and Alt+1 opens a tool window there. A field needs no keybinding to copy or undo; an editor in a dialog does.
