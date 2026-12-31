@@ -181,7 +181,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const resource = options.activeResource();
 		return options.mode() === 'database' && (resource?.scheme === 'rocketbrain-object-source' || resource?.scheme === 'rocketbrain-object-edit') &&
 			resource.query?.startsWith('rbDdlProfile=') &&
-			/^\/Database\/[^/]+\/[^/]+\/(?:tables|views|triggers|routines|users)\/[^/]+$/.test(resource.path ?? '');
+			/^\/Database\/[^/]+\/[^/]+\/(?:tables|views|triggers|routines|sequences|types|users)\/[^/]+$/.test(resource.path ?? '');
 	};
 	// The extension names the open SQL files of the project that have no data source, by the path of their URI in lower case, with
 	// the name of their dialect (src/db/sql-dialects-vscode.js).
@@ -357,7 +357,9 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	};
 	const refresh = () => {
 		const ddlRow = managedDdlActive() ? activeBreadcrumbRow() : undefined;
-		const kind = /\/(views|triggers|routines|users)\/[^/]+$/.exec(options.activeResource()?.path ?? '')?.[1], view = kind !== undefined && kind !== 'users';
+		const definition = options.activeResource(), folder = /\/(views|triggers|routines|sequences|types|users)\/[^/]+$/.exec(definition?.path ?? '')?.[1];
+		// PostgreSQL keeps no text of a trigger, a sequence or a type, and so there is nothing to submit. The triggers of the other engines have one.
+		const view = folder === 'views' || folder === 'routines' || folder === 'triggers' && definition?.scheme === 'rocketbrain-object-edit', hasRows = folder === undefined || view, kind = folder && `${folder}${view}`;
 		if (ddlHost !== ddlRow || ddlView !== kind) {
 			ddlView = kind;
 			ddlToolbar?.remove(); ddlHost?.classList.remove('rb-ddl-source-host');
@@ -371,7 +373,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 				...view ? [['Submit', 'arrow-up', 'rocketbrain.db.submitObjectSource']] as const : [],
 				['Refresh', 'refresh', 'rocketbrain.db.refreshObjectSource'],
 				...view ? [['Roll back', 'discard', 'rocketbrain.db.rollbackObjectSource'], ['Compare', 'diff', 'rocketbrain.db.compareObjectSource']] as const : [],
-				...kind === 'users' ? [] : [['Edit Data', 'table', 'rocketbrain.db.openDdlTableData']] as const,
+				...!hasRows ? [] : [['Edit Data', 'table', 'rocketbrain.db.openDdlTableData']] as const,
 			] as const) {
 				const button = element<HTMLButtonElement>('button', 'rb-ddl-source-action');
 				button.type = 'button'; button.title = label; button.setAttribute('aria-label', label);

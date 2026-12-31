@@ -33,9 +33,9 @@ function setup({ version = '160004', catalog = CATALOG } = {}) {
   const kids = new Map([[schema, Object.values(folders)], [folders.tables, [table]], [folders.routines, [rows.twice, rows.other]], [folders.sequences, [rows.odd]], [folders.types, [rows.size]]]);
   const said = [], asked = [], opened = [], consoles = [], copied = [], commands = new Map(); let chosen = [], open = 0;
   const service = { consoleQueryLimits: {}, openSession: async (_id, options) => { assert.deepEqual(options, { readOnly: true }); open++; }, closeSession: async () => { open--; }, query: async sql => {
-    asked.push(sql); if (/server_version_num/u.test(sql)) return { rows: [[version]] };
-    const from = /\nfrom pg_catalog\.(pg_\w+) \w+ [^]*$/u.exec(sql), kind = from[1] === 'pg_class' ? 'pg_sequence' : from[1], [, name] = /(?:proname|relname|typname|tgname)::text = '(\w+)'/u.exec(from[0]) ?? [], [, oid] = /\boid(?:::text)? = '?(\d+)/u.exec(from[0]) ?? [];
-    return { rows: catalog[kind].filter(item => (!name || item.name === name) && (!oid || item.oid === oid)).map(item => [JSON.stringify(item)]) };
+    asked.push(sql); if (/server_version_num/u.test(sql)) return { rows: [[version]] }; if (/aclexplode\(p\.proacl\)/u.test(sql)) return { rows: [['{"rights" : null}']] };
+    const from = /\nfrom pg_catalog\.(pg_\w+) \w+ [^]*$/u.exec(sql), kind = /relkind = 'v'/u.test(from[0]) ? 'pg_view' : from[1] === 'pg_class' ? 'pg_sequence' : from[1], [, name] = /(?:proname|relname|typname|tgname)::text = '(\w+)'/u.exec(from[0]) ?? [], [, oid] = /\boid(?:::text)? = '?(\d+)/u.exec(from[0]) ?? [];
+    return { rows: (catalog[kind] ?? []).filter(item => (!name || item.name === name) && (!oid || item.oid === oid)).map(item => [JSON.stringify(item)]) };
   } };
   const item = { id: 'p', name: 'books', engine: 'jdbc', dialect: 'postgresql', database: 'public', revision: 1 }, live = { ofNode: () => item, find: () => item, lend: (_item, work) => work(service) };
   const vscode = { workspace: { isTrusted: true, getConfiguration: () => ({ get: (_key, usual) => usual }) }, ProgressLocation: { Notification: 15 }, env: { clipboard: { writeText: async text => { copied.push(text); } } },
@@ -101,4 +101,14 @@ test('the keys of DDL stand at the named rows of PostgreSQL and at no others', (
   assert.deepEqual(bindings.map(([key, command]) => [key, command.split('.').at(-1)]), [['ctrl+b', 'goToDdl'], ['ctrl+shift+c', 'copyDdl'], ['ctrl+alt+shift+g', 'copyDdl'], ['ctrl+alt+shift+b', 'ddlToConsole']]);
   const holds = (when, text) => { const [, pattern] = /databaseTreePlace =~ \/(.*?)\/(?: |$)/u.exec(when); return new RegExp(pattern, 'u').test(text); };
   for (const [key, command, when] of bindings) { assert.equal(holds(when, value(at.twice)), true, `${key} ${command}`); assert.equal(holds(when, value(at.folders.types)), !command.endsWith('goToDdl')); assert.equal(holds(when, 'names-routine.oracle.function'), false); }
+});
+
+test('Go to DDL opens the source of a routine and of a view as a text that can be changed, unless the data source is read only', async () => {
+  const view = { oid: '40', schema: 'public', name: 'cheap', source: ' SELECT id\n   FROM crate;', options: null, owner: 'clerk', comment: null, columns: [['id', null, null]], rights: null, columnRights: null, rules: null };
+  const at = setup({ catalog: { ...CATALOG, pg_view: [view] } }), row = { kind: 'jdbc-object', objectTarget: { object: { name: 'cheap', kind: 'VIEW', schema: 'public' } }, parent: { kind: 'source-folder', label: 'views', objectKind: 'view', parent: at.schema } };
+  await at.treeObjects.goToDdl(row); await at.run('goToDdl', at.twice); await at.run('goToDdl', at.odd); assert.deepEqual(at.said, []); const [cheap, twice, odd] = at.opened, [text, routine, sequence] = [await cheap.read(), await twice.read(), await odd.read()];
+  assert.deepEqual([cheap.key, cheap.object], ['jdbc:p', { schema: 'public', name: 'cheap', kind: 'view' }]); assert.equal(text.text, 'create view cheap(id) as\nSELECT id\nFROM crate;\n\nalter table cheap\n    owner to clerk;\n\n'); assert.equal(text.text.slice(text.at, text.at + 5), 'cheap');
+  assert.deepEqual([text.base.kind, text.base.text === text.text, routine.base.kind, sequence.base], ['view', true, 'function', undefined]); assert.deepEqual([cheap, twice, odd].map(one => one.migration?.id), ['p', 'p', undefined]);
+  await twice.migration.open({ name: 'other', oid: '77' }).catch(() => {}); assert.deepEqual([at.opened.at(-1).key, at.opened.at(-1).object.name], ['jdbc:p:other_77', 'other']);
+  at.item.readOnly = true; await at.treeObjects.goToDdl(row); await at.run('goToDdl', at.twice); for (const one of at.opened.slice(-2)) { assert.equal(one.migration, undefined); assert.equal((await one.read()).base, undefined); }
 });

@@ -8,7 +8,7 @@ const os = require('node:os');
 const { DatabaseSync } = require('node:sqlite');
 const { createSqliteSource, changeSqliteSchema } = require('../src/db/live/sqlite-source');
 const { readSqliteObject, objectMigration, submitSqliteObject } = require('../src/db/sqlite-object-migration');
-const { registerObjectSources } = require('../src/db/object-source-vscode');
+const { definitionHost } = require('./helpers/definition-host');
 const { sqliteObjectSource } = require('../src/db/sqlite-object-editor-vscode');
 
 const initial = `CREATE TABLE item(id integer primary key, title text);
@@ -132,52 +132,7 @@ test('an oversized definition remains readable without becoming a partial migrat
 
 async function host(t) {
   const { sql, file } = await fixture(t);
-  const commands = new Map(), providers = new Map(), models = new Map(), errors = [], state = {};
-  const noop = () => ({ dispose() {} });
-  class Event {
-    listeners = new Set();
-    event = listener => { this.listeners.add(listener); return { dispose: () => this.listeners.delete(listener) }; };
-    fire(value) { for (const listener of this.listeners) listener(value); }
-    dispose() { this.listeners.clear(); }
-  }
-  const changed = new Event(), active = new Event(), closed = new Event();
-  const uri = value => ({ ...value, with: other => uri({ ...value, ...other }),
-    toString: () => `${value.scheme}:${value.path}?${value.query}#${value.fragment}` });
-  const register = (key, provider) => { providers.set(key, provider); return noop(); };
-  const workspace = { isTrusted: true, registerTextDocumentContentProvider: register, registerFileSystemProvider: register,
-    onDidCloseTextDocument: closed.event, onDidChangeTextDocument: changed.event,
-    async openTextDocument(target) {
-      if (models.has(String(target))) return models.get(String(target));
-      const provider = providers.get(target.scheme);
-      let text = provider.readFile ? provider.readFile(target).toString() : provider.provideTextDocumentContent(target);
-      const document = { uri: target, languageId: 'sql', version: 1, isClosed: false, isDirty: false, getText: () => text, positionAt: offset => offset,
-        change(next) { text = next; document.version++; document.isDirty = true; changed.fire({ document }); },
-        async save() { provider.writeFile(target, Buffer.from(text), { overwrite: true }); document.isDirty = false; return true; },
-        close() { document.isClosed = true; models.delete(String(target)); closed.fire(document); }
-      };
-      models.set(String(target), document);
-      return document;
-    } };
-  const window = { onDidChangeActiveTextEditor: active.event, showErrorMessage: message => errors.push(message), showWarningMessage: message => errors.push(message),
-    withProgress: (_, work) => work({}, { onCancellationRequested: noop }),
-    async showTextDocument(document) {
-      window.activeTextEditor = { document, async edit(work) { work({ replace: (_, text) => document.change(text) }); return true; } };
-      active.fire(window.activeTextEditor);
-      return window.activeTextEditor;
-    } };
-  const vscode = { workspace, window, Uri: { from: uri }, EventEmitter: Event, Range: class {}, CancellationError: class extends Error {},
-    FileSystemError: { FileNotFound: () => Error('missing'), NoPermissions: () => Error('denied') }, FileChangeType: { Changed: 1 },
-    FileType: { File: 1 }, ProgressLocation: { Notification: 1 },
-    commands: { registerCommand(id, action) { commands.set(id, action); return noop(); },
-      async executeCommand(id, ...args) {
-        if (id === 'setContext') state.enabled = args[1];
-        else if (id === 'rocketbrain.desktop.objectMigration') return state.review?.(args[0]);
-        else if (id === 'rocketbrain.desktop.question') return state.refresh;
-        else if (id === 'vscode.diff') state.diff = args;
-        else assert.fail(id);
-      } } };
-  const app = registerObjectSources(vscode, { desktop: true, database: { onDidChangeDatabase: noop } });
-  t.after(() => app.dispose());
+  const { vscode: { window }, app, state, errors, providers, run } = definitionHost(t);
   const item = { engine: 'sqlite', revision: 1, route: () => ({ file }) };
   const live = { find: () => item, run: (_, statements, options) => changeSqliteSchema(createSqliteSource({ file, existing: true }), statements, options) };
   async function open(name = 'labels') {
@@ -185,7 +140,7 @@ async function host(t) {
       ...sqliteObjectSource(live, 'p', 1, file, name), alive: () => item.revision === 1, openData: () => 'data' });
     return window.activeTextEditor.document;
   }
-  return { open, state, item, errors, providers, sql, run: verb => commands.get(`rocketbrain.db.${verb}ObjectSource`)() };
+  return { open, state, item, errors, providers, sql, run };
 }
 
 test('Ctrl+S retains a local draft across tab closes, Compare shows its original, Cancel and Roll back leave SQLite unchanged', async t => {

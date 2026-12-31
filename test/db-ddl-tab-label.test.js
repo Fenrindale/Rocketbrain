@@ -46,6 +46,7 @@ test('the tab of a view has no DDL mark', () => {
   const view = { scheme: 'rocketbrain-object-source', path: '/Database/Local/main/views/latest', query: queryPrefix + 'Local', fragment: 'one' };
   assert.equal(titleFor(view), 'latest [Local]');
   assert.equal(titleFor({ ...view, fragment: 'one.plain' }), 'latest');
+  assert.equal(titleFor({ ...view, path: '/Database/Local/main/triggers/guard', fragment: 'one.plain' }), 'guard (DDL)', 'a trigger that is only shown has no source');
 });
 
 test('DDL tab override leaves unrelated virtual documents and invalid labels alone', () => {

@@ -144,6 +144,11 @@ test('managed DataGrip table DDL uses a two-action row below tabs', async () => 
   assert.deepEqual(calls.slice(2), [['submit', sqlite], ['rollback', sqlite], ['compare', sqlite]]);
   workbench.updateContext('rocketbrain.db.objectChanged', false);
   assert.deepEqual(row.children[0].children.map(child => child.disabled), [true, false, true, true, false]);
+  // PostgreSQL has no source of a trigger, a sequence or a type; a trigger that can be changed has one.
+  for (const [scheme, folder, labels] of [['source', 'sequences', ['Refresh']], ['source', 'types', ['Refresh']], ['source', 'triggers', ['Refresh']], ['edit', 'triggers', ['Submit', 'Refresh', 'Roll back', 'Compare', 'Edit Data']], ['edit', 'routines', ['Submit', 'Refresh', 'Roll back', 'Compare', 'Edit Data']]]) {
+    const path = `/Database/Owned Maria/fixture/${folder}/one`; settings.activeEditor = { resource: { ...resource, scheme: `rocketbrain-object-${scheme}`, path, toString: () => `rocketbrain-object-${scheme}:${path}` } };
+    workbench.updateContext('rocketbrain.profileDdlEditor', false); workbench.updateContext('rocketbrain.profileDdlEditor', true); assert.deepEqual(row.children[0].children.map(child => child.getAttribute('aria-label')), labels, path);
+  }
   settings.activeEditor = { resource: { scheme: 'file', path: '/fixture/query.sql', toString: () => 'file:/fixture/query.sql' } };
   workbench.updateContext('rocketbrain.profileDdlEditor', false);
   assert.equal(row.classList.contains('rb-ddl-source-host'), false);

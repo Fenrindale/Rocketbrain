@@ -2077,7 +2077,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   function assertRunnable(document) {
     assertNotEventDraft(document);
-    if (document?.uri?.scheme === 'rocketbrain-object-edit') throw Error('Use Submit to review this SQLite definition before applying it.');
+    if (document?.uri?.scheme === 'rocketbrain-object-edit') throw Error('Use Submit to review this definition before applying it.');
     if (analysisOnlySql(document)) throw Error('Exit the saved virtual schema preview before running SQL from this editor.');
   }
   function selectedSql(editor, { allowProfile = false } = {}) {

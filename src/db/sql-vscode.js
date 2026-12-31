@@ -51,7 +51,9 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     const rule=resolutionScopes.selectScope(folder.uri.fsPath,document.uri.fsPath,rules);
     return rule&&{folder:folder.uri.fsPath,rule};
   }
-  const analysisOnly=document=>Boolean(document&&(document.uri.scheme===overlaySourceScheme||document.uri.scheme==='rocketbrain-object-edit'||
+  // The names in a definition of MySQL or MariaDB are those of a connected source, also while its text is changed.
+  const isForeignDefinition=uri=>uri.scheme==='rocketbrain-object-edit'&&!['mysql','mariadb'].includes(require('./definition-editor-vscode').dialectOf(uri));
+  const analysisOnly=document=>Boolean(document&&(document.uri.scheme===overlaySourceScheme||isForeignDefinition(document.uri)||
     ddlPreviews.get(document.uri.toString())?.type==='overlay'));
   const virtualActive=document=>analysisOnly(document)||ddlPreviews.has(document.uri.toString())||
     vscode.workspace.isTrusted&&Boolean(configuredScope(document));

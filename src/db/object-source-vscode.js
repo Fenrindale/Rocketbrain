@@ -17,7 +17,8 @@ const { isApplicationSchema, limits: viewImpactLimits } = require('./view-impact
 const { registerViewImpact } = require('./view-impact-vscode');
 const { registerCatalogUsages } = require('./catalog-usages-vscode');
 const { sourcesOf } = require('./front-source');
-const { scheme: editScheme, registerSqliteObjectEditors } = require('./sqlite-object-editor-vscode');
+const { scheme: editScheme, dialects: editDialects, registerDefinitionEditors } = require('./definition-editor-vscode');
+const { mysqlBase, mysqlEditing } = require('./definition-editing');
 
 const scheme = 'rocketbrain-object-source';
 
@@ -176,7 +177,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     const previous = documents.get(key);
     if (!previous) return;
     previous.invalidated = true;
-    documents.delete(key);
+    documents.delete(key); editDialects.delete(key);
     if (previous.base) editable.update();
     else changed.fire(previous.uri);
   }
@@ -216,7 +217,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
       while (documents.size >= maxDocuments) forget(leastNeeded());
       retained = { object: { ...value.object }, identity, uri, epoch, presentation, sourceLabel, singleSourceTitle,
         source: value.source, rawSource: value.rawSource, dialect: value.dialect, settings: value.settings, sqlMode, sourceAlive, managedOrigin, sourceId };
-      if (value.base) Object.assign(retained, { base: value.base, saved: value.source, ctime: Date.now(), mtime: Date.now() });
+      if (value.base) { Object.assign(retained, { base: value.base, saved: value.source, ctime: Date.now(), mtime: Date.now() }); editDialects.set(key, value.dialect); }
       documents.set(key, retained);
     } else {
       retained.dialect = value.dialect;
@@ -412,7 +413,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
 
   async function openManagedTableData(uri = vscode.window.activeTextEditor?.document.uri) {
     const current = uri && documents.get(uri.toString());
-    if (current?.base && (!vscode.workspace.isTrusted || !current.sourceAlive())) throw Error('Open the current SQLite definition again.');
+    if (current?.base && (!vscode.workspace.isTrusted || !current.sourceAlive())) throw Error('Open this definition again.');
     if (current?.external) return current.external.openData();
     if (!current?.sourceAlive || !current.managedOrigin || !current.sourceLabel ||
         current.object.kind !== 'table' ||
@@ -452,10 +453,10 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     let single = false;
     try { single = savedSourceCount?.() === 1; } catch { /* Keep the name of the source in the title. */ }
     const value = { object: { ...object, kind, name }, source: text, rawSource: raw, dialect, settings,
-      ...editable && migration && base && dialect === 'sqlite' && alive && { base } };
+      ...editable && migration && base && alive && { base } };
     const document = await retainDocument(value, 'external:' + key, undefined, false, undefined, 'source', undefined, alive, source, single, undefined, sourceId);
     const retained = documents.get(document.uri.toString());
-    if (retained) retained.external = { read, openData, shown, migration };
+    if (retained) Object.assign(retained, { epoch: 'external:' + key, external: { read, openData, shown, migration } });
     return { document, place: document.positionAt(at) };
   }
 
@@ -468,6 +469,13 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     const catalog = await sources.load(sourceId, schema), kept = keptTableDdl(catalog, name);
     return kept && { source: kept.statement, text: kept.text.replace(HEADER, HEADER + LAST_READ), dialect: catalog.dialect, settings: {} };
   }
+  /** What runs statements in a schema of a saved MySQL or MariaDB source, see mysqlSource of tree-objects-vscode.js. Without it, and where nothing may be written, a definition is only shown. */
+  let changesIn;
+  const attachChanges = sourceOf => { changesIn = sourceOf; };
+  function editorOf(sourceId, { schema, kind }) {
+    if (!editable || !changesIn || !['view', 'trigger', 'procedure', 'function'].includes(kind)) return undefined;
+    const source = changesIn(sourceId, schema); return source.isReadOnly ? undefined : source;
+  }
   /**
    * Opens an object of a saved MySQL or MariaDB source, that in front when `options` names none, with the caret on its name. `place` is
    * { kind, name } of a part of a table, whose name gets the caret; one without a name there leaves it at the start. `owner` is the table of a trigger.
@@ -477,18 +485,22 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     checkOpen();
     const { id: sourceId, profile } = sources.record(sourceOf(options)), shown = () => sources.front()?.id === sourceId;
     if (!profile) return open(object, { sourceId });
-    const ask = async () => {
+    // An object that was given another name in its tab is opened again under that name.
+    const editing = editorOf(sourceId, object), { label } = editing?.names ?? {};
+    const ask = async (wanted = object) => {
       try { await sources.connect(sourceId, { front: false }); }
       catch (error) { throw error.code === 'ROCKETBRAIN_CANCELLED' ? Error('Connect ' + profile.name + ' in Database Explorer to read this table.') : error; }
-      try { return (await inspect(async (query, context) => { const loaded = await loadSource(query, context, object); return { ...loaded, text: await renderDefinition(loaded, query) }; }, { sourceId })).value; }
-      catch (error) { throw inWords(error, profile.name, object); }
+      try { return (await inspect(async (query, context) => { const loaded = await loadSource(query, context, wanted), text = await renderDefinition(loaded, query); return { ...loaded, text, ...editing && { base: await mysqlBase(query, loaded, text, label) } }; }, { sourceId })).value; }
+      catch (error) { throw inWords(error, profile.name, wanted); }
     };
     const read = async ({ isRefresh = false } = {}) => {
       const value = !isRefresh && await lastRead(sourceId, object) || await ask();
       const { kind, name } = place ?? object, at = name === undefined ? 0 : placeOf(value.text, kind, mysqlName(name, value.dialect, 'IGNORE_SPACE')) || (place ? 0 : placeOf(value.text, kind, '`' + name.replaceAll('`', '``') + '`'));
-      return { text: value.text, raw: value.source, at, dialect: value.dialect, settings: value.settings };
+      return { text: value.text, raw: value.source, at, dialect: value.dialect, settings: value.settings, base: value.base };
     };
-    return openSourceDefinition({ key: 'mysql:' + sourceId, object, source: profile.name, sourceId, read, alive: () => !disposed, shown,
+    const migration = editing && { ...mysqlEditing({ id: sourceId, source: () => editorOf(sourceId, object) ?? editing, read: name => ask({ ...object, name }), toConsole: text => editing.toConsole(text) }),
+      open: saved => openTableDefinition({ ...object, name: saved.name }, undefined, owner, { sourceId }) };
+    return openSourceDefinition({ key: 'mysql:' + sourceId, object, source: profile.name, sourceId, read, alive: () => !disposed, shown, migration,
       openData: async () => {
         if (['procedure', 'function'].includes(object.kind)) throw Error('A routine has no rows to show.');
         // The tab connects the source, and says what goes wrong.
@@ -682,7 +694,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
       if (document.uri.scheme !== scheme && document.uri.scheme !== editScheme) return;
       const key = document.uri.toString(), retained = documents.get(key);
       if (retained?.base && (retained.busy || editable.dirty(retained))) return;
-      if (retained && !retained.opening && (!retained.document || retained.document === document)) documents.delete(key);
+      if (retained && !retained.opening && (!retained.document || retained.document === document)) { documents.delete(key); editDialects.delete(key); }
     }),
     ...(database.onDidChangeManagedSqlSource ? [database.onDidChangeManagedSqlSource(() => {
       for (const [key, value] of documents) if (value.sourceAlive && !value.sourceAlive()) forget(key);
@@ -712,7 +724,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     command('rocketbrain.db.inspectSequence', describeSequence)
   ];
   const editable = desktop && vscode.workspace.registerFileSystemProvider && vscode.window.onDidChangeActiveTextEditor &&
-    vscode.workspace.onDidChangeTextDocument ? registerSqliteObjectEditors(vscode, documents, command, subscriptions) : undefined;
+    vscode.workspace.onDidChangeTextDocument ? registerDefinitionEditors(vscode, documents, command, subscriptions, forget) : undefined;
   if (captureFileUsages) {
     subscriptions.push(vscode.languages.registerReferenceProvider({ language: 'sql', scheme }, { provideReferences: provideSourceReferences }));
   }
@@ -735,7 +747,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
       return value;
     },
     open,
-    openSourceDefinition, locateSourceDefinition,
+    openSourceDefinition, locateSourceDefinition, attachChanges,
     captureNavigationTarget,
     captureDeclarationReference,
     confirmObjectReference,

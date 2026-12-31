@@ -5,6 +5,7 @@
 
 const { namePlace, treePlace, upwards } = require('./tree-place');
 const { definitionOf, readObjects, scriptObjects } = require('./postgresql-definitions');
+const { readPostgresql } = require('./definition-editing');
 
 const KINDS = { routine: 'routines', routines: 'routines', sequence: 'sequences', sequences: 'sequences', type: 'types', types: 'types', trigger: 'triggers', triggers: 'triggers' };
 const WORDS = { sequences: 'sequence', types: 'type', triggers: 'trigger' }, SINGLE = { routines: 'routine', ...WORDS };
@@ -16,9 +17,10 @@ function isStored(row) {
 }
 
 /**
- * `sourceOf(item)`: a live data source as src/db/tree-objects-vscode.js has it, with `ask(work)`, which gives a question to the server. `targetOf(row)`: the trigger of a row.
+ * `sourceOf(item)`: a live data source as src/db/tree-objects-vscode.js has it, with `ask(work)`, which gives a question to the server. `targetOf(row)`: the trigger of a row. `changesOf`: what a tab needs
+ * whose text can be changed, see postgresqlChanges there.
  */
-function createStoredRows({ live, sourceOf, targetOf, children, objectSources }) {
+function createStoredRows({ live, sourceOf, targetOf, children, objectSources, changesOf = () => ({ options: { editing: false } }) }) {
   function itemOf(row) {
     const item = live()?.ofNode(row); if (!item) throw Error('This data source was removed or changed. Refresh Database Explorer.');
     return item;
@@ -56,14 +58,23 @@ function createStoredRows({ live, sourceOf, targetOf, children, objectSources })
   /** The tab with the definition of one row, and the caret on the name there. */
   async function goTo(row) {
     const source = sourceOf(itemOf(row)), { kind, schema, what } = placeOf(row); if (!what) throw Error('Select one object to go to.');
-    const read = () => source.ask(async query => {
-      const [item] = await found(query, { kind, schema, what }), { text, at } = definitionOf(kind, item, { naming: source.names.naming, heading: true });
-      return { text, at, dialect: 'postgresql' };
-    });
     // Two routines can have one name: the number of each keeps their tabs apart.
     const own = kind === 'routines' ? /^procedure$/iu.test(row.element.type) ? 'procedure' : 'function' : WORDS[kind];
-    return objectSources.openSourceDefinition({ key: `${source.item.engine}:${source.id}${what.specific ? `:${what.specific}` : what.table ? `:${what.table}` : ''}`, object: { schema, name: what.name, kind: own }, source: source.name, read,
-      alive: () => live().find(source.id)?.revision === source.item.revision, openData() { throw Error(`The ${SINGLE[kind]} ${what.name} has no rows.`); } });
+    return objectSources.openSourceDefinition(kind === 'routines' ? routineTab(source, schema, what, own) : tabOf(source, { kind, schema, what, own, read: () => source.ask(async query => {
+      const [item] = await found(query, { kind, schema, what }), { text, at } = definitionOf(kind, item, { naming: source.names.naming, heading: true });
+      return { text, at, dialect: 'postgresql' };
+    }) }));
+  }
+  const tabOf = (source, { kind, schema, what, own, read, migration }) => ({ key: `${source.item.engine}:${source.id}${what.specific ? `:${what.specific}` : what.table ? `:${what.table}` : ''}`, object: { schema, name: what.name, kind: own }, source: source.name, read, migration,
+    alive: () => live().find(source.id)?.revision === source.item.revision, openData() { throw Error(`The ${SINGLE[kind]} ${what.name} has no rows.`); } });
+  /** The tab of a routine. One that was made again there has another number from then on. */
+  function routineTab(source, schema, what, own) {
+    let now = what;
+    const { options, migration } = changesOf(source, 'routines', schema, { moved: ({ name, oid }) => { now = { name, specific: `${name}_${oid}` }; }, open: ({ name, oid }) => objectSources.openSourceDefinition(routineTab(source, schema, { name, specific: `${name}_${oid}` }, own)) });
+    return tabOf(source, { kind: 'routines', schema, what, own, migration, read: async () => {
+      const one = await source.ask(query => readPostgresql(query, 'routines', schema, now, { naming: source.names.naming, ...options })); if (!one) throw gone(now);
+      return { text: one.text, at: one.at, base: one.base, dialect: 'postgresql' };
+    } });
   }
   return { goTo, textOf };
 }

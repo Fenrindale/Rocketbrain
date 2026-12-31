@@ -1,16 +1,19 @@
 'use strict';
 
-// The definitions of what a PostgreSQL schema has beside its tables and views: routines, aggregates, sequences, types and triggers. The server keeps the parts of them and no
+// The definitions of what a PostgreSQL schema has beside its tables: views, routines, aggregates, sequences, types and triggers. The server keeps the parts of them and no
 // statement, so it is written here. The layout is the one that was observed in DataGrip 2026.3; docs/desktop-05690-stored-definitions.md tells what is Rocketbrain's own.
 
 const { HEADER, createTable } = require('./table-ddl');
 const { quoteName } = require('./grid-statements');
 const { quoteText } = require('./engine-values');
+const { objectScript } = require('./sql-object-scope');
 
 const literal = value => quoteText(value, 'postgresql'), P = 'pg_catalog.';
 const nameOf = oid => `${P}pg_get_userbyid(${oid})`, about = (oid, catalog) => `${P}obj_description(${oid}, '${catalog}')`;
 /** A row is one object as JSON: the statements stand for every version of the server, and a column that it does not have is no error. */
 const extensionOf = (oid, catalog) => `(select e.extname from ${P}pg_depend d join ${P}pg_extension e on e.oid = d.refobjid where d.classid = '${P}${catalog}'::regclass and d.objid = ${oid} and d.refclassid = '${P}pg_extension'::regclass and d.deptype = 'e' limit 1)`;
+/** A right that somebody has: its name, the role, or null for everybody, and whether the role may give it to others. */
+const GRANTED = `x.privilege_type, case when x.grantee = 0 then null else ${nameOf('x.grantee')} end, x.is_grantable`;
 const one = fields => `${P}json_build_object(${Object.entries(fields).map(([name, value]) => `'${name}', ${value}`).join(', ')})::text`;
 
 const SQL = {
@@ -53,6 +56,13 @@ where ${where} order by t.typname`,
     call: `(select ${P}json_build_array(pn.nspname, p.proname) from ${P}pg_proc p join ${P}pg_namespace pn on pn.oid = p.pronamespace where p.oid = g.tgfoid)`, comment: about('g.oid', 'pg_trigger') })}
 from ${P}pg_trigger g join ${P}pg_class c on c.oid = g.tgrelid join ${P}pg_namespace n on n.oid = c.relnamespace
 where not g.tgisinternal and ${where} order by c.relname, g.tgname`,
+  views: where => `select ${one({ oid: 'c.oid::text', schema: 'n.nspname', name: 'c.relname', source: `${P}pg_get_viewdef(c.oid, true)`, options: 'c.reloptions', owner: nameOf('c.relowner'), comment: about('c.oid', 'pg_class'),
+    columns: `(select ${P}json_agg(${P}json_build_array(a.attname, ${P}col_description(a.attrelid, a.attnum), ${P}pg_get_expr(d.adbin, d.adrelid)) order by a.attnum) from ${P}pg_attribute a left join ${P}pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped)`,
+    rights: `(select ${P}json_agg(${P}json_build_array(${GRANTED}) order by x.grantee, x.privilege_type) from ${P}aclexplode(c.relacl) x where x.grantee <> c.relowner)`,
+    columnRights: `(select ${P}json_agg(${P}json_build_array(${GRANTED}, a.attname) order by a.attnum, x.grantee, x.privilege_type) from ${P}pg_attribute a cross join lateral ${P}aclexplode(a.attacl) x where a.attrelid = c.oid and a.attnum > 0 and x.grantee <> c.relowner)`,
+    rules: `(select ${P}json_agg(${P}pg_get_ruledef(r.oid, true) order by r.rulename) from ${P}pg_rewrite r where r.ev_class = c.oid and r.rulename <> '_RETURN')` })}
+from ${P}pg_class c join ${P}pg_namespace n on n.oid = c.relnamespace
+where c.relkind = 'v' and ${where} order by c.relname`,
 };
 
 // Writing.
@@ -154,9 +164,24 @@ function trigger(item, names) {
   return `create ${item.isConstraint ? 'constraint ' : ''}trigger ${own}\n${lines.join('\n')};\n` + commentOn('trigger', `${own} on ${table}`, item.comment) + (state ? `\nalter table ${table} ${state} trigger ${own};\n` : '');
 }
 
-const WRITE = { routines: routine, sequences: sequence, types: type, triggers: trigger };
+/**
+ * The query of a view with its clauses at the beginning of their lines. Blanks between the words are all that changes; where that is not sure, as in a text that goes over lines, it stays as the server wrote it.
+ */
+function queryText(source) {
+  const own = source.trimEnd().replace(/;$/u, ''), plain = own.replace(/^ /u, ''); if (!/^ SELECT /u.test(own)) return plain;
+  const text = own.split('\n').map((line, at) => at === 0 ? line.slice(1) : /^ {4}\S/u.test(line) ? `   ${line}` : line.replace(/^ {1,3}(?=(?:FROM|WHERE|GROUP BY|HAVING|WINDOW|ORDER BY|LIMIT|OFFSET|FETCH|FOR|SELECT|UNION|INTERSECT|EXCEPT)\b)/u, '')).join('\n');
+  const written = sql => objectScript(sql, { dialect: 'postgresql' })?.tokens.map(token => sql.slice(token.start, token.end)).join('\n');
+  return written(text) === written(own) && written(own) !== undefined ? text : plain;
+}
+function view(item, names) {
+  const title = names.title(item), columns = item.columns ?? [], options = (item.options ?? []).filter(option => !option.startsWith('check_option=')), check = item.options?.find(option => option.startsWith('check_option='))?.slice(13);
+  return `create view ${title}${columns.length ? `(${columns.map(([name]) => names.label(name)).join(', ')})` : ''}${options.length ? ` with (${options.join(', ')})` : ''} as\n${queryText(item.source)}${check ? `\nwith ${check} check option` : ''};\n` + commentOn('view', title, item.comment) +
+    columns.map(([name, comment, initial]) => commentOn('column', `${title}.${names.label(name)}`, comment) + (initial == null ? '' : `\nalter table ${title}\n${DEFINITION}alter column ${names.label(name)} set default ${initial};\n`)).join('') + (item.owner ? `\nalter table ${title}\n${DEFINITION}owner to ${names.label(item.owner)};\n` : '');
+}
+
+const WRITE = { routines: routine, sequences: sequence, types: type, triggers: trigger, views: view };
 /** An object that has a text of its own on the server gets no heading, as in the original. */
-const isWritten = (kind, item) => kind === 'routines' && item.kind !== 'a' && item.language !== 'internal';
+const isWritten = (kind, item) => kind === 'views' || kind === 'routines' && item.kind !== 'a' && item.language !== 'internal';
 
 /** The text of an object and where its name stands in it: { text, at }. */
 function definitionOf(kind, item, { naming, qualified = false, heading = false, ...options } = {}) {
@@ -172,12 +197,13 @@ const WHERE = {
   // PostgreSQL's driver adds the number of the routine to its name, which tells apart two of one name.
   routines: ({ name, specific }) => { const [, oid] = /_(\d+)$/u.exec(specific ?? '') ?? []; return `p.proname::text = ${literal(name)}${oid ? ` and p.oid = ${oid}` : ''}`; },
   sequences: ({ name }) => `c.relname::text = ${literal(name)}`,
+  views: ({ name }) => `c.relname::text = ${literal(name)}`,
   triggers: ({ name, table }) => `c.relname::text = ${literal(table)}${name === undefined ? '' : ` and g.tgname::text = ${literal(name)}`}`,
   // The multirange type is made with its range type and has no definition of its own.
   types: ({ name }, version) => version >= 140000 ? `(t.typname::text = ${literal(name)} or t.oid = (select r.rngtypid from ${P}pg_range r join ${P}pg_type m on m.oid = r.rngmultitypid join ${P}pg_namespace mn on mn.oid = m.typnamespace where m.typname::text = ${literal(name)} and mn.nspname = n.nspname))` : `t.typname::text = ${literal(name)}`,
 };
 // What the tree lists as types: an extension may bring base types, which only it can make.
-const LISTED = { routines: '', sequences: '', triggers: '', types: " and (t.typtype in ('d', 'e', 'r') or t.typtype = 'c' and tc.relkind = 'c')" };
+const LISTED = { routines: '', sequences: '', triggers: '', views: '', types: " and (t.typtype in ('d', 'e', 'r') or t.typtype = 'c' and tc.relkind = 'c')" };
 
 const versionOf = async query => Number((await query(SQL.version)).rows[0]?.[0]), OLDEST = 100000;
 /** The objects of a kind for which `where(version)` holds. `query(sql)` answers { rows }. */

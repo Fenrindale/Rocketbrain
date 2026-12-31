@@ -7388,7 +7388,7 @@ class RocketbrainWorkbench {
 	/** Query consoles and table data stand below their data source, not in the folder Rocketbrain keeps them in. */
 	private databasePath(resource: URI | undefined): string[] | undefined {
 		// The editor of a definition names its place itself; one without a data source has no place to show.
-		if (resource?.scheme === 'rocketbrain-object-source' || resource?.scheme === 'rocketbrain-object-edit') return resource.query?.startsWith('rbDdlProfile=') && /^\/Database\/[^/]+\/[^/]+\/(?:tables|views|triggers|routines|users)\/[^/]+$/.test(resource.path) ? resource.path.slice(1).split('/') : [];
+		if (resource?.scheme === 'rocketbrain-object-source' || resource?.scheme === 'rocketbrain-object-edit') return resource.query?.startsWith('rbDdlProfile=') && /^\/Database\/[^/]+\/[^/]+\/(?:tables|views|triggers|routines|sequences|types|users)\/[^/]+$/.test(resource.path) ? resource.path.slice(1).split('/') : [];
 		if (resource?.scheme === 'webview-panel') {
 			try {
 				const path = JSON.parse(String(this.context.getContextKeyValue('rocketbrain.navigationPath') ?? '[]'));

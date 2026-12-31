@@ -9,7 +9,7 @@ const { adjacentRoutine, entryAt, ofGroups, structureSteps } = require('./sql-st
 
 const LANGUAGES = ['sql', 'rocketbrain-sqlite', 'duckdb-sql', 'rocketbrain-jdbc'];
 const OWN_DIALECT = { 'rocketbrain-sqlite': 'sqlite', 'duckdb-sql': 'duckdb' };
-const OBJECT_SCHEME = 'rocketbrain-object-source';
+const OBJECT_SCHEME = 'rocketbrain-object-source', { dialectOf: editDialectOf } = require('./definition-editor-vscode');
 // The check boxes of the popup, two in a line, as DataGrip 2026.3 has them. There the first one alone was ticked, and all four rows of View Options in Structure.
 const BOXES = [['ddl', 'DDL statements (Ctrl+D)', 'd'], ['dml', 'DML statements (Ctrl+M)', 'm'], ['select', 'Select statements (Ctrl+S)', 's'], ['other', 'Other (Ctrl+O)', 'o']];
 const GROUPS = BOXES.map(([group]) => group);
@@ -36,7 +36,7 @@ function registerSqlStructure(vscode, getOptions, { dialectOf, globalState, onDi
   let inPopup = stored(POPUP_KEY, group => group === 'ddl'), inWindow = stored(WINDOW_KEY, () => true), provider, disposed = false;
 
   function optionsOf(document) {
-    const known = getOptions?.() ?? undefined, own = document.uri.scheme === 'rocketbrain-object-edit' ? 'sqlite' :
+    const known = getOptions?.() ?? undefined, own = editDialectOf(document.uri) ??
       OWN_DIALECT[document.languageId] ?? dialectOf?.(document) ?? dialects?.dialectIdFor(document.uri);
     // A file without a dialect is generic SQL. The word DELIMITER belongs to the clients of MySQL alone.
     const dialect = own ?? (document.uri.scheme !== 'file' && document.languageId === 'sql' ? known?.dialect ?? 'mysql' : /^[ \t]*delimiter[ \t]+\S/imu.test(document.getText()) ? 'mysql' : 'generic');

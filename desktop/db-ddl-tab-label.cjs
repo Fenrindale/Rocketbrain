@@ -21,8 +21,8 @@ const patchedMethod = [
   // The extension knows the other open objects and the data sources (src/db/object-tab-names.js). Its name comes a moment later.
   '\t\t\t\tconst given = this.customEditorLabelService?.getName(this.resource);',
   '\t\t\t\tif (given) { return given; }',
-  // The definition of a view, a trigger or a routine is its source, so its tab has the name alone.
-  "\t\t\t\tconst title = /\\/(?:views|triggers|routines)\\/[^/]+$/.test(this.resource.path) ? objectName : `${objectName} (DDL)`;",
+  // The definition of a view or a routine is its source, so its tab has the name alone. A trigger with a source is the file of its own editor.
+  "\t\t\t\tconst title = /\\/(?:views|routines)\\/[^/]+$/.test(this.resource.path) ? objectName : `${objectName} (DDL)`;",
   "\t\t\t\treturn this.resource.fragment.endsWith('.plain') ? title : `${title} [${profile}]`;",
   '\t\t\t}',
   '\t\t}',

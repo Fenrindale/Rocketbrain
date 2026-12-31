@@ -9,6 +9,7 @@ const { defaultOf, isReadOnly } = require('./kept-rows');
 const { driverDetail, unread } = require('./engine-tree');
 const { readOutline, readScript, readTable } = require('./sqlite-profile-tree');
 const { sqliteObjectSource } = require('./sqlite-object-editor-vscode');
+const { postgresqlEditing, readPostgresql } = require('./definition-editing');
 const { createTableEditor, sqliteTableModel } = require('./table-editor-vscode');
 const { readPostgresqlTable, readPostgresqlView } = require('./postgresql-table-model');
 const { codeStyleOf, nameTemplates } = require('./sql-code-style');
@@ -313,7 +314,9 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   /** A column of a view has no statement of its own: the view's is shown. */
   const ofView = target => target.kind === 'column' && target.tableKind === 'view' ? { ...target, kind: 'view', name: target.table, table: undefined } : target;
   /** Routines, sequences, types and triggers of PostgreSQL, whose definitions its catalog gives. */
-  const stored = createStoredRows({ live, sourceOf: item => liveSource(item, 'jdbc'), targetOf, children, objectSources });
+  const stored = createStoredRows({ live, sourceOf: item => liveSource(item, 'jdbc'), targetOf, children, objectSources, changesOf: (...values) => postgresqlChanges(...values) });
+  // The tabs of MySQL and MariaDB definitions are opened from more places than this tree.
+  objectSources.attachChanges?.((id, schema) => { const source = inSchema(mysqlSource(id), schema); return Object.create(source, { toConsole: { value: text => newConsole(source, text) } }); });
   /** Statements that make everything a row stands for. `original` keeps the text the server or the file holds. */
   /** A schema or a folder of its objects as the definitions take it. Some folders, such as virtual tables, name what they hold. */
   async function folderOf(row, source) {
@@ -766,6 +769,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     const { kind, schema, name, table, tableKind } = target, place = table && kind !== 'trigger' ? { kind, name } : undefined;
     if (kind === 'view' || kind === 'column' && tableKind === 'view') {
       const view = ofView(target), object = { schema, name: view.name, kind: 'view' };
+      if (isPostgresql(source.item) && view.type !== 'materialized view') return postgresqlView(source, object);
       const read = async () => {
         const text = await source.script(view, { qualified: false, heading: true });
         return { text, at: placeOf(text, 'view', source.names.label(view.name)), dialect: source.names.dialect };
@@ -784,6 +788,20 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     };
     return { key: `${source.item.engine}:${source.id}`, object: { schema, name: own, kind: 'table' }, source: source.name, read,
       alive: () => live().find(source.id)?.revision === source.item.revision, openData: () => live().openTable(source.item, { name: own, schema, kind: 'table' }) };
+  }
+  /** What the tab of a view or routine of PostgreSQL reads and submits. `moved(name, oid)` is told what the tab stands for then, and `open(saved)` opens an object that got another name. */
+  function postgresqlChanges(source, kind, schema, { moved = () => {}, open }) {
+    const { naming, label, prefix } = source.names, options = { naming, label, prefix: prefix({ schema }), editing: !source.isReadOnly };
+    return { options, ...options.editing && { migration: { ...postgresqlEditing({ source, kind, schema, options, moved, toConsole: text => newConsole(source, text) }), open } } };
+  }
+  function postgresqlView(source, object) {
+    const { schema, name } = object, { options, migration } = postgresqlChanges(source, 'views', schema, { open: saved => objectSources.openSourceDefinition(postgresqlView(source, { ...object, name: saved.name })) });
+    const read = async () => {
+      const found = await source.ask(query => readPostgresql(query, 'views', schema, { name }, options)); if (!found) throw Error(`${name} is no longer there. Refresh Database Explorer.`);
+      return { text: found.text, at: found.at, base: found.base, dialect: 'postgresql' };
+    };
+    return { key: `${source.item.engine}:${source.id}`, object, source: source.name, read, migration,
+      alive: () => live().find(source.id)?.revision === source.item.revision, openData: () => live().openTable(source.item, object) };
   }
   /** The same for a SQLite file. Its tab is the one that rocketbrain.sqlite.openSavedDefinition opens. */
   function sqliteDefinition({ id, name: source, item }, { kind, name, table, tableKind }) {

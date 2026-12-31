@@ -35,6 +35,8 @@ test('the address of a definition says what it is of', () => {
   assert.deepEqual(definitionObject(uri('/Database/Books/inventory/tables/stock')), { source: 'Books', schema: 'inventory', name: 'stock', mark: ' (DDL)' });
   assert.deepEqual(definitionObject(uri('/Database/Books/inventory/routines/add_stock', undefined, 'rocketbrain-object-edit')), { source: 'Books', schema: 'inventory', name: 'add_stock', mark: '' });
   assert.equal(definitionObject(uri('/Database/Books/inventory/users/reader')).schema, '');
+  // A trigger has a source where it can be changed.
+  const marks = ['/Database/Books/shop/triggers/guard', '/Database/Books/shop/sequences/ticket', '/Database/Books/shop/types/size'].map(path => definitionObject(uri(path)).mark); assert.deepEqual([...marks, definitionObject(uri('/Database/Books/shop/triggers/guard', undefined, 'rocketbrain-object-edit')).mark], [' (DDL)', ' (DDL)', ' (DDL)', '']);
   for (const other of [uri('/Database/Books/inventory/tables/stock', ''), uri('/Database/Books/stock'), uri('/Database/Books/inventory/tables/stock', undefined, 'file'), undefined]) assert.equal(definitionObject(other), undefined);
 });
 
