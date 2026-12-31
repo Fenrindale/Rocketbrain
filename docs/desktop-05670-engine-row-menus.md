@@ -1,0 +1,49 @@
+# 0.567.0 PostgreSQL·Oracle·SQL Server·H2의 행 메뉴
+
+Database Explorer에서 이 네 엔진의 행을 오른쪽 단추로 누르면 DataGrip 2026.3과 같은 메뉴가 나온다. 지금까지는 어느 엔진이든 SQLite의 메뉴를 썼다. `Alt+Insert`와 `File > New`의 목록도 같다.
+
+## 엔진마다 다른 것
+
+| 엔진 | `New`에 더 있는 것 | 그 밖에 |
+| --- | --- | --- |
+| PostgreSQL | Materialized View, Operator, Sequence, Collation, Schema, Language, Database, Role, User | `Refresh Materialized View`, `Disable triggers/constraints`, `pg_dump`·`pg_restore`, `Introspection Level` |
+| Oracle | Materialized View, Sequence, User | 스키마에는 `Modify Schema…`가 없다 |
+| SQL Server | Sequence, Schema, Database Principal, Database, Server Principal | 뷰의 `New`에 Index가 있다 |
+| H2 | Sequence, Constant, Schema, Role, User | 루틴에는 `Run`이 없다 |
+
+- PostgreSQL과 Oracle의 materialized view는 뷰와 다른 메뉴를 쓴다.
+- 항목이 하나뿐인 묶음에는 그 항목의 `Modify …`가 있고, `Export Data to Files`는 `Export Data to File`이 된다.
+- 루틴, 시퀀스, 타입과 그 묶음에도 메뉴가 생겼다. 전에는 `Quick Documentation` 하나였다.
+
+## 새로 되는 것
+
+- **Refresh Materialized View** (PostgreSQL): 뷰 하나, 묶음 전체, 스키마 전체를 새로 읽는다. 창에서 스키마 이름을 붙일지, `WITH NO DATA`를 붙일지 고르고 문장을 미리 본다.
+- **Rename…** (`Shift+F6`): 표와 열 말고도 아래 것의 이름을 바꾼다. 새 이름을 적는 동안 문장이 보인다.
+
+| | 뷰 | 인덱스 | 트리거 | 키·외래 키·체크 |
+| --- | --- | --- | --- | --- |
+| PostgreSQL | O | O | O | O |
+| H2 | O | O | – | O |
+| Oracle | – | O | O | O |
+| SQL Server | O | O | O | O |
+
+- **Drop…** (`Delete`): 열, 키, 외래 키, 체크와 그 묶음에서도 된다. 스키마는 아직 지우지 않는다.
+- 루틴, 시퀀스, 타입의 행: `Query Console`(`Ctrl+Shift+Q`), `Query File…`, `Copy Reference`(`Ctrl+Alt+Shift+C`), `Refresh`, `Quick Documentation`, `Run SQL Script…`
+
+## 있지만 꺼져 있는 것
+
+메뉴의 자리는 원본과 같고, 아직 만들지 않은 것은 흐리게 보인다.
+
+- `New`의 표·뷰·열 같은 객체와 `Modify …`. 이 창은 MySQL, MariaDB, SQLite의 문장만 쓴다.
+- `Disable triggers/constraints`, `Modify Comment…`, `Modify Grants…`, `pg_dump`·`pg_restore`, `Hide Schemas`
+- PostgreSQL의 `Introspection Level`
+- 루틴의 `Run Procedure…`·`Run Function…`, 루틴·시퀀스·타입의 `Go to DDL`과 `Drop…`. 드라이버가 이름만 알려 준다.
+- 스키마, 표와 뷰, 그 묶음 말고 다른 행의 `SQL Generator…`. 원본은 모든 행에서 켜져 있다.
+
+## 원본과 다르거나 확인하지 못한 것
+
+- PostgreSQL과 H2의 메뉴는 연결된 원본에서 기록했다. Oracle과 SQL Server는 서버가 없어서 원본의 DDL 데이터 소스에서 기록했다. 연결해야 나오는 `Query Console`, `Edit Data`, `Import/Export` 같은 행은 다른 엔진과 같다고 보고 넣었다. 두 엔진의 `Modify Comment…`는 보지 못해서 넣지 않았다.
+- Rename, Drop, Refresh의 문장은 실제 PostgreSQL과 H2에서 확인했다. Oracle과 SQL Server의 Rename은 설명서대로 썼고 서버에서 돌려 보지 못했다.
+- H2의 뷰와 제약 조건은 이름을 바꿔도 그것을 쓰는 다른 뷰의 원문은 바꾸지 않는다. SQL 파일 안의 이름도 바꾸지 않는다.
+- PostgreSQL의 규칙과 기본값, Oracle의 패키지와 동의어, H2의 상수, 서버의 역할과 사용자는 아직 트리에 없다.
+- HSQLDB, Derby, Firebird, ClickHouse, DuckDB, CockroachDB는 전처럼 SQLite의 메뉴를 쓴다. 원본의 메뉴를 보지 못했다.

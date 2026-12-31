@@ -100,7 +100,7 @@ test('central PostgreSQL adapter lists and edits an approved profile without sto
   ] });
   api.supportsPostgreSqlPlans = () => true;
   const connected = explorerSource.getChildren().find(item => item.label === 'Warehouse');
-  await commands.get('rocketbrain.jdbc.newQuery')();
+  await commands.get('rocketbrain.jdbc.newQuery')(connected);
   assert.deepEqual(executed.filter(call => call[0] === 'rocketbrain.db.files.newConsole'), [['rocketbrain.db.files.newConsole', { profileId: urlOnly.id }]]);
   const objects = (await rowsBelow(explorerSource, connected)).filter(row => row.kind === 'jdbc-object');
   assert.equal(objects[0].contextValue, 'rocketbrain.jdbcObjectTable');

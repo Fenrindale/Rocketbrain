@@ -1,14 +1,27 @@
 'use strict';
 
 // What a row of Database Explorer stands for, in the words of its context menu (desktop/workbench/rocketbrainDatabaseTreeMenu.ts):
-// rocketbrain.tree.<mysql|sqlite|jdbc>.<place>, then .other for an object outside the schema the connection works in and .fixed for
-// one that cannot be changed.
+// rocketbrain.tree.<mysql|sqlite|jdbc>.<place>, then the engine where its menus are known (docs/desktop-05670-engine-row-menus.md) with .materialized for
+// a materialized view and its folder and .one for a folder of one object, .other for an object outside the schema the connection works in and .fixed for one that cannot be changed.
 
 const OBJECTS = { table: 'table', 'virtual table': 'table', dictionary: 'table', view: 'view', 'materialized view': 'view', routine: 'routine', procedure: 'routine', function: 'routine' };
 const ELEMENTS = { column: 'column', key: 'key', 'foreign key': 'foreignKey', index: 'index', check: 'check', trigger: 'trigger', projection: 'index' };
 const folderOf = place => ({ index: 'indexes' })[place] ?? `${place}s`;
 const canImport = row => /^(?:h2|hsqldb|derby)-profile$/u.test(row.kind) ||
   row.kind === 'jdbc-profile' && row.contextValue === 'rocketbrain.jdbcProfileActive' && !row.sourceId && row.importAllowed === true;
+
+/** The engines whose own menus were recorded. The rows of the others have those of SQLite. */
+const RECORDED = new Set(['postgresql', 'oracle', 'sqlserver', 'h2']);
+/** DataGrip offers for a folder that holds one object what it offers for that object. The row of a folder tells the number (src/db/source-tree.js). */
+const isOfOne = node => node.kind === 'source-folder' && node.description === '1';
+/** The recorded engine of a row below a JDBC data source. The row of a source with a driver of its own has a `dialect`, the kinds of the others name it. */
+function engineOf(node) {
+  for (const at of upwards(node)) {
+    const engine = at.kind === 'jdbc-profile' ? at.dialect : /^(\w+)-profile$/u.exec(at.kind ?? '')?.[1];
+    if (engine) return RECORDED.has(engine) ? engine : undefined;
+  }
+  return undefined;
+}
 
 /** The rows above this one, the row itself first. */
 function* upwards(node) { for (let at = node; at; at = at.parent) yield at; }
@@ -28,7 +41,7 @@ function familyOf(node) {
  */
 function treePlace(node) {
   const family = familyOf(node);
-  let place, mixed = false;
+  let place, mixed = false, kind;
   switch (node?.kind) {
     case 'schema': case 'catalogSchema': case 'source-schema': place = 'schema'; break;
     case 'activeKind': case 'catalogKind': place = folderOf(OBJECTS[node.objectKind]); break;
@@ -39,19 +52,24 @@ function treePlace(node) {
     case 'source-folder': {
       // A folder of names that begin alike belongs to the folder it stands in.
       const folder = node.prefixFolder ? [...upwards(node.parent)].find(at => !at.prefixFolder) : node;
-      const kind = OBJECTS[folder?.objectKind] ?? ELEMENTS[folder?.elementKind];
-      place = kind ? folderOf(kind) : folder !== node ? treePlace(folder)?.place : undefined;
+      const own = OBJECTS[folder?.objectKind] ?? ELEMENTS[folder?.elementKind];
+      kind = folder?.objectKind;
+      place = own ? folderOf(own) : folder !== node ? treePlace(folder)?.place : undefined;
       // Such a folder right below its schema is never the schema: what is done to it is done to what is in it.
       if (place === 'schema') { place = 'tables'; mixed = true; }
       break;
     }
-    default: if (/-object$/u.test(node?.kind ?? '') && node.objectTarget) place = OBJECTS[String(node.objectTarget.object?.kind ?? '').toLowerCase()] ?? (/VIEW/iu.test(node.objectTarget.object?.kind ?? '') ? 'view' : 'table');
+    default: if (/-object$/u.test(node?.kind ?? '') && node.objectTarget) {
+      kind = node.objectTarget.object?.kind;
+      place = OBJECTS[String(kind ?? '').toLowerCase()] ?? (/VIEW/iu.test(kind ?? '') ? 'view' : 'table');
+    }
   }
   if (!family || !place || place.startsWith('undefined')) return undefined;
   if (family === 'jdbc' && [...upwards(node)].some(row => row.lastKnown)) return undefined;
   // The parts of a table name no schema. The nearest row above them that does is theirs.
   const at = family === 'mysql' ? [...upwards(node)].find(row => row.schemaName !== undefined) : undefined;
-  return { family, place, ...mixed && { mixed },
+  const engine = family === 'jdbc' ? engineOf(node) : undefined;
+  return { family, place, ...mixed && { mixed }, ...(engine && { engine, ...(/^views?$/u.test(place) && /^materialized/iu.test(kind ?? '') && { materialized: true }), ...(isOfOne(node) && { one: true }) }),
     ...(family === 'jdbc' && (node.elementKind === 'projection' || [...upwards(node)].some(row =>
       row.kind === 'duckdb-profile' || /^dictionary$/iu.test(row.objectTarget?.object?.kind))) && { noDocumentation: true }),
     ...(family === 'jdbc' && /^(?:schema|tables?|views|routines|columns|keys|foreignKeys|indexes|checks|triggers)$/u.test(place) &&
@@ -61,7 +79,7 @@ function treePlace(node) {
     fixed: [...upwards(node)].some(row => /ReadOnly$/u.test(row.contextValue ?? '')) };
 }
 
-const placeValue = found => found && `rocketbrain.tree.${found.family}.${found.place}${found.other ? '.other' : ''}${found.fixed ? '.fixed' : ''}${found.noViewDdl ? '.noViewDdl' : ''}${found.importData ? '.importData' : ''}${found.noDocumentation ? '.noDocumentation' : ''}`;
+const placeValue = found => found && `rocketbrain.tree.${found.family}.${found.place}${found.engine ? `.${found.engine}` : ''}${found.materialized ? '.materialized' : ''}${found.one ? '.one' : ''}${found.other ? '.other' : ''}${found.fixed ? '.fixed' : ''}${found.noViewDdl ? '.noViewDdl' : ''}${found.importData ? '.importData' : ''}${found.noDocumentation ? '.noDocumentation' : ''}`;
 
 /**
  * The same for the rows of Server Objects (db/kept-rows.js): 'server-user', and 'server-user.fixed' for a read-only source. They stand in no schema, so treePlace has nothing for
@@ -69,4 +87,18 @@ const placeValue = found => found && `rocketbrain.tree.${found.family}.${found.p
  */
 const serverPlace = node => /^server(?:Folder|Object)$/u.test(node?.kind ?? '') ? node.contextValue.replace('rocketbrain.server.', 'server-') : undefined;
 
-module.exports = { treePlace, placeValue, serverPlace, upwards };
+/**
+ * The routines, sequences and types a driver only names, and their folders, below a recorded engine: 'routine', 'sequences' and so on. They have no place in treePlace either, as
+ * nothing but their names is known. src/db/name-rows-vscode.js has their commands.
+ */
+const NAMES = { procedures: 'routines', functions: 'routines', routines: 'routines', sequences: 'sequences', types: 'types' };
+function namePlace(node) {
+  const engine = familyOf(node) === 'jdbc' ? engineOf(node) : undefined; if (!engine || [...upwards(node)].some(row => row.lastKnown)) return undefined;
+  const place = node.kind === 'source-name' ? node.elementKind : node.kind === 'source-folder' && !node.prefixFolder && !node.objectKind && !node.elementKind && node.parent?.kind === 'source-schema' ? NAMES[node.label?.label ?? node.label] : undefined;
+  return place && { place, engine, ...(node.kind === 'source-name' && place === 'routine' && { type: String(node.element?.type ?? '').toLowerCase() }), ...(isOfOne(node) && { one: true }) };
+}
+
+/** rocketbrain.names.<place>.<engine>, then .function for a routine that is one and .one for a folder of one. */
+const nameValue = found => found && `rocketbrain.names.${found.place}.${found.engine}${found.type === 'function' ? '.function' : ''}${found.one ? '.one' : ''}`;
+
+module.exports = { treePlace, placeValue, serverPlace, namePlace, nameValue, upwards };

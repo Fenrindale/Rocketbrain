@@ -488,7 +488,8 @@ async function activate(context) {
     const usages = require('./db/sql-usages-vscode').registerSqlUsages(vscode, { context, database, live: () => dbConnections.liveConsoles, sources: database.sources }), definitions = require('./db/definition-popup-vscode').registerDefinitionPopup(vscode);
     context.subscriptions.push(usages, definitions, require('./db/sql-quick-definition-vscode').registerSqlQuickDefinition(vscode, { lookUp: usages.underCaret, treeObjects, definitions }),
       require('./db/tree-keys-vscode').registerTreeKeys(vscode, { database, dbConnections, treeObjects, definitions }),
-      ...database.sources ? [require('./db/server-objects-vscode').registerServerObjects(vscode, { database, objectSources, openConsole: treeObjects.openConsole })] : []);
+      ...database.sources ? [require('./db/server-objects-vscode').registerServerObjects(vscode, { database, objectSources, openConsole: treeObjects.openConsole })] : [],
+      require('./db/name-rows-vscode').registerNameRows(vscode, { database, namesOf: row => treeObjects.places.ofId(dbConnections.liveConsoles.ofNode(row)?.id).names }));
   }
   const sqlScripts=require('./db/sql-script-vscode').registerSqlScripts(context,vscode,{database,analysisOnly:sqlAnalysis.analysisOnly});
   activeSqlScripts=sqlScripts;context.subscriptions.push(sqlScripts);

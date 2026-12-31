@@ -48,7 +48,7 @@ test('a new name is a statement of its own, or the object is made again', async 
   const asked = [], again = await write(part('key', 'two'), mysql, 'pair', async (_what, { renamed }) => { asked.push(renamed); return `alter table orders\n    add constraint \`${renamed}\`\n        unique (a, b);\n\n`; });
   assert.equal(again, 'alter table orders\n    drop key two;\n\nalter table orders\n    add constraint pair\n        unique (a, b);');
   assert.equal(asked.length, 1);
-  await assert.rejects(write({ kind: 'view', name: 'v', schema: 'shop' }, namesOf({ family: 'jdbc', dialect: 'postgresql', current: 'shop' }), 'w'), /cannot rename a view/u);
+  await assert.rejects(write({ kind: 'view', name: 'v', schema: 'shop' }, namesOf({ family: 'jdbc', dialect: 'duckdb', current: 'shop' }), 'w'), /cannot rename a view/u);
 });
 
 test('templates leave gaps where the statement is not known yet', () => {

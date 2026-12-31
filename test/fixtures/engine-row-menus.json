@@ -1,0 +1,708 @@
+{
+ "live.pg.schema": {
+  "": "New>; Modify Schema… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Object Actions": "Refresh Materialized View; Disable triggers/constraints; Modify Comment…; Modify Grants…; |; Truncate…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; Add Bookmark [F11]; |; Hide Schemas; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Dump to DDL Data Source; |; Export with 'pg_dump'…; Restore with 'pg_restore'…"
+ },
+ "live.pg.tables": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Object Actions": "Disable triggers/constraints; |; Truncate…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to Files; Import Data from File(s)…"
+ },
+ "live.pg.table": {
+  "": "New>; Modify Table… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; Join Across Data Sources…; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Unique Key; Foreign Key; Index; Check; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Disable triggers/constraints; Modify Comment…; Modify Grants…; |; Truncate…; Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to File; Import Data from File(s)…; Copy Table to… [F5]; Dump to DDL Data Source; |; Export with 'pg_dump'…; Restore with 'pg_restore'…"
+ },
+ "live.pg.columns": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Unique Key; Foreign Key; Index; Check; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]"
+ },
+ "live.pg.column": {
+  "": "New>; Modify Column… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Unique Key; Foreign Key; Index; Check; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; |; {templates}",
+  "Object Actions": "Modify Comment…; Modify Grants…; |; Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "live.pg.keys.one": {
+  "": "New>; Modify Key… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Unique Key; Column; Foreign Key; Index; Check; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Object Actions": "Disable triggers/constraints",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]"
+ },
+ "live.pg.key": {
+  "": "New>; Modify Key… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Unique Key; Column; Foreign Key; Index; Check; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Disable triggers/constraints; Modify Comment…; |; Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "live.pg.foreignKeys.one": {
+  "": "New>; Modify Foreign Key… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Foreign Key; Column; Unique Key; Index; Check; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Object Actions": "Disable triggers/constraints",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]"
+ },
+ "live.pg.foreignKey": {
+  "": "New>; Modify Foreign Key… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Foreign Key; Column; Unique Key; Index; Check; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Disable triggers/constraints; Modify Comment…; |; Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "live.pg.indexes": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Index; Column; Unique Key; Foreign Key; Check; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]"
+ },
+ "live.pg.index": {
+  "": "New>; Modify Index… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Index; Column; Unique Key; Foreign Key; Check; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Comment…; |; Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "live.pg.triggers.one": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Unique Key; Foreign Key; Index; Check; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]",
+  "Object Actions": "Disable triggers/constraints",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]"
+ },
+ "live.pg.trigger": {
+  "": "New>; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Unique Key; Foreign Key; Index; Check; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; |; {templates}",
+  "Object Actions": "Disable triggers/constraints; Modify Comment…; |; Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "live.pg.checks.one": {
+  "": "New>; Modify Check… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Check; Column; Unique Key; Foreign Key; Index; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Object Actions": "Disable triggers/constraints",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]"
+ },
+ "live.pg.check": {
+  "": "New>; Modify Check… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Check; Column; Unique Key; Foreign Key; Index; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Disable triggers/constraints; Modify Comment…; |; Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "live.pg.materializedViews.one": {
+  "": "New>; Modify Materialized View… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Materialized View; Table; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Object Actions": "Refresh Materialized View; Modify Grants…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to File; Import Data from File(s)…"
+ },
+ "live.pg.materializedView": {
+  "": "New>; Modify Materialized View… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; Join Across Data Sources…; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Index; Materialized View; Table; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Refresh Materialized View; Modify Comment…; Modify Grants…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to File; Copy Table to… [F5]; Dump to DDL Data Source; |; Export with 'pg_dump'…; Restore with 'pg_restore'…"
+ },
+ "live.pg.views.one": {
+  "": "New>; Modify View… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; View; Table; Materialized View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Object Actions": "Modify Grants…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to File; Import Data from File(s)…"
+ },
+ "live.pg.view": {
+  "": "New>; Modify View… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; Join Across Data Sources…; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; View; Table; Materialized View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Comment…; Modify Grants…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to File; Copy Table to… [F5]; Dump to DDL Data Source; |; Export with 'pg_dump'…; Restore with 'pg_restore'…"
+ },
+ "live.pg.routines": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…"
+ },
+ "live.pg.routine": {
+  "": "New>; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; Run Procedure…; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Comment…; Modify Grants…",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "live.pg.routine.function": {
+  "": "New>; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; Run Function…; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Comment…; Modify Grants…",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "live.pg.sequences": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Sequence; Table; Materialized View; View; Operator; Collation; Schema; Language; Database; Role; User; |; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…"
+ },
+ "live.pg.sequence": {
+  "": "New>; Modify Sequence… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Sequence; Table; Materialized View; View; Operator; Collation; Schema; Language; Database; Role; User; |; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Comment…; Modify Grants…",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "live.pg.types": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; Introspection Level>; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…"
+ },
+ "live.pg.type": {
+  "": "New>; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Check; Table; Materialized View; View; Operator; Sequence; Collation; Schema; Language; Database; Role; User; |; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Comment…; Modify Grants…",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "ddl.oracle.schema": {
+  "": "New>; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Table; Materialized View; View; Sequence; User; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Add Bookmark [F11]; |; Hide Schemas; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.oracle.tables": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Table; Materialized View; View; Sequence; User; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.oracle.table": {
+  "": "New>; Modify Table… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Column; Unique Key; Foreign Key; Index; Check; Table; Materialized View; View; Sequence; User; |; Virtual Foreign Key; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.oracle.columns": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Column; Unique Key; Foreign Key; Index; Check; Table; Materialized View; View; Sequence; User; |; Virtual Foreign Key; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.oracle.column": {
+  "": "New>; Modify Column… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Column; Unique Key; Foreign Key; Index; Check; Table; Materialized View; View; Sequence; User; |; Virtual Foreign Key; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; |; {templates}",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.oracle.keys.one": {
+  "": "New>; Modify Key… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Unique Key; Column; Foreign Key; Index; Check; Table; Materialized View; View; Sequence; User; |; Virtual Foreign Key; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.oracle.key": {
+  "": "New>; Modify Key… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Unique Key; Column; Foreign Key; Index; Check; Table; Materialized View; View; Sequence; User; |; Virtual Foreign Key; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.oracle.foreignKeys.one": {
+  "": "New>; Modify Foreign Key… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Foreign Key; Column; Unique Key; Index; Check; Table; Materialized View; View; Sequence; User; |; Virtual Foreign Key; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.oracle.foreignKey": {
+  "": "New>; Modify Foreign Key… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Foreign Key; Column; Unique Key; Index; Check; Table; Materialized View; View; Sequence; User; |; Virtual Foreign Key; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.oracle.indexes.one": {
+  "": "New>; Modify Index… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Index; Column; Unique Key; Foreign Key; Check; Table; Materialized View; View; Sequence; User; |; Virtual Foreign Key; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.oracle.index": {
+  "": "New>; Modify Index… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Index; Column; Unique Key; Foreign Key; Check; Table; Materialized View; View; Sequence; User; |; Virtual Foreign Key; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.oracle.triggers.one": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Column; Unique Key; Foreign Key; Index; Check; Table; Materialized View; View; Sequence; User; |; Virtual Foreign Key; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.oracle.trigger": {
+  "": "New>; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Column; Unique Key; Foreign Key; Index; Check; Table; Materialized View; View; Sequence; User; |; Virtual Foreign Key; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.oracle.checks.one": {
+  "": "New>; Modify Check… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Check; Column; Unique Key; Foreign Key; Index; Table; Materialized View; View; Sequence; User; |; Virtual Foreign Key; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.oracle.check": {
+  "": "New>; Modify Check… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Check; Column; Unique Key; Foreign Key; Index; Table; Materialized View; View; Sequence; User; |; Virtual Foreign Key; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.oracle.materializedViews.one": {
+  "": "New>; Modify Materialized View… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Materialized View; Table; View; Sequence; User; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.oracle.materializedView": {
+  "": "New>; Modify Materialized View… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Materialized View; Table; View; Sequence; User; |; Virtual Foreign Key; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.oracle.views.one": {
+  "": "New>; Modify View… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "View; Table; Materialized View; Sequence; User; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.oracle.view": {
+  "": "New>; Modify View… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "View; Table; Materialized View; Sequence; User; |; Virtual Foreign Key; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.oracle.routines": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Table; Materialized View; View; Sequence; User; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.oracle.routine": {
+  "": "New>; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Run Procedure…; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Table; Materialized View; View; Sequence; User; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.oracle.routine.function": {
+  "": "New>; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Run Function…; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Table; Materialized View; View; Sequence; User; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.oracle.sequence": {
+  "": "New>; Modify Sequence… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Sequence; Table; Materialized View; View; User; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.sqlserver.schema": {
+  "": "New>; Modify Schema… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Object Actions": "Modify Grants…",
+  "Tools": "Add Bookmark [F11]; |; Hide Schemas; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.sqlserver.tables": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.sqlserver.table": {
+  "": "New>; Modify Table… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Column; Unique Key; Foreign Key; Index; Check; Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; Virtual Foreign Key; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Grants…",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.sqlserver.columns": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Column; Unique Key; Foreign Key; Index; Check; Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; Virtual Foreign Key; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.sqlserver.column": {
+  "": "New>; Modify Column… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Column; Unique Key; Foreign Key; Index; Check; Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; Virtual Foreign Key; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; |; {templates}",
+  "Object Actions": "Modify Grants…",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.sqlserver.keys.one": {
+  "": "New>; Modify Key… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Unique Key; Column; Foreign Key; Index; Check; Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; Virtual Foreign Key; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.sqlserver.key": {
+  "": "New>; Modify Key… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Unique Key; Column; Foreign Key; Index; Check; Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; Virtual Foreign Key; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.sqlserver.foreignKeys.one": {
+  "": "New>; Modify Foreign Key… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Foreign Key; Column; Unique Key; Index; Check; Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; Virtual Foreign Key; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.sqlserver.foreignKey": {
+  "": "New>; Modify Foreign Key… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Foreign Key; Column; Unique Key; Index; Check; Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; Virtual Foreign Key; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.sqlserver.indexes.one": {
+  "": "New>; Modify Index… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Index; Column; Unique Key; Foreign Key; Check; Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; Virtual Foreign Key; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.sqlserver.index": {
+  "": "New>; Modify Index… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Index; Column; Unique Key; Foreign Key; Check; Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; Virtual Foreign Key; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; |; {templates}",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.sqlserver.triggers.one": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Column; Unique Key; Foreign Key; Index; Check; Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; Virtual Foreign Key; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.sqlserver.trigger": {
+  "": "New>; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Column; Unique Key; Foreign Key; Index; Check; Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; Virtual Foreign Key; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.sqlserver.checks.one": {
+  "": "New>; Modify Check… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Check; Column; Unique Key; Foreign Key; Index; Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; Virtual Foreign Key; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.sqlserver.check": {
+  "": "New>; Modify Check… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Check; Column; Unique Key; Foreign Key; Index; Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; Virtual Foreign Key; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.sqlserver.views.one": {
+  "": "New>; Modify View… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Object Actions>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "View; Table; Sequence; Schema; Database Principal; Database; Server Principal; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Object Actions": "Modify Grants…",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.sqlserver.view": {
+  "": "New>; Modify View… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Index; View; Table; Sequence; Schema; Database Principal; Database; Server Principal; |; Virtual Foreign Key; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Grants…",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.sqlserver.routines": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Scripted Extensions>"
+ },
+ "ddl.sqlserver.routine": {
+  "": "New>; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Run Procedure…; |; SQL Scripts>; Object Actions>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Grants…",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.sqlserver.routine.function": {
+  "": "New>; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; Run Function…; |; SQL Scripts>; Object Actions>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Table; View; Sequence; Schema; Database Principal; Database; Server Principal; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Grants…",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "ddl.sqlserver.sequence": {
+  "": "New>; Modify Sequence… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Sequence; Table; View; Schema; Database Principal; Database; Server Principal; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Grants…",
+  "Tools": "Add Bookmark [F11]; |; Scripted Extensions>; Regenerate DDL files"
+ },
+ "live.h2.schema": {
+  "": "New>; Modify Schema… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Object Actions": "Modify Comment…; |; Truncate…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; Add Bookmark [F11]; |; Hide Schemas; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Dump to DDL Data Source"
+ },
+ "live.h2.tables": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Object Actions": "Truncate…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to Files; Import Data from File(s)…"
+ },
+ "live.h2.table": {
+  "": "New>; Modify Table… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; Join Across Data Sources…; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Unique Key; Foreign Key; Index; Check; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Comment…; |; Truncate…; Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to File; Import Data from File(s)…; Copy Table to… [F5]; Dump to DDL Data Source"
+ },
+ "live.h2.columns": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Unique Key; Foreign Key; Index; Check; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]"
+ },
+ "live.h2.column": {
+  "": "New>; Modify Column… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Unique Key; Foreign Key; Index; Check; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; |; {templates}",
+  "Object Actions": "Modify Comment…; |; Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "live.h2.keys.one": {
+  "": "New>; Modify Key… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Unique Key; Column; Foreign Key; Index; Check; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]"
+ },
+ "live.h2.key": {
+  "": "New>; Modify Key… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Unique Key; Column; Foreign Key; Index; Check; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Comment…; |; Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "live.h2.foreignKeys.one": {
+  "": "New>; Modify Foreign Key… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Foreign Key; Column; Unique Key; Index; Check; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]"
+ },
+ "live.h2.foreignKey": {
+  "": "New>; Modify Foreign Key… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Foreign Key; Column; Unique Key; Index; Check; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Comment…; |; Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "live.h2.indexes": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Index; Column; Unique Key; Foreign Key; Check; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]"
+ },
+ "live.h2.index": {
+  "": "New>; Modify Index… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Index; Column; Unique Key; Foreign Key; Check; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Comment…; |; Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "live.h2.checks.one": {
+  "": "New>; Modify Check… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Check; Column; Unique Key; Foreign Key; Index; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]"
+ },
+ "live.h2.check": {
+  "": "New>; Modify Check… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Check; Column; Unique Key; Foreign Key; Index; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Comment…; |; Drop Primary Key",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "live.h2.views.one": {
+  "": "New>; Modify View… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; View; Table; Sequence; Constant; Schema; Role; User; |; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to File; Import Data from File(s)…"
+ },
+ "live.h2.view": {
+  "": "New>; Modify View… [Ctrl+F6]; Copy/Paste>; Edit Data [F4]; Refresh [Ctrl+F5]; Join Across Data Sources…; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; View; Table; Sequence; Constant; Schema; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Comment…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to File; Copy Table to… [F5]; Dump to DDL Data Source"
+ },
+ "live.h2.routines.one": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…"
+ },
+ "live.h2.routine.function": {
+  "": "New>; Copy/Paste>; Refresh [Ctrl+F5]; |; Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Comment…",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "live.h2.sequences.one": {
+  "": "New>; Modify Sequence… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Sequence; Table; View; Constant; Schema; Role; User; |; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…"
+ },
+ "live.h2.sequence": {
+  "": "New>; Modify Sequence… [Ctrl+F6]; Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Sequence; Table; View; Constant; Schema; Role; User; |; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Comment…",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "live.h2.types.one": {
+  "": "New>; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…"
+ },
+ "live.h2.type": {
+  "": "New>; Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; Set Color>; |; Quick Documentation [Ctrl+Q]; Compare Schema Structure With… [Ctrl+D]; Navigation>; Find Usages [Alt+F7]; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Check; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual View; |; {sources}",
+  "Navigation": "Go to DDL [Ctrl+B]; Related Symbol… [Ctrl+Alt+B]; Jump to Query Console… [Ctrl+Shift+F10]",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; {templates}",
+  "Object Actions": "Modify Comment…",
+  "Tools": "Manage Shown Schemas…; Add Bookmark [F11]; |; Scripted Extensions>",
+  "Import/Export": "Dump to DDL Data Source"
+ },
+ "live.h2.tables.one": {
+  "": "New>; Modify Table… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]; |; Run SQL Script…",
+  "Object Actions": "Truncate…",
+  "Tools": "Manage Shown Schemas…; Full-Text Search… [Ctrl+Alt+Shift+F]; |; Scripted Extensions>",
+  "Import/Export": "Export Data to File; Import Data from File(s)…"
+ },
+ "live.h2.columns.one": {
+  "": "New>; Modify Column… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Column; Unique Key; Foreign Key; Index; Check; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; ~Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]"
+ },
+ "live.h2.indexes.one": {
+  "": "New>; Modify Index… [Ctrl+F6]; ~Copy/Paste>; Refresh [Ctrl+F5]; |; ~Rename… [Shift+F6]; |; Open the List [F4]; ~Quick Documentation [Ctrl+Q]; ~Compare Schema Structure [Ctrl+D]; |; SQL Scripts>; Tools>; Import/Export>; Diagrams>; |; Diagnostics>; |; Drop… [Delete]",
+  "New": "Query Console [Ctrl+Shift+Q]; Query File… [Ctrl+Alt+Shift+Q]; |; Index; Column; Unique Key; Foreign Key; Check; Table; View; Sequence; Constant; Schema; Role; User; |; Virtual Column; Virtual Foreign Key; Virtual View; |; {sources}",
+  "SQL Scripts": "SQL Generator… [Ctrl+Alt+G]; |; Request and Copy Original DDL; Generate DDL to Clipboard [Ctrl+Alt+Shift+G]; Generate DDL to Query Console [Ctrl+Alt+Shift+B]",
+  "Tools": "Manage Shown Schemas…; |; Scripted Extensions>",
+  "Import/Export": "Import Data from File(s)…; Copy Table to… [F5]"
+ }
+}

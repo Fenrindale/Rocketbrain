@@ -90,6 +90,24 @@ const popup = (keys, toolbar = false) => bundled.databaseNewList(rows, condition
 const drawn = list => list.rows.map(row => `${row.separator ? '| ' : ''}${row.disabled ? '~' : ''}${row.label}${row.rows ? '>' : ''}`).join(', ');
 const sources = 'Data Source>, Data Source from Cloud Provider>, Data Source Templates, Workspace Data Source, Data Source from File/Folder, Data Source from URL, DDL Data Source';
 
+test('below PostgreSQL, Oracle, SQL Server and H2 File > New has the rows of New in the menu of the row', () => {
+  const menus = new Map(bundled.databaseTreeMenus([]).map(menu => [menu.place, menu])); let count = 0;
+  const own = place => menus.get(place).items[0].s.filter(row => row !== '-' && row.t !== 'Driver').map(row => row.t);
+  for (const engine of bundled.treeEngines) {
+    for (const place of [...bundled.treePlaces.filter(place => !place.startsWith('routine')), 'materializedViews', 'materializedView']) {
+      const isMaterialized = place.startsWith('materialized'); if (isMaterialized && !menus.has(`database-${engine}-${place}`)) continue;
+      const value = `jdbc.${isMaterialized ? place.replace('materializedV', 'v') : place}.${engine}${isMaterialized ? '.materialized' : ''}`;
+      assert.deepEqual(shown(tree(value)).replaceAll('~', '').split(', '), own(`database-${engine}-${place}`), value); count++;
+      for (const row of rows.filter(row => row !== '-' && /databaseTreePlace/u.test(row.w ?? '') && row.c && holds(row.w, tree(value)))) assert.equal(holds(row.e, tree(value)), false, `${value} ${row.t}`);
+    }
+    for (const place of bundled.namePlaces) { const value = `names-${place}.${engine}`; assert.deepEqual(shown(tree(value)).replaceAll('~', '').split(', '), own(`database-${engine}-${place}`), value); count++;
+      for (const row of rows.filter(row => row !== '-' && /databaseTreePlace/u.test(row.w ?? '') && row.c && holds(row.w, tree(value)))) assert.equal(holds(row.e, tree(value)), false, `${value} ${row.t}`); }
+  }
+  assert.equal(count, 4 * 17 + 4 + 4 * 6);
+  // Neither has a row of Server Objects a schema to make a table in.
+  for (const row of rows.filter(row => row !== '-' && row.t === 'Table' && row.c === 'rocketbrain.db.tree.newTable')) assert.equal(holds(row.e, tree('server-users')), false);
+});
+
 test('Alt+Insert in Database Explorer lists what File > New shows for the chosen row', () => {
   assert.equal(drawn(popup(tree('', 'source'))), `~Project…, | SQL File, | New Scratch File, Query Console, Query File…, | ~Virtual View, | ${sources}, | ~Create a New Folder, Driver`);
   assert.equal(drawn(popup(tree('', 'folder'))), `~Project…, | SQL File, | New Scratch File, | ${sources}, | Create a New Folder, Driver`);

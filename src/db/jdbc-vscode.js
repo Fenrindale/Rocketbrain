@@ -384,13 +384,14 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
           ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
         node.id = 'jdbc-profile:' + profile.id;
         node.kind = 'jdbc-profile';
+        node.dialect = profile.postgresql ? 'postgresql' : dialectOf(profile.urlTemplate);
         node.profileId = profile.id;
         node.importAllowed = profile.postgresqlGridEditing === true;
         node.profileRevision = JSON.stringify([profile.name, profile.user || '',
           profile.postgresql, profile.selectedVersion]);
         node.contextValue = active ? 'rocketbrain.jdbcProfileActive' : 'rocketbrain.jdbcProfile';
         node.iconPath = new vscode.ThemeIcon('database');
-        if (active) { node.description = '1'; node.children = () => connectedRows(node, profile.postgresql ? 'postgresql' : dialectOf(profile.urlTemplate)); }
+        if (active) { node.description = '1'; node.children = () => connectedRows(node, node.dialect); }
         else node.command = { command: 'rocketbrain.jdbc.openProfile', title: 'Connect', arguments: [profile.id] };
         if (!active && kept) node.children = () => kept.children(node, treeRows);
         return node;
@@ -401,13 +402,14 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
            ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
          node.id = 'jdbc-source:' + row.id;
          node.kind = 'jdbc-profile';
+         node.dialect = dialectOf(row.profile.jdbcUrl);
          node.profileId = row.profile.driverId;
          node.sourceId = row.id;
          node.sourceRevision = row.revision;
          node.contextValue = active ? 'rocketbrain.jdbcProfileActive' : 'rocketbrain.jdbcProfile';
          node.iconPath = new vscode.ThemeIcon('database');
          if (row.driverStatus !== 'ready') node.tooltip = 'JDBC driver ' + row.driverStatus;
-         if (active) { node.description = '1'; node.children = () => connectedRows(node, dialectOf(row.profile.jdbcUrl)); }
+         if (active) { node.description = '1'; node.children = () => connectedRows(node, node.dialect); }
           else node.command = { command: 'rocketbrain.jdbc.openSource',
             title: 'Connect', arguments: [{ sourceId: row.id }] };
           if (!active && kept) node.children = () => kept.children(node, treeRows);

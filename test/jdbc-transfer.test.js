@@ -34,7 +34,7 @@ test('Import requires a writable dedicated profile, a current row and a user sch
   for (const engine of ['h2', 'hsqldb', 'derby']) {
     assert.ok(supported({ engine, dialect: engine }));
     const parent = { kind: `${engine}-profile` }, row = { kind: 'source-schema', parent };
-    assert.equal(placeValue(treePlace(row)), 'rocketbrain.tree.jdbc.schema.importData');
+    assert.equal(placeValue(treePlace(row)), `rocketbrain.tree.jdbc.schema${engine === 'h2' ? '.h2' : ''}.importData`);
     assert.equal(treePlace({ ...row, lastKnown: true }), undefined);
   }
   const { item } = fixture();

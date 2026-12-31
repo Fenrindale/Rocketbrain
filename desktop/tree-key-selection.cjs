@@ -73,7 +73,7 @@ function patchTreePlace(source) {
     '\t\tif (!e.elements.length) {',
     '\t\t\treturn;',
     '\t\t}',
-    "\t\tconst place = value.startsWith('rocketbrain.tree.') ? value.slice(17) : value.startsWith('rocketbrain.server.') ? 'server-' + value.slice(19) : '';",
+    "\t\tconst place = value.startsWith('rocketbrain.tree.') ? value.slice(17) : value.startsWith('rocketbrain.server.') ? 'server-' + value.slice(19) : value.startsWith('rocketbrain.names.') ? 'names-' + value.slice(18) : '';",
     "\t\tconst tell = (key: string, to: string | boolean) => void this.commandService.executeCommand('setContext', key, to);",
     "\t\ttell('rocketbrain.databaseTreePlace', place);",
     "\t\ttell('rocketbrain.databaseTreeSeveral', e.elements.length > 1);",

@@ -222,5 +222,5 @@ test('a new name behind a driver: MySQL keeps the table in its schema, and what 
   const crate = { kind: 'table', name: 'crate', schema: 'stock' };
   for (const dialect of ['mysql', 'mariadb']) assert.deepEqual((await renamer(crate, namesOf({ family: 'jdbc', dialect, current: 'shop' })))('box'), ['rename table stock.crate to stock.box;']);
   for (const [kind, words] of [['index', 'an index'], ['foreignKey', 'a foreign key'], ['key', 'a key'], ['view', 'a view']])
-    await assert.rejects(renamer({ kind, name: 'x', table: 'crate' }, named('h2')), { message: `Rocketbrain cannot rename ${words} of this engine.` });
+    await assert.rejects(renamer({ kind, name: 'x', table: 'crate' }, named('derby')), { message: `Rocketbrain cannot rename ${words} of this engine.` });
 });

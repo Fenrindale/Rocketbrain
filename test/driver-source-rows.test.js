@@ -125,7 +125,7 @@ for (const [name, source, at, connect] of [['a driver of the user', 'shop', { ca
     assert.match(schema.lines[0], /Introspected at/);
     assert.equal(await show(await atRow('tables')), undefined);
     const routine = await atRow('routines', 'label_of');
-    assert.equal(app.tree.getTreeItem(routine).contextValue, 'rocketbrain.jdbcDocumentation');
+    assert.equal(app.tree.getTreeItem(routine).contextValue, source === 'reports' ? 'rocketbrain.names.routine.postgresql.function' : 'rocketbrain.jdbcDocumentation');
     assert.deepEqual((await show(routine)).rows.at(-1), ['Routine', 'label_of']);
     const table = await ofTable(), page = await show(table);
     const where = [['Data Source', source], ['Database', at.catalog], ['Schema', at.schema], ['Table', 'crate']];
@@ -319,7 +319,7 @@ for (const [name, source, at, connect] of [['a driver of the user', 'shop', { ca
     await connect(app);
     const table = await app.row(source, at.schema, 'tables', 'crate'), title = await app.row(source, at.schema, 'tables', 'crate', 'columns', 'title'), view = await app.row(source, at.schema, 'views', 'tall');
     // What the menu of a row goes by.
-    assert.deepEqual([table, title, view].map(row => app.tree.getTreeItem(row).contextValue), ['rocketbrain.tree.jdbc.table', 'rocketbrain.tree.jdbc.column', 'rocketbrain.tree.jdbc.view']);
+    assert.deepEqual([table, title, view].map(row => app.tree.getTreeItem(row).contextValue), ['table', 'column', 'view'].map(place => `rocketbrain.tree.jdbc.${place}${source === 'reports' ? '.postgresql' : ''}`));
     await assert.rejects(app.actions.importFiles(table), /writable PostgreSQL/);
     const { node: _node, ...target } = targetOf(title);
     assert.deepEqual([target.schema, target.table, target.name, target.tableKind], [at.schema, 'crate', 'title', 'table']);

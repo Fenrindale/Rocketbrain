@@ -632,8 +632,8 @@ const newBindings = [
   ['ctrl+shift+f5', 'rocketbrain.db.explorer.forceRefresh', treeRow('mysql')],
   ['ctrl+f5', 'rocketbrain.schemaCatalog.refresh', databaseTree + ' && rocketbrain.mysqlConnected && focusedView == rocketbrain.schemaCatalog'],
   ['ctrl+b', 'rocketbrain.schemaCatalog.openFocused', databaseTree + ' && focusedView == rocketbrain.schemaCatalog && rocketbrain.mysqlConnected'],
-  ['delete', 'rocketbrain.db.tree.drop', treeRow('mysql\\.|(?:sqlite|jdbc)\\.(?:tables?|views?|index(?:es)?|triggers?)') + treeFree],
-  ['shift+f6', 'rocketbrain.db.tree.rename', treeRow(`mysql\\.(?:table|view|routine|${treeParts})|sqlite\\.(?:table|column|view|index|trigger)|jdbc\\.(?:table|column)`) + treeFree],
+  ['delete', 'rocketbrain.db.tree.drop', treeRow('mysql\\.|(?:sqlite|jdbc)\\.(?:tables?|views?|index(?:es)?|triggers?)|jdbc\\.(?:columns?|keys?|foreignKeys?|checks?)\\.(?:postgresql|oracle|sqlserver|h2)') + treeFree],
+  ['shift+f6', 'rocketbrain.db.tree.rename', treeRow(`mysql\\.(?:table|view|routine|${treeParts})|sqlite\\.(?:table|column|view|index|trigger)|jdbc\\.(?:table|column)|jdbc\\.(?:key|foreignKey|index|check)\\.(?:postgresql|oracle|sqlserver|h2)|jdbc\\.view\\.(?:postgresql|sqlserver|h2)|jdbc\\.trigger\\.(?:postgresql|oracle|sqlserver)`) + treeFree],
   ['ctrl+f6', 'rocketbrain.db.tree.modify', treeRow(`mysql\\.(?:table|view|${treeParts})|sqlite\\.(?:table|view|column|index)`) + treeFree],
   ['f4', 'rocketbrain.db.tree.editData', treeRow(`\\w+\\.(?:table|view|${treeParts.replace('|trigger', '')})`)],
   ['f4', 'rocketbrain.desktop.tree.open', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && !editorTextFocus'],
@@ -649,6 +649,9 @@ const newBindings = [
   ['ctrl+b', 'rocketbrain.db.server.goToDdl', treeRow('server-user')],
   ['ctrl+alt+shift+c', 'rocketbrain.db.server.copyReference', treeRow('server-(?:user|collation)')],
   ...['ctrl+shift+c', 'ctrl+alt+shift+g'].map(key => [key, 'rocketbrain.db.server.copyDdl', treeRow('server-user')]),
+  // What a driver only names: names-routine, names-sequences and the like (docs/desktop-05670-engine-row-menus.md).
+  ['ctrl+shift+q', 'rocketbrain.db.names.newConsole', treeRow('names-\\w+')],
+  ['ctrl+alt+shift+c', 'rocketbrain.db.names.copyReference', treeRow('names-(?:routine|sequence|type)')],
   ['ctrl+alt+shift+b', 'rocketbrain.db.server.ddlToConsole', treeRow('server-user')],
   // The keys DataGrip answers on a row of Database Explorer (docs/desktop-04920-explorer-row-keys.md). Where a row has nothing for one, the command does nothing.
   ...[['alt+f1', 'selectIn'], ['ctrl+shift+i', 'definition'], ['space', 'definition'], ['ctrl+alt+shift+f7', 'usageSettings'], ['ctrl+alt+shift+t', 'refactorThis'], ['ctrl+enter', 'showSource'],

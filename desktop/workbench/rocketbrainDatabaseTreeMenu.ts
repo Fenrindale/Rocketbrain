@@ -3,23 +3,40 @@ import type { ContextMenuSpec, MainMenuSpecRow } from './rocketbrainTitlebarMenu
 // BEGIN ROCKETBRAIN DATABASE TREE MENU
 // The context menus of the rows below a data source in Database Explorer: schemas, the folders of their objects, tables, views and
 // routines, and the columns, keys, foreign keys, indexes and triggers inside a table. DataGrip 2026.3 builds them from the same
-// parts, so this does too; the parts were recorded from a SQLite file and from MariaDB on 2026-12-16. SQLite's menus also serve
-// the other engines, whose own rows were not recorded. A row without a command is off.
+// parts, so this does too; the parts were recorded from a SQLite file and from MariaDB on 2026-12-16, and from PostgreSQL, Oracle, SQL Server
+// and H2 on 2026-12-31 (treeEngines). SQLite's menus also serve the other engines, whose own rows were not recorded. A row without a command is off.
 //
-// The extension names the place of a row in its viewItem: rocketbrain.tree.<family>.<place>, then .other for an object outside the
-// schema Rocketbrain works in and .fixed for one that cannot be changed (src/db/tree-place.js).
+// The extension names the place of a row in its viewItem: rocketbrain.tree.<family>.<place>, then the engine of a JDBC data source where it is
+// one of treeEngines, .other for an object outside the schema Rocketbrain works in and .fixed for one that cannot be changed (src/db/tree-place.js).
 
 export type TreeFamily = 'mysql' | 'sqlite';
 export const treePlaces = ['schema', 'tables', 'table', 'views', 'view', 'routines', 'routine', 'columns', 'column', 'keys', 'key', 'foreignKeys', 'foreignKey', 'indexes', 'index', 'checks', 'check', 'triggers', 'trigger'] as const;
 export type TreePlace = typeof treePlaces[number];
+/**
+ * The engines that have menus of their own below a JDBC data source (docs/desktop-05670-engine-row-menus.md). PostgreSQL and H2 were recorded over a connection, Oracle and SQL
+ * Server from a DDL data source: what such a source leaves out, as Import/Export, is what SQLite has there. `around`: what New makes in any schema. `schema`: a schema can be modified.
+ * `indexed`: the kind of view New makes an index of. `runs`: a routine can be run.
+ * `within`: the parts whose names count in their table only have no Generate DDL to Query Console.
+ */
+export const treeEngines = ['postgresql', 'oracle', 'sqlserver', 'h2'] as const;
+export type TreeEngine = typeof treeEngines[number];
+const engineRows: Record<TreeEngine, { around: string[]; schema?: true; indexed?: 'view' | 'materialized'; materialized?: true; runs?: true; within?: string }> = {
+	postgresql: { around: ['Table', 'Materialized View', 'View', 'Operator', 'Sequence', 'Collation', 'Schema', 'Language', 'Database', 'Role', 'User'], schema: true, indexed: 'materialized', materialized: true, runs: true, within: 'trigger' },
+	oracle: { around: ['Table', 'Materialized View', 'View', 'Sequence', 'User'], materialized: true, runs: true },
+	sqlserver: { around: ['Table', 'View', 'Sequence', 'Schema', 'Database Principal', 'Database', 'Server Principal'], schema: true, indexed: 'view', runs: true, within: 'index' },
+	h2: { around: ['Table', 'View', 'Sequence', 'Constant', 'Schema', 'Role', 'User'], schema: true, within: 'trigger' }
+};
+/** The rows of what a driver only names: routines, sequences and types (namePlace in src/db/tree-place.js). */
+export const namePlaces = ['routines', 'routine', 'sequences', 'sequence', 'types', 'type'] as const;
+type NamePlace = typeof namePlaces[number];
 
-const folders = new Set<TreePlace>(['tables', 'views', 'routines', 'columns', 'keys', 'foreignKeys', 'indexes', 'checks', 'triggers']);
-const parts = new Set<TreePlace>(['column', 'key', 'foreignKey', 'index', 'check', 'trigger']), partFolders = new Set<TreePlace>(['columns', 'keys', 'foreignKeys', 'indexes', 'checks', 'triggers']);
+const folders = new Set<TreePlace | NamePlace>(['tables', 'views', 'routines', 'sequences', 'types', 'columns', 'keys', 'foreignKeys', 'indexes', 'checks', 'triggers']);
+const parts = new Set<TreePlace | NamePlace>(['column', 'key', 'foreignKey', 'index', 'check', 'trigger']), partFolders = new Set<TreePlace | NamePlace>(['columns', 'keys', 'foreignKeys', 'indexes', 'checks', 'triggers']);
 const row = (t: string, k?: string, c?: string, e?: string): MainMenuSpecRow => ({ t, ...(k ? { k } : {}), ...(c ? { c: c.includes('.') ? c : `rocketbrain.db.tree.${c}` } : {}), ...(e ? { e } : {}) });
 const sub = (t: string, s: MainMenuSpecRow[]): MainMenuSpecRow => ({ t, s });
 // A row that is called otherwise while several rows are chosen.
 const counted = (one: string, several: string, k: string | undefined, c: string): MainMenuSpecRow[] => [[one, ' == false'], [several, '']].map(([t, e]) => ({ t, ...(k ? { k } : {}), c: `rocketbrain.db.tree.${c}`, w: `rocketbrain.databaseTreeSeveral${e}` as const }));
-const free = '!(viewItem =~ /\\.fixed/)', own = '!(viewItem =~ /\\.other/)', told = '!(viewItem =~ /\\.tree\\.jdbc/)';
+const ofOne = 'viewItem =~ /\\.one\\b/' as const, free = '!(viewItem =~ /\\.fixed/)', own = '!(viewItem =~ /\\.other/)', told = '!(viewItem =~ /\\.tree\\.jdbc/)';
 
 // The colors of Set Color on a data source, a folder of them and the rows below a data source.
 const colorRows: MainMenuSpecRow[] = [...['none', 'blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple', 'gray'].map((color): MainMenuSpecRow =>
@@ -37,27 +54,53 @@ function levelRows(isOn: boolean): MainMenuSpecRow[] {
 		...titles.slice(1).map((t, at): MainMenuSpecRow => ({ t, ...c, a: at + 1, on: `${key} =~ /^${at + 1}/` }))];
 }
 
-function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenuSpecRow[]): MainMenuSpecRow[] {
+/** Object Actions of the recorded engines. */
+function engineDone(engine: TreeEngine, place: TreePlace | NamePlace, materialized: boolean, [truncate, key]: MainMenuSpecRow[], comment: MainMenuSpecRow, grants: MainMenuSpecRow): MainMenuSpecRow[] {
+	const granted = /^(?:schema|table|column|views?|routine|sequence|type)$/u.test(place), emptied = ['schema', 'tables', 'table'].includes(place), keyed = place === 'table' || parts.has(place);
+	const groups: MainMenuSpecRow[][] = [];
+	if (engine === 'postgresql') groups.push([
+		...place === 'schema' || materialized ? [row('Refresh Materialized View', undefined, 'refreshView', free)] : [],
+		...emptied || /^(?:key|foreignKey|trigger|check)s?$/u.test(place) ? [row('Disable triggers/constraints')] : [],
+		...!folders.has(place) ? [comment] : [], ...granted ? [grants] : []], [...emptied ? [truncate] : [], ...keyed ? [key] : []]);
+	// The comments of Oracle and SQL Server were not seen: a DDL data source leaves them out, those of PostgreSQL and H2 too.
+	else groups.push([...engine === 'h2' && !folders.has(place) ? [comment] : [], ...granted && engine === 'sqlserver' ? [grants] : []], [...emptied ? [truncate] : [], ...keyed ? [key] : []]);
+	return groups.filter(group => group.length).flatMap((group, index) => index ? ['-' as const, ...group] : group);
+}
+
+/** The same menu for a row the driver only names. The commands of an object do not take it; src/db/name-rows-vscode.js has those that need no more than the name. */
+const namedCommands: Record<string, string> = { newConsole: 'rocketbrain.db.names.newConsole', runScript: 'rocketbrain.db.names.runScript', copyReference: 'rocketbrain.db.names.copyReference', refresh: 'rocketbrain.db.explorer.refresh' };
+const nameRowsOf = (engine: TreeEngine, place: NamePlace, sources: readonly MainMenuSpecRow[]): MainMenuSpecRow[] => {
+	const known = (item: MainMenuSpecRow): MainMenuSpecRow => {
+		if (item === '-') return item; if (item.s) return { ...item, s: item.s.map(known) };
+		const own = /^rocketbrain\.db\.tree\.(.+)$/u.exec(item.c ?? '')?.[1]; if (!own) return item;
+		const { c: _command, e: _condition, ...rest } = item; return namedCommands[own] ? { ...rest, c: namedCommands[own] } : rest;
+	};
+	return rowsOf('sqlite', place, sources, engine).map(known);
+};
+
+function rowsOf(family: TreeFamily, place: TreePlace | NamePlace, sources: readonly MainMenuSpecRow[], engine?: TreeEngine, materialized = false): MainMenuSpecRow[] {
+	const at = engine && engineRows[engine], many = family === 'mysql' || at !== undefined;
 	const mysql = family === 'mysql', folder = folders.has(place), part = parts.has(place), inTable = part || partFolders.has(place) || place === 'table';
 	const data = place === 'table' || place === 'view', object = data || place === 'routine', only = (command: string) => mysql ? command : undefined;
 
 	// New begins with what the row itself holds.
 	const made: Record<string, string | undefined> = { Column: 'newColumn', 'Unique Key': 'newKey', 'Foreign Key': 'newForeignKey', Index: 'newIndex', Check: 'newCheck', Trigger: 'newTrigger', Table: 'newTable', View: 'newView', Schema: only('newSchema') };
-	const inside = mysql ? ['Column', 'Unique Key', 'Foreign Key', 'Index', 'Check', 'Trigger'] : ['Column', 'Index'], around = ['Table', 'View', ...mysql ? ['Sequence', 'Schema', 'User', 'Role'] : []];
-	const first = mysql && /^key/u.test(place) ? 'Unique Key' : mysql && /^foreign/u.test(place) ? 'Foreign Key' : /^index/u.test(place) ? 'Index' : mysql && /^check/u.test(place) ? 'Check' : mysql && /^trigger/u.test(place) ? 'Trigger' : /^view/u.test(place) ? 'View' : undefined;
-	const kinds = [...inTable ? inside : [], ...around], ordered = first ? [first, ...kinds.filter(kind => kind !== first)] : kinds;
+	const inside = many ? ['Column', 'Unique Key', 'Foreign Key', 'Index', 'Check', ...mysql ? ['Trigger'] : []] : ['Column', 'Index'], around = at?.around ?? ['Table', 'View', ...mysql ? ['Sequence', 'Schema', 'User', 'Role'] : []];
+	const first = many && /^key/u.test(place) ? 'Unique Key' : many && /^foreign/u.test(place) ? 'Foreign Key' : /^index/u.test(place) ? 'Index' : many && /^check/u.test(place) ? 'Check' : mysql && /^trigger/u.test(place) ? 'Trigger' : /^view/u.test(place) ? materialized ? 'Materialized View' : 'View' : at && /^sequence/u.test(place) ? 'Sequence' : at && place === 'type' ? 'Check' : undefined;
+	const kinds = [...inTable ? inside : [], ...around], indexed = place === 'view' && at?.indexed === (materialized ? 'materialized' : 'view'), ordered = [...indexed ? ['Index'] : [], ...first ? [first, ...kinds.filter(kind => kind !== first)] : kinds];
 	const create = sub('New', [row('Query Console', 'Ctrl+Shift+Q', 'newConsole'), row('Query File…', 'Ctrl+Alt+Shift+Q', 'rocketbrain.desktop.newQueryFile'), '-',
 		...ordered.map(kind => row(kind, undefined, made[kind], made[kind] && `${free} && ${told}`)), '-',
 		...inTable || place === 'view' ? [row('Virtual Column'), row('Virtual Foreign Key')] : [], row('Virtual View'), '-', ...sources, '-', row('Driver', undefined, 'rocketbrain.desktop.newDriver')]);
 
-	const name = { schema: 'Schema', table: 'Table', view: 'View', views: 'View', column: 'Column', key: 'Key', keys: 'Key', foreignKey: 'Foreign Key', index: 'Index', check: 'Check', checks: 'Check', trigger: 'Trigger', triggers: 'Trigger' }[place as string];
-	const modifies = mysql ? name : data || place === 'column' || place === 'index' ? name : undefined;
+	const kind = materialized ? 'Materialized View' : 'View', name = ({ schema: 'Schema', table: 'Table', view: kind, views: kind, column: 'Column', key: 'Key', keys: 'Key', foreignKey: 'Foreign Key', index: 'Index', check: 'Check', checks: 'Check', ...at ? { foreignKeys: 'Foreign Key', tables: 'Table', columns: 'Column', indexes: 'Index', sequence: 'Sequence', sequences: 'Sequence' } : { trigger: 'Trigger', triggers: 'Trigger' } } as Record<string, string | undefined>)[place];
+	const modifies = at ? place === 'schema' && !at.schema ? undefined : name : mysql ? name : data || place === 'column' || place === 'index' ? name : undefined;
 	// Set Color of a row colors it and the rows below it; Auto gives it the color of the row above it again (docs/desktop-04230-row-colors.md).
 	const colors = sub('Set Color', [{ t: 'Auto (Current)', c: 'rocketbrain.connections.setColor', a: 'auto' }, '-', ...rowColors]);
 
 	// What a driver of another engine cannot tell or do stays off there.
-	const renamed = object || place === 'column' || (mysql ? part : place === 'index' || place === 'trigger') ? 'rename' : undefined;
-	const renames = data && place !== 'view' || place === 'column' || mysql ? free : `${free} && ${told}`;
+	const stays = engine === 'oracle' && place === 'view' || engine === 'h2' && place === 'trigger';
+	const renamed = stays ? undefined : object || place === 'column' || (many ? part : place === 'index' || place === 'trigger') ? 'rename' : undefined;
+	const renames = data && place !== 'view' || place === 'column' || many ? free : `${free} && ${told}`;
 	const definition = /^views?$/u.test(place) ? '!(viewItem =~ /\\.noViewDdl/)' : /^triggers?$/u.test(place) ? told : undefined;
 	const about: MainMenuSpecRow[] = folder
 		? [row('Open the List', 'F4'), row('Quick Documentation', 'Ctrl+Q'), row('Compare Schema Structure', 'Ctrl+D')]
@@ -65,37 +108,37 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 			row('Compare Schema Structure With…', 'Ctrl+D', place === 'schema' ? only('rocketbrain.schema.compareOriginProfile') : undefined, own),
 			sub('Navigation', [row('Go to DDL', 'Ctrl+B', place === 'schema' ? undefined : 'goToDdl', definition), row('Related Symbol…', 'Ctrl+Alt+B'), row('Jump to Query Console…', 'Ctrl+Shift+F10', 'rocketbrain.connections.selectSourceConsole')]),
 			row('Find Usages', 'Alt+F7', object || ['schema', 'column', 'foreignKey', 'index', 'trigger'].includes(place) ? 'findUsages' : undefined)];
-	const levels: MainMenuSpecRow[] = mysql ? [sub('Introspection Level', levelRows(place === 'schema')), '-'] : [];
+	const levels: MainMenuSpecRow[] = mysql ? [sub('Introspection Level', levelRows(place === 'schema')), '-'] : engine === 'postgresql' ? [sub('Introspection Level', [row('Default (Auto select)'), '-', row('Level 1: Names only'), row('Level 2: Skip sources'), row('Level 3: Everything')]), '-'] : [];
 
 	const templates = [row('Select all rows from a table', undefined, 'selectAll'), row('Select first N rows from a table', undefined, 'selectFirst'), row('Insert rows into a table', undefined, 'insertRows'),
 		row('Update values in a table', undefined, 'updateRows'), row('Delete rows from a table', undefined, 'deleteRows'), row('New view definition', undefined, 'viewDefinition')];
-	const original = object || ['tables', 'views', 'routines'].includes(place) || /^trigger/u.test(place) || (mysql ? place === 'schema' : /^index/u.test(place));
+	const original = !at && (object || ['tables', 'views', 'routines'].includes(place) || /^trigger/u.test(place) || (mysql ? place === 'schema' : /^index/u.test(place)));
 	// DataGrip 2026.3 had SQL Generator on for a SQLite schema, its folders of tables, views and virtual tables, a table and a view (2026-12-22).
 	// SQL Generator works on a schema, a folder of tables or views, a table or a view of every engine (docs/desktop-04650-sql-generator-engines.md).
 	const generates = data || ['schema', 'tables', 'views'].includes(place);
 	const scripts = sub('SQL Scripts', [row('SQL Generator…', 'Ctrl+Alt+G', generates ? 'sqlGenerator' : undefined), '-', row('Request and Copy Original DDL', undefined, original ? 'copyOriginalDdl' : undefined, mysql ? undefined : told), row('Generate DDL to Clipboard', 'Ctrl+Alt+Shift+G', /^column/u.test(place) ? undefined : 'copyDdl', definition),
-		.../^column/u.test(place) || !mysql && /^trigger/u.test(place) ? [] : [row('Generate DDL to Query Console', 'Ctrl+Alt+Shift+B', 'ddlToConsole', definition)],
+		.../^column/u.test(place) || !mysql && place.startsWith(at ? at.within ?? '-' : 'trigger') ? [] : [row('Generate DDL to Query Console', 'Ctrl+Alt+Shift+B', 'ddlToConsole', definition)],
 		...partFolders.has(place) ? [] : ['-' as const, ...place === 'schema' || folder ? [row('Run SQL Script…', undefined, 'runScript')] : place === 'routine' ? templates.map(item => row((item as { t: string }).t)) : templates]]);
 
 	const truncate = row('Truncate…', undefined, 'truncate', free), grants = row('Modify Grants…'), comment = row('Modify Comment…'), key = row('Drop Primary Key', undefined, 'dropPrimaryKey', free);
 	const done: MainMenuSpecRow[] = mysql ? { schema: [grants, '-', truncate], tables: [truncate], table: [comment, grants, '-', truncate, key], views: [grants], view: [grants], routines: [grants], routine: [comment, grants],
-		column: [comment, grants, '-', key], key: [key], foreignKey: [key], index: [comment, '-', key], check: [key], trigger: [key] }[place as string] as MainMenuSpecRow[] ?? [] : ['schema', 'tables', 'table'].includes(place) ? [truncate] : [];
+		column: [comment, grants, '-', key], key: [key], foreignKey: [key], index: [comment, '-', key], check: [key], trigger: [key] }[place as string] as MainMenuSpecRow[] ?? [] : at ? engineDone(engine!, place, materialized, [truncate, key], comment, grants) : ['schema', 'tables', 'table'].includes(place) ? [truncate] : [];
 	const tools = sub('Tools', [row('Manage Shown Schemas…', undefined, only('selectSchema')), ...['schema', 'tables', 'views', 'table', 'view'].includes(place) ? [row('Full-Text Search…', 'Ctrl+Alt+Shift+F', 'rocketbrain.db.searchRows')] : [],
 		...folder ? [] : [row('Add Bookmark', 'F11', 'rocketbrain.db.tree.key.bookmark')], '-', ...place === 'schema' ? [row('Hide Schemas'), '-' as const] : [],
 		sub('Scripted Extensions', [row('Generate POJOs.groovy', undefined, data ? only('generatePojos') : undefined, own), '-', row('Go To Scripts Directory')])]);
 
 	const load = row('Import Data from File(s)…', undefined, 'importFiles', `${free} && (${told} || viewItem =~ /\\.importData/)`), copy = data ? counted('Copy Table to…', 'Copy Tables to…', 'F5', 'copyTable') : [row('Copy Table to…', 'F5', 'copyTable')], dump = row('Dump to DDL Data Source', undefined, 'dumpDdl');
-	const save = row("Export with 'mariadb-dump'…"), one = counted('Export Data to File', 'Export Data to Files', undefined, 'exportData'), many = row('Export Data to Files', undefined, 'exportData');
-	const moved: MainMenuSpecRow[] = place === 'schema' ? [load, dump, ...mysql ? ['-' as const, save, row("Restore with 'mysql'…")] : []] : place === 'tables' || place === 'views' && !mysql ? [many, load] : place === 'views' ? [row('Export Data to File', undefined, 'exportData'), load] : place === 'routines' ? [load]
-		: data ? [...one, ...place === 'table' ? [load] : [], ...copy, dump, ...mysql ? ['-' as const, save] : []] : partFolders.has(place) ? [load, ...copy] : [dump];
+	const save = row("Export with 'mariadb-dump'…"), pg: MainMenuSpecRow[] = engine === 'postgresql' ? ['-', row("Export with 'pg_dump'…"), row("Restore with 'pg_restore'…")] : [], one = counted('Export Data to File', 'Export Data to Files', undefined, 'exportData'), several: MainMenuSpecRow[] = at ? [{ t: 'Export Data to File', c: 'rocketbrain.db.tree.exportData', w: ofOne }, { t: 'Export Data to Files', c: 'rocketbrain.db.tree.exportData', w: `!(${ofOne})` as const }] : [row('Export Data to Files', undefined, 'exportData')];
+	const moved: MainMenuSpecRow[] = place === 'schema' ? [load, dump, ...mysql ? ['-' as const, save, row("Restore with 'mysql'…")] : pg] : place === 'tables' || place === 'views' && !mysql ? [...several, load] : place === 'views' ? [row('Export Data to File', undefined, 'exportData'), load] : ['routines', 'sequences', 'types'].includes(place) ? [load]
+		: data ? [...one, ...place === 'table' ? [load] : [], ...copy, dump, ...mysql ? ['-' as const, save] : pg] : partFolders.has(place) ? [load, ...copy] : [dump];
 	// A diagram is drawn for the data sources of every engine (docs/desktop-03450-show-diagram-every-source.md).
 	const diagram = place === 'schema' || inTable && !part && !folder || place === 'view' ? (id: string) => id : () => undefined;
-	const drops = mysql || /^(?:table|view|trigger)s?$|^index/u.test(place);
+	const drops = mysql || at && place !== 'schema' || /^(?:table|view|trigger)s?$|^index/u.test(place);
 
-	return [create, ...modifies ? [row(`Modify ${modifies}…`, 'Ctrl+F6', data || part ? 'modify' : undefined, `${free} && ${told}`)] : [],
+	return [create, ...modifies ? at && folder ? [{ t: `Modify ${modifies}…`, k: 'Ctrl+F6', w: ofOne }] : [row(`Modify ${modifies}…`, 'Ctrl+F6', data || part ? 'modify' : undefined, `${free} && ${told}`)] : [],
 		...folder ? [{ t: 'Copy/Paste', s: [], u: 1 } as MainMenuSpecRow] : [sub('Copy/Paste', [row('Copy Reference', 'Ctrl+Alt+Shift+C', 'copyReference')])],
 		...data || part && place !== 'trigger' ? [row('Edit Data', 'F4', 'editData')] : [], row('Refresh', 'Ctrl+F5', 'refresh'), ...data ? [row('Join Across Data Sources…')] : [], '-',
-		row('Rename…', 'Shift+F6', renamed, renames), ...folder ? [] : [colors], '-', ...about, '-', ...levels, ...place === 'routine' ? [row('Run Procedure…', undefined, 'runRoutine', own), '-' as const] : [],
+		row('Rename…', 'Shift+F6', renamed, renames), ...folder ? [] : [colors], '-', ...about, '-', ...levels, ...place !== 'routine' ? [] : at ? !at.runs ? [] : [{ t: 'Run Procedure…', w: '!(viewItem =~ /\\.function/)' as const }, { t: 'Run Function…', w: 'viewItem =~ /\\.function/' as const }, '-' as const] : [row('Run Procedure…', undefined, 'runRoutine', own), '-' as const],
 		scripts, ...done.length ? [sub('Object Actions', done)] : [], tools, sub('Import/Export', moved), sub('Diagrams', [row('Show Diagram…', 'Ctrl+Alt+Shift+U', diagram('diagram')), row('Show Diagram Popup…', 'Ctrl+Alt+U', diagram('diagramPopup'))]), '-',
 		sub('Diagnostics', [row('Dump Metadata Model'), row('Generate Introspector Diagnostic Files', undefined, only('diagnosticFiles'), own), '-', row('Clear Stored Sources')]), '-', row('Drop…', 'Delete', drops ? 'drop' : undefined, free)];
 }
@@ -138,13 +181,21 @@ const ddlSourceRows = (sources: readonly MainMenuSpecRow[]): MainMenuSpecRow[] =
 	{ t: 'Remove Data Source…', k: 'Delete', c: 'rocketbrain.db.ddl.remove' }];
 const ddlObjectRows: MainMenuSpecRow[] = [{ t: 'Refresh', k: 'Ctrl+F5', c: 'rocketbrain.db.explorer.refresh' }, '-', sub('Navigation', [{ t: 'Go to DDL', k: 'Ctrl+B', c: 'rocketbrain.db.ddl.open' }])];
 // One condition for all rows below a data source: with each further one the list of alternatives that Code OSS writes out is twice as long.
-const belowSource = 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.(?:tree|server)\\./';
+const belowSource = 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.(?:tree|server|names)\\./';
 export function databaseTreeMenus(sources: readonly MainMenuSpecRow[]): ContextMenuSpec[] {
+	const engines = treeEngines.join('|');
 	return [...(['mysql', 'sqlite'] as const).flatMap(family => treePlaces.filter(place => family === 'mysql' || !/^routine/u.test(place)).map((place): ContextMenuSpec => ({
 		place: `database-${family}-${place}`, menu: 'tree', samples: [], whole: belowSource,
-		scope: `view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.tree\\.${family === 'mysql' ? 'mysql' : '(?:sqlite|jdbc)'}\\.${place}\\b/`,
+		scope: `view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.tree\\.${family === 'mysql' ? `mysql\\.${place}\\b` : `(?:sqlite|jdbc)\\.${place}\\b(?!\\.(?:${engines})\\b)`}/`,
 		items: rowsOf(family, place, sources)
-	}))), ...serverPlaces.map((place): ContextMenuSpec => ({ place: `database-server-${place}`, menu: 'tree', samples: [], whole: belowSource, scope: `view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.server\\.${place}\\b/`, items: serverRowsOf(place, sources) })),
+	}))), ...treeEngines.flatMap(engine => [
+		...treePlaces.filter(place => !/^routine/u.test(place)).flatMap((place): ContextMenuSpec[] => (/^view/u.test(place) && engineRows[engine].materialized ? [false, true] : [false]).map((materialized): ContextMenuSpec => ({
+			place: `database-${engine}-${materialized ? place.replace('view', 'materializedView') : place}`, menu: 'tree', samples: [], whole: belowSource,
+			scope: `view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.tree\\.jdbc\\.${place}\\.${engine}\\b${materialized ? '\\.materialized' : engineRows[engine].materialized && /^view/u.test(place) ? '(?!\\.materialized)' : ''}/`,
+			items: rowsOf('sqlite', place, sources, engine, materialized)
+		}))),
+		...namePlaces.map((place): ContextMenuSpec => ({ place: `database-${engine}-${place}`, menu: 'tree', samples: [], whole: belowSource,
+			scope: `view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.names\\.${place}\\.${engine}\\b/`, items: nameRowsOf(engine, place, sources) }))]), ...serverPlaces.map((place): ContextMenuSpec => ({ place: `database-server-${place}`, menu: 'tree', samples: [], whole: belowSource, scope: `view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.server\\.${place}\\b/`, items: serverRowsOf(place, sources) })),
 		{ place: 'database-folder', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.dataSourceFolder$/', items: folderRows(sources) },
 		{ place: 'database-ddl-source', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem == rocketbrain.ddlSource', items: ddlSourceRows(sources) },
 		{ place: 'database-jdbcDocumentation', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem == rocketbrain.jdbcDocumentation',
@@ -164,6 +215,7 @@ const newIcons: Record<string, string> = {
 	'Project…': 'project', 'SQL File': 'database/blue', 'New Scratch File': 'note', 'Query Console': 'terminal', 'Query File…': 'file-code',
 	Column: 'symbol-field', 'Unique Key': 'key', 'Foreign Key': 'references', Index: 'list-ordered', Check: 'check', Trigger: 'zap', Table: 'table', View: 'eye',
 	Sequence: 'symbol-number', Schema: 'symbol-namespace', User: 'person', Role: 'organization', 'Virtual Column': 'symbol-field', 'Virtual Foreign Key': 'references',
+	'Materialized View': 'eye', Operator: 'symbol-operator', Collation: 'case-sensitive', Language: 'code', Database: 'database', 'Database Principal': 'person', 'Server Principal': 'person', Constant: 'symbol-constant',
 	'Virtual View': 'eye', 'Data Source from Cloud Provider': 'cloud', 'Data Source Templates': 'library', 'Data Source from File/Folder': 'folder',
 	'Data Source from URL': 'link', 'DDL Data Source': 'file-code', Folder: 'folder', Driver: 'plug'
 };

@@ -147,6 +147,9 @@ function dropSql(target, names, { qualify = 'auto', ifExists = false, cascade = 
   }
 }
 
+/** The statement that reads a materialized view of PostgreSQL again. `noData` leaves it empty. */
+const refreshSql = (target, names, { qualify = 'auto', noData = false } = {}) => `refresh materialized view ${names.prefix(target, qualify)}${names.label(target.name)}${noData ? ' with no data' : ''};`;
+
 // SQLite and Firebird have no TRUNCATE.
 const NO_TRUNCATE = new Set(['sqlite', 'firebird']);
 const truncateSql = (target, names, { useDelete = false } = {}) => {
@@ -204,6 +207,20 @@ async function withConstraints(targets, { names, lend }) {
 
 const statements = list => list.map(sql => sql.trim()).join('\n\n');
 
+const text = value => `'${value.replaceAll("'", "''")}'`, spRename = (path, name, kind) => `exec sp_rename ${text(path)}, ${text(name)}${kind ? `, '${kind}'` : ''};`;
+/**
+ * How the engines rename what is no table and no column: { view, index, trigger, constraint }, each of (own, name, plain, { table, from }). `own` is the object as a
+ * statement names it, `table` its table and `from` its name without its schema. PostgreSQL and H2 took these, those of Oracle and SQL Server are from the manuals.
+ */
+const constraint = (_own, name, _plain, { table, from }) => alter(table, `rename constraint ${from} to ${name}`), renameOf = word => (own, name) => `alter ${word} ${own} rename to ${name};`;
+const RENAME_MORE = {
+  // DataGrip writes the views of PostgreSQL as tables here.
+  postgresql: { view: (own, name) => alter(own, `rename to ${name}`), index: renameOf('index'), trigger: (_own, name, _plain, { table, from }) => `alter trigger ${from} on ${table} rename to ${name};`, constraint },
+  h2: { view: renameOf('view'), index: renameOf('index'), constraint },
+  oracle: { index: renameOf('index'), trigger: renameOf('trigger'), constraint },
+  sqlserver: { view: (own, _name, plain) => spRename(own, plain), index: (_own, _name, plain, { table, from }) => spRename(`${table}.${from}`, plain, 'INDEX'), trigger: (own, _name, plain) => spRename(own, plain), constraint: (own, _name, plain) => spRename(own, plain) }
+};
+
 // The engines do not share these statements.
 const RENAME = {
   table: {
@@ -236,7 +253,14 @@ async function renamer(target, names, script) {
     const table = before + label(tableOf(target)), to = RENAME.column[dialect] ?? ((own, from, name) => alter(own, `rename column ${from} to ${name}`));
     return name => [to(table, label(target.name), label(name), name)];
   }
-  if (names.family === 'jdbc') throw Error(`Rocketbrain cannot rename ${said(target)} of this engine.`);
+  if (names.family === 'jdbc') {
+    const isConstraint = ['key', 'foreignKey', 'check'].includes(target.kind), to = RENAME_MORE[engineOf(names)]?.[isConstraint ? 'constraint' : target.kind];
+    if (!to) throw Error(`Rocketbrain cannot rename ${said(target)} of this engine.`);
+    if (!target.name) throw Error(`The name of this ${target.primary ? 'primary key' : said(target).replace(/^an? /u, '')} is not known, so it cannot be renamed.`);
+    const from = label(target.name), more = { from, table: target.table && before + label(tableOf(target)) };
+    if (!more.table && (isConstraint || ['index', 'trigger'].includes(target.kind))) tableOf(target);
+    return name => [to(before + from, label(name), name, more)];
+  }
   const made = (await script(target, { renamed: PLACEHOLDER, qualified: before !== '' })).trim(), held = label(PLACEHOLDER);
   if (!made.includes(held)) throw Error(`${target.name} cannot be renamed.`);
   return name => [dropSql(target, names), made.replaceAll(held, () => label(name))];
@@ -257,4 +281,4 @@ function template(kind, target, names, columns = []) {
   }
 }
 
-module.exports = { targetOf, targetsOf, tablesOf, outermost, dependentsFirst, namesOf, dropSql, truncateSql, truncateAll, choicesFor, withConstraints, renamer, template, statements, isFolder };
+module.exports = { targetOf, targetsOf, tablesOf, outermost, dependentsFirst, namesOf, dropSql, refreshSql, truncateSql, truncateAll, choicesFor, withConstraints, renamer, template, statements, isFolder };

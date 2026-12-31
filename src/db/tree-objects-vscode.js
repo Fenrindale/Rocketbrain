@@ -2,7 +2,7 @@
 
 const { isSourceRow } = require('./row-source');
 const { treePlace, upwards } = require('./tree-place');
-const { targetOf, targetsOf, tablesOf, outermost, dependentsFirst, namesOf, dropSql, truncateSql, truncateAll, choicesFor, withConstraints, renamer, template, statements, isFolder } = require('./tree-objects');
+const { targetOf, targetsOf, tablesOf, outermost, dependentsFirst, namesOf, dropSql, refreshSql, truncateSql, truncateAll, choicesFor, withConstraints, renamer, template, statements, isFolder } = require('./tree-objects');
 const { sourcesOf } = require('./front-source');
 const { defaultOf, isReadOnly } = require('./kept-rows');
 const { driverDetail, unread } = require('./engine-tree');
@@ -471,6 +471,18 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (!key || row.table && !row.table.indexes?.some(index => index.primaryKey)) throw Error('This table has no primary key.');
     return confirmDrop(source, [{ kind: 'key', primary: true, name: key.name ?? undefined, schema: target.schema, table: target.table ?? target.name }]);
   }
+  /** Refresh Materialized View… of PostgreSQL (docs/desktop-05670-engine-row-menus.md): the view, or all of them in the folder or the schema. */
+  async function refreshView(item, items) {
+    const chosen = outermost(several(item, items)), source = sameSource(chosen);
+    assertWritable(chosen, source);
+    if (source.names.dialect !== 'postgresql') throw Error('Rocketbrain refreshes the materialized views of PostgreSQL.');
+    // The views of a schema stand in folders below it, or right below it where View Options has no folders.
+    const viewsOf = async row => treePlace(row).place !== 'schema' ? targetsOf(row, children) : (await Promise.all((await children(row)).filter(below => ['views', 'view'].includes(treePlace(below)?.place)).map(below => targetsOf(below, children)))).flat();
+    const targets = (await Promise.all(chosen.map(viewsOf))).flat().filter(target => target.type === 'materialized view');
+    if (!targets.length) throw Error('There is no materialized view here.');
+    tellCut(chosen);
+    return confirm(source, { title: 'Refresh Materialized View…', qualify: true, boxes: ['Add WITH NO DATA clause'], reformat: true }, (qualify, noData) => targets.map(target => refreshSql(target, source.names, { qualify, noData })));
+  }
   async function truncate(item, items) {
     const chosen = outermost(several(item, items)), source = sameSource(chosen);
     assertWritable(chosen, source);
@@ -642,7 +654,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     const row = selected(item), source = sourceOf(row), target = targetOf(row);
     if (!target || target.kind === 'schema') throw Error('Select an object to rename.');
     assertWritable([row], source);
-    return renameTarget(source, target, row);
+    // A driver tells of a unique key by its index: what is renamed is the constraint behind it.
+    return renameTarget(source, source.family === 'jdbc' ? (await withConstraints([target], source))[0] : target, row);
   }
   /** Rename… (Shift+F6) of a table, view or column a SQL editor names: the Rename window of DataGrip 2026.3 for that object of the
    * editor's data source (docs/desktop-04760-console-rename.md). uri: the editor, whose own SQLite data source is asked first. */
@@ -883,7 +896,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       return { error: `Only one MySQL or MariaDB data source can be connected at a time, so the rows of ${sources.record(ids[0]).profile?.name} cannot be copied to ${sources.record(ids[1]).profile?.name}.` };
     return transfer.answer(request);
   }
-  const actions = { ...passed, ...adds, sqlGenerator, dumpDdl: item => execute('rocketbrain.db.ddl.dump', ...(item ? [item] : [])), findUsages: item => execute('rocketbrain.sql.findUsages', usable(item)), showUsages: item => execute('rocketbrain.sql.showUsages', usable(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: answerTransfer, exportData, copyTable, importFiles, dropInto, importIntoEditor, runScript, refresh, editData, goToDdl, copyNames, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+  const actions = { ...passed, ...adds, sqlGenerator, refreshView, dumpDdl: item => execute('rocketbrain.db.ddl.dump', ...(item ? [item] : [])), findUsages: item => execute('rocketbrain.sql.findUsages', usable(item)), showUsages: item => execute('rocketbrain.sql.showUsages', usable(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: answerTransfer, exportData, copyTable, importFiles, dropInto, importIntoEditor, runScript, refresh, editData, goToDdl, copyNames, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
     viewDefinition: item => write('viewDefinition', item),
     copyDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items))), copyOriginalDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items, { original: true }))),
