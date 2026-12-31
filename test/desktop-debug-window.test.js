@@ -183,16 +183,18 @@ test('the order that was kept with the window becomes the setting', browser, () 
 
 test('a class level watch stands first below every object of the class, and is edited and removed there', browser, () => withWindows({ height: 800 }, async ({ page, texts, settle }) => {
   const rows = () => texts('.rb-dbg-variables .rb-dbg-row'), kept = () => page.evaluate(() => settings['rocketbrain.java.debugger.typeRenderers'].map(({ type, children, appendDefault }) => [type, children.map(row => row.expression), appendDefault])), key = 'rocketbrain.java.debugger.typeRenderers';
+  // The rows are read again after the setting has changed. A row that keeps its old value fails here all the same.
+  const second = async wanted => { for (const end = Date.now() + 5000; (await rows())[1] !== wanted && Date.now() < end;) await page.waitForTimeout(20); };
   await page.evaluate(() => { Object.assign(stopped[0].frames[0].values, { '((demo.Counter)this).label.length()': ['3', 'int'], '((demo.Counter)this).label.isEmpty()': ['false', 'boolean'] }); window.program = maker.start('Counter'); program.stop(stopped); }); await settle();
   await page.click('.rb-dbg-variables .rb-dbg-row:has-text("this = ")', { button: 'right' }); await page.click('.rb-tool-window-context-menu >> text=New Class Level Watch…'); await settle();
   // The field is the first row below the object, which opens for it.
   assert.deepEqual((await rows()).slice(0, 4), ['this = {Counter@74} ', '', 'label = "one"', 'values = {ArrayList@75} size = 1']); assert.equal(await page.evaluate(() => document.activeElement?.closest('.rb-dbg-row')?.getAttribute('aria-level')), '2');
-  await page.keyboard.type('label.length()'); await page.keyboard.press('Enter'); await settle(); await settle();
+  await page.keyboard.type('label.length()'); await page.keyboard.press('Enter'); await second('label.length() = 3');
   assert.deepEqual([await kept(), (await rows()).slice(0, 3)], [[['demo.Counter', ['label.length()'], true]], ['this = {Counter@74} ', 'label.length() = 3', 'label = "one"']]);
   await page.click('.rb-dbg-variables .rb-dbg-row:has-text("label.length()")', { button: 'right' }); assert.deepEqual((await texts('.rb-tool-window-context-menu > button')).slice(0, 2).map(text => text.replace(/(?:Delete|F2)$/u, '')), ['Remove Watch', 'Edit…']); await page.keyboard.press('Escape');
-  await page.focus('.rb-dbg-variables .rb-dbg-tree'); await page.keyboard.press('F2'); await page.fill('.rb-dbg-edit input', 'label.isEmpty()'); await page.keyboard.press('Enter'); await settle(); await settle();
+  await page.focus('.rb-dbg-variables .rb-dbg-tree'); await page.keyboard.press('F2'); await page.fill('.rb-dbg-edit input', 'label.isEmpty()'); await page.keyboard.press('Enter'); await second('label.isEmpty() = false');
   assert.deepEqual([await kept(), (await rows())[1]], [[['demo.Counter', ['label.isEmpty()'], true]], 'label.isEmpty() = false']);
-  await page.click('.rb-dbg-variables .rb-dbg-row:has-text("label.isEmpty()")'); await page.keyboard.press('Delete'); await settle(); await settle(); assert.deepEqual([await page.evaluate(key => settings[key], key), (await rows())[1]], [[], 'label = "one"']);
+  await page.click('.rb-dbg-variables .rb-dbg-row:has-text("label.isEmpty()")'); await page.keyboard.press('Delete'); await second('label = "one"'); assert.deepEqual([await page.evaluate(key => settings[key], key), (await rows())[1]], [[], 'label = "one"']);
   // A number and an array have none.
   for (const name of ['sum = 0', 'item = 10']) { await page.click(`.rb-dbg-variables .rb-dbg-row:has-text("${name}")`, { button: 'right' }); assert.equal(await page.locator('.rb-tool-window-context-menu button:disabled').filter({ hasText: 'New Class Level Watch…' }).count(), 1, name); await page.keyboard.press('Escape'); }
 }));
