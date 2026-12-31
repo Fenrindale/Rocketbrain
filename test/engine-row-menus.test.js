@@ -94,7 +94,9 @@ test('a row tells its engine where the menus of that engine are known', () => {
   assert.equal(value(table(source('jdbc-profile', { dialect: 'postgresql' }))), 'rocketbrain.tree.jdbc.table.postgresql');
   assert.equal(value(table(source('sqlserver-profile'))), 'rocketbrain.tree.jdbc.table.sqlserver');
   // Nobody saw the menus of these.
-  for (const root of [source('jdbc-profile', { dialect: 'duckdb' }), source('jdbc-profile'), source('firebird-profile'), source('cockroach-profile')]) assert.equal(value(table(root)), 'rocketbrain.tree.jdbc.table');
+  for (const root of [source('jdbc-profile', { dialect: 'duckdb' }), source('jdbc-profile'), source('cockroach-profile')]) assert.equal(value(table(root)), 'rocketbrain.tree.jdbc.table');
+  // Firebird has no schemas to choose from.
+  assert.equal(value(table(source('firebird-profile'))), 'rocketbrain.tree.jdbc.table.noSchemas');
   assert.equal(value({ kind: 'source-element', elementKind: 'index', element: { name: 'i' }, parent: table(source('oracle-profile')) }), 'rocketbrain.tree.jdbc.index.oracle');
   assert.equal(value(table(source('sqlite-profile'))), 'rocketbrain.tree.sqlite.table');
 });

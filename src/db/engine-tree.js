@@ -77,7 +77,7 @@ function createEngineTree(vscode, { name, context = name, adapter, options, kept
         Object.assign(node, { id: `${name}-profile:${row.id}`, kind: `${name}-profile`, profileId: row.id, profileRevision: row.revision,
           contextValue: `rocketbrain.${context}Profile${now ? 'Active' : ''}`, iconPath: new vscode.ThemeIcon('database'), tooltip: [row.profile.name, tooltip(row.profile)].filter(Boolean).join('\n') });
         if (now) {
-          node.description = String(outline(row, now).schemas.length);
+          node.description = schemaCount(outline(row, now).schemas.length, now);
           // The row may be older than the connection its source has now.
           node.children = () => { const next = session(row); return next ? schemaRows(rows, node, outline(row, next)) : []; };
         } else {
@@ -90,9 +90,16 @@ function createEngineTree(vscode, { name, context = name, adapter, options, kept
   };
 }
 
+/** What stands behind the name of a connected source: how many of its schemas are shown, and of how many. */
+function schemaCount(shown, catalog) {
+  const { schemas, schemasTruncated } = catalog ?? {}, all = schemas?.length ?? 0;
+  return all > shown || schemasTruncated ? `${shown} of ${all}${schemasTruncated ? '+' : ''}` : String(shown);
+}
+
 /**
  * The schemas of the objects a driver listed. `read(object, index)` gives the rest of an object's row. One that is `nameless` holds objects of
- * which the driver names neither a schema nor a catalog, as Firebird's does: its name is for the eye only.
+ * which the driver names neither a schema nor a catalog, as Firebird's does: its name is for the eye only. A schema that was read is there
+ * without an object as well.
  */
 function schemasOf(objects, connection, read, catalog) {
   const schemas = new Map(), named = new Set([connection?.schema]), current = connection?.schema || connection?.catalog || 'default';
@@ -103,10 +110,12 @@ function schemasOf(objects, connection, read, catalog) {
     if (!schemas.has(name)) schemas.set(name, []);
     schemas.get(name).push({ name: object.name, kind: kindOf(object.kind), comment: object.comment, ...read(object, index) });
   });
-  if (!schemas.size) { schemas.set(current, []); named.add(connection?.catalog); }
-  if (!schemas.has(current) && ['routines', 'sequences', 'types'].some(key => catalog?.[key]?.length || catalog?.[`${key}Truncated`])) schemas.set(current, []);
+  const others = new Map((catalog?.others ?? []).map(one => [one.name, one]));
+  if (!schemas.size && !others.size) { schemas.set(current, []); named.add(connection?.catalog); }
+  if (!schemas.has(current) && !catalog?.withoutCurrent && (others.size || ['routines', 'sequences', 'types'].some(key => catalog?.[key]?.length || catalog?.[`${key}Truncated`]))) schemas.set(current, []);
+  for (const name of others.keys()) { named.add(name); if (!schemas.has(name)) schemas.set(name, []); }
   return [...schemas].sort(([one], [other]) => one < other ? -1 : 1).map(([name, found]) => ({ name, objects: found,
-    ...(!named.has(name) && { nameless: true }), ...(name === current && schemaNames(catalog)) }));
+    ...(!named.has(name) && { nameless: true }), ...schemaNames(name === current ? catalog : others.get(name)) }));
 }
 
 /**
@@ -137,4 +146,4 @@ function schemaRows(rows, parent, outline) {
   return nameless.size || outline.current || outline.truncated || viewDdl || outline.schemas.some(schema => schema.lastKnown) ? marked(found) : found;
 }
 
-module.exports = { createEngineTree, driverDetail, schemasOf, schemaRows, unread };
+module.exports = { createEngineTree, driverDetail, schemasOf, schemaCount, schemaRows, unread };

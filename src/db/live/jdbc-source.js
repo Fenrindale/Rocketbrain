@@ -200,7 +200,7 @@ function createJdbcSources({ getJavaHome, getMemory, start, wait, read = runJdbc
       };
       const close = async () => { left.abort(); await joining?.catch(() => {}); await connection.close(); };
       try {
-        return { catalog: await connection.report({ operation: 'catalog', signal: options.signal }), close,
+        return { catalog: await connection.report({ operation: 'catalog', scope: options.scope, signal: options.signal }), close,
           run: async request => { if (request.operation === 'query') reportQuery(options.credential.url, request.sql); return (await joined()).report(request); } };
       } catch (error) { await close(); throw error; }
     },

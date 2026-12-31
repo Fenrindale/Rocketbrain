@@ -18,6 +18,8 @@ const partLabels = new Map([['column', 'Column'], ['key', 'Key'], ['foreign key'
 const nameLists = new Map([['routine', 'routines'], ['sequence', 'sequences'], ['type', 'types']]);
 const unique = rows => rows?.length === 1 ? rows[0] : undefined;
 const schemaOf = (object, connection) => object.schema || object.catalog || connection.schema || connection.catalog || 'default';
+/** What was read of one schema besides its tables and views, or nothing for one that was not read. */
+const namesIn = (catalog, schema) => schema === (catalog.connection.schema || catalog.connection.catalog || 'default') ? catalog : catalog.others?.find(one => one.name === schema);
 const schemas = catalog => schemasOf(catalog.objects, catalog.connection, () => ({}), catalog);
 const lastKnown = { lines: ['Last known structure. Connect to read the current definition.'] };
 
@@ -25,11 +27,12 @@ function sourcePage({ item, catalog, offline }) {
   const { connection = {} } = catalog, { product, version, driver, driverVersion } = connection;
   const fold = connection.names?.fold;
   const caseSensitivity = ['upper', 'lower'].includes(fold) ? `plain=${fold}, delimited=exact` : undefined;
-  const server = { routines: catalog.routines, sequences: catalog.sequences, 'object types': catalog.types };
+  const all = key => { const lists = [catalog, ...catalog.others ?? []].map(one => one[key]).filter(Boolean); return lists.length ? lists.flat() : undefined; };
+  const server = { routines: all('routines'), sequences: all('sequences'), 'object types': all('types') };
   const page = sourceDocumentation({ title: item.name, dialect: item.label, product, version, caseSensitivity,
     driver: driverVersion && driver ? `${driver} (ver. ${driverVersion})` : driver, outline: { schemas: schemas(catalog), server } });
   const lines = offline ? ['Last known structure.'] : [];
-  if (catalog.truncated || [...nameLists.values()].some(key => catalog[`${key}Truncated`])) lines.push('Only the objects read by Database Explorer are counted.');
+  if (catalog.truncated || [...nameLists.values()].some(key => [catalog, ...catalog.others ?? []].some(one => one[`${key}Truncated`]))) lines.push('Only the objects read by Database Explorer are counted.');
   if (lines.length) page.lines = lines;
   return page;
 }
@@ -47,9 +50,9 @@ function savedModel({ item, catalog }, model) {
   const { connection, objects } = catalog;
   const database = model?.database || connection.schema || connection.catalog;
   if (!database) return;
-  const current = database === (connection.schema || connection.catalog);
+  const named = namesIn(catalog, database);
   const saved = { database, dialect: item.dialect, naming: model?.naming, tables: [], views: [],
-    routines: current && !catalog.routinesTruncated ? catalog.routines : [] };
+    routines: named && !named.routinesTruncated ? named.routines : [] };
   for (const object of objects) {
     if (schemaOf(object, connection) !== database || !canOpen(object) || model?.catalog && object.catalog !== model.catalog) continue;
     const list = kindOf(object.kind).endsWith('view') ? saved.views : saved.tables;
@@ -114,16 +117,17 @@ function createJdbcDocumentation({ live, search, sources, trusted }) {
 
   async function namedPage(scope, schema, kind, entry) {
     const { catalog, offline, item } = scope, { connection } = catalog;
-    if (schema !== (connection.schema || connection.catalog || 'default')) return;
-    const found = unique(catalog[nameLists.get(kind)]?.filter(row => row.name === entry.name && row.type === entry.type &&
+    const own = namesIn(catalog, schema);
+    if (!own) return;
+    const found = unique(own[nameLists.get(kind)]?.filter(row => row.name === entry.name && row.type === entry.type &&
       (entry.specific === undefined || row.specific === entry.specific)));
     if (!found) return;
-    const rows = location(scope, connection.schema, connection.catalog);
+    const rows = location(scope, own === catalog ? connection.schema : schema, connection.catalog);
     rows.push([partLabels.get(kind), found.name]);
     const page = { title: found.name, rows, contents: [] };
     if (offline) return { ...page, ...lastKnown };
     if (kind === 'routine' && item.engine === 'postgresql' && found.specific) {
-      const code = await once(scope, ['routine', found.name, found.specific], () => routineDefinition(sources, scope, found));
+      const code = await once(scope, ['routine', schema, found.name, found.specific], () => routineDefinition(sources, scope, found, own === catalog ? connection.schema : schema));
       if (code) page.code = code;
     }
     return page;

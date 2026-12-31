@@ -128,7 +128,7 @@ function rowsOf(family: TreeFamily, place: TreePlace | NamePlace, sources: reado
 	const truncate = row('Truncate…', undefined, 'truncate', free), grants = row('Modify Grants…'), comment = row('Modify Comment…'), key = row('Drop Primary Key', undefined, 'dropPrimaryKey', free);
 	const done: MainMenuSpecRow[] = mysql ? { schema: [grants, '-', truncate], tables: [truncate], table: [comment, grants, '-', truncate, key], views: [grants], view: [grants], routines: [grants], routine: [comment, grants],
 		column: [comment, grants, '-', key], key: [key], foreignKey: [key], index: [comment, '-', key], check: [key], trigger: [key] }[place as string] as MainMenuSpecRow[] ?? [] : at ? engineDone(engine!, place, materialized, [truncate, key], comment, grants) : ['schema', 'tables', 'table'].includes(place) ? [truncate] : [];
-	const tools = sub('Tools', [row('Manage Shown Schemas…', undefined, only('selectSchema')), ...['schema', 'tables', 'views', 'table', 'view'].includes(place) ? [row('Full-Text Search…', 'Ctrl+Alt+Shift+F', 'rocketbrain.db.searchRows')] : [],
+	const tools = sub('Tools', [row('Manage Shown Schemas…', undefined, mysql ? 'selectSchema' : 'rocketbrain.db.explorer.selectSchema', mysql || at ? undefined : 'viewItem =~ /\\.tree\\.jdbc/ && !(viewItem =~ /\\.noSchemas/)'), ...['schema', 'tables', 'views', 'table', 'view'].includes(place) ? [row('Full-Text Search…', 'Ctrl+Alt+Shift+F', 'rocketbrain.db.searchRows')] : [],
 		...folder ? [] : [row('Add Bookmark', 'F11', 'rocketbrain.db.tree.key.bookmark')], '-', ...place === 'schema' ? [row('Hide Schemas'), '-' as const] : [],
 		sub('Scripted Extensions', [row('Generate POJOs.groovy', undefined, data ? only('generatePojos') : undefined, own), '-', row('Go To Scripts Directory')])]);
 

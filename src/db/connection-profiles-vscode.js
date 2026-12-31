@@ -43,6 +43,8 @@ const { createDerbyDialogAdapter } = require('./derby-dialog-adapter');
 const { createCockroachDialogAdapter } = require('./cockroach-dialog-adapter');
 const { createFirebirdDialogAdapter } = require('./firebird-dialog-adapter');
 const { createClickHouseDialogAdapter } = require('./clickhouse-dialog-adapter');
+const { createSchemaScopes } = require('./schema-scope');
+const { createSchemaScopeChooser } = require('./schema-scope-vscode');
 const { projectionAt, projectionTarget } = require('./clickhouse-projection-navigation');
 const { createDynamoDbLocalDialogAdapter } = require('./dynamodb-local-dialog-adapter');
 const { createDynamoDbLocalProfileTree } = require('./dynamodb-local-profile-tree');
@@ -295,6 +297,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  profileState=context.workspaceState,
  globalProfileState,
  getJavaHome=()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
+ schemaScopes=createSchemaScopes({memento:context.workspaceState}),
  sources=createJdbcSources({getJavaHome,getMemory:()=>vscode.workspace.getConfiguration('rocketbrain.database').get('jdbcMemory')}),
  createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
  const passwords={state:passwordNotes(context,profileState),secrets:context.secrets,sessionId:vscode.env?.sessionId};
@@ -328,7 +331,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     row.profile.file===session.profileFile&&row.profile.name===session.name))duckdb.close?.();
    events.fire();database.refreshDatabaseExplorer?.();
   }});
- const sqlServerAdapter=createSqlServerDialogAdapter({state:profileState,passwords,run:sources.run,
+ const sqlServerAdapter=createSqlServerDialogAdapter({scopeOf:schemaScopes.get,state:profileState,passwords,run:sources.run,
   isTrusted:()=>vscode.workspace.isTrusted,
   getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();},
@@ -341,7 +344,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const dynamoDbLocalAdapter=createDynamoDbLocalDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();}});
- const oracleAdapter=createOracleDialogAdapter({state:profileState,passwords,run:sources.run,
+ const oracleAdapter=createOracleDialogAdapter({scopeOf:schemaScopes.get,state:profileState,passwords,run:sources.run,
   isTrusted:()=>vscode.workspace.isTrusted,
   getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
@@ -351,7 +354,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     'Classpath SHA-256 '+plan.classpathFingerprint,
     'Use only a driver JAR you trust. The JVM uses your account permissions.'].join('\n\n')},
    'Approve Exact JAR')==='Approve Exact JAR'});
- const h2Adapter=createH2DialogAdapter({state:profileState,passwords,run:sources.run,
+ const h2Adapter=createH2DialogAdapter({scopeOf:schemaScopes.get,state:profileState,passwords,run:sources.run,
   isTrusted:()=>vscode.workspace.isTrusted,
   getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
@@ -366,7 +369,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     ...(source.sha256?['Database file SHA-256 '+source.sha256]:[]),source.warning,
     'H2 Java aliases may access host files with the database server account.'].join('\n\n')},
    'Trust H2 Database')==='Trust H2 Database'});
- const hsqldbAdapter=createHSQLDBDialogAdapter({state:profileState,passwords,run:sources.run,
+ const hsqldbAdapter=createHSQLDBDialogAdapter({scopeOf:schemaScopes.get,state:profileState,passwords,run:sources.run,
   isTrusted:()=>vscode.workspace.isTrusted,getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
   approve:async plan=>await vscode.window.showWarningMessage(
@@ -379,7 +382,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    {modal:true,detail:[source.name,source.file||source.endpoint,
     ...(source.sha256?['Database files SHA-256 '+source.sha256]:[]),source.warning].join('\n\n')},
    'Trust HSQLDB Database')==='Trust HSQLDB Database'});
- const derbyAdapter=createDerbyDialogAdapter({state:profileState,passwords,open:sources.openSession,
+ const derbyAdapter=createDerbyDialogAdapter({scopeOf:schemaScopes.get,state:profileState,passwords,open:sources.openSession,
   isTrusted:()=>vscode.workspace.isTrusted,getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
   approve:async plan=>await vscode.window.showWarningMessage(
@@ -394,7 +397,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    {modal:true,detail:[source.name,source.file||source.endpoint,
     ...(source.sha256?['Database service SHA-256 '+source.sha256]:[]),source.warning].join('\n\n')},
    'Trust Derby Database')==='Trust Derby Database'});
- const cockroachAdapter=createCockroachDialogAdapter({state:profileState,passwords,open:sources.openSession,
+ const cockroachAdapter=createCockroachDialogAdapter({scopeOf:schemaScopes.get,state:profileState,passwords,open:sources.openSession,
   isTrusted:()=>vscode.workspace.isTrusted,getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
   approve:async plan=>await vscode.window.showWarningMessage(
@@ -419,7 +422,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    'Trust this Firebird database before connecting?',
    {modal:true,detail:[source.name,source.endpoint,source.warning].join('\n\n')},
    'Trust Firebird Database')==='Trust Firebird Database'});
- const clickhouseAdapter=createClickHouseDialogAdapter({state:profileState,passwords,run:sources.run,
+ const clickhouseAdapter=createClickHouseDialogAdapter({scopeOf:schemaScopes.get,state:profileState,passwords,run:sources.run,
   isTrusted:()=>vscode.workspace.isTrusted,getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
   approve:async plan=>await vscode.window.showWarningMessage(
@@ -463,6 +466,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const {kept}=driverSearch;
  live.jdbcOutline=kept?.read;
  live.jdbcCatalog=driverSearch.catalog;
+ const schemaChooser=createSchemaScopeChooser(vscode,{scopes:schemaScopes,live,catalogOf:driverSearch.catalog,outlineOf:row=>kept?.read(row),isTrusted:()=>!closed&&vscode.workspace.isTrusted,isDesktop:desktop});
  const jdbcDocumentation=createJdbcDocumentation({live,search:driverSearch,sources,trusted:()=>!closed&&vscode.workspace.isTrusted});
  const mysqlPreviews=require('./mysql-documentation-preview').createMysqlPreviews(()=>!closed&&vscode.workspace.isTrusted);
  subscriptions.push(mysqlPreviews);
@@ -788,7 +792,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    jdbcAdapter:jdbc?.dialogAdapter,driverAdapter:jdbc?.dialogDriverAdapter,
    customJdbcAdapter:jdbc?.dialogSourceAdapter,
     sqliteAdapter,duckDbAdapter,sqlServerAdapter,localDbAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,clickhouseAdapter,dynamoDbLocalAdapter,templateAdapter,
-   schemaCatalog,database,
+   schemaCatalog,database,schemaScopes:schemaChooser,
    // The dialog shows itself why its data source could not be connected.
    connectSaved:({id,revision,engine,credential,openConsole})=>sourceStates.unannounced(id,async()=>{
     trusted();
@@ -1274,6 +1278,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   if(!await schemaCatalog.available(r.id).then(()=>true,()=>false))await database.sources.connect(r.id,{front:!desktop});
   return vscode.commands.executeCommand('rocketbrain.schemaCatalog.select',{profileId:r.id});
  });
+ // The list of the schemas to read (rocketbrainSchemaScope.ts) asks for the names of a connected source again.
+ command('rocketbrain.connections.schemaScope',({id,operation}={})=>{if(operation!=='refresh')throw Error('Choose what to do with the schemas.');return schemaChooser.refresh(id);});
  command('rocketbrain.connections.remove',async value=>{trusted();
   const liveRow=live.find(typeof value==='string'?value:value?.profileId);
   if(liveRow){
@@ -1281,7 +1287,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    const result=await database.disconnectProfileSource?.(liveRow.id,()=>true);
    if(result?.state==='retained')return result;
    await live.close(liveRow);
-   const removed=await live.remove(liveRow);await sourceOptions?.forget(liveRow.id);
+   const removed=await live.remove(liveRow);await sourceOptions?.forget(liveRow.id);await schemaChooser.forget(liveRow.id);
    return removed;
   }
   const r=await choose(value);if(!r)return;if(await vscode.window.showWarningMessage('Remove '+r.profile.name+' and its saved password? An active connection will be disconnected.',{modal:true},'Remove connection')!=='Remove connection')return;const removed=await manager.remove({id:r.id,expectedRevision:r.revision,disconnect:true});await sourceOptions?.forget(r.id);return removed;});
@@ -1722,7 +1728,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const api={...manager,savedSourceCount,connectSource,toldFailures,sqliteDialogAdapter:sqliteAdapter,duckDbDialogAdapter:duckDbAdapter,sqlServerDialogAdapter:sqlServerAdapter,
   localDbSetupAdapter:localDbAdapter,
   onDidChangeSources:events.event,
-  otherSourceOf,liveConsoles:live,ddlSources:ddl,jdbcDocumentation,mysqlPreviews,
+  otherSourceOf,liveConsoles:live,schemaScopes:schemaChooser,ddlSources:ddl,jdbcDocumentation,mysqlPreviews,
   attachSqlFileDialect(read){sqlFileDialect=read;},
   attachSchemaCatalog(catalog){schemaCatalog=catalog;},
   attachDefinitions(open){openDefinition=open;},

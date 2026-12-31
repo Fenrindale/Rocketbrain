@@ -1,6 +1,7 @@
 'use strict';
 
-const allowedKinds = new Set(['TABLE', 'BASE TABLE', 'PARTITIONED TABLE', 'VIEW', 'MATERIALIZED VIEW']);
+const { isAsked } = require('./jdbc-schema-names');
+const allowedKinds = new Set(['TABLE', 'BASE TABLE', 'PARTITIONED TABLE', 'VIEW', 'MATERIALIZED VIEW', 'SYSTEM TABLE', 'SYSTEM VIEW']);
 const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_JDBC_OBJECT' });
 
 function quoteIdentifier(value) {
@@ -29,10 +30,10 @@ function observedJdbcObject(api, row, engine = '') {
 }
 
 function observedPostgreSqlObject(api, row) {
-  const { active, object, connectionId } = observedJdbcObject(api, row, 'PostgreSQL');
-  const profile = api.list().find(item => item.id === active.id && item.postgresql);
+  const { active, object, connectionId, sourceId } = observedJdbcObject(api, row, 'PostgreSQL');
+  const profile = api.list().find(item => item.id === active.id && item.postgresql), catalog = api.catalog(sourceId);
   if (!profile || !allowedKinds.has(object.kind) ||
-      object.schema !== profile.postgresql.schema || object.catalog !== profile.postgresql.database) {
+      object.schema !== profile.postgresql.schema && !isAsked(catalog, object.schema) || object.catalog !== profile.postgresql.database) {
     throw fail('The PostgreSQL catalog changed. Refresh and select the object again.');
   }
   return { active, object, connectionId,

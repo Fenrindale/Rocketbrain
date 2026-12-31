@@ -2,6 +2,7 @@
 
 const { randomUUID } = require('node:crypto');
 const { examineChosenDriver, runJdbc, listedName } = require('./jdbc');
+const { schemaList, isAsked, plainKind } = require('./jdbc-schema-names');
 const { withSourcePasswords } = require('./source-passwords');
 const { createConnectionAttempts } = require('./connection-attempts');
 const { createEngineSessions } = require('./engine-sessions');
@@ -19,7 +20,7 @@ const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value)
 const objectKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW', 'MATERIALIZED VIEW', 'MEMORY TABLE',
   'LOG TABLE', 'REMOTE TABLE', 'DICTIONARY', 'SYSTEM TABLE', 'TEMPORARY TABLE']);
 
-function createClickHouseDialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
+function createClickHouseDialogAdapter({ scopeOf = () => undefined, state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, approveSource = async () => false,
   inspect = examineChosenDriver, run = runJdbc, passwords }) {
   let disposed = false, pending = Promise.resolve();
@@ -128,14 +129,14 @@ function createClickHouseDialogAdapter({ state, isTrusted = () => true, changed 
   }
   const sessions = createEngineSessions({ trusted, stored, attempts, changed, read: readCatalog,
     project: (catalog, { saved }) => ({ connection: connectionDetails(catalog),
-      objects: catalog.objects.filter(object => objectKinds.has(object.kind) &&
+      objects: catalog.objects.filter(object => objectKinds.has(plainKind(object.kind)) &&
         listedName(object.name) &&
-        (object.catalog ? object.catalog === saved.database : object.schema === saved.database)),
-      truncated: catalog.truncated === true }) });
+        ((object.catalog || object.schema) === saved.database || isAsked(catalog, object.schema))),
+      truncated: catalog.truncated === true, ...schemaList(catalog) }) });
   const { current, session } = sessions;
-  async function readCatalog({ saved, credential }, signal) {
+  async function readCatalog({ id, saved, credential }, signal) {
     const catalog = await run({ javaHome: getJavaHome(), profile: saved.approved,
-      credential, operation: 'catalog', signal });
+      credential, operation: 'catalog', scope: scopeOf(id), signal });
     trusted();
     connectionDetails(catalog);
     await verifyDatabase(saved, saved.approved, credential, catalog, signal);

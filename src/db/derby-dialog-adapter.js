@@ -17,9 +17,9 @@ const fail = message => connectionValidationError('ROCKETBRAIN_DERBY_DIALOG', me
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const selectedKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);
-const { schemaNames } = require('./jdbc-schema-names');
+const { catalogNames, isAsked, plainKind } = require('./jdbc-schema-names');
 
-function createDerbyDialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
+function createDerbyDialogAdapter({ scopeOf = () => undefined, state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, approveSource = async () => false,
   inspect = examineChosenDriver, open = openJdbcSession, fileSystem = fs, passwords }) {
   let disposed = false, pending = Promise.resolve();
@@ -111,10 +111,10 @@ function createDerbyDialogAdapter({ state, isTrusted = () => true, changed = () 
       throw fail('The approved Derby driver did not open an Apache Derby database.');
     return catalog.connection;
   };
-  async function connect(profile, approved, password, signal) {
+  async function connect(profile, approved, password, signal, scope) {
     if (typeof password !== 'string') throw fail('Enter a Derby password or leave it empty.');
     const session = await open({ javaHome: getJavaHome(), profile: approved,
-      credential: { url: derbyJdbcUrl(profile), user: profile.user, password }, signal });
+      credential: { url: derbyJdbcUrl(profile), user: profile.user, password }, scope, signal });
     try { details(session.catalog); return session; }
     catch (cause) { await session.close(); throw cause; }
   }
@@ -130,10 +130,10 @@ function createDerbyDialogAdapter({ state, isTrusted = () => true, changed = () 
       return { database: session.catalog.connection.schema || '', serverVersion: session.catalog.connection.version || '' };
     } finally { await session.close(); }
   }
-  const sessions = createEngineSessions({ trusted, stored, attempts, changed,
-    project: catalog => ({ connection: details(catalog), ...schemaNames(catalog),
-      objects: catalog.objects.filter(object => selectedKinds.has(object.kind) &&
-        object.schema === catalog.connection.schema), truncated: catalog.truncated }) });
+  const sessions = createEngineSessions({ trusted, stored, attempts, changed, scopeOf,
+    project: catalog => ({ connection: details(catalog), ...catalogNames(catalog),
+      objects: catalog.objects.filter(object => selectedKinds.has(plainKind(object.kind)) &&
+        (object.schema === catalog.connection.schema || isAsked(catalog, object.schema))), truncated: catalog.truncated }) });
   const { current, session } = sessions;
   const openSaved = request => sessions.connect(request.id, (signal, turn) => openSource(request, signal, turn));
   async function openSource({ id, revision, password }, signal, turn) {
@@ -149,7 +149,7 @@ function createDerbyDialogAdapter({ state, isTrusted = () => true, changed = () 
       changed();
       signal.throwIfAborted();
     }
-    const jdbc = await keepSession(ended => connect(saved, saved.approved, password, ended), signal);
+    const jdbc = await keepSession(ended => connect(saved, saved.approved, password, ended, scopeOf(id)), signal);
     try {
       trusted();
       signal.throwIfAborted();

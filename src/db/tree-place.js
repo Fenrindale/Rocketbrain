@@ -74,12 +74,13 @@ function treePlace(node) {
       row.kind === 'duckdb-profile' || /^dictionary$/iu.test(row.objectTarget?.object?.kind))) && { noDocumentation: true }),
     ...(family === 'jdbc' && /^(?:schema|tables?|views|routines|columns|keys|foreignKeys|indexes|checks|triggers)$/u.test(place) &&
       [...upwards(node)].some(canImport) && { importData: true }),
+    ...(family === 'jdbc' && [...upwards(node)].some(row => row.kind === 'firebird-profile' || row.kind === 'duckdb-profile') && { noSchemas: true }),
     ...(family === 'jdbc' && /^views?$/u.test(place) && ![...upwards(node)].some(row => row.viewDdl) && { noViewDdl: true }),
     other: at !== undefined && at.schemaName !== at.catalogDatabase,
     fixed: [...upwards(node)].some(row => /ReadOnly$/u.test(row.contextValue ?? '')) };
 }
 
-const placeValue = found => found && `rocketbrain.tree.${found.family}.${found.place}${found.engine ? `.${found.engine}` : ''}${found.materialized ? '.materialized' : ''}${found.one ? '.one' : ''}${found.other ? '.other' : ''}${found.fixed ? '.fixed' : ''}${found.noViewDdl ? '.noViewDdl' : ''}${found.importData ? '.importData' : ''}${found.noDocumentation ? '.noDocumentation' : ''}`;
+const placeValue = found => found && `rocketbrain.tree.${found.family}.${found.place}${found.engine ? `.${found.engine}` : ''}${found.materialized ? '.materialized' : ''}${found.one ? '.one' : ''}${found.other ? '.other' : ''}${found.fixed ? '.fixed' : ''}${found.noViewDdl ? '.noViewDdl' : ''}${found.importData ? '.importData' : ''}${found.noDocumentation ? '.noDocumentation' : ''}${found.noSchemas ? '.noSchemas' : ''}`;
 
 /** The end of the value of a row below a source that is read-only by its options: its changes are off then, and nothing is brought in. `isReadOnly(id)` tells of a source. */
 function guardMark(row, isReadOnly = () => false) {

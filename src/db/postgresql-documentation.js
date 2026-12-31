@@ -32,14 +32,14 @@ async function read(sources, scope, work) {
 
 // The driver distinguishes overloads by specific name. Never fetch a body
 // hidden from this user in information_schema or guess by routine name.
-async function routineDefinition(sources, scope, routine) {
+async function routineDefinition(sources, scope, routine, schema = scope.catalog.connection.schema) {
   if (!routine.specific || !['FUNCTION', 'PROCEDURE'].includes(routine.type)) return;
   return read(sources, scope, async query => {
     const { rows } = await query(`select pg_catalog.pg_get_functiondef(p.oid)
 from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on p.pronamespace = n.oid
 join information_schema.routines r on r.specific_schema = n.nspname
 and r.specific_name = p.proname::text || '_' || p.oid::text
-where n.nspname::text = ${literal(scope.catalog.connection.schema)} and p.proname::text = ${literal(routine.name)}
+where n.nspname::text = ${literal(schema)} and p.proname::text = ${literal(routine.name)}
 and r.specific_name::text = ${literal(routine.specific)} and r.routine_type = ${literal(routine.type)}
 and r.routine_definition is not null and p.prokind in ('f', 'p')`, 2);
     return rows.length === 1 ? rows[0][0]?.trimEnd() : undefined;

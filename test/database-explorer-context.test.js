@@ -1058,8 +1058,9 @@ test('Explorer manifest contributes each command at its supported node and remov
     (item.when.includes('viewItem == ' + node) ||
       (node === 'rocketbrain.connectionProfile' && /connection(?:\|[^/]*)?\)?Profile\(\?:Active\)\?/u.test(item.when))));
   assert.ok(placed(commands.newConsole, 'rocketbrain.connectionProfile'));
-  assert.ok(menus.some(item => item.command === commands.selectSchema && item.group === 'inline@3' &&
-    item.when.includes('viewItem == rocketbrain.connectionProfileActive')));
+  // The count of the schemas is the button of a connected source of MySQL and MariaDB, and of an engine whose driver tells its schemas.
+  const [count, ...others] = menus.filter(item => item.command === commands.selectSchema && item.group === 'inline@3').map(item => new RegExp(/viewItem =~ \/(.+?)\/ /u.exec(item.when)[1], 'u'));
+  assert.deepEqual(others, []); assert.ok(['connection', 'jdbc', 'h2', 'sqlServer'].every(name => count.test(`rocketbrain.${name}ProfileActive`) && !count.test(`rocketbrain.${name}Profile`))); assert.ok(!count.test('rocketbrain.sqliteProfileActive'));
   assert.ok(!menus.some(item => item.command === commands.connectSource), 'Refresh connects, as in the original');
   const newMenu = manifest.contributes.menus['rocketbrain.db.explorer.newObjectMenu'];
   assert.ok(menus.some(item => item.submenu === 'rocketbrain.db.explorer.newObjectMenu' &&

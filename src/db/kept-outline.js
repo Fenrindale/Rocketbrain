@@ -24,8 +24,8 @@ const typeName = value => typeof value === 'string' && value.length <= 4096 &&
   /^[\p{L}\p{N}_$ .,[\]()]+$/u.test(value) && !/\b(?:DEFAULT|CHECK|COMMENT|SELECT|GENERATED|AS)\b/iu.test(value) ? value : '';
 const sameJdbcObject = (a, b) => a && b && a.catalog === b.catalog && a.schema === b.schema && a.name === b.name && a.kind === b.kind;
 
-// A JDBC catalog contains a numbered table list, plus names from the current
-// schema. No connection id, profile, server metadata, comment or SQL is kept.
+// A JDBC catalog contains a numbered table list, plus names from the schemas
+// that were read and the list of all schemas. No connection id, profile, server metadata, comment or SQL is kept.
 function keepJdbc(value, loadedAt) {
   const identifier = text => typeof text === 'string' && text.length <= 4096 && !text.includes('\0');
   const location = item => identifier(item?.catalog ?? '') && identifier(item?.schema ?? '');
@@ -37,11 +37,28 @@ function keepJdbc(value, loadedAt) {
       const detail = keepJdbcDetail(item.detail);
       return { ...place(item), name: item.name, kind: item.kind, ...(detail && { detail }) };
     }) };
-  for (const key of ['routines', 'sequences', 'types']) {
-    if (value[key] === undefined) continue;
-    if (!names(value[key], item => key !== 'routines' || ['FUNCTION', 'PROCEDURE'].includes(item.type))) return;
-    result[key] = value[key].map(item => ({ name: item.name, ...(key === 'routines' && { type: item.type, ...(item.table === true && { table: true }) }) }));
-    result[`${key}Truncated`] = value[`${key}Truncated`] === true;
+  const namesIn = from => {
+    const found = {};
+    for (const key of ['routines', 'sequences', 'types']) {
+      if (from[key] === undefined) continue;
+      if (!names(from[key], item => key !== 'routines' || ['FUNCTION', 'PROCEDURE'].includes(item.type))) return;
+      found[key] = from[key].map(item => ({ name: item.name, ...(key === 'routines' && { type: item.type, ...(item.table === true && { table: true }) }) }));
+      found[`${key}Truncated`] = from[`${key}Truncated`] === true;
+    }
+    return found;
+  };
+  const own = namesIn(value), isSchema = text => name(text) && identifier(text);
+  if (!own) return;
+  Object.assign(result, own);
+  if (value.schemas !== undefined) {
+    if (!list(value.schemas, isSchema) || value.schemas.length > 2000) return;
+    Object.assign(result, { schemas: [...value.schemas], schemasTruncated: value.schemasTruncated === true });
+  }
+  if (value.withoutCurrent === true) result.withoutCurrent = true;
+  if (value.others !== undefined) {
+    if (!list(value.others, one => isSchema(one?.name)) || value.others.length > 200) return;
+    result.others = [];
+    for (const one of value.others) { const found = namesIn(one); if (!found) return; result.others.push({ name: one.name, ...found }); }
   }
   return result;
 }

@@ -1,8 +1,10 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
-const { schemaNames } = require('./jdbc-schema-names');
+const { catalogNames } = require('./jdbc-schema-names');
 
+// What only some reads have (jdbc-schema-names.js): a later one without it must not leave that of an earlier one there.
+const NOTHING_READ = { schemas: undefined, schemasTruncated: undefined, others: undefined, withoutCurrent: undefined };
 const LABELS = new Set(['name', 'group', 'color', 'comment', 'revision']);
 /** Whether two saved states of a data source differ in what it is called and how it looks, and not in what its connections are made with. */
 function isOnlyNamed(before, after) {
@@ -13,8 +15,8 @@ function isOnlyNamed(before, after) {
 
 /** Catalogs of one JDBC engine, indexed by saved data source. A command without
  * a row uses the most recently requested connection that is still open.
- * A command with a row never falls back to a different source. */
-function createEngineSessions({ trusted, stored, attempts, changed, read, project }) {
+ * A command with a row never falls back to a different source. `scopeOf(id)`: the schemas that are read of a source (schema-scope.js). */
+function createEngineSessions({ trusted, stored, attempts, changed, read, project, scopeOf = () => undefined }) {
   const sessions = new Map(), listeners = new Set(), opening = new Map(), refreshing = new Map();
   function latest() {
     let result;
@@ -93,9 +95,9 @@ function createEngineSessions({ trusted, stored, attempts, changed, read, projec
     return attempts.run(id, async (signal, turn) => {
       refreshing.set(id, turn);
       try {
-        const catalog = opened.jdbc ? await opened.jdbc.run({ operation: 'catalog', signal }) : await read(opened, signal);
+        const catalog = opened.jdbc ? await opened.jdbc.run({ operation: 'catalog', scope: scopeOf(id), signal }) : await read(opened, signal);
         if (signal.aborted || refreshing.get(id) !== turn || current(id) !== opened) return;
-        const next = { ...opened, ...project(catalog, opened), connectionId: randomUUID(), loadedAt: new Date().toISOString() };
+        const next = { ...opened, ...NOTHING_READ, ...project(catalog, opened), connectionId: randomUUID(), loadedAt: new Date().toISOString() };
         sessions.set(id, next);
         changed();
         return next.connectionId;
@@ -106,7 +108,7 @@ function createEngineSessions({ trusted, stored, attempts, changed, read, projec
     const opened = current(id);
     return opened && { profileId: opened.id, revision: opened.revision,
       connectionId: opened.connectionId, connection: { ...opened.connection },
-      objects: opened.objects.map(object => ({ ...object })), truncated: opened.truncated, ...schemaNames(opened) };
+      objects: opened.objects.map(object => ({ ...object })), truncated: opened.truncated, ...catalogNames(opened) };
   }
   // Status, menu and tree checks do not need a copy of thousands of objects.
   function status(id) {

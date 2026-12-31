@@ -41,18 +41,19 @@ module.exports = oneShot.slice(0, boundary) + String.raw`
                     properties.setProperty("user", user);
                     properties.setProperty("password", password);
                 }
+                String scope = input(in);
                 try (Connection connection = driver.connect(url, properties)) {
                     if (connection == null) throw new SQLException("Driver rejected this URL", "08001");
                     DatabaseMetaData metadata = connection.getMetaData();
                     readOnly(connection, metadata);
-                    try { catalog(connection, metadata); }
+                    try { catalog(connection, metadata, scope); }
                     finally { rollbackReadOnly(connection, metadata); }
                     while (true) {
                         String operation = in.readLine();
                         if (operation == null) break;
                         if ("close".equals(operation)) break;
                         try {
-                            if ("catalog".equals(operation)) catalog(connection, metadata);
+                            if ("catalog".equals(operation)) catalog(connection, metadata, input(in));
                             else if ("describe".equals(operation) || "describeView".equals(operation))
                                 describe(metadata, input(in), input(in), input(in), "describeView".equals(operation));
                             else if ("query".equals(operation)) {

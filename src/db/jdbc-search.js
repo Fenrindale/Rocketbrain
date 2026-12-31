@@ -7,6 +7,7 @@ const { driverDetail } = require('./engine-tree');
 const { jdbcTable, jdbcView } = require('./jdbc-ddl');
 const { createJdbcOutlines, identity, same, changed, canOpen } = require('./jdbc-outlines');
 
+const { isAsked } = require('./jdbc-schema-names');
 const noText = '-- The JDBC driver gives no definition of this object.';
 const schemaOf = (object, connection) => object.schema || object.catalog || connection?.schema || connection?.catalog || '';
 
@@ -58,6 +59,7 @@ function createJdbcSearch({ live, jdbc, execute, trusted, contents }) {
       const target = { jdbc: true, profileId: row.id, ...(session.ticket ? { ticket: session.ticket } : { connectionId }) };
       const current = connection?.schema || connection?.catalog;
       if (current && (!objects?.length || session.routines?.length || session.types?.length || session.sequences?.length)) schemas.add(current);
+      for (const { name } of session.others ?? []) schemas.add(name);
       for (const [objectIndex, object] of (objects ?? []).entries()) {
         if (typeof object?.name !== 'string' || !object.name) continue;
         const schema = schemaOf(object, connection);
@@ -87,7 +89,7 @@ function createJdbcSearch({ live, jdbc, execute, trusted, contents }) {
     if (target.schema !== undefined) {
       const { objects, connection } = session;
       if (typeof target.schema !== 'string' || !target.schema ||
-        target.schema !== (connection?.schema || connection?.catalog) &&
+        target.schema !== (connection?.schema || connection?.catalog) && !isAsked(session, target.schema) &&
         !objects?.some(object => object && schemaOf(object, connection) === target.schema)) throw Error(changed);
       return { row };
     }

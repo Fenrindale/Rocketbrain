@@ -152,12 +152,18 @@ function editMysqlProfile(row,patch){
 
 function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,engine,startDuplicate=false,clipboardProfile,
  jdbcAdapter,driverAdapter,customJdbcAdapter,sqliteAdapter,duckDbAdapter,sqlServerAdapter,localDbAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,clickhouseAdapter,dynamoDbLocalAdapter,
- templateAdapter,schemaCatalog,database,connectSaved}={}) {
+ templateAdapter,schemaCatalog,schemaScopes,database,connectSaved}={}) {
  if(!manager||typeof manager.list!=='function'||typeof manager.test!=='function'||
     typeof manager.save!=='function'||typeof manager.remove!=='function')throw Error('A connection profile manager is required.');
  const drafts=new Map(),removed=new Map(),engineLabels=new Map();
  const driverDrafts=new Map(),driverRemovals=new Map();
  const templateDrafts=new Map(),templateRemovals=new Map();
+ // Which schemas are read of a source whose driver tells the catalog (schema-scope-vscode.js). They are kept beside the source as well.
+ const scopeDrafts=new Map(),takesScope=row=>Boolean(row&&schemaScopes?.takes(row.engine));
+ const scopeDirty=([id,scope])=>JSON.stringify(scope)!==JSON.stringify(schemaScopes.get(id));
+ const scopeFor=row=>scopeDrafts.get(row.profile.id)??schemaScopes.get(row.profile.id);
+ const schemaScope=row=>takesScope(row)?{...schemaScopes.known(row.profile.id),id:row.profile.id,name:row.profile.name,scope:clone(scopeFor(row)),isConnected:!row.created&&schemaScopes.isConnected(row.profile.id),
+  current:schemaScopes.known(row.profile.id)?.current??(row.profile.schema||undefined)}:null;
  const schemaDrafts=new Map(),schemaIssues=new Map();
  // Default level of a source of MySQL or MariaDB (Introspection Level): 0 is Auto select. It is kept beside the source and not in it.
  const levelDrafts=new Map(),savedLevel=id=>existing(id)&&database?.sources?.has?.(id)&&database.sources.levelOf?.(id).own||0;
@@ -263,6 +269,8 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  }
  async function loadSchemas(){
   const row=current();
+  // What the server lists, or what is kept of it. Without either the list has the default schema and what was chosen before.
+  if(takesScope(row)){if(!row.created)await schemaScopes.stateOf(row.profile.id).catch(()=>undefined);return snapshot();}
   if(!row||!['mysql','mariadb'].includes(row.engine)||schemaDrafts.has(row.profile.id))return snapshot();
   const id=row.profile.id,saved=existing(id),offer=saved&&isConnected(id)?schemaCatalog?.currentOffer?.(id):undefined;
   schemaIssues.delete(id);
@@ -353,6 +361,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    duplicateFrom,test:null,problems:[]};
   drafts.set(id,row);engineLabels.set(id,engineLabels.get(source.profile.id)||source.engine||'mysql-family');
   const options=optionsFor(source);if(options&&!sameOptions(options,defaultOptions))optionDrafts.set(id,{...options});
+  if(takesScope(source)&&scopeDirty([id,scopeFor(source)]))scopeDrafts.set(id,clone(scopeFor(source)));
   selected=id;section='Data Sources';tab='General';return snapshot();
  }
  function displayProfile(row){
@@ -452,7 +461,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    dataSources:rows().map(row=>({id:row.profile.id,name:row.profile.name,
     scope:row.scope||'project',
     engine:engineLabels.get(row.profile.id)||row.engine||row.profile.provider||'mysql-family',created:row.created,
-    dirty:row.dirty||optionDrafts.has(row.profile.id)&&optionsDirty([row.profile.id,optionDrafts.get(row.profile.id)]),hasSavedPassword:row.hasSavedPassword===true,
+    dirty:row.dirty||optionDrafts.has(row.profile.id)&&optionsDirty([row.profile.id,optionDrafts.get(row.profile.id)])||scopeDrafts.has(row.profile.id)&&scopeDirty([row.profile.id,scopeDrafts.get(row.profile.id)]),hasSavedPassword:row.hasSavedPassword===true,
     ...(row.engine==='custom-jdbc'&&storesPasswords(row.engine)&&{keepsPassword:true}),
     pendingRemoval:false,...(row.driverStatus&&{driverStatus:row.driverStatus})})),
    drivers:providers.map(provider=>provider.name==='PostgreSQL'&&!jdbcAdapter||
@@ -482,7 +491,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     {id:'forSession',enabled:keepsPassword},
     {id:'forever',enabled:keepsPassword}
    ],
-   schemaSelection:schemaSelection(),introspectionLevel:introspectionLevel(chosen),
+   schemaSelection:schemaSelection(),schemaScope:schemaScope(chosen),introspectionLevel:introspectionLevel(chosen),
    selected:chosen?{profile:displayProfile(chosen),revision:chosen.revision??null,
     scope:chosen.scope||'project',
     engine:engineLabels.get(chosen.profile.id)||chosen.engine||chosen.profile.provider||'mysql-family',
@@ -501,7 +510,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      !!templateAdapter&&!busy&&isTrusted(),apply:!busy&&isTrusted()&&
     ![...drafts.values()].some(row=>row.engine==='localdb')&&
     (Boolean(pendingConnection)||removed.size>0||driverRemovals.size>0||templateRemovals.size>0||templateDrafts.size>0||
-     [...schemaDrafts.values()].some(schemaDirty)||[...levelDrafts].some(levelDirty)||[...optionDrafts].some(optionsDirty)||
+     [...schemaDrafts.values()].some(schemaDirty)||[...levelDrafts].some(levelDirty)||[...optionDrafts].some(optionsDirty)||[...scopeDrafts].some(scopeDirty)||
      [...drafts.values(),...driverDrafts.values()].some(row=>row.dirty)),
     ok:!busy&&isTrusted()&&chosen?.engine!=='localdb',cancel:!busy}
   };
@@ -525,7 +534,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(action==='cancel'){
    if(busy)throw Error('Wait for the current data source operation.');
    drafts.clear();removed.clear();engineLabels.clear();driverDrafts.clear();driverRemovals.clear();
-   templateDrafts.clear();templateRemovals.clear();schemaDrafts.clear();schemaIssues.clear();levelDrafts.clear();optionDrafts.clear();
+   templateDrafts.clear();templateRemovals.clear();schemaDrafts.clear();schemaIssues.clear();levelDrafts.clear();optionDrafts.clear();scopeDrafts.clear();
    pendingConnection=null;closed=true;
    return {closed:true,applied:appliedChanges>0};
   }
@@ -775,6 +784,14 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(!Object.keys(others).length)return snapshot();
    request={...request,values:others};
   }
+  if(action==='edit'&&request.values&&typeof request.values==='object'&&Object.hasOwn(request.values,'schemaScope')){
+   const {schemaScope:scope,...others}=request.values,row=current();
+   if(section!=='Data Sources'||!takesScope(row))throw dialogFail('The schemas of this data source cannot be chosen here.');
+   const why=schemaScopes.whyNot(scope);if(why)throw dialogFail(why);
+   scopeDrafts.set(row.profile.id,schemaScopes.normal(scope));
+   if(!Object.keys(others).length)return snapshot();
+   request={...request,values:others};
+  }
   if(action==='edit'){
    const pendingSchema=schemaDrafts.get(current()?.profile.id);
    if(pendingSchema&&schemaDirty(pendingSchema))
@@ -978,7 +995,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    const row=current();if(!row)throw Error('Select a data source to remove.');
    const id=row.profile.id;
    if(pendingConnection?.id===id)pendingConnection=null;
-   schemaDrafts.delete(id);schemaIssues.delete(id);levelDrafts.delete(id);optionDrafts.delete(id);
+   schemaDrafts.delete(id);schemaIssues.delete(id);levelDrafts.delete(id);optionDrafts.delete(id);scopeDrafts.delete(id);
    if(row.created){drafts.delete(id);engineLabels.delete(id);}
    else{removed.set(id,{revision:row.revision,engine:row.engine});drafts.delete(id);}
    chooseNext();return snapshot();
@@ -1019,7 +1036,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      row.dirty=true;drafts.set(id,row);
     }
     lastApply={attempted:removed.size+driverRemovals.size+templateRemovals.size+templateDrafts.size+
-     [...schemaDrafts.values()].filter(schemaDirty).length+[...levelDrafts].filter(levelDirty).length+[...optionDrafts].filter(optionsDirty).length+
+     [...schemaDrafts.values()].filter(schemaDirty).length+[...levelDrafts].filter(levelDirty).length+[...optionDrafts].filter(optionsDirty).length+[...scopeDrafts].filter(scopeDirty).length+
      [...drafts.values(),...driverDrafts.values()].filter(row=>row.dirty).length,
      applied:0,partial:false,failed:false};
     if([...drafts.values()].some(row=>row.engine==='localdb'))
@@ -1080,7 +1097,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     for(const [id,removal] of removed){
      const backend=registry.get(removal.engine);
      await backend.remove({id,expectedRevision:removal.revision,disconnect:false});
-     await sourceOptions?.forget(id);
+     await sourceOptions?.forget(id);await schemaScopes?.forget(id);
      removed.delete(id);engineLabels.delete(id);appliedChanges++;batchApplied++;
     }
     for(const [id,row] of driverDrafts){
@@ -1159,6 +1176,13 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      if(!existing(own)||sameOptions(options,savedOptions(own)))continue;
      await sourceOptions.set(own,options);appliedChanges++;batchApplied++;
     }
+    // The first connection of a new source reads by its scope already. A connected one is read again.
+    for(const [id,scope] of scopeDrafts){
+     scopeDrafts.delete(id);const own=savedIds.get(id)??id;
+     if(!existing(own)||!await schemaScopes.set(own,scope))continue;
+     appliedChanges++;batchApplied++;
+     if(isConnected(own)&&pendingConnection?.id!==own)void Promise.resolve(schemaScopes.refresh(own)).catch(error=>schemaScopes.failed?.(own,error));
+    }
     // Before a new source is connected, so that it is read that way from the beginning. A connected one is read again.
     for(const [id,level] of levelDrafts){
      levelDrafts.delete(id);if(!existing(id)||level===savedLevel(id))continue;
@@ -1187,7 +1211,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     }
     if(action==='ok'&&!connectionFailed){closed=true;drafts.clear();removed.clear();engineLabels.clear();
      driverDrafts.clear();driverRemovals.clear();templateDrafts.clear();templateRemovals.clear();
-     schemaDrafts.clear();schemaIssues.clear();levelDrafts.clear();optionDrafts.clear();
+     schemaDrafts.clear();schemaIssues.clear();levelDrafts.clear();optionDrafts.clear();scopeDrafts.clear();
      return {closed:true,applied:true};}
    }
   }catch(error){
@@ -1232,7 +1256,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  }
  return {snapshot,dispatch:perform,dispose(){drafts.clear();removed.clear();engineLabels.clear();
   driverDrafts.clear();driverRemovals.clear();templateDrafts.clear();templateRemovals.clear();
-  schemaDrafts.clear();schemaIssues.clear();levelDrafts.clear();optionDrafts.clear();closed=true;}};
+  schemaDrafts.clear();schemaIssues.clear();levelDrafts.clear();optionDrafts.clear();scopeDrafts.clear();closed=true;}};
 }
 
 module.exports={createDataSourceDialogSession,tabs};

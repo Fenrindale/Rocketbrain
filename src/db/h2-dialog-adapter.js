@@ -17,9 +17,9 @@ const fail = message => connectionValidationError('ROCKETBRAIN_H2_DIALOG', messa
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 const selectedKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);
-const { schemaNames } = require('./jdbc-schema-names');
+const { catalogNames, isAsked, plainKind } = require('./jdbc-schema-names');
 
-function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
+function createH2DialogAdapter({ scopeOf = () => undefined, state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, approveSource = async () => false,
   inspect = examineChosenDriver, run = runJdbc, fileSystem = fs, passwords }) {
   let disposed = false;
@@ -132,12 +132,12 @@ function createH2DialogAdapter({ state, isTrusted = () => true, changed = () => 
   }
   const sessions = createEngineSessions({ trusted, stored, attempts, changed, read: readCatalog,
     project: catalog => ({ connection: connectionDetails(catalog),
-      objects: catalog.objects.filter(object => selectedKinds.has(object.kind) &&
-        object.schema !== 'INFORMATION_SCHEMA' && typeof object.name === 'string'),
-      truncated: catalog.truncated === true, ...schemaNames(catalog) }) });
+      objects: catalog.objects.filter(object => selectedKinds.has(plainKind(object.kind)) &&
+        (object.schema !== 'INFORMATION_SCHEMA' || isAsked(catalog, object.schema)) && typeof object.name === 'string'),
+      truncated: catalog.truncated === true, ...catalogNames(catalog) }) });
   const { current, session } = sessions;
-  function readCatalog({ profile, credential }, signal) {
-    return run({ javaHome: getJavaHome(), profile, credential, operation: 'catalog', signal });
+  function readCatalog({ id, profile, credential }, signal) {
+    return run({ javaHome: getJavaHome(), profile, credential, operation: 'catalog', scope: scopeOf(id), signal });
   }
   const openSaved = request => sessions.connect(request.id, (signal, turn) => connect(request, signal, turn));
   async function connect({ id, revision, password }, signal, turn) {

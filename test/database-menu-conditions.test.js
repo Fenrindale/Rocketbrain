@@ -126,6 +126,18 @@ test('the menu of a MySQL or MariaDB source goes by that source: never read, rea
   assert.deepEqual(inline({ ...base, ...known, viewItem: 'rocketbrain.uninspectedSchema' }), ['db.explorer.refresh']);
 });
 
+test('the schemas to read are chosen at every source whose driver tells them, and at the rows below it', () => {
+  const { rows, inline } = desktopMenus(), title = 'Tools > Manage Shown Schemas…', on = viewItem => rows({ ...base, viewItem }).filter(([text]) => text === title).map(row => [row[1], row[2]]), command = 'rocketbrain.db.explorer.selectSchema';
+  for (const engine of ['jdbc', 'oracle', 'h2', 'hsqldb', 'derby', 'cockroach', 'clickhouse', 'sqlServer']) {
+    assert.deepEqual(on(`rocketbrain.${engine}Profile`), [[command, true]], engine); assert.deepEqual(on(`rocketbrain.${engine}ProfileActive`), [[command, true]], engine);
+    // The count of the read schemas is the button. A source that is not connected has none.
+    assert.deepEqual([inline({ ...base, viewItem: `rocketbrain.${engine}Profile` }), inline({ ...base, viewItem: `rocketbrain.${engine}ProfileActive` })].map(list => list.filter(id => id === 'db.explorer.selectSchema').length), [0, 1], engine);
+  }
+  for (const engine of ['firebird', 'sqlite', 'duckdb']) assert.ok(on(`rocketbrain.${engine}ProfileActive`).every(([, isOn]) => !isOn), engine);
+  for (const row of ['schema.h2', 'table.h2.importData', 'table.postgresql', 'views.oracle', 'schema.sqlserver', 'schema', 'table']) assert.deepEqual(on(`rocketbrain.tree.jdbc.${row}`), [[command, true]], row);
+  for (const row of ['jdbc.table.noSchemas', 'jdbc.schema.noSchemas', 'sqlite.table']) assert.ok(on(`rocketbrain.tree.${row}`).every(([, isOn]) => !isOn), row);
+});
+
 test('SQLite Force Refresh uses the registered command condition and the clicked rows with no MySQL connection', () => {
   const { rows } = desktopMenus();
   const enabled = keys => rows({ ...base, ...keys }).filter(([title]) => title === 'Diagnostics > Force Refresh').map(row => row[2]);

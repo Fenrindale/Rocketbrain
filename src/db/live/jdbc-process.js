@@ -7,6 +7,7 @@ const { spawn } = require('node:child_process');
 const { inspectClasspath, classpathFingerprint, credentials, javaExecutable, jvmLanguage, maxLibraries, namesFrom, readReport, removeWorkerFolder, reportOperation } = require('../jdbc');
 const { words } = require('../sql-lexis');
 const { mayWrite } = require('./read-only');
+const { wireScope } = require('../schema-scope');
 const source = require('./jdbc-worker-abort');
 const { createLineProcess, failure } = require('./process-lines');
 
@@ -200,8 +201,8 @@ async function startJdbcProcess({ javaHome, profile, dialect, memory, signal, on
       /** The foreign keys of a table, and with `incoming` those of other tables that point at it. */
       links: async ({ catalog = '', schema = '', table, incoming = false }) => (await ask(['links', catalog, schema, table, incoming ? 1 : 0], { timeoutMs: READ_MS })).links ?? [],
       /** What Database Explorer reads, in the shape of runJdbc. */
-      report: async ({ operation, sql = '', object = {}, maxRows = 200, signal: abort }) => readReport((await ask(['report', reportOperation(operation, object),
-        ...operation === 'query' ? [sql, maxRows] : [object.catalog ?? '', object.schema ?? '', object.name ?? '']], { signal: abort, timeoutMs: READ_MS })).report ?? [], operation),
+      report: async ({ operation, sql = '', object = {}, scope, maxRows = 200, signal: abort }) => readReport((await ask(['report', reportOperation(operation, object),
+        ...operation === 'query' ? [sql, maxRows] : operation === 'catalog' ? [wireScope(scope)] : [object.catalog ?? '', object.schema ?? '', object.name ?? '']], { signal: abort, timeoutMs: READ_MS })).report ?? [], operation),
       async close() {
         if (closed) return;
         closed = true; connections.delete(name);

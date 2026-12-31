@@ -114,6 +114,7 @@ import { connectGit } from './rocketbrainGitBranches.js';
 import { connectFind } from './rocketbrainFindConnect.js';
 import { connectDefinitions, connectTargets } from './rocketbrainDefinitionPopup.js';
 import { connectUsagesPopup } from './rocketbrainUsagesPopup.js';
+import { connectSchemaScope, dataSourceScopePage, type SchemaScopeState } from './rocketbrainSchemaScope.js';
 import { connectBuild } from './rocketbrainBuildWindow.js';
 import { connectHierarchy } from './rocketbrainHierarchyWindow.js';
 import { connectCoverage } from './rocketbrainCoverageConnect.js';
@@ -3158,7 +3159,7 @@ class RocketbrainWorkbench {
 		this.finding = connectFind({ ...shared, dialogs: this.fileActionsHost(), changed: () => this.updateToolWindowHeaders(), hide: () => this.hideToolWindow(findContainer, 'container'), button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element });
 		this.disposables.add(this.finding);
-		this.disposables.add(connectDefinitions(shared)); this.disposables.add(connectTargets(shared)); this.disposables.add(connectUsagesPopup(shared)); this.disposables.add(connectSearchPreview());
+		this.disposables.add(connectDefinitions(shared)); this.disposables.add(connectTargets(shared)); this.disposables.add(connectUsagesPopup(shared)); this.disposables.add(connectSchemaScope(shared)); this.disposables.add(connectSearchPreview());
 		this.disposables.add(connectTreeKeys({ root: this.root, run: (command, ...args) => this.commands.executeCommand(command, ...args), say: error => this.notifications.error(error as Error), views: () => this.availableProjectViews(), view: () => this.projectViewId, nesting: () => void this.openProjectFileNestingDialog() }));
 		this.disposables.add(connectTreeSearch({ ...shared, list: () => this.lists.lastFocusedList, editor: () => this.editors.activeEditorPane?.focus(), parts: () => toolWindowParts.map(part => this.layout.isVisible(part) ? this.layout.getContainer(this.root.ownerDocument.defaultView!, part) : undefined) }));
 		this.building = connectBuild({ ...shared,
@@ -5249,22 +5250,15 @@ class RocketbrainWorkbench {
 							note.textContent = schema?.note || 'Connect this saved data source before choosing schemas.';
 							fields.append(note);
 						}
-						} else {
+						} else if (state.schemaScope) fields.append(...dataSourceScopePage(page, id => this.commands.executeCommand<SchemaScopeState>('rocketbrain.connections.schemaScope', { id, operation: 'refresh' })));
+						else {
 					const note = this.element('p', 'rb-datasources-note');
-					note.textContent = customJdbc ? 'The JDBC Explorer shows schemas reported by the approved driver; schema selection is unavailable here.' :
-								h2 ? 'The H2 Explorer shows observed ordinary tables; schema selection is unavailable.' :
-								hsqldb ? 'The HSQLDB Explorer shows observed ordinary tables and columns; schema selection is unavailable.' :
-								derby ? 'The Derby Explorer shows observed objects and columns; schema selection is unavailable.' :
-								cockroach ? 'This CockroachDB route observes one selected schema; multi-schema selection is unavailable.' :
+					note.textContent =
 								firebird ? 'This Firebird Basic route shows JDBC metadata objects; schema selection is unavailable.' :
-								clickhouse ? 'The ClickHouse Explorer shows the selected database; additional database selection is unavailable.' :
 								dynamoDbLocal ? 'DynamoDB Local tables are shown in Database Explorer. Schema selection is unavailable.' :
-						oracle ? 'Oracle schema selection is unavailable; the connected Explorer lists returned objects.' :
 							duckdb ? 'The bounded DuckDB query session reads observed local schemas.' :
 							sqlite ? 'Only the main schema of this local SQLite snapshot is available.' :
 							localDb ? 'LocalDB schema selection needs a connected, reviewed named-pipe route.' :
-							sqlServer ? 'The selected SQL Server database is set on General. Additional schema selection is unavailable.' :
-						postgreSql ? 'The approved PostgreSQL profile uses this one schema.' :
 						'Additional schema selection is not available in this dialog yet.'; fields.append(note);
 						}
 				} else {

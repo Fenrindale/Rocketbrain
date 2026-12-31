@@ -169,6 +169,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
     ['./db/datagrip-project-profile-state', { createDataGripProjectProfileState: async () => ({}) }],
     ['./db/java-home', { createDatabaseJavaHome: () => () => undefined }],
     ['./db/live/jdbc-source', { createJdbcSources: () => ({ dispose() {} }) }],
+    ['./db/schema-scope', { createSchemaScopes: () => ({}) }],
     ['./db/jdbc-vscode', { registerJdbc: () => {
       events.push('database-jdbc');
       throw Error('synthetic stop after database activation reached JDBC');

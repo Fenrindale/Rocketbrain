@@ -205,6 +205,9 @@ function createDatabaseExplorerActions(vscode, { database, dbConnections, schema
   const properties = async item => { const other = otherSource(item); return other ? dataSources({ selectedId: other.id }) : sourceCommand(item, 'rocketbrain.connections.edit'); };
   const duplicateSource = async item => { const other = otherSource(item); return other ? dataSources({ selectedId: other.id, startDuplicate: true }) : sourceCommand(item, 'rocketbrain.connections.duplicate'); };
   async function selectSchema(item) {
+    // The driver of another engine tells its schemas, and the source keeps which of them are read.
+    const other = otherSource(item);
+    if (other) return dbConnections.schemaScopes.choose(other.id);
     const context = requireKind(capture(item), 'profile');
     trusted();
     const isLive = database.sources ? database.sources.identity(context.row.id) : database.liveCatalogIdentity?.() && database.activeConnectionProfile?.()?.id === context.row.id;

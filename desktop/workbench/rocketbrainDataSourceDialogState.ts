@@ -1,3 +1,5 @@
+import type { SchemaScopeState } from './rocketbrainSchemaScope.js';
+
 export interface ConnectionTestDiagnostics {
 	dbms: string; message: string; endpoint?: string; serverVersion?: string; sqlState?: string; code?: string;
 }
@@ -56,6 +58,8 @@ export interface DataSourceDialogState {
 		options?: DataSourceOptions; optionTraits?: { timeZone: boolean; isolation: boolean } } | null;
 	schemaSelection?: { available: boolean; sourceId: string; names: string[]; selected: string[];
 		truncated: boolean; dirty: boolean; note?: string } | null;
+	// Which schemas of another engine are read (rocketbrainSchemaScope.ts).
+	schemaScope?: SchemaScopeState | null;
 	// Default level of MySQL and MariaDB: 0 is Auto select.
 	introspectionLevel?: number | null;
 	passwordPolicies: { id: string; enabled: boolean }[];

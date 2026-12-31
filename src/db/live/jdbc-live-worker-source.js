@@ -763,7 +763,7 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
         try {
             DatabaseMetaData metadata = connection.getMetaData();
             switch (fields[0]) {
-                case "catalog" -> catalog(connection, metadata);
+                case "catalog" -> catalog(connection, metadata, fields[1]);
                 case "routines" -> emit("D", Boolean.toString(!routineDriver(metadata) || routines(metadata, present(fields[1]), present(fields[2]))));
                 case "sequences" -> emit("D", Boolean.toString(!routineDriver(metadata) || sequences(metadata, present(fields[1]), present(fields[2]))));
                 case "types" -> emit("D", Boolean.toString(!routineDriver(metadata) || userTypes(metadata, present(fields[1]), present(fields[2]))));

@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { examineJdbcDriver, runJdbc, listedName } = require('./jdbc');
+const { schemaList, plainKind } = require('./jdbc-schema-names');
 const { withSourcePasswords } = require('./source-passwords');
 const { createConnectionAttempts } = require('./connection-attempts');
 const { createEngineSessions } = require('./engine-sessions');
@@ -72,7 +73,7 @@ function sqlServerJdbcUrl(profile) {
     ';encrypt=true;trustServerCertificate=' + (profile.trustServerCertificate === true);
 }
 
-function createSqlServerDialogAdapter({
+function createSqlServerDialogAdapter({ scopeOf = () => undefined,
   state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, inspect = examineJdbcDriver, run = runJdbc, passwords
 }) {
@@ -142,13 +143,13 @@ function createSqlServerDialogAdapter({
     project(catalog, { database }) {
       const connection = connectionDetails(catalog, database);
       const objects = catalog.objects.filter(object => object.catalog === connection.catalog &&
-        ['TABLE', 'BASE TABLE', 'VIEW'].includes(object.kind) &&
+        ['TABLE', 'BASE TABLE', 'VIEW'].includes(plainKind(object.kind)) &&
         typeof object.schema === 'string' && typeof object.name === 'string');
-      return { connection, objects, truncated: catalog.truncated === true };
+      return { connection, objects, truncated: catalog.truncated === true, ...schemaList(catalog) };
     } });
   const { current, session } = sessions;
-  function readCatalog({ profile, credential }, signal) {
-    return run({ javaHome: getJavaHome(), profile, credential, operation: 'catalog', signal });
+  function readCatalog({ id, profile, credential }, signal) {
+    return run({ javaHome: getJavaHome(), profile, credential, operation: 'catalog', scope: scopeOf(id), signal });
   }
   function connectionDetails(catalog, database) {
     if (catalog?.connection?.product !== 'Microsoft SQL Server' ||

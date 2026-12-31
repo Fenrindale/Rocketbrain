@@ -24,6 +24,7 @@ function catalogsOf(snapshot) {
   };
   const current = snapshot.connection?.catalog;
   add(snapshot.connection?.schema, current);
+  for (const { name } of snapshot.others ?? []) add(name, current);
   for (const object of snapshot.objects) {
     add(object.schema, current);
     add(object.schema, object.catalog);

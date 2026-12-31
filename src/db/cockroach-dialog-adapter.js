@@ -3,6 +3,7 @@
 const { createHash, randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const { examineChosenDriver, openJdbcSession, listedName } = require('./jdbc');
+const { schemaList, isAsked, plainKind } = require('./jdbc-schema-names');
 const { connectionProtection } = require('./connection-protection');
 const { withSourcePasswords } = require('./source-passwords');
 const { createConnectionAttempts } = require('./connection-attempts');
@@ -20,7 +21,7 @@ const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value)
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const tableKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);
 
-function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => true,
+function createCockroachDialogAdapter({ scopeOf = () => undefined, state, getJavaHome, isTrusted = () => true,
   changed = () => {}, approve = async () => false, approveSource = async () => false,
   inspect = examineChosenDriver, open = openJdbcSession, passwords }) {
   let disposed = false, pending = Promise.resolve();
@@ -111,7 +112,7 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
       throw fail('The approved JDBC driver did not open the selected CockroachDB database and schema.');
     return connection;
   }
-  async function connect(profile, approved, password, caSha256, signal) {
+  async function connect(profile, approved, password, caSha256, signal, scope) {
     trusted();
     if (profile.authMode === 'no-auth' && password) throw fail('No auth does not accept a password.');
     if (typeof password !== 'string') throw fail('Enter a CockroachDB password or leave it empty.');
@@ -119,7 +120,7 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
       throw fail('The CockroachDB root CA file changed. Review the source again.');
     trusted();
     const jdbc = await open({ javaHome: getJavaHome(), profile: approved,
-      credential: { url: cockroachJdbcUrl(profile), user: profile.user, password }, signal });
+      credential: { url: cockroachJdbcUrl(profile), user: profile.user, password }, scope, signal });
     try {
       if (profile.ca && await caFingerprint(profile) !== caSha256)
         throw fail('The CockroachDB root CA file changed while connecting.');
@@ -141,11 +142,11 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
       serverVersion: jdbc.cockroachVersion }; }
     finally { await jdbc.close(); }
   }
-  const sessions = createEngineSessions({ trusted, stored, attempts, changed,
+  const sessions = createEngineSessions({ trusted, stored, attempts, changed, scopeOf,
     project: (catalog, { saved }) => ({ connection: details(catalog, saved),
       objects: catalog.objects.filter(object => object.catalog === saved.database &&
-        object.schema === saved.schema && tableKinds.has(object.kind)),
-      truncated: catalog.truncated === true }) });
+        (object.schema === saved.schema || isAsked(catalog, object.schema)) && tableKinds.has(plainKind(object.kind))),
+      truncated: catalog.truncated === true, ...schemaList(catalog) }) });
   const { current, session } = sessions;
   function openSaved({ id, revision, password = '' }) {
     return sessions.connect(id, async (signal, turn) => {
@@ -160,7 +161,7 @@ function createCockroachDialogAdapter({ state, getJavaHome, isTrusted = () => tr
         changed();
         signal.throwIfAborted();
       }
-      const jdbc = await keepSession(ended => connect(saved, saved.approved, password, caSha256, ended), signal);
+      const jdbc = await keepSession(ended => connect(saved, saved.approved, password, caSha256, ended, scopeOf(id)), signal);
       try {
         trusted();
         signal.throwIfAborted();

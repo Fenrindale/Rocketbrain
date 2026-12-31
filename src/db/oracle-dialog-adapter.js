@@ -42,7 +42,7 @@ function normalize(profile) {
   return { ...result, jdbcUrl };
 }
 
-function createOracleDialogAdapter({ state, isTrusted = () => true, changed = () => {},
+function createOracleDialogAdapter({ scopeOf = () => undefined, state, isTrusted = () => true, changed = () => {},
   getJavaHome = () => undefined, approve = async () => false,
   examine = examineJdbcDriver, run = runJdbc, passwords } = {}) {
   let disposed = false, pending = Promise.resolve();
@@ -77,12 +77,12 @@ function createOracleDialogAdapter({ state, isTrusted = () => true, changed = ()
     return plan;
   }
   const test = ({ profile, password }) => probe({ profile, password });
-  async function probe({ profile, password = '', signal }) {
+  async function probe({ profile, password = '', scope, signal }) {
     trusted();
     const reviewed = normalize(profile);
     const driver = await reviewedDriver(reviewed);
     const result = await run({ javaHome: getJavaHome(), profile: driver,
-      credential: { url: reviewed.jdbcUrl, user: reviewed.user, password }, operation: 'catalog', signal });
+      credential: { url: reviewed.jdbcUrl, user: reviewed.user, password }, operation: 'catalog', scope, signal });
     trusted();
     if (!/^oracle(?:\s|$)/iu.test(result.connection?.product || ''))
       throw fail('The approved JDBC driver did not report an Oracle database.');
@@ -125,7 +125,7 @@ function createOracleDialogAdapter({ state, isTrusted = () => true, changed = ()
   const sessions = createEngineSessions({ trusted, stored, attempts, changed,
     read(opened, signal) {
       const { profile, credential } = consoleRoute(opened);
-      return run({ javaHome: getJavaHome(), profile, credential, operation: 'catalog', signal });
+      return run({ javaHome: getJavaHome(), profile, credential, operation: 'catalog', scope: scopeOf(opened.id), signal });
     },
     project(catalog) {
       if (!/^oracle(?:\s|$)/iu.test(catalog.connection?.product || '')) throw fail('The approved JDBC driver did not report an Oracle database.');
@@ -136,7 +136,7 @@ function createOracleDialogAdapter({ state, isTrusted = () => true, changed = ()
     trusted();
     const row = list().find(item => item.id === id && item.revision === revision);
     if (!row) throw fail('The Oracle data source changed. Reopen Database Explorer.');
-    const result = await probe({ profile: row.profile, password, signal });
+    const result = await probe({ profile: row.profile, password, scope: scopeOf(id), signal });
     trusted();
     signal.throwIfAborted();
     if (!list().some(item => item.id === id && item.revision === revision))

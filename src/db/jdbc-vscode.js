@@ -26,7 +26,7 @@ const { passwordNotes } = require('./password-notes');
 const { createConnectionAttempts } = require('./connection-attempts');
 const { createTreeRows } = require('./source-tree');
 const { dialectOf } = require('./live/jdbc-source');
-const { driverDetail, schemasOf, schemaRows, unread } = require('./engine-tree');
+const { driverDetail, schemasOf, schemaCount, schemaRows, unread } = require('./engine-tree');
 const { defaults: viewDefaults } = require('./explorer-view-options');
 
 const language = 'rocketbrain-jdbc';
@@ -66,9 +66,9 @@ function expirePreviousPasswordOnOpen(api, passwordStore) {
   };
 }
 function registerJdbc(vscode, context, database, { profileState = context.workspaceState,
-  getJavaHome = () => vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome'), sources } = {}) {
+  getJavaHome = () => vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome'), sources, schemaScopes } = {}) {
   const api = createJdbcProfiles({ state: profileState, isTrusted: () => vscode.workspace.isTrusted,
-    getJavaHome, ...(sources && { read: sources.run, isShared: (credential, profile) => Boolean(sources.find?.(credential, profile)) }) });
+    getJavaHome, scopeOf: schemaScopes?.get, ...(sources && { read: sources.run, isShared: (credential, profile) => Boolean(sources.find?.(credential, profile)) }) });
   // Serialize reads of each source separately. A locked table must not delay
   // or cancel an unrelated source, even when they use the same driver.
   const last = new Map(), reading = new Map();
@@ -391,7 +391,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
           profile.postgresql, profile.selectedVersion]);
         node.contextValue = active ? 'rocketbrain.jdbcProfileActive' : 'rocketbrain.jdbcProfile';
         node.iconPath = new vscode.ThemeIcon('database');
-        if (active) { node.description = '1'; node.children = () => connectedRows(node, node.dialect); }
+        if (active) { node.description = countOf(profile.id); node.children = () => connectedRows(node, node.dialect); }
         else node.command = { command: 'rocketbrain.jdbc.openProfile', title: 'Connect', arguments: [profile.id] };
         if (!active && kept) node.children = () => kept.children(node, treeRows);
         return node;
@@ -409,7 +409,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
          node.contextValue = active ? 'rocketbrain.jdbcProfileActive' : 'rocketbrain.jdbcProfile';
          node.iconPath = new vscode.ThemeIcon('database');
          if (row.driverStatus !== 'ready') node.tooltip = 'JDBC driver ' + row.driverStatus;
-         if (active) { node.description = '1'; node.children = () => connectedRows(node, node.dialect); }
+         if (active) { node.description = countOf(row.id); node.children = () => connectedRows(node, node.dialect); }
           else node.command = { command: 'rocketbrain.jdbc.openSource',
             title: 'Connect', arguments: [{ sourceId: row.id }] };
           if (!active && kept) node.children = () => kept.children(node, treeRows);
@@ -421,6 +421,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
     }
   };
   const treeRows = createTreeRows(vscode, () => database?.explorerViewOptions?.read() ?? viewDefaults);
+  const countOf = id => { const catalog = api.catalog(id); return schemaCount(schemasOf(catalog.objects, catalog.connection, () => ({}), catalog).length, catalog); };
   /** The rows below a connected source: the catalog its connection read. */
   function connectedRows(parent, dialect) {
     const id = parent.sourceId ?? parent.profileId;

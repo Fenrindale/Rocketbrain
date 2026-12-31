@@ -283,39 +283,91 @@ class DriverWorker {
 
     static String nameMark(DatabaseMetaData metadata) { try { return metadata.getIdentifierQuoteString(); } catch (Exception | LinkageError unknown) { return null; } }
 
-    static final int TABLES = 5000, COLUMNS = 5000;
+    static final int TABLES = 5000, COLUMNS = 5000, SCHEMAS = 2000, SCHEMAS_READ = 200;
 
-    static void catalog(Connection connection, DatabaseMetaData metadata) throws Exception {
+    /** What the lists of a catalog may still take: rows of tables, bytes of their comments, and bytes of the names in the schemas besides the current one. */
+    static final class Room { int rows, remarks = 256 * 1024; final int[] names = { 1024 * 1024 }; }
+
+    // The rules of src/db/schema-scope.js: every schema (A), the current one (D), one by its name (N...) and some by an expression (P...).
+    static boolean isChosen(String[] rules, String name, boolean isCurrent) {
+        for (String rule : rules) {
+            if (rule.equals("A") || rule.equals("D") && isCurrent || rule.startsWith("N") && rule.substring(1).equals(name)) return true;
+            if (!rule.startsWith("P")) continue;
+            try { if (java.util.regex.Pattern.compile(rule.substring(1)).matcher(name).matches()) return true; }
+            catch (java.util.regex.PatternSyntaxException | StackOverflowError unusable) { }
+        }
+        return false;
+    }
+
+    /** The schemas of the database the connection is in, as the driver lists them. One without schemas, or without a list of them, has none here. */
+    static List<String> schemas(DatabaseMetaData metadata, String catalog) {
+        var names = new java.util.TreeSet<String>();
+        try (ResultSet found = metadata.getSchemas()) {
+            while (names.size() <= SCHEMAS && found.next()) {
+                String name = found.getString("TABLE_SCHEM"), place = field(found, "TABLE_CATALOG");
+                if (name == null || name.isEmpty() || name.length() > 1024 || name.indexOf('\0') >= 0) continue;
+                if (place == null || place.isEmpty() || nullText(catalog).isEmpty() || place.equalsIgnoreCase(catalog)) names.add(name);
+            }
+        } catch (Exception | LinkageError unsupported) { }
+        return new ArrayList<>(names);
+    }
+
+    static void catalog(Connection connection, DatabaseMetaData metadata, String scope) throws Exception {
         String catalog = connection.getCatalog(), schema = connection.getSchema();
         emit("I", metadata.getDatabaseProductName(), metadata.getDatabaseProductVersion(), metadata.getDriverName(),
             metadata.getDriverVersion(), catalog, schema, namesWithout(metadata), nameMark(metadata));
-        int rows = 0, remarksLeft = 256 * 1024;
+        List<String> all = nullText(schema).isEmpty() ? List.of() : schemas(metadata, catalog);
+        var others = new ArrayList<String>();
+        String[] rules = scope.split("\0");
+        if (!scope.isEmpty()) for (String name : all) if (!name.equals(schema) && isChosen(rules, name, false)) others.add(name);
+        // Where the rules find nothing, the current schema is read, as it is without a rule.
+        boolean isRead = scope.isEmpty() || others.isEmpty() || isChosen(rules, nullText(schema), true);
+        if (!all.isEmpty()) {
+            for (String name : all.subList(0, Math.min(all.size(), SCHEMAS))) emit("S", name);
+            emit("SCHEMAS", Boolean.toString(all.size() > SCHEMAS), Boolean.toString(isRead));
+        }
+        var room = new Room();
+        if (isRead) schema(metadata, catalog, schema, room, true);
+        for (String name : others.subList(0, Math.min(others.size(), SCHEMAS_READ))) {
+            emit("W", name);
+            schema(metadata, catalog, name, room, false);
+        }
+        emit("D", Boolean.toString(room.rows > TABLES || others.size() > SCHEMAS_READ));
+    }
+
+    /** The tables and views of a schema, and the names of what else it has. */
+    static void schema(DatabaseMetaData metadata, String catalog, String schema, Room room, boolean isCurrent) throws Exception {
         boolean postgres = isPostgres(metadata);
         String[] types = postgres ? new String[]{"TABLE", "BASE TABLE", "VIEW", "MATERIALIZED VIEW", "PARTITIONED TABLE"}
             : isClickHouse(metadata) ? new String[]{"TABLE", "BASE TABLE", "VIEW", "MATERIALIZED VIEW", "MEMORY TABLE", "LOG TABLE",
                 "REMOTE TABLE", "DICTIONARY", "SYSTEM TABLE", "TEMPORARY TABLE"}
             : new String[]{"TABLE", "BASE TABLE", "VIEW"};
+        // What the server keeps for itself is shown where its schema was asked for.
+        if (!isCurrent) {
+            types = java.util.Arrays.copyOf(types, types.length + 2);
+            types[types.length - 2] = "SYSTEM TABLE";
+            types[types.length - 1] = "SYSTEM VIEW";
+        }
         // The name of the schema is a pattern here: in one with an underscore a driver looks into the schemas with another letter in that place as well.
         try (ResultSet tables = metadata.getTables(catalog, schema == null || schema.isEmpty() ? schema : exactPattern(metadata, schema), "%", types)) {
-            while (tables.next()) {
-                if (postgres && !nullText(schema).equals(nullText(tables.getString("TABLE_SCHEM")))) continue;
-                if (++rows > TABLES) break;
+            while (room.rows <= TABLES && tables.next()) {
+                if ((postgres || !isCurrent) && !nullText(schema).equals(nullText(tables.getString("TABLE_SCHEM")))) continue;
+                if (++room.rows > TABLES) break;
                 String tableCatalog = tables.getString("TABLE_CAT"), tableSchema = tables.getString("TABLE_SCHEM"),
                     name = tables.getString("TABLE_NAME"), kind = tables.getString("TABLE_TYPE");
                 // The tree only needs a preview. Describe reads the full comment for DDL.
-                String comment = remarksLeft > 0 ? brief(field(tables, "REMARKS")) : null;
-                if (comment != null && !comment.isEmpty() && (remarksLeft -= 2 * comment.getBytes(StandardCharsets.UTF_8).length) >= 0)
+                String comment = room.remarks > 0 ? brief(field(tables, "REMARKS")) : null;
+                if (comment != null && !comment.isEmpty() && (room.remarks -= 2 * comment.getBytes(StandardCharsets.UTF_8).length) >= 0)
                     emit("T", tableCatalog, tableSchema, name, kind, comment);
                 else emit("T", tableCatalog, tableSchema, name, kind);
             }
         }
         // A routine never goes into the numbered list of tables that Open Data uses.
         if (routineDriver(metadata)) {
-            emit("V", Boolean.toString(routines(metadata, catalog, schema)));
-            emit("Y", Boolean.toString(sequences(metadata, catalog, schema)));
-            emit("TYPES", Boolean.toString(userTypes(metadata, catalog, schema)));
+            emit("V", Boolean.toString(routines(metadata, catalog, schema, isCurrent ? new SchemaNames() : new SchemaNames(room.names))));
+            emit("Y", Boolean.toString(sequences(metadata, catalog, schema, isCurrent ? new SchemaNames() : new SchemaNames(room.names))));
+            emit("TYPES", Boolean.toString(userTypes(metadata, catalog, schema, isCurrent ? new SchemaNames() : new SchemaNames(room.names))));
         }
-        emit("D", Boolean.toString(rows > TABLES));
     }
 
     static boolean routineDriver(DatabaseMetaData metadata) throws SQLException {
@@ -326,28 +378,35 @@ class DriverWorker {
 
     // Cap both the number and the wire size of optional rows, independently of the table limit.
     static final class SchemaNames {
-        int rows, left = 512 * 1024;
+        int rows;
+        final int[] left;
         boolean partial;
+
+        SchemaNames() { this(new int[]{ 512 * 1024 }); }
+        SchemaNames(int[] left) { this.left = left; }
 
         boolean add(String type, String name, String specific) throws Exception {
             if (name == null || name.isEmpty()) return true;
             int size = name.getBytes(StandardCharsets.UTF_8).length;
             if (size > 1024 || name.indexOf('\0') >= 0) { partial = true; return true; }
             if (specific != null && (specific.getBytes(StandardCharsets.UTF_8).length > 1024 || specific.indexOf('\0') >= 0)) specific = null;
-            left -= 48 + 2 * (size + nullText(specific).getBytes(StandardCharsets.UTF_8).length);
-            if (++rows > 5000 || left < 0) { partial = true; return false; }
+            left[0] -= 48 + 2 * (size + nullText(specific).getBytes(StandardCharsets.UTF_8).length);
+            if (++rows > 5000 || left[0] < 0) { partial = true; return false; }
             emit("B", type, name, specific);
             return true;
         }
     }
 
-    // Both the catalog of Database Explorer and the console's metadata connection read one schema.
+    static boolean routines(DatabaseMetaData metadata, String catalog, String schema) throws Exception { return routines(metadata, catalog, schema, new SchemaNames()); }
+    static boolean sequences(DatabaseMetaData metadata, String catalog, String schema) throws Exception { return sequences(metadata, catalog, schema, new SchemaNames()); }
+    static boolean userTypes(DatabaseMetaData metadata, String catalog, String schema) throws Exception { return userTypes(metadata, catalog, schema, new SchemaNames()); }
+
+    // Both the catalog of Database Explorer and the console's metadata connection read one schema at a time.
     // A driver may support just one of these calls, or ignore a schema pattern altogether.
-    static boolean routines(DatabaseMetaData metadata, String catalog, String schema) throws Exception {
+    static boolean routines(DatabaseMetaData metadata, String catalog, String schema, SchemaNames names) throws Exception {
         String product = nullText(metadata.getDatabaseProductName()).toLowerCase(Locale.ROOT);
         boolean h2 = product.equals("h2"), firebird = product.startsWith("firebird");
         if (!firebird && nullText(schema).isEmpty()) return true;
-        SchemaNames names = new SchemaNames();
         if (product.equals("duckdb")) {
             // The driver does not return user macros through getFunctions.
             try (var statement = metadata.getConnection().prepareStatement(
@@ -378,19 +437,19 @@ class DriverWorker {
     }
 
     // JDBC has no getSequences. Read names without asking for a value (which can advance a sequence).
-    static boolean sequences(DatabaseMetaData metadata, String catalog, String schema) throws Exception {
+    static boolean sequences(DatabaseMetaData metadata, String catalog, String schema, SchemaNames names) throws Exception {
         String product = nullText(metadata.getDatabaseProductName()).toLowerCase(Locale.ROOT);
         boolean firebird = product.startsWith("firebird"), duck = product.equals("duckdb");
         String sql = firebird ? "select trim(trailing from rdb$generator_name) from rdb$generators where coalesce(rdb$system_flag, 0) = 0 order by 1" :
             duck ? "select sequence_name from duckdb_sequences() where database_name = ? and schema_name = ? order by 1" :
             product.equals("apache derby") ? "select q.sequencename from sys.syssequences q join sys.sysschemas s on s.schemaid = q.schemaid where s.schemaname = ? order by 1" :
             "select sequence_name from information_schema.sequences where sequence_schema = ? order by 1";
-        return readNames(metadata, catalog, schema, "SEQUENCE", sql, firebird, duck);
+        return readNames(metadata, catalog, schema, "SEQUENCE", sql, firebird, duck, names);
     }
 
     // getUDTs often omits domains and enums. PostgreSQL also has an implicit
     // row type for every table, and generates array types for user types.
-    static boolean userTypes(DatabaseMetaData metadata, String catalog, String schema) throws Exception {
+    static boolean userTypes(DatabaseMetaData metadata, String catalog, String schema, SchemaNames names) throws Exception {
         String product = nullText(metadata.getDatabaseProductName()).toLowerCase(Locale.ROOT);
         boolean firebird = product.startsWith("firebird"), duck = product.equals("duckdb");
         String sql = switch (product) {
@@ -407,12 +466,11 @@ class DriverWorker {
                 " and rdb$field_name not starting with 'RDB$' order by 1" :
                 "select domain_name from information_schema.domains where domain_schema = ? order by 1";
         };
-        return readNames(metadata, catalog, schema, "TYPE", sql, firebird, duck);
+        return readNames(metadata, catalog, schema, "TYPE", sql, firebird, duck, names);
     }
 
-    static boolean readNames(DatabaseMetaData metadata, String catalog, String schema, String type, String sql, boolean firebird, boolean duck) {
+    static boolean readNames(DatabaseMetaData metadata, String catalog, String schema, String type, String sql, boolean firebird, boolean duck, SchemaNames names) {
         if (!firebird && nullText(schema).isEmpty()) return true;
-        SchemaNames names = new SchemaNames();
         try (var statement = metadata.getConnection().prepareStatement(sql)) {
             optional(() -> statement.setQueryTimeout(5));
             optional(() -> statement.setMaxRows(5001));
@@ -1303,7 +1361,7 @@ class DriverWorker {
                     if (!expectedDatabase.isEmpty() && (!isPostgres(metadata) || !expectedDatabase.equals(connection.getCatalog()) ||
                             !expectedSchema.equals(connection.getSchema()))) throw new SQLException("PostgreSQL connection scope changed", "RB005");
                     switch (operation) {
-                        case "catalog" -> catalog(connection, metadata);
+                        case "catalog" -> catalog(connection, metadata, sql);
                         case "describe", "describeView" -> describe(metadata, catalog, schema, object, operation.equals("describeView"));
                         case "query" -> query(connection, metadata, sql, maxRows);
                         case "plan", "plan-review", "plan-measure" -> postgresPlan(connection, metadata, expectedSchema,

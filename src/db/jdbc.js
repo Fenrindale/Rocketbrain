@@ -18,6 +18,7 @@ const { engineSentence, withEngineSentence, withoutPassword } = require('./jdbc-
 const { credentialFreeJdbcUrl } = require('./jdbc-url-credentials');
 const { firebirdUrlWithCharacterSet } = require('./firebird-jdbc-route');
 const { brackets } = require('./table-ddl');
+const { wireScope } = require('./schema-scope');
 const source = require('./jdbc-worker-source.json');
 const sessionSource = require('./jdbc-session-worker-source');
 
@@ -186,12 +187,20 @@ const reportOperation = (operation, object) => operation === 'describe' && /^(?:
 function response(output, operation, onDriverLog, tell = () => undefined) {
   const isPlan = planOperations.has(operation);
   const lines = output.trimEnd().split(/\r?\n/);
-  const columns = [], rows = [], objects = [], routines = [], sequences = [], types = [], keys = [], links = [], indexes = [], untold = [];
+  const columns = [], rows = [], objects = [], keys = [], links = [], indexes = [], untold = [];
+  // The names of the current schema, and then those of each one that was read besides it.
+  let routines = [], sequences = [], types = [], schema;
+  const schemas = [], others = [];
   const checks = [], triggers = new Map(), partial = new Set();
   let triggerEvents = 0, viewDefinition, tableComment;
   const identities = new Map();
   const integer = value => typeof value === 'string' && /^-?\d{1,40}$/u.test(value);
-  let connection, truncated, routinesTruncated, sequencesTruncated, typesTruncated, plan, relation, updated, gone = false;
+  let connection, truncated, schemasTruncated, withoutCurrent, routinesTruncated, sequencesTruncated, typesTruncated, plan, relation, updated, gone = false;
+  const names = () => ({ ...(routinesTruncated !== undefined && { routines, routinesTruncated }),
+    ...(sequencesTruncated !== undefined && { sequences, sequencesTruncated }), ...(typesTruncated !== undefined && { types, typesTruncated }) });
+  const isCut = () => routines.length && routinesTruncated === undefined || sequences.length && sequencesTruncated === undefined || types.length && typesTruncated === undefined;
+  let current;
+  const ended = () => { if (schema === undefined) current = names(); else others.push({ name: schema, ...names() }); };
   for (const line of lines) {
     const [marker, type, ...encoded] = line.split('\t');
     if (marker !== protocol) throw fail('PROTOCOL', 'The JDBC driver returned an unsupported response.');
@@ -253,6 +262,16 @@ function response(output, operation, onDriverLog, tell = () => undefined) {
     } else if (type === 'I' && operation === 'catalog' && fields.length === 8) {
       const [product, version, driver, driverVersion, catalog, schema, fold, mark] = fields;
       connection = { product, version, driver, driverVersion, catalog, schema, names: namesFrom(fold, mark) };
+    } else if (type === 'S' && operation === 'catalog' && connection && schemasTruncated === undefined && fields.length === 1 && fields[0] && listedName(fields[0]) && schemas.length < 2000) {
+      schemas.push(fields[0]);
+    } else if (type === 'SCHEMAS' && operation === 'catalog' && fields.length === 2 && fields.every(field => ['true', 'false'].includes(field)) && schemasTruncated === undefined) {
+      schemasTruncated = fields[0] === 'true';
+      withoutCurrent = fields[1] === 'false';
+    } else if (type === 'W' && operation === 'catalog' && fields.length === 1 && schemas.includes(fields[0]) && others.length < 200 && !isCut()) {
+      ended();
+      [schema] = fields;
+      routines = []; sequences = []; types = [];
+      routinesTruncated = sequencesTruncated = typesTruncated = undefined;
     } else if (type === 'T' && operation === 'catalog' && (fields.length === 4 || fields.length === 5 && fields[4]?.length <= 1000) && objects.length < 5000) {
       const [catalog, schema, name, kind, comment] = fields;
       objects.push({ catalog, schema, name, kind, ...(comment && { comment }) });
@@ -317,8 +336,7 @@ function response(output, operation, onDriverLog, tell = () => undefined) {
     else throw fail('PROTOCOL', 'The JDBC driver returned an unsupported response.');
   }
   const incomplete = isPlan ? !plan : operation === 'grid-update' ? !updated :
-    truncated === undefined || operation === 'catalog' && (!connection || routines.length && routinesTruncated === undefined ||
-      sequences.length && sequencesTruncated === undefined || types.length && typesTruncated === undefined) || operation === 'query' && !columns.length ||
+    truncated === undefined || operation === 'catalog' && (!connection || isCut() || schemas.length && schemasTruncated === undefined) || operation === 'query' && !columns.length ||
       operation === 'grid-read' && (!relation || columns.length < 2);
   if (incomplete) {
     throw fail('PROTOCOL', 'The JDBC driver response is incomplete.');
@@ -326,8 +344,10 @@ function response(output, operation, onDriverLog, tell = () => undefined) {
   if (isPlan) return plan;
   if (operation === 'grid-update') return updated;
   if (operation === 'grid-read') return { relation, columns, rows, truncated };
-  if (operation === 'catalog') return { connection, objects, truncated, ...(routinesTruncated !== undefined && { routines, routinesTruncated }),
-    ...(sequencesTruncated !== undefined && { sequences, sequencesTruncated }), ...(typesTruncated !== undefined && { types, typesTruncated }) };
+  if (operation === 'catalog') {
+    ended();
+    return { connection, objects, truncated, ...current, ...(schemasTruncated !== undefined && { schemas, schemasTruncated }), ...(withoutCurrent && { withoutCurrent }), ...(others.length && { others }) };
+  }
   if (operation === 'routines') return { routines, truncated };
   if (operation === 'sequences') return { sequences, truncated };
   if (operation === 'types') return { types, truncated };
@@ -442,7 +462,7 @@ function reportQuery(url, sql) {
   else validateQuery(sql, { readOnly: true, allowOptimizerHints: false });
 }
 
-async function runJdbc({ javaHome, profile, credential, operation, sql = '', object = {}, grid, planApproval,
+async function runJdbc({ javaHome, profile, credential, operation, sql = '', object = {}, scope, grid, planApproval,
   maxRows = 200, signal, logLevel = '', onDriverLog }) {
   const isPlan = planOperations.has(operation);
   if (!isPlan && !['catalog', 'describe', 'query', 'grid-read', 'grid-update'].includes(operation)) {
@@ -478,7 +498,7 @@ async function runJdbc({ javaHome, profile, credential, operation, sql = '', obj
   if (!request && (names.some(name => !listedName(name)) || operation === 'describe' && !names[2])) {
     throw fail('OBJECT', 'Choose an observed JDBC table or view.');
   }
-  const payload = request ? asked.payload : operation === 'grid-update' ? wireGridEdit(grid) : sql;
+  const payload = request ? asked.payload : operation === 'grid-update' ? wireGridEdit(grid) : operation === 'catalog' ? wireScope(scope) : sql;
   const java = await javaExecutable(javaHome);
   const approved = [profile, ...(Array.isArray(profile.libraries) ? profile.libraries : [])];
   return scratch(async paths => {
@@ -500,7 +520,7 @@ async function runJdbc({ javaHome, profile, credential, operation, sql = '', obj
 // A session owns exactly one JVM and JDBC connection. Requests are serialized
 // and bounded. Transactional drivers are rolled back before the next request;
 // ClickHouse is auto-commit only and requires a least-privilege database account.
-async function openJdbcSession({ javaHome, profile, credential, signal }) {
+async function openJdbcSession({ javaHome, profile, credential, scope, signal }) {
   if (signal?.aborted) throw fail('CANCELLED', 'JDBC connection cancelled.');
   if (!isHash(profile?.sha256)) throw fail('JAR', 'Review the JDBC driver and its exact SHA-256 before connecting.');
   const driver = driverClass(profile.driverClass);
@@ -581,14 +601,14 @@ async function openJdbcSession({ javaHome, profile, credential, signal }) {
     });
     const opening = [ 'RBJDBCSESSION1', profile.sha256, driver, auth.url, auth.user, auth.password,
       auth.noAuth ? '1' : '0',
-      approved.length - 1, ...approved.slice(1).map(item => item.sha256) ];
+      approved.length - 1, ...approved.slice(1).map(item => item.sha256), wireScope(scope) ];
     const catalog = await frame('catalog', [opening[0], ...opening.slice(1).map(wire)], signal);
     let closing = false, closingPromise;
     const session = {
       catalog,
       /** Whether nothing answers here any more, since the process or its connection ended. */
       ended: () => stopped || Boolean(failure),
-      run({ operation, sql = '', object = {}, maxRows = 200, signal: requestSignal } = {}) {
+      run({ operation, sql = '', object = {}, scope: asked, maxRows = 200, signal: requestSignal } = {}) {
         if (closing) return Promise.reject(fail('DRIVER', 'The JDBC session is closed.'));
         if (!['catalog', 'describe', 'query'].includes(operation)) return Promise.reject(fail('OPERATION', 'Select a supported JDBC operation.'));
         if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > 500) return Promise.reject(fail('LIMIT', 'Choose a JDBC result size between one and 500 rows.'));
@@ -601,7 +621,7 @@ async function openJdbcSession({ javaHome, profile, credential, signal }) {
           return Promise.reject(fail('OBJECT', 'Choose an observed JDBC table or view.'));
         }
         const fields = operation === 'query' ? [sql, maxRows] : operation === 'describe' ?
-          [object.catalog ?? '', object.schema ?? '', object.name ?? ''] : [];
+          [object.catalog ?? '', object.schema ?? '', object.name ?? ''] : [wireScope(asked)];
         const request = [reportOperation(operation, object), ...fields.map(wire)];
         const job = tail.then(() => frame(operation, request, requestSignal));
         tail = job.catch(() => {});

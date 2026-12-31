@@ -94,7 +94,7 @@ function normalizeStoredProfiles(value) {
  * `read` answers what Database Explorer asks about the open connection: runJdbc, or the process of its consoles.
  * `isShared(credential, profile)` says that a process of consoles answers, which reads several tables at a time.
  */
-function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isShared = () => false }) {
+function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isShared = () => false, scopeOf = () => undefined }) {
   const approvals = new Map();
   // Two saved sources may use the same approved driver. The source, not the
   // driver or the catalog name, owns its credentials and reviewed operations.
@@ -413,7 +413,7 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
         cancellation.throwIfAborted();
         // Only a process of its own can write a driver log.
         const catalog = await (logLevel ? runJdbc : read)({ javaHome: getJavaHome(), profile, credential, operation: 'catalog',
-          signal: cancellation, logLevel, onDriverLog });
+          scope: scopeOf(sourceId), signal: cancellation, logLevel, onDriverLog });
         trusted();
         if (cancellation.aborted) throw fail('The JDBC operation was cancelled.');
         if (!matches(profiles().find(row => row.id === id), profile)) throw fail('The approved JDBC version changed. Reopen the saved profile.');
@@ -446,7 +446,7 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
       const opened = current(sourceId);
       if (opened.connectionId !== connectionId) return;
       const { profile, credential } = opened;
-      const catalog = await aside(signal => read({ javaHome: getJavaHome(), profile, credential, operation: 'catalog', signal }), cancel, sourceId);
+      const catalog = await aside(signal => read({ javaHome: getJavaHome(), profile, credential, operation: 'catalog', scope: scopeOf(sourceId), signal }), cancel, sourceId);
       if (sessions.get(sourceId) !== opened || opened.connectionId !== connectionId || current(sourceId) !== opened) return;
       const next = { ...opened, catalog, loadedAt: new Date().toISOString(), connectionId: randomUUID(),
         grids: new Map(), edits: new Map(), planReviews: new Map() };

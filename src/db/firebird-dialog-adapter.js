@@ -14,7 +14,7 @@ const fail = message => connectionValidationError('ROCKETBRAIN_FIREBIRD_DIALOG',
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(value);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 const objectKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);
-const { schemaNames } = require('./jdbc-schema-names');
+const { catalogNames } = require('./jdbc-schema-names');
 
 function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
   approve = async () => false, approveSource = async () => false,
@@ -109,7 +109,7 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
     project: catalog => ({ connection: connectionDetails(catalog),
       objects: catalog.objects.filter(object => objectKinds.has(object.kind) &&
         typeof object.name === 'string' && object.name.length <= 128),
-      truncated: catalog.truncated === true, ...schemaNames(catalog) }) });
+      truncated: catalog.truncated === true, ...catalogNames(catalog) }) });
   const { current, session } = sessions;
   function readCatalog({ profile, credential }, signal) {
     return run({ javaHome: getJavaHome(), profile, credential, operation: 'catalog', signal });
