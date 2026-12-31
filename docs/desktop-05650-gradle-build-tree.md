@@ -53,3 +53,7 @@ Gradle 프로젝트를 빌드하면 IntelliJ IDEA 2026.3처럼 Build 창에 작�
 - Gradle 창이나 Run Anything에서 작업 하나를 실행하면 원본은 Run 창에 같은 트리를 보인다. 여기서는 터미널에서 실행한다.
 - 원본에서 보지 못한 것은 시험이 실패한 `test`, 캐시에서 가져온 작업, 취소한 빌드, 빌드하는 동안의 모습이다. `FROM-CACHE`의 모양은 `UP-TO-DATE`에서 짐작했다.
 - Gradle 8.4와 9.7.1의 글로 확인했다. Rocketbrain은 지금처럼 빌드마다 Gradle을 새로 시작한다.
+
+## 설치본 확인
+
+이 버전은 0.567.0과 함께 묶어 공개한다. [Windows x64 빌드 52930517903](https://github.com/Fenrindale/Rocketbrain/actions/runs/52930517903)의 격리 설치본과 이 PC의 Gradle 9.7.1에서 **27건**을 확인했다. 성공한 빌드, 컴파일러의 오류와 경고, 실패한 작업, 고장 난 빌드 스크립트의 트리, 오류로 이동하기, 모든 모듈의 빌드를 검사했다.

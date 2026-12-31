@@ -37,3 +37,7 @@ IntelliJ IDEA 2026.3처럼 `Download JDK…`에서 Java 버전, 배포자, 넣�
 - WSL에 넣는 JDK는 고를 수 없다.
 - 실제 JDK를 내려받아 보지는 않았다. 받기와 풀기는 배포자를 대신하는 서버와 이 PC의 JDK로 만든 압축 파일로 확인했다.
 - 0.565.0까지 받은 Temurin 25는 그 자리에 있고 SDK 목록에도 그대로 나온다.
+
+## 설치본 확인
+
+이 버전은 0.567.0과 함께 묶어 공개한다. [Windows x64 빌드 52930517903](https://github.com/Fenrindale/Rocketbrain/actions/runs/52930517903)의 격리 설치본에서 **28건**을 확인했다. 목록은 실제 foojay에서 받았다. JDK 파일은 내려받지 않고, 이 PC의 JDK로 만든 압축 파일을 배포자 대신 돌려주어 받기, 체크섬, 풀기, SDK 목록에 넣기를 검사했다.
