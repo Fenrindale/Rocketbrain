@@ -23,6 +23,7 @@ const { targetOf } = require('./db/source-contents');
 const { tableLayoutConnectionKey } = require('./db/result-layouts');
 const { createMetadataCache, observeCatalogIdentity } = require('./db/metadata-cache');
 const { hasRetainedObjects } = require('./db/catalog-origin');
+const { withColumns } = require('./db/named-columns');
 const { runCatalogOperation } = require('./db/catalog-refresh');
 const { sqlEditorForAction } = require('./db/sql-editor-target');
 const { isSqlUri } = require('./inspections/sql-files');
@@ -114,6 +115,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   // Each data source with its connection and what was read of it. From here on `state` shows the fields of the one in front.
   const sources = require('./db/mysql-sources').createMysqlSources({ state, contents, profiles: { list: savedSources, connect: connectSource, withdraw: withdrawSource },
     shownStore: require('./db/shown-schemas').createShownSchemas({ memento: context.workspaceState, recordOf: id => sources.record(id) }),
+    levelStore: require('./db/introspection-levels').createIntrospectionLevels({ memento: context.workspaceState, keyOf: id => profileOf(id) ? String(id).toLowerCase() : undefined }),
     openService: (config, options) => new MysqlService(config, { reportActivity: activityLog.createReporter(), reportSession: updateStatus, ...options }),
     // Database Explorer of the desktop has the rows of all of them. The one of the extension shows what is in front.
     log: line => output.appendLine(line), maxConnected: desktop && contents ? 16 : 1,
@@ -634,7 +636,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }) : undefined;
   async function verifySavedMetadata(db, id, catalog, current) {
     try {
-      if (!id || !current() || hasRetainedObjects(catalog) || !metadataCache.has(id)) return;
+      // Names alone say nothing against what was saved of the tables.
+      if (!id || !current() || hasRetainedObjects(catalog) || catalog.level === 1 || !metadataCache.has(id)) return;
       const identity = await observeCatalogIdentity(db, catalog);
       const outcome = await metadataCache.revalidate(id, identity, catalog, current);
       if (outcome === 'matched' || outcome === 'invalidated') refreshOfflineDocuments(id);
@@ -3264,18 +3267,20 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           const current = sources.forConsole(shared.tree, database);
           if (current) return current;
         }
-        const catalog = await db.metadata(database, { named });
+        const id = consoleSourceId(document), level = id && sources.has(id) ? sources.wishOf(id, database) : undefined;
+        let catalog = await db.metadata(database, { named, ...level !== undefined && { level } });
         keepContents(place, catalog, started);
+        if (catalog.level === 1 && named?.length && db.objectsOf) catalog = withColumns(catalog, await db.objectsOf(named, database));
         return catalog;
       },
       /** The columns of tables that the catalog came without: a Map of the tables with their columns. */
       async columnsOf(document, names) {
         const { db, database } = catalogSession(document) ?? {};
-        return db ? db.columnsOf(names, database) : consoleConnector.columnsOf(consoleSourceId(document), names);
+        return db ? (db.objectsOf ?? db.columnsOf).call(db, names, database) : consoleConnector.columnsOf(consoleSourceId(document), names);
       },
       /** The names of the schemas of a console's data source, and what one of them holds. */
       async schemas(document) { const { db } = catalogSession(document) ?? {}; return (db ? await db.schemaNames?.() : await consoleConnector.schemaNames?.(consoleSourceId(document))) ?? []; },
-      async schemaOf(document, name) { const { db } = catalogSession(document) ?? {}; return db ? db.metadata(name) : consoleConnector.schemaOf(consoleSourceId(document), name); }
+      async schemaOf(document, name) { const { db } = catalogSession(document) ?? {}; const id = consoleSourceId(document); return db ? db.metadata(name, id && sources.has(id) ? { level: sources.wishOf(id, name) } : undefined) : consoleConnector.schemaOf(id, name); }
     },
     captureProfileSqlCopyCatalog: document => captureProfileSqlCatalog(document),
     captureProfileSqlTypeCatalog: document => captureProfileSqlCatalog(document, { typeCompletion: true }),

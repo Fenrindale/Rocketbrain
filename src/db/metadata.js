@@ -25,7 +25,9 @@ async function schemaDefaults(query, database) {
   return {};
 }
 
-async function readMetadata(query, database, revision, onlyTable, { exactScope = false, definitions = false } = {}) {
+// `level` 1 is Names only of Introspection Level: the objects and the names of their columns. Such an object is `unread` (named-columns.js) until it is read by itself.
+async function readMetadata(query, database, revision, onlyTable, { exactScope = false, definitions = false, level = 3 } = {}) {
+  const namesOnly = level === 1 && !onlyTable;
   const warnings = [], coverage = {};
   const equality = column => exactScope ? exactly(column) : column + ' = ?';
   const target = column => onlyTable ? ' AND ' + equality(column) : '';
@@ -38,27 +40,36 @@ async function readMetadata(query, database, revision, onlyTable, { exactScope =
       warnings.push({ area, code: error.code || 'METADATA_ERROR', message: error.message }); return [];
     }
   };
-  const tableRows = await fetch('tables', 'SELECT TABLE_NAME, TABLE_TYPE, ENGINE, TABLE_COLLATION, TABLE_COMMENT' + (definitions ? ', CREATE_OPTIONS' : '') +
+  const skip = area => { coverage[area] = 'partial'; return []; };
+  const tableRows = await fetch('tables', 'SELECT TABLE_NAME, TABLE_TYPE' + (namesOnly ? ', ENGINE' : ', ENGINE, TABLE_COLLATION, TABLE_COMMENT' + (definitions ? ', CREATE_OPTIONS' : '')) +
     ' FROM information_schema.TABLES WHERE ' + equality('TABLE_SCHEMA') + target('TABLE_NAME') + ' ORDER BY TABLE_NAME');
   const columns = includeExpression => fetch('columns', 'SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, COLUMN_KEY, EXTRA, ORDINAL_POSITION, COLUMN_COMMENT, CHARACTER_SET_NAME, COLLATION_NAME' +
     (includeExpression ? ', GENERATION_EXPRESSION' : '') + ' FROM information_schema.COLUMNS WHERE ' + equality('TABLE_SCHEMA') + target('TABLE_NAME') + ' ORDER BY TABLE_NAME, ORDINAL_POSITION');
   let columnRows;
-  try { columnRows = await columns(definitions); }
+  if (namesOnly) {
+    columnRows = await fetch('columns', 'SELECT TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION FROM information_schema.COLUMNS WHERE ' + equality('TABLE_SCHEMA') + ' ORDER BY TABLE_NAME, ORDINAL_POSITION');
+    if (tableRows.length) coverage.columns = 'partial';
+  }
+  else try { columnRows = await columns(definitions); }
   catch (error) {
     // On older servers the extra column itself is unknown.
     if (!definitions || error.code !== 'ER_BAD_FIELD_ERROR') throw error;
     columnRows = await columns(false);
   }
-  const objects = new Map(tableRows.map(([name, kind, engine, collation, comment, options]) => [name, {
+  const objects = new Map(tableRows.map(([name, kind, engine, collation, comment, options]) => [name, namesOnly ? { name, kind: kind === 'VIEW' ? 'view' : 'table', engine, unread: true, columns: [], indexes: [], foreignKeys: [] } : {
     name, kind: kind === 'VIEW' ? 'view' : 'table', engine, collation, comment, columns: [], indexes: [], foreignKeys: [],
     ...(definitions && kind !== 'VIEW' && { type: kind, ...(options != null && { options }) })
   }]));
-  for (const [tableName, name, type, nullable, defaultValue, key, extra, ordinal, comment, charset, collation, generationExpression] of columnRows) {
+  if (namesOnly) for (const [tableName, name, ordinal] of columnRows) {
+    if (!objects.has(tableName)) objects.set(tableName, { name: tableName, kind: 'unknown', unread: true, columns: [], indexes: [], foreignKeys: [] });
+    objects.get(tableName).columns.push({ name, ordinal: Number(ordinal) });
+  }
+  else for (const [tableName, name, type, nullable, defaultValue, key, extra, ordinal, comment, charset, collation, generationExpression] of columnRows) {
     if (!objects.has(tableName)) objects.set(tableName, { name: tableName, kind: 'unknown', columns: [], indexes: [], foreignKeys: [] });
     objects.get(tableName).columns.push({ name, type, primaryKey: key === 'PRI', nullable: nullable === 'YES', defaultValue, extra, ordinal: Number(ordinal), comment, charset, collation,
       ...(definitions && generationExpression && { generationExpression }) });
   }
-  const indexRows = await fetch('indexes', 'SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME, SUB_PART, INDEX_TYPE, COLLATION FROM information_schema.STATISTICS WHERE ' + equality('TABLE_SCHEMA') + target('TABLE_NAME') + ' ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX', true);
+  const indexRows = namesOnly ? skip('indexes') : await fetch('indexes', 'SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME, SUB_PART, INDEX_TYPE, COLLATION FROM information_schema.STATISTICS WHERE ' + equality('TABLE_SCHEMA') + target('TABLE_NAME') + ' ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX', true);
   for (const [tableName, name, nonUnique, ordinal, column, prefixLength, type, collation] of indexRows) {
     const table = objects.get(tableName); if (!table) continue;
     let index = table.indexes.find(item => item.name === name);
@@ -66,7 +77,7 @@ async function readMetadata(query, database, revision, onlyTable, { exactScope =
     index.columns.push({ name: column, ordinal: Number(ordinal), prefixLength, collation });
   }
   // Two reads, not a join: MariaDB opens every table again for each row of a joined one.
-  const fkRows = await fetch('foreignKeys', 'SELECT TABLE_NAME, CONSTRAINT_NAME, COLUMN_NAME, ORDINAL_POSITION, REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE ' +
+  const fkRows = namesOnly ? skip('foreignKeys') : await fetch('foreignKeys', 'SELECT TABLE_NAME, CONSTRAINT_NAME, COLUMN_NAME, ORDINAL_POSITION, REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE ' +
     equality('TABLE_SCHEMA') + target('TABLE_NAME') + ' AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION', true);
   const ruleRows = fkRows.length ? await fetch('foreignKeys', 'SELECT TABLE_NAME, CONSTRAINT_NAME, UPDATE_RULE, DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE ' + equality('CONSTRAINT_SCHEMA') + target('TABLE_NAME'), true) : [];
   const rules = new Map(ruleRows.map(([table, name, onUpdate, onDelete]) => [JSON.stringify([table, name]), { onUpdate, onDelete }]));
@@ -80,7 +91,7 @@ async function readMetadata(query, database, revision, onlyTable, { exactScope =
   const triggerRows = onlyTable ? [] : await fetch('triggers', 'SELECT TRIGGER_NAME, EVENT_OBJECT_TABLE, ACTION_TIMING, EVENT_MANIPULATION FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? ORDER BY TRIGGER_NAME', true, [database]);
   const all = [...objects.values()];
   if (definitions) all.forEach(filterDefinition);
-  return { database, revision, loadedAt: new Date().toISOString(), scope: onlyTable ? 'table' : 'database',
+  return { database, revision, loadedAt: new Date().toISOString(), scope: onlyTable ? 'table' : 'database', ...(!onlyTable && level !== 3 && { level }),
     ...(definitions && !onlyTable && await schemaDefaults(query, database)),
     ...(onlyTable ? { selectedTable: onlyTable } : {}), visibility: 'current-account',
     tables: all.filter(item => item.kind !== 'view'), views: all.filter(item => item.kind === 'view'),

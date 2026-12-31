@@ -221,7 +221,9 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
       if (!sources.stateOf(source.id).tree) return { ...nothing, notes: [`${source.name} is not connected, so its views, routines and triggers were not searched.`] };
       const own = target.kind === 'column' ? target.table : ['table', 'view'].includes(target.kind) ? target.name : undefined;
       const tables = own === undefined ? [] : source.catalogs.flatMap(catalog => (catalog.tables ?? []).filter(({ foreignKeys }) => foreignKeys?.some(link => lower(link.referencedTable) === lower(own) && lower(link.referencedSchema ?? catalog.database) === lower(target.schema))).map(({ name: other }) => ({ schema: catalog.database, name: other })));
-      return await sources.lend(source.id, ({ db, guard }) => mysqlDefinitions(async (sql, values) => { if (!guard()) throw Error('The connection was changed.'); return db._metadataQuery(sql, values); }, { schemas: source.schemas, mentions, tables }), { quiet: true });
+      const defined = await sources.lend(source.id, ({ db, guard }) => mysqlDefinitions(async (sql, values) => { if (!guard()) throw Error('The connection was changed.'); return db._metadataQuery(sql, values); }, { schemas: source.schemas, mentions, tables }), { quiet: true });
+      const unread = own === undefined ? [] : source.catalogs.filter(({ level }) => level === 1).map(({ database }) => database);
+      return unread.length ? { ...defined, notes: [...defined.notes ?? [], `Only names were read of ${unread.join(', ')} (Introspection Level), so foreign keys there were not searched.`] } : defined;
     } catch (error) { return { ...nothing, notes: [`The views, routines and triggers of ${source.name} could not be read: ${error.message}`] }; }
   }
   /** Keeps a definition for the results and gives its address. Its path shows where the object is. */

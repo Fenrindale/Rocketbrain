@@ -222,6 +222,8 @@ test('headless Chromium places the rendered failure balloon above Test Connectio
   await page.evaluate(() => {
     const noop = () => {};
     window.stub = new Proxy(noop, { get: () => noop });
+    // createDecorator, by its name in the bundle of the workbench.
+    window.pe = () => noop;
     window.services = {
       Registry: { as: () => ({ getQuickAccessProvider: noop, getQuickAccessProviders: () => [], registerDefaultConfigurations: noop }) },
       registerWorkbenchContribution2(_id, Type) { window.Contribution = Type; },

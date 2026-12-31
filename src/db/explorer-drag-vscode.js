@@ -49,4 +49,4 @@ function createExplorerDrag(vscode) {
   };
 }
 
-module.exports = { createExplorerDrag };
+module.exports = { createExplorerDrag, textOf };

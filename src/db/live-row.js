@@ -22,13 +22,13 @@ const KINDS = {
   kept: `db.explorer.connectSource db.explorer.disconnectSource db.explorer.properties db.explorer.duplicateSource db.explorer.removeSource db.explorer.selectSchema db.explorer.newConsole db.explorer.openSelectedDefaultConsole
     db.explorer.diagram db.explorer.diagramPopup db.tree.diagram db.tree.diagramPopup schema.diagram schema.diagramPopup
     db.explorer.copyReference db.explorer.copyDataSource db.explorer.newObject db.explorer.refresh db.explorer.forceRefresh
-    db.tree.newConsole db.tree.selectSchema db.tree.refresh db.tree.documentation db.tree.copyReference db.tree.findUsages db.tree.showUsages db.tree.selectAll db.tree.selectFirst
+    db.tree.newConsole db.tree.selectSchema db.tree.refresh db.tree.documentation db.tree.copyNames db.tree.copyReference db.tree.findUsages db.tree.showUsages db.tree.selectAll db.tree.selectFirst
     db.tree.insertRows db.tree.updateRows db.tree.deleteRows db.tree.runScript db.tree.key.definition db.tree.key.newWindow db.tree.key.selectIn db.tree.key.refactorThis db.tree.key.properties db.tree.key.jump db.tree.key.usageSettings
     db.tree.key.bookmark db.tree.key.assignBookmark db.tree.key.bookmarkWith db.tree.key.openBookmark db.tree.key.showSource db.searchRows
     db.server.goToDdl db.server.copyReference db.server.copyDdl db.server.ddlToConsole db.server.newConsole db.server.newSchema db.server.selectSchema db.server.runScript
     db.copyObjectReference db.forceRefreshMetadata sql.rowDocumentation sql.documentationFromExplorer desktop.sourceDocumentation desktop.newQueryFile openTable openSelectedTable
     db.explorer.editData db.explorer.goToDdl db.tree.editData db.tree.goToDdl db.openObjectSource sql.findUsages sql.showUsages sql.findUsages.settings sql.runScriptOnSource
-    connections.setColor connections.customColor connections.applyColorToChildren connections.renameSelectedSource connections.moveUp connections.moveDown connections.moveToTopLevel connections.moveToFolder
+    connections.setColor connections.customColor connections.applyColorToChildren connections.introspectionLevel connections.renameSelectedSource connections.moveUp connections.moveDown connections.moveToTopLevel connections.moveToFolder
     connections.newFolder connections.renameFolder connections.connect connections.edit connections.copyReference connections.duplicate connections.duplicateSelectedSource connections.editSelectedSource connections.remove connections.test connections.reviewTlsTrust connections.selectSchema
     connections.disconnect connections.disconnectSelectedSource connections.selectSourceConsole connections.createSourceConsole connections.openSelectedConsole connections.openDedicatedConsole connections.openFocusedDatabaseObject connections.refresh
     schemaCatalog.select schemaCatalog.refresh schemaCatalog.introspectSchema schemaCatalog.loadMoreNamespaces`,
@@ -53,6 +53,9 @@ const OTHER_COMMANDS = `connectMysql openConsole refresh showQueryResults schema
   db.tree.transfer db.tree.newNamed db.tree.modifyNamed db.tree.renameNamed db.tree.renamePreview db.tree.editDataNamed db.tree.importIntoEditor db.tree.editorPreview db.tree.editorApply connections.revealSession connections.inspectSessionCatalog connections.closeSession`;
 const idsOf = text => text.split(/\s+/u).map(id => `rocketbrain.${id}`);
 const ROW_COMMANDS = Object.freeze(Object.fromEntries(Object.entries(KINDS).flatMap(([kind, text]) => idsOf(text).map(id => [id, kind]))));
+
+// These ask the server for one object, or show what is kept of it. Where the source is connected and only the name of the object was read, it is read in full first, as in the original.
+const DETAILED = new Set(idsOf('db.explorer.goToDdl db.tree.goToDdl db.tree.key.definition db.explorer.editData db.tree.editData db.tree.documentation desktop.sourceDocumentation sql.rowDocumentation sql.documentationFromExplorer'));
 
 const CHANGED = 'The settings of this data source were changed since this row was read. Refresh the data source in Database Explorer first.';
 
@@ -124,6 +127,15 @@ function createLiveRows({ sources, tree, toldFailures = () => undefined }) {
     if (!rows.some(([name]) => isSame(String(name)))) throw Error(`${nameOf(record)}: the schema "${schema}" is not on the server any more. Refresh the data source.`);
   }
 
+  /** The tables and views these addresses are about, read in full where only their names were (Introspection Level). */
+  async function fill(addresses) {
+    const bySchema = new Map();
+    for (const { sourceId, schema, kind, name, table = ['table', 'view'].includes(kind) ? name : undefined } of addresses) if (table !== undefined && schema !== undefined) {
+      const key = JSON.stringify([sourceId, schema]); if (!bySchema.has(key)) bySchema.set(key, new Set()); bySchema.get(key).add(table);
+    }
+    let isNew = false; for (const [key, names] of bySchema) isNew = await sources.fill?.(...JSON.parse(key), [...names]) || isNew;
+    return isNew;
+  }
   /** Connects the source of these rows, and reads their schemas where that has to be. Every row was looked at before the first question goes to the server. */
   async function prepare(rows, { fresh = false, front = false }) {
     const addresses = rows.map(addressOf), record = sources.record(addresses[0].sourceId), { id } = record, schemas = new Set(addresses.filter(({ kind }) => kind !== 'uninspected schema').map(({ schema }) => schema).filter(schema => schema !== undefined));
@@ -142,6 +154,7 @@ function createLiveRows({ sources, tree, toldFailures = () => undefined }) {
       const { failed } = await sources.refresh(id, { schemas: [schema], front }); if (failed.length) throw Error(`${nameOf(record)}: ${failed[0].text}`);
       if (fresh && hasRetainedObjects(sources.peek(id, schema))) throw Error(`${nameOf(record)}: refresh the schema before editing it.`);
     }
+    await fill(addresses);
     return () => {
       if (!record.db || record.epoch !== epoch) throw Error(`${nameOf(record)}: the data source was disconnected meanwhile. Try again.`);
       if (front && sources.front() !== record) throw Error(`${nameOf(record)}: another data source came to the front meanwhile. Try again.`);
@@ -178,24 +191,29 @@ function createLiveRows({ sources, tree, toldFailures = () => undefined }) {
    * The action does not run when a source could not be connected or an object is gone: that is the error of the command. When the user gave no password, or a balloon told the
    * failure already, the command ends without an error and answers undefined.
    */
-  function adapt(kind, action) {
+  function adapt(kind, action, isDetailed = false) {
     if (kind !== 'kept' && !HOW[kind]) throw Error(`Unknown kind of a row action: ${kind}`);
     return async (given, givenItems, ...more) => {
       const chosen = given === undefined ? tree.chosenRows() : undefined, item = chosen ? chosen.item : given, items = chosen ? chosen.items : givenItems;
       const rows = [...new Set([item, ...Array.isArray(items) ? items : []])].filter(row => row?.kind && addressOf(row)), sourceIds = new Set(rows.map(row => idOf(addressOf(row).sourceId)));
+      const same = async found => { const now = new Map(rows.map((row, at) => [row, found[at]])), nowOf = row => now.get(row) ?? row; return action(nowOf(item), Array.isArray(items) ? items.map(nowOf) : items, ...more); };
+      if (isDetailed && rows.length) {
+        // What could not be read is what the action tells by itself.
+        const addresses = rows.map(addressOf), found = await fill(addresses).then(isNew => isNew ? tree.rowsOf(addresses) : undefined).catch(() => undefined);
+        if (found?.every(Boolean)) return same(found);
+      }
       if (kind === 'kept' || !rows.length) return action(item, items, ...more);
       if (sourceIds.size > 1 && kind !== 'read') throw Error('Choose rows of one data source.');
       const before = toldFailures()?.mark(); let found;
       try { found = await (sourceIds.size > 1 ? existing(rows.map(row => { const address = addressOf(row); assertSamePlace(row, sources.record(address.sourceId)); return address; })) : readyAll(rows, HOW[kind])); }
       catch (error) { if (endedByUser(error) || toldFailures()?.isTold(error, before)) return undefined; throw error; }
-      const now = new Map(rows.map((row, at) => [row, found[at]])), nowOf = row => now.get(row) ?? row;
-      return action(nowOf(item), Array.isArray(items) ? items.map(nowOf) : items, ...more);
+      return same(found);
     };
   }
   /** The same for a command of ROW_COMMANDS, by its kind there. An error for one that is missing. */
   function command(id, action) {
     if (!Object.hasOwn(ROW_COMMANDS, id)) throw Error(`${id} has no kind in ROW_COMMANDS (db/live-row.js).`);
-    return adapt(ROW_COMMANDS[id], action);
+    return adapt(ROW_COMMANDS[id], action, DETAILED.has(id));
   }
 
   /** rowOf(address): the row at an address as it is now, or undefined when it is gone. It connects nothing. */

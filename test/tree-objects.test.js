@@ -238,6 +238,9 @@ test('SQL Scripts writes definitions and templates', async t => {
   assert.deepEqual(written.pop(), ['\ninsert into ${1:box} (id, label)\nvalues ($2);', 8]);
   await actions.copyReference(await at('column', 'note'));
   assert.equal(written.pop(), 'main.item.note');
+  // Ctrl+C: the names alone. A folder has the name of what it belongs to, and several rows are one below the other.
+  await actions.copyNames(await at('column', 'note')); assert.equal(written.pop(), 'note');
+  const rows = [await at('table', 'item'), await at('view', 'labels'), await at('tables')]; await actions.copyNames(rows[0], rows); assert.equal(written.pop(), 'item\nlabels\nmain');
 });
 
 test('a part of a table opens the data and the definition of its table', async t => {

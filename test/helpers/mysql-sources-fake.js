@@ -6,6 +6,7 @@
 const { identifyConnection } = require('../../src/db/connection-security');
 const { createMysqlSources } = require('../../src/db/mysql-sources');
 const { sessionOwner } = require('../../src/db/session-control');
+const { autoLevel } = require('../../src/db/introspection-levels');
 
 const settle = async () => { for (let turn = 0; turn < 8; turn++) await new Promise(resolve => setImmediate(resolve)); };
 const idOf = letter => `${letter.repeat(8)}-0000-4000-8000-000000000000`;
@@ -28,11 +29,12 @@ function catalogOf(database, tables = [], more) {
 /**
  * A server: { schemas: { name: [table] }, version, uid, password, failure, failures: { schema: error }, collations: [name], users: [[name, host]], account: 'name@host' }, to be changed by the test.
  * Without `users` it refuses to tell them, as a server does for an account without rights; without `account` that one is not told either. `failure` ends each login, `failures` the
- * read of a schema. shut(name) => open: nothing passes 'login' or the read of a schema meanwhile. It counts `logins`, `reads` (schemas, in their order) and `open` connections.
+ * read of a schema. shut(name) => open: nothing passes 'login' or the read of a schema meanwhile. It counts `logins`, `reads` (schemas, in their order), `levels` (what each of them
+ * was read with) and `open` connections.
  */
 function fakeServer({ schemas = { shop: ['orders'] }, version = '11.4.4-MariaDB', uid = 'server-id', password = 'right', failure, failures = {}, collations = [], users, account } = {}) {
   const doors = new Map();
-  return { schemas: structuredClone(schemas), version, uid, password, failure, failures, collations, users, account, lists: 0, logins: 0, reads: [], refreshed: [], open: new Set(),
+  return { schemas: structuredClone(schemas), version, uid, password, failure, failures, collations, users, account, lists: 0, logins: 0, reads: [], levels: [], refreshed: [], open: new Set(),
     shut(name) { const { promise, resolve } = Promise.withResolvers(); doors.set(name, promise); return () => { doors.delete(name); resolve(); }; },
     pass: async name => { await doors.get(name); } };
 }
@@ -51,17 +53,20 @@ function fakeService(server, config, { sharedSessionId = 'default' } = {}) {
     })().catch(error => { login = undefined; throw error; }));
   };
   const catalog = schema => catalogOf(schema, server.schemas[schema], { revision: ++revision, serverVersion: server.version, dialect: /mariadb/iu.test(server.version) ? 'mariadb' : 'mysql' });
+  // Level 1 has the names of the columns only, as readMetadata() leaves them.
+  const namesOf = object => ({ name: object.name, kind: object.kind, unread: true, columns: object.columns.map(({ name }) => ({ name })), indexes: [], foreignKeys: [], checks: [] });
+  const atLevel = (found, level) => level === 3 ? found : level === 2 ? { ...found, level } : { ...found, level, tables: found.tables.map(namesOf), views: found.views.map(namesOf), coverage: { ...found.coverage, columns: 'partial', indexes: 'partial', foreignKeys: 'partial', checks: 'partial' } };
   return Object.assign(service, {
     connectMetadata: connected, getMetadataSessionState: () => ({ connected: server.open.has(service), connectionId: 1 }),
-    async metadata(schema = config.database) {
+    async metadata(schema = config.database, { level = 3 } = {}) {
       await connected(); server.reads.push(schema); await through(schema);
       if (server.failures[schema]) throw server.failures[schema];
-      return catalog(schema);
+      const read = typeof level === 'string' ? autoLevel(level, server.schemas[schema]?.length ?? 0) : level; server.levels.push([schema, level]); return atLevel(catalog(schema), read);
     },
     async refreshCatalog({ before, names, fingerprints, assertCurrent }) {
       await connected(); server.refreshed.push(names); await through(before.database); assertCurrent();
       const now = catalog(before.database), isWanted = ({ name }) => !names || names.includes(name), kept = list => list.filter(item => !isWanted(item));
-      return { catalog: { ...now, tables: [...kept(before.tables), ...now.tables.filter(isWanted)], views: [...kept(before.views), ...now.views.filter(isWanted)] }, fingerprints: new Map([...fingerprints, ['read', revision]]),
+      return { catalog: { ...now, ...before.level && { level: before.level, coverage: before.coverage }, tables: [...kept(before.tables), ...now.tables.filter(isWanted)], views: [...kept(before.views), ...now.views.filter(isWanted)] }, fingerprints: new Map([...fingerprints, ['read', revision]]),
         processed: names, report: { mode: names ? 'selected' : 'incremental', database: before.database, refreshed: names ?? [], failed: [] } };
     },
     async _metadataQuery(sql) {

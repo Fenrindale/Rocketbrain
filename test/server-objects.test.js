@@ -50,7 +50,7 @@ test('Server Objects stands after the schemas, with the collations in natural or
   // What works on the objects of a schema has nothing for these rows.
   for (const way of [['Server Objects'], ['Server Objects', 'users'], ['Server Objects', 'users', 'rb_fixture'], ['Server Objects', 'collations', 'utf8mb4_bin']]) assert.equal(treePlace(await w.row('A', ...way)), undefined);
   assert.deepEqual([serverPlace(user), serverPlace(users), serverPlace(await w.row('A', 'Server Objects')), serverPlace(await w.row('A', 'shop'))], ['server-user', 'server-users', 'server-objects', undefined]);
-  assert.equal(w.tree.getTreeItem(user).contextValue, 'rocketbrain.server.user');
+  assert.equal(w.tree.getTreeItem(user).contextValue, 'rocketbrain.server.user#0.0.0');
 });
 
 test('a connected source is asked once, Refresh asks again, and what is new is drawn', async t => {

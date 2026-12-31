@@ -28,6 +28,7 @@ const { createDuckDbDialogAdapter } = require('./duckdb-dialog-adapter');
 const { defaults: viewDefaults } = require('./explorer-view-options');
 const { createDataSourceColors, createRowColors, rowHandles } = require('./data-source-colors');
 const { createSourceStates } = require('./source-states');
+const { setLevels } = require('./introspection-levels');
 const { createDuckDbProfileTree } = require('./duckdb-profile-tree');
 const { createSqlServerProfileTree, createOracleProfileTree, createH2ProfileTree, createHSQLDBProfileTree, createDerbyProfileTree, createCockroachProfileTree, createFirebirdProfileTree, createClickHouseProfileTree } = require('./engine-trees');
 const { duckDbObjectTableRequest } = require('./duckdb-object-data');
@@ -1527,6 +1528,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   command('rocketbrain.connections.setColor', async (color, item) => {
    const target = colorTarget(item);
    if (target.row) await rowColors.set(target.row.id, color, target.row.above); else await colors.set(target.key, color);
+  });
+  // A row of Introspection Level gives the level first, 0 for Auto select and Default, and the row it was chosen on after it. What gets another level is read at once.
+  command('rocketbrain.connections.introspectionLevel', async (level, item, items) => {
+   trusted();
+   const row = item?.kind ? item : database.selectedDatabaseExplorerItem?.(), again = await setLevels(database.sources, items?.length > 1 && items.includes(row) ? items : [row], level);
+   for (const place of again) await vscode.commands.executeCommand('rocketbrain.db.forceRefreshMetadata', place);
   });
   // Apply to Children of a data source or a row below one: the rows below it go back to Auto, as in DataGrip.
   command('rocketbrain.connections.applyColorToChildren', async item => {

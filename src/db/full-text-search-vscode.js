@@ -85,11 +85,13 @@ function registerFullTextSearch(vscode, { context, database, live, definition, n
 	async function schemasRead(id, schema) {
 		const { sources } = database, wanted = () => schema === undefined ? sources.shown(id) : [schema];
 		const known = async () => (await Promise.all(wanted().map(async name => ({ name, catalog: await sources.load(id, name) })))).filter(({ catalog }) => catalog);
-		const found = await known(); if (found.length && found.length === wanted().length) return found;
+		// Names only (Introspection Level) says nothing of the types that the search goes by. They are read for it, and the kept contents stay as they are.
+		const whole = async found => { for (const one of found) if (one.catalog.level === 1) one.catalog = await sources.lend(id, ({ db }) => db.metadata(one.name)); return found; };
+		const found = await known(); if (found.length && found.length === wanted().length) return whole(found);
 		await sources.connect(id, { front: false });
 		const missing = wanted().filter(name => !sources.peek(id, name)), { failed } = missing.length ? await sources.refresh(id, { schemas: missing, front: false }) : { failed: [] };
 		if (failed.length) throw Error(`${sources.record(id).profile.name}: ${failed[0].text}`);
-		return known();
+		return whole(await known());
 	}
 	/** The source of a window or of its results is connected without taking the place of the one in front. Its settings are those the window was opened with. */
 	function assertSame(source) {

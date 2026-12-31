@@ -9,6 +9,7 @@ const { describeStatement } = require('./sql-lexis');
 const { runsAgain } = require('./run-again');
 const { operationOf, outcomeOf, driverActivity } = require('./activity-log');
 const { readMetadata, attachCheckMetadata, readForeignKeyTargetCatalog, readRelationshipJoinCatalog } = require('./metadata');
+const { autoLevel } = require('./introspection-levels');
 const { readCatalogRefresh } = require('./catalog-refresh');
 const { canReuse, hasRetainedObjects, originOf, observeOrigin, rememberOrigin } = require('./catalog-origin');
 const { readRelatedCatalog } = require('./related-rows');
@@ -2219,7 +2220,8 @@ class MysqlService {
     return session.connected && !session.needsReconnect && !session.outcomeUnknown && !session.inTransaction &&
       !session.temporaryNames && !hasRetainedObjects(catalog) && this._catalogConnections.get(session.connection)?.has(catalog) === true;
   }
-  async metadata(database = this._options.database, { remember = false } = {}) {
+  /** `level`: how much of the schema is read (introspection-levels.js), 1 to 3, or 'current', 'other' and 'system' for the level its number of tables, views and routines asks for. */
+  async metadata(database = this._options.database, { remember = false, level = 3 } = {}) {
     this._assertOpen();
     let connection, lost;
     const stopped = this._stoppedReads, isStopped = () => stopped !== this._stoppedReads;
@@ -2239,14 +2241,19 @@ class MysqlService {
       connection = active;
       return result;
     };
-    const catalog=await readMetadata(read,database,++this._revision, undefined, { exactScope: true, definitions: true });
+    if (typeof level === 'string') try {
+      const { rows: [[count] = []] } = await read('SELECT (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = ?) + (SELECT COUNT(*) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ?)', [database, database]);
+      level = autoLevel(level, Number(count) || 0);
+    } catch (error) { if (lost) throw lost; level = 2; }
+    const catalog=await readMetadata(read,database,++this._revision, undefined, { exactScope: true, definitions: true, level });
     try {
       const result=await read('SELECT VERSION(), @@sql_mode, @@lower_case_table_names',[]);
       const [version,mode,folding]=result.rows[0];
       catalog.serverVersion=String(version);catalog.dialect=/mariadb/i.test(version)?'mariadb':'mysql';catalog.sqlMode=String(mode).split(',').filter(Boolean);catalog.tableNameCaseSensitive=Number(folding)===0;catalog.semanticContextObserved=true;
     }catch{catalog.semanticContextObserved=false;catalog.warnings.push({area:'semanticContext',message:'Server SQL mode and identifier rules could not be observed.'});}
     if (catalog.semanticContextObserved) {
-      await attachCheckMetadata(read, catalog);
+      if (catalog.level === 1) { for (const object of [...catalog.tables, ...catalog.views]) object.checks = []; catalog.coverage.checks = 'partial'; }
+      else await attachCheckMetadata(read, catalog);
       // A shared console can switch roles between metadata statements.
       if (remember && catalog.complete && !lost && this._metadataSession !== this._sessions.get(this._sharedSessionId)) {
         const origin = await observeOrigin(read, catalog).catch(() => undefined);
@@ -2259,6 +2266,19 @@ class MysqlService {
       throw lost ?? Error('The metadata session changed. Refresh the full catalog again.');
     }
     return catalog;
+  }
+  /** Tables and views of a schema in full, for one that was read at level 1: a Map by their names. What is not there any more, or cannot be read, is left out. */
+  async objectsOf(names, database = this._options.database) {
+    this._assertOpen();
+    const found = new Map(), read = (sql, values) => this._metadataQuery(sql, values);
+    if (!names.length) return found;
+    const { rows: [[version] = []] } = await read('SELECT VERSION()', []), dialect = /mariadb/i.test(version) ? 'mariadb' : 'mysql';
+    for (const name of names) try {
+      const catalog = await readMetadata(read, database, 0, name, { exactScope: true, definitions: true }); catalog.dialect = dialect;
+      await attachCheckMetadata(read, catalog, name);
+      const [object] = [...catalog.tables, ...catalog.views]; if (object?.columns.length) found.set(name, object);
+    } catch (error) { if (error.fatal || error.code?.startsWith('ROCKETBRAIN_')) throw error; }
+    return found;
   }
   /**
    * Ends the reads of whole schemas that are under way, and keeps their session: a console may share it, with a transaction of the user. Where the

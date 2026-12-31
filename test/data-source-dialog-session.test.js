@@ -187,6 +187,27 @@ test('MySQL and MariaDB Schemas tab stages the same catalog selection until Appl
  }
 });
 
+test('Default level of MySQL and MariaDB waits for Apply, reads a connected source again, and is no part of the source',async()=>{
+ for(const engine of ['mysql','mariadb']){
+  const f=schemaFixture(engine),{id}=f.profile,levels=new Map([[id,undefined]]),reads=[];let phase='connected';
+  f.database.sources={has:one=>levels.has(one),record:()=>({db:phase==='connected'}),phaseOf:()=>phase,levelOf:one=>({own:levels.get(one)}),
+   async setLevel(one,schema,level){assert.equal(schema,undefined);if(levels.get(one)===level)return [];levels.set(one,level);return ['app','audit'];},
+   async refresh(one,how){reads.push([one,how.schemas,how.force]);return {failed:[]};}};
+  let dialog=f.open();await dialog.dispatch({action:'tab',value:'Options'});assert.equal(dialog.snapshot().introspectionLevel,0);
+  let state=await dialog.dispatch({action:'introspectionLevel',level:1});assert.deepEqual([state.introspectionLevel,state.actions.apply,levels.get(id)],[1,true,undefined]);
+  state=await dialog.dispatch({action:'introspectionLevel',level:0});assert.equal(state.actions.apply,false,'back at what was set');
+  await dialog.dispatch({action:'introspectionLevel',level:2});await dialog.dispatch({action:'cancel'});assert.equal(levels.get(id),undefined);
+  dialog=f.open();await dialog.dispatch({action:'introspectionLevel',level:1});state=await dialog.dispatch({action:'apply'});
+  assert.deepEqual([levels.get(id),state.introspectionLevel,state.actions.apply,reads],[1,1,false,[[id,['app','audit'],true]]]);
+  assert.deepEqual(state.lastApply,{attempted:1,applied:1,partial:false,failed:false});assert.equal(f.profiles.calls.filter(call=>call.type==='save').length,0);
+  phase='kept';await dialog.dispatch({action:'introspectionLevel',level:0});assert.deepEqual(await dialog.dispatch({action:'ok'}),{closed:true,applied:true});
+  assert.equal(levels.get(id),undefined);assert.equal(reads.length,1,'nothing is connected for it');
+  dialog=f.open();for(const level of [4,'1',null])await assert.rejects(dialog.dispatch({action:'introspectionLevel',level}),/introspection level/);await dialog.dispatch({action:'cancel'});
+ }
+ const profile={...base(),provider:'postgresql'},other=createDataSourceDialogSession(manager([{id:profile.id,profile,revision:1,hasSavedPassword:false}]),{selectedId:profile.id,database:{sources:{has:()=>true,levelOf:()=>({})}}});
+ assert.notEqual(typeof other.snapshot().introspectionLevel,'number');await assert.rejects(other.dispatch({action:'introspectionLevel',level:1}),/MySQL or MariaDB/);
+});
+
 test('Schemas tab rejects stale profile revision, switched connection and unsaved source edits',async()=>{
  const f=schemaFixture(),dialog=f.open();
  await dialog.dispatch({action:'tab',value:'Schemas'});

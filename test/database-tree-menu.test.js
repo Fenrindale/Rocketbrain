@@ -15,7 +15,9 @@ const sources = ['Data Source>', 'Data Source from Cloud Provider>', 'Data Sourc
   .map(t => t.endsWith('>') ? { t: t.slice(0, -1), s: ['-'] } : { t });
 const menus = new Map(databaseTreeMenus(sources).map(menu => [menu.place.replace(/^database-/u, '').replace('-', '.'), menu]));
 // What is off in the original is off here. More rows are off here, so `~` is compared in that direction only.
-const line = (items, off) => items.filter(item => item.w !== 'rocketbrain.databaseTreeSeveral').map(item => item === '-' ? '|' : (off.has(item.t) ? '~' : '') + item.t + (item.s ? '>' : '') + (item.k ? ` [${item.k}]` : '')).join('; ');
+// Of the first rows of Introspection Level the one shows that a schema under Auto select has.
+const levelKey = 'rocketbrain.introspectionLevel', isShown = (item, level = '0.0.0') => !item.w?.startsWith(levelKey) || new RegExp(/ =~ \/(.+)\/$/u.exec(item.w)[1], 'u').test(level);
+const line = (items, off) => items.filter(item => item.w !== 'rocketbrain.databaseTreeSeveral' && isShown(item)).map(item => item === '-' ? '|' : (off.has(item.t) ? '~' : '') + item.t + (item.s ? '>' : '') + (item.k ? ` [${item.k}]` : '')).join('; ');
 const offIn = text => new Set([...text.matchAll(/(?:^|; )~([^;[>]+?)(?= \[|>|;|$)/gu)].map(found => found[1]));
 
 test('the menus of Database Explorer have the recorded rows in the recorded order', () => {
@@ -29,6 +31,16 @@ test('the menus of Database Explorer have the recorded rows in the recorded orde
       for (const item of items) if (off.has(item.t)) assert(!item.c && !item.s?.length || item.t === 'Introspection Level', `${place} › ${title} › ${item.t} is off in the original`);
     }
   }
+});
+
+test('Introspection Level is changed at a schema and only shown below it', () => {
+  const at = (place, level) => menus.get(place).items.find(item => item.t === 'Introspection Level').s.filter(item => item !== '-' && isShown(item, level)), marks = (place, level) => at(place, level).map(item => item.t + (new RegExp(/ =~ \/(.+)\/$/u.exec(item.on)[1], 'u').test(level) ? ' ✓' : ''));
+  assert.deepEqual(marks('mysql.schema', '0.0.3'), ['Default (Auto select) ✓', 'Level 1: Names only', 'Level 2: Skip sources', 'Level 3: Everything']);
+  assert.deepEqual(marks('mysql.schema', '2.1.2'), ['Default (Level 1: Names only)', 'Level 1: Names only', 'Level 2: Skip sources ✓', 'Level 3: Everything']);
+  assert.deepEqual(marks('mysql.table', '0.3.0'), ['Default (Level 3: Everything) ✓', 'Level 1: Names only', 'Level 2: Skip sources', 'Level 3: Everything']);
+  assert.deepEqual(at('mysql.schema', '0.0.3').map(item => [item.c, item.a]), [0, 1, 2, 3].map(level => ['rocketbrain.connections.introspectionLevel', level]));
+  for (const place of ['mysql.table', 'server.user']) assert.ok(at(place, '0.0.0').length === 4 && at(place, '0.0.0').every(item => !item.c), place);
+  for (const [place, menu] of menus) if (!/^(?:mysql|server)\./u.test(place)) assert.ok(!menu.items.some(item => item.t === 'Introspection Level' && item.s?.some(row => row.c)), place);
 });
 
 test('each menu stands at its own rows of the tree', () => {

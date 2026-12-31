@@ -11,6 +11,7 @@ const { contextOf } = require('./object-source');
 const { tableLayoutConnectionKey } = require('./result-layouts');
 const { createSourceContents, targetOf } = require('./source-contents');
 const { readServerObjects } = require('./server-objects');
+const { roleOf } = require('./introspection-levels');
 const { failureOf } = require('./source-failure');
 
 // The fields of `state` that belong to the source in front.
@@ -57,7 +58,7 @@ const byDefault = { offline: () => ({ db: { schema: async () => [], dispose: asy
  *   closeSessions(id) => count          closes the consoles and data tabs of a source that have a connection of their own
  *   close(db, record)                   closes a tree connection. What belongs to it is dropped before the first await
  */
-function createMysqlSources({ state, contents, profiles = { list: () => [] }, openService, shownStore, now = Date.now, log = () => {}, maxConnected = 1, workbench: given = {} }) {
+function createMysqlSources({ state, contents, profiles = { list: () => [] }, openService, shownStore, levelStore, now = Date.now, log = () => {}, maxConnected = 1, workbench: given = {} }) {
   const workbench = { ...byDefault, assertFree() { if (state.running.size || state.connecting.size) throw inTheWay(BUSY); }, ...given };
   const records = new Map(), listeners = new Set(), chosen = new Map(), isOwnStore = !contents;
   contents ??= createSourceContents({ now, log });
@@ -153,6 +154,12 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     return wanted.length ? [...new Set(wanted)] : [databaseOf(record)].filter(isName);
   }
   const catalogOf = (record, schema) => isOwnCatalog(record, schema) ? record.metadata : contents.peek(placeOf(record), schema);
+  const levelsOf = record => levelStore?.read(record.id) ?? { source: undefined, schemas: {} };
+  /** The level a schema is to be read with: one that was set for it or for its source, or what it is to the source, for MysqlService.metadata() to count its objects. */
+  function wishOf(record, schema) {
+    const { source, schemas } = levelsOf(record);
+    return (Object.hasOwn(schemas, schema) ? schemas[schema] : undefined) ?? source ?? roleOf(schema, schema === databaseOf(record));
+  }
   /** Whether anything was kept of a source. The disk answers later, with an event. */
   function isKept(record) {
     const place = placeOf(record), schemas = [...new Set([databaseOf(record), ...shownOf(record)])].filter(isName);
@@ -337,7 +344,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
         await db.connectMetadata(); check(); reads({ schema: database, index: 1, count: 1 });
         const job = attempt.selection;
         if (job && (job.schemas?.[0] ?? database) === database) adopted = await adopt(db, place, database, job, check);
-        metadata = adopted?.catalog ?? await db.metadata(undefined, { remember: !!place.target });
+        metadata = adopted?.catalog ?? await db.metadata(undefined, { remember: !!place.target, level: wishOf(record, database) });
       } catch (error) {
         failure = failureOf(error);
         if (!saved || isKeptOut(failure) || attempt.stopped || !await answers(db)) throw error;
@@ -574,7 +581,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
         job.at = { schema, index: index + 1, count: schemas.length }; tell(record, 'state');
         const started = contents.begin(), version = versionOf(record);
         try {
-          const catalog = await db.metadata(schema, { remember: !!record.place.target }); assertCurrent();
+          const catalog = await db.metadata(schema, { remember: !!record.place.target, level: wishOf(record, schema) }); assertCurrent();
           if (!take(record, catalog, started, version)) throw Error('Server SQL mode and identifier rules could not be observed.');
           result.read.push(schema);
         } catch (error) {
@@ -618,6 +625,22 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     const { promise: left, reject } = Promise.withResolvers(), leave = () => { job.waiters--; reject(cancelled(NOT_READ)); }, over = () => signal.removeEventListener('abort', leave);
     signal.addEventListener('abort', leave, { once: true }); job.result.then(over, over);
     return Promise.race([job.result, left]);
+  }
+
+  /**
+   * Reads tables and views in full of which only the names are there, as their schema was read at level 1. `names`: those somebody works on now. Nothing is connected for it.
+   * Answers whether the schema has something new. Out of what an earlier connection kept the names are read once more first, as single objects are only read into a catalog of this one.
+   */
+  async function fill(id, schema, names) {
+    const record = known(id), name = schema ?? databaseOf(record), wanted = new Set(names);
+    const unread = () => { const found = catalogOf(record, name); return found?.level === 1 ? objectsOf(found).filter(object => object.unread && wanted.has(object.name)).map(object => object.name) : []; };
+    let left = unread(), isNew = false;
+    for (let again = false; left.length && record.db && isReady(record);) {
+      await refresh(id, { schemas: [name], names: left.slice(0, MAX_CHOSEN), quiet: true });
+      const next = unread(); if (next.length === left.length) { if (again) break; again = true; } else isNew = true;
+      left = next;
+    }
+    return isNew;
   }
 
   // --- lending and showing ---
@@ -681,7 +704,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
      * Callers share a read that covers their wish; with `force` only one that has not begun, for changes that were made just now. `signal` ends the waiting, and the read when
      * nobody waits any more. { read, failed: [{ schema, kind, text, detail }], gone, report }: `report` is that of MysqlService.refreshCatalog, undefined when the schema was read
      * whole. An error when nothing could be read. */
-    refresh,
+    refresh, fill,
     /** For who reads by himself, inside `lend` and after asking its guard: hands over the catalog of a whole schema. `started` is `contents.begin()` before that read. False when it was not taken. */
     publish: (id, catalog, started) => take(known(id), catalog, started),
     /** Calls work({ db, record, guard }) with the connection of this source, after connecting it; the source in front stays, unless its connection has to make room. Where the
@@ -723,6 +746,20 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
       const record = known(id), wanted = [...new Set(names)].filter(isName);
       if (shownStore) await shownStore.set(record.id, wanted); else chosen.set(idOf(record.id), wanted);
       record.kept = undefined; tell(record, 'state');
+    },
+    /** Introspection Level: { own, inherited, used } of a source, or of a schema of it. own: what was set there. inherited: what a schema gets without one, undefined where the
+     * number of its objects decides. used: the level the schema was read with last. */
+    levelOf(id, schema) {
+      const record = known(id), { source, schemas } = levelsOf(record), name = schema ?? databaseOf(record), found = workbench.isTrusted() && isName(name) ? catalogOf(record, name) : undefined;
+      const own = schema === undefined ? source : Object.hasOwn(schemas, schema) ? schemas[schema] : undefined;
+      return { own, inherited: schema === undefined ? undefined : source, used: found && (found.level ?? (typeof wishOf(record, name) === 'number' ? wishOf(record, name) : 3)) };
+    },
+    wishOf: (id, schema) => { const record = known(id); return wishOf(record, schema ?? databaseOf(record)); },
+    /** Sets a level, or without one leaves it to the source or to the number of objects. Answers the shown schemas whose level that is: they are to be read again. */
+    async setLevel(id, schema, level) {
+      const record = known(id); if (!levelStore || !await levelStore.set(record.id, schema, level)) return [];
+      tell(record, 'state');
+      const { schemas } = levelsOf(record); return schema === undefined ? [...new Set([databaseOf(record), ...shownOf(record)])].filter(name => isName(name) && !Object.hasOwn(schemas, name)) : [schema];
     },
     /** 'never' read, 'kept' from an earlier read, 'connecting', 'reading' or 'connected'. 'kept' is found on the disk a moment later, with a 'state' event. */
     phaseOf: id => phase(known(id)),

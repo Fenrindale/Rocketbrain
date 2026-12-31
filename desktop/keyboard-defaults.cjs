@@ -639,6 +639,7 @@ const newBindings = [
   ['f4', 'rocketbrain.desktop.tree.open', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && !editorTextFocus'],
   ['f5', 'rocketbrain.db.tree.copyTable', treeRow('\\w+\\.(?:table|view|columns|keys|foreignKeys|indexes|checks|triggers)')],
   ['ctrl+b', 'rocketbrain.db.tree.goToDdl', treeRow(`\\w+\\.(?:table|view|routine|${treeParts})`)],
+  ['ctrl+c', 'rocketbrain.db.tree.copyNames', treeRow(`\\w+\\.(?:schema|tables?|views?|routines?|columns|keys|foreignKeys|indexes|checks|triggers|${treeParts})`) + ' && !inQuickOpen'],
   ['ctrl+alt+shift+c', 'rocketbrain.db.tree.copyReference', treeRow(`\\w+\\.(?:schema|table|view|routine|${treeParts})`)],
   ...['ctrl+shift+c', 'ctrl+alt+shift+g'].map(key => [key, 'rocketbrain.db.tree.copyDdl', treeRow('\\w+\\.(?!columns?)')]),
   ['ctrl+alt+shift+b', 'rocketbrain.db.tree.ddlToConsole', treeRow('mysql\\.(?!columns?)|(?:sqlite|jdbc)\\.(?!columns?|triggers?)')],

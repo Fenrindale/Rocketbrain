@@ -56,18 +56,19 @@ function readCatalog(catalog, model) {
   const tables = new Map(), routines = new Map(), schemas = new Set();
   for (const [list, usual] of [[catalog.tables, 'table'], [catalog.views, 'view']]) for (const given of list ?? []) {
     const from = typeof given === 'string' ? { name: given } : given; if (typeof from?.name !== 'string') continue; const key = model.keyOf(from.name), schemaKey = from.schema ? model.keyOf(from.schema) : undefined; if (schemaKey) schemas.add(schemaKey);
-    push(tables, key, new Table({ name: from.name, key, schemaKey, kind: from.kind === 'view' ? 'view' : usual, origin: 'catalog', indexes: from.indexes }, table => ({ columns: (from.columns ?? []).filter(column => typeof (column?.name ?? column) === 'string').map(column => catalogColumn(column, model, table)), isOpen: !from.columns?.length || Boolean(from.virtual) })));
+    push(tables, key, new Table({ name: from.name, key, schemaKey, kind: from.kind === 'view' ? 'view' : usual, origin: 'catalog', indexes: from.indexes }, table => ({ columns: (from.columns ?? []).filter(column => typeof (column?.name ?? column) === 'string').map(column => catalogColumn(column, model, table, from.unread)), isOpen: !from.columns?.length || Boolean(from.virtual || from.unread) })));
   }
   for (const from of catalog.routines ?? []) if (typeof from?.name === 'string') push(routines, model.keyOf(from.name), { name: from.name, key: model.keyOf(from.name), schemaKey: from.schema ? model.keyOf(from.schema) : undefined, origin: 'catalog', what: String(from.type ?? 'FUNCTION').toUpperCase(), returns: typeFromText(from.returnType, dialect) });
   // Nothing was read yet, or only a part: a name that is not in it may still exist.
   const isWhole = !(catalog.complete === false || catalog.coverage && catalog.coverage.tables !== 'loaded' || HAS_SYNONYMS.has(dialect)), found = { tables, routines, schemas, isWhole }; byDialect.set(dialect, found); return found;
 }
-function catalogColumn(from, model, table) {
+/** isUnread: only the names of the columns were read of that table, so each of them may be its key. */
+function catalogColumn(from, model, table, isUnread = false) {
   // extra is a word of MySQL and MariaDB. The consoles of the other engines have it empty.
   if (typeof from === 'string') return new Column(from, model.keyOf(from), { table }); const extra = String(from.extra ?? '').toLowerCase(), isExtraTold = model.isMysql && from.extra !== undefined, isGenerated = Boolean(from.generated) || /generated|computed|virtual|stored/u.test(extra) && !/default_generated/u.test(extra);
   // isKeyUntold: a catalog kept by an older version says of the keys of the other engines that there are none, although nobody asked for them. It is known by autoIncrement, of which it tells nothing.
   return new Column(from.name, model.keyOf(from.name), {
-    table, nullable: from.nullable === undefined || from.nullable === null ? undefined : Boolean(from.nullable), primaryKey: Boolean(from.primaryKey), isKeyUntold: !from.primaryKey && (from.primaryKey === undefined || from.autoIncrement === undefined && !model.isMysql && model.dialect !== 'sqlite') && from.nullable === false && table.kind === 'table' || undefined, hasDefault: from.defaultValue !== undefined && from.defaultValue !== null, defaultText: from.defaultValue ?? undefined,
+    table, nullable: from.nullable === undefined || from.nullable === null ? undefined : Boolean(from.nullable), primaryKey: Boolean(from.primaryKey), isKeyUntold: !from.primaryKey && (from.primaryKey === undefined || from.autoIncrement === undefined && !model.isMysql && model.dialect !== 'sqlite') && (from.nullable === false || isUnread) && table.kind === 'table' || undefined, hasDefault: from.defaultValue !== undefined && from.defaultValue !== null, defaultText: from.defaultValue ?? undefined,
     isHidden: /\binvisible\b/u.test(extra) || undefined, isAutoIncrement: Boolean(from.autoIncrement) || /auto_?increment|identity/u.test(extra) || model.dialect === 'sqlserver' && / identity\b/iu.test(from.type) || model.dialect === 'sqlite' && Boolean(from.primaryKey) && /^integer$/iu.test(from.type), isGenerated,
     // A console leaves out what its driver does not say of a column: a default, counting by itself, being calculated. A catalog that an older version kept says none of them. In SQLite only a primary key counts.
     isUntold: from.defaultValue === undefined || !isExtraTold && from.autoIncrement === undefined && !(model.dialect === 'sqlite' && !from.primaryKey)

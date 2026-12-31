@@ -59,6 +59,14 @@ test('a table that is gone from the server is told by its name beside the others
   const { [NOTHING]: [nothing] } = await find(window, await row('A', 'crm', 'tables', 'orders')); assert.equal(nothing.notes.length, 1);
 });
 
+test('where Introspection Level keeps names only, the types are read for the window and what is kept stays as it is', async t => {
+  const levels = { source: 1, schemas: {} }, window = await start(t, { levelStore: { read: id => id.startsWith('a') ? levels : { schemas: {} } } }), { row, searched, sources, ids } = window;
+  assert.equal(sources.peek(ids.a, 'crm').tables[0].columns[0].type, undefined);
+  const { [WINDOW]: [shown], [FIND]: [found] } = await find(window, await row('A', 'crm')); assert.deepEqual([treeOf(shown), searched, found.places.length], [[['A', 'crm: orders']], ['a crm.orders'], 1]);
+  // The condition of the search goes by the types: a number is compared as one.
+  const { command, args } = found.places[0].table; await window.run(command, ...args); assert.equal(window.opened[0].at(-1), 'a_crm = 7 OR note = 7'); assert.equal(sources.peek(ids.a, 'crm').level, 1);
+});
+
 test('a stopped server says so after the window, and no other server is asked instead', async t => {
   const window = await start(t), { row, searched, sources, ids } = window; await sources.connect(ids.b); window.stop('a');
   await assert.rejects(find(window, await row('A', 'shop')), /ECONNREFUSED|refused/u); assert.deepEqual([searched, sources.front().id], [[], ids.b]);

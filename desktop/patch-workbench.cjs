@@ -33,6 +33,7 @@ const { sourcePath: ddlToolbarRowPath, sourceSha256: ddlToolbarRowSha256,
 const { patchBody: patchEditorBreadcrumbs } = require('./editor-breadcrumbs.cjs');
 const { sourcePath: schemaCountActionPath, sourceSha256: schemaCountActionSha256,
   patchSchemaCountAction } = require('./schema-count-action.cjs');
+const { patchLevelRows } = require('./introspection-level-rows.cjs');
 const { patchTreeRows, patchEditorTabs } = require('./file-color-rows.cjs');
 const { patchTabText } = require('./editor-tab-text.cjs');
 const { patchListMarks, patchTreeKeys, patchTreeMenuSelection, patchTreePlace } = require('./tree-key-selection.cjs');
@@ -608,7 +609,7 @@ function installSourcePatch(checkout) {
   fs.writeFileSync(ddlTabLabelFile, patchDdlTabLabelSource(ddlTabLabel));
   fs.writeFileSync(editorTabNamesFile, patchEditorTabNamesSource(editorTabNames));
   fs.writeFileSync(ddlToolbarRowFile, patchEditorBreadcrumbs(patchDdlToolbarRowSource(ddlToolbarRow)));
-  fs.writeFileSync(schemaCountActionFile, patchTreePlace(patchTreeMenuSelection(patchTreeKeys(patchTreeRows(patchSchemaCountAction(schemaCountAction))))));
+  fs.writeFileSync(schemaCountActionFile, patchLevelRows(patchTreePlace(patchTreeMenuSelection(patchTreeKeys(patchTreeRows(patchSchemaCountAction(schemaCountAction)))))));
   fs.writeFileSync(editorMinSizeFile, patchEditorMinSizeSource(editorMinSize));
   fs.writeFileSync(lineNumberMenuFile, patchLineNumberMenuSource(lineNumberMenu));
   fs.writeFileSync(problemTooltipFile, patchProblemTooltipSource(problemTooltip));

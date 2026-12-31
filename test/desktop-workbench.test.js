@@ -13718,7 +13718,8 @@ test('central Data Sources Options renders session control and reviews connected
       saved = { ...saved, profile: structuredClone(request.profile), revision: saved.revision + 1 };
       return structuredClone(saved);
     }, async remove() { throw Error('No removal expected.'); } };
-  const database = { activeConnectionProfile: () => ({ id: profile.id }), hasProfileConsole: () => false };
+  const levels = [], database = { activeConnectionProfile: () => ({ id: profile.id }), hasProfileConsole: () => false,
+    sources: { has: () => true, record: () => ({ db: true }), phaseOf: () => 'kept', levelOf: () => ({ own: levels.at(-1) }), async setLevel(_id, _schema, level) { levels.push(level); return []; } } };
   let session;
   const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
     'rocketbrain.connections.dialogOpen'(options) {
@@ -13739,6 +13740,10 @@ test('central Data Sources Options renders session control and reviews connected
   await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { selectedId: profile.id });
   button('Options').click(); await flush();
   assert.equal(input('Session control').value, 'single-shared');
+  // Default level is a setting of this window and no part of the shared data source.
+  const level = input('Default level'); assert.equal(level.value, '0'); assert.deepEqual(level.children.map(child => child.textContent), ['Auto select', 'Level 1: Names only', 'Level 2: Skip sources', 'Level 3: Everything']);
+  level.value = '1'; level.listeners.get('change')(); await flush(); await flush(); assert.equal(input('Default level').value, '1'); assert.deepEqual(levels, []);
+  button('Apply').click(); await flush(); await flush(); assert.deepEqual([levels, decisions], [[1], []]);
   assert.ok(descendants(dialog()).some(child => child.textContent === 'Connection settings'));
   input('Session control').value = 'shared-introspection'; input('Session control').listeners.get('change')();
   button('Apply').click(); await flush(); await flush();

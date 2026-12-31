@@ -121,9 +121,20 @@ function createKeptRows(vscode, { sources, rows, options, catalog = () => undefi
     drawn.set(record.id, signatureOf(record));
     return row;
   }
+  /**
+   * What the menu and the icon of a row go by, behind its context value (desktop/introspection-level-rows.cjs): the level that was set there, the one it gets without that, and
+   * the one the row shows, which is that of the last read where the number of objects decides, with 0 for none, for the number of objects and for not read. '' for rows of other engines.
+   */
+  function levelMark(row) {
+    const id = row?.kind === 'profile' ? row.profileId : row?.catalogProfileId; if (!sources.levelOf || typeof id !== 'string' || !sources.has(id)) return '';
+    if (row.kind === 'profile') { const { own, used } = sources.levelOf(id); return `#${own ?? 0}.0.${used && (own ?? used) || 0}${options().levelIcons && used ? '!' : ''}`; }
+    if (row.schemaName === undefined) return `#0.${sources.levelOf(id).own ?? 0}.0`;
+    const { own, inherited, used } = sources.levelOf(id, row.schemaName);
+    return row.kind === 'schema' ? `#${own ?? 0}.${inherited ?? 0}.${used && (own ?? inherited ?? used) || 0}${options().levelIcons && used ? '!' : ''}` : `#0.${own ?? inherited ?? 0}.0`;
+  }
   // The names of the schemas are in it too: one may take the place of another and the count stays.
   const isOther = record => sources.has(record.id) && drawn.has(record.id) && signatureOf(record) !== drawn.get(record.id);
-  const signatureOf = record => { const was = isRead(record); return JSON.stringify([was, keyOf(record), record.epoch, record.profile?.name, isMoved(record), was && countOf(record), was && schemasOf(record)]); };
+  const signatureOf = record => { const was = isRead(record); return JSON.stringify([was, keyOf(record), record.epoch, record.profile?.name, isMoved(record), was && countOf(record), was && schemasOf(record), sources.levelOf?.(record.id), was && schemasOf(record).map(schema => sources.levelOf?.(record.id, schema))]); };
 
   /** The rows of the schemas of a source, out of memory: what lies on the disk only is left out until it was read from there. `parent`: the row of the source. */
   function schemaRowsNow(parent) {
@@ -299,7 +310,7 @@ function createKeptRows(vscode, { sources, rows, options, catalog = () => undefi
   /** The names of the schemas have to be asked again: the user wants to see more of them. Until the server answers, and without a connection, those of before are shown. */
   const forgetNames = sourceId => { for (const [id, own] of listed) if (sourceId === undefined || id === sourceId) listed.set(id, { ...own, epoch: undefined }); };
 
-  return { describe, schemaRows, schemaRowsNow, heard, forgetNames };
+  return { describe, schemaRows, schemaRowsNow, levelMark, heard, forgetNames };
 }
 
 module.exports = { catalogBinding, createKeptRows, defaultOf, isReadOnly };

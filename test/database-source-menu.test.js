@@ -24,8 +24,10 @@ const shown = (rows, viewItem) => {
   if (out.at(-1) === '-') out.pop();
   return out;
 };
-const text = (rows, viewItem) => shown(rows, viewItem).map(row => row === '-' ? '|' : row.t + (row.s ? '>' : '') + (row.x ? ' ✓' : '')).join('; ');
-const sub = (title, viewItem) => text(shown(spec.items, viewItem).find(row => row !== '-' && row.t === title).s, viewItem);
+// A level of Introspection Level has its mark by the context key that the row brings.
+const marked = (condition, level) => condition.split(' || ').some(one => one === '!rocketbrain.introspectionLevel' ? level === undefined : new RegExp(/^rocketbrain\.introspectionLevel =~ \/(.+)\/$/u.exec(one)[1], 'u').test(level ?? ''));
+const text = (rows, viewItem, level) => shown(rows, viewItem).map(row => row === '-' ? '|' : row.t + (row.s ? '>' : '') + (row.x || row.on && marked(row.on, level) ? ' ✓' : '')).join('; ');
+const sub = (title, viewItem, level) => text(shown(spec.items, viewItem).find(row => row !== '-' && row.t === title).s, viewItem, level);
 const sqlite = 'rocketbrain.sqliteProfileActive', maria = 'rocketbrain.connectionProfileActive';
 
 test('the menu of a SQLite data source has SQL Scripts and Object Actions and no Introspection Level', () => {
@@ -36,11 +38,14 @@ test('the menu of a SQLite data source has SQL Scripts and Object Actions and no
   assert.equal(sub('Import/Export', sqlite), 'Import Data from File(s)…; Dump to DDL Data Source');
 });
 
-test('the menu of a MariaDB data source keeps Introspection Level, with Auto select marked', () => {
+test('the menu of a MariaDB data source keeps Introspection Level, with the mark at what was set', () => {
   assert.equal(text(spec.items, maria), 'Properties; |; New>; Copy/Paste>; Refresh; Deactivate; |; Rename…; Move>; Set Color>; |; Quick Documentation; Compare Schema Structure; Navigation>; |; '
     + 'Introspection Level>; |; SQL Scripts>; Object Actions>; Tools>; Import/Export>; Diagrams>; DDL Mapping>; |; Diagnostics>; |; Remove Data Source…');
   assert.match(sub('New', maria), /^Query Console; Query File…; \|; Schema; User; Role; \|; Virtual View; \|; Data Source>/u);
   assert.equal(sub('Introspection Level', maria), 'Auto select ✓; |; Level 1: Names only; Level 2: Skip sources; Level 3: Everything');
+  assert.equal(sub('Introspection Level', maria, '0.0.2'), 'Auto select ✓; |; Level 1: Names only; Level 2: Skip sources; Level 3: Everything');
+  assert.equal(sub('Introspection Level', maria, '1.0.2'), 'Auto select; |; Level 1: Names only ✓; Level 2: Skip sources; Level 3: Everything');
+  for (const row of shown(spec.items, maria).find(row => row.t === 'Introspection Level').s) if (row !== '-') assert.deepEqual([row.c, row.a], ['rocketbrain.connections.introspectionLevel', Number(/\d/u.exec(row.t)?.[0] ?? 0)]);
   assert.match(sub('Import/Export', maria), /^Dump to DDL Data Source; \|; Export with '.+'…; Restore with 'mysql'…$/u);
 });
 

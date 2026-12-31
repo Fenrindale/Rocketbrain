@@ -134,6 +134,8 @@ async function readCatalogRefresh(query, database, request, revision) {
   const { before, schema = database, fingerprints = new Map(), assertCurrent = () => {} } = request;
   const names = selectedNames(request.names);
   if (before?.database !== schema || before.scope !== 'database') throw Error('Refresh the full live catalog first.');
+  // Its objects would all be read in full, one by one: the names are read again at once.
+  if (before.level === 1 && !names) return { full: true };
   const deadline = Date.now() + limits.timeMs;
   const check = () => {
     assertCurrent();

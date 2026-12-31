@@ -29,6 +29,14 @@ const settingsRow: MainMenuSpecRow = { t: 'Settings…', c: 'rocketbrain.desktop
 // A row below a data source: the colors, then Share through VCS (off) and Apply to Children, which takes the colors below it away.
 const rowColors: MainMenuSpecRow[] = [...colorRows, '-', { t: 'Share through VCS' }, { t: 'Apply to Children', c: 'rocketbrain.connections.applyColorToChildren' }, '-', settingsRow];
 
+// Introspection Level (docs/desktop-05640-introspection-level.md). The first row says what a schema gets without a level of its own. A row below a schema only shows its level.
+// The context key comes with the row (desktop/introspection-level-rows.cjs): what was set there, what it gets without that, and what the row shows.
+function levelRows(isOn: boolean): MainMenuSpecRow[] {
+	const titles = ['Auto select', 'Level 1: Names only', 'Level 2: Skip sources', 'Level 3: Everything'], c = isOn ? { c: 'rocketbrain.connections.introspectionLevel' } : {}, key = 'rocketbrain.introspectionLevel' as const;
+	return [...titles.map((title, level): MainMenuSpecRow => ({ t: `Default (${title})`, ...c, a: 0, w: `${key} =~ /^\\d\\.${level}/`, on: `${key} =~ /^0/` })), '-',
+		...titles.slice(1).map((t, at): MainMenuSpecRow => ({ t, ...c, a: at + 1, on: `${key} =~ /^${at + 1}/` }))];
+}
+
 function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenuSpecRow[]): MainMenuSpecRow[] {
 	const mysql = family === 'mysql', folder = folders.has(place), part = parts.has(place), inTable = part || partFolders.has(place) || place === 'table';
 	const data = place === 'table' || place === 'view', object = data || place === 'routine', only = (command: string) => mysql ? command : undefined;
@@ -57,7 +65,7 @@ function rowsOf(family: TreeFamily, place: TreePlace, sources: readonly MainMenu
 			row('Compare Schema Structure With…', 'Ctrl+D', place === 'schema' ? only('rocketbrain.schema.compareOriginProfile') : undefined, own),
 			sub('Navigation', [row('Go to DDL', 'Ctrl+B', place === 'schema' ? undefined : 'goToDdl', definition), row('Related Symbol…', 'Ctrl+Alt+B'), row('Jump to Query Console…', 'Ctrl+Shift+F10', 'rocketbrain.connections.selectSourceConsole')]),
 			row('Find Usages', 'Alt+F7', object || ['schema', 'column', 'foreignKey', 'index', 'trigger'].includes(place) ? 'findUsages' : undefined)];
-	const levels: MainMenuSpecRow[] = mysql ? [sub('Introspection Level', [row('Default (Auto select)'), '-', row('Level 1: Names only'), row('Level 2: Skip sources'), row('Level 3: Everything')]), '-'] : [];
+	const levels: MainMenuSpecRow[] = mysql ? [sub('Introspection Level', levelRows(place === 'schema')), '-'] : [];
 
 	const templates = [row('Select all rows from a table', undefined, 'selectAll'), row('Select first N rows from a table', undefined, 'selectFirst'), row('Insert rows into a table', undefined, 'insertRows'),
 		row('Update values in a table', undefined, 'updateRows'), row('Delete rows from a table', undefined, 'deleteRows'), row('New view definition', undefined, 'viewDefinition')];
@@ -107,7 +115,7 @@ function serverRowsOf(place: typeof serverPlaces[number], sources: readonly Main
 		row('Generate DDL to Query Console', 'Ctrl+Alt+Shift+B', user ? own('ddlToConsole') : undefined), ...item ? [] : ['-' as const, row('Run SQL Script…', undefined, own('runScript'))]]);
 	return [create, ...users ? [row('Modify User…', 'Ctrl+F6')] : [], ...item ? [sub('Copy/Paste', [row('Copy Reference', 'Ctrl+Alt+Shift+C', own('copyReference'))])] : [{ t: 'Copy/Paste', s: [], u: 1 } as MainMenuSpecRow],
 		row('Refresh', 'Ctrl+F5', 'rocketbrain.db.explorer.refresh'), '-', row('Rename…', 'Shift+F6'), ...item ? [sub('Set Color', [{ t: 'Auto (Current)', c: 'rocketbrain.connections.setColor', a: 'auto' }, '-', ...rowColors])] : [], '-',
-		...about, '-', sub('Introspection Level', off('Default (Auto select)')), '-', scripts, ...users ? [sub('Object Actions', off('Modify Grants…'))] : [],
+		...about, '-', sub('Introspection Level', levelRows(false)), '-', scripts, ...users ? [sub('Object Actions', off('Modify Grants…'))] : [],
 		sub('Tools', [row('Manage Shown Schemas…', undefined, own('selectSchema')), ...item ? [row('Add Bookmark', 'F11')] : [], '-', sub('Scripted Extensions', off('Go To Scripts Directory'))]),
 		sub('Import/Export', off('Dump to DDL Data Source')), sub('Diagrams', [row('Show Diagram…', 'Ctrl+Alt+Shift+U'), row('Show Diagram Popup…', 'Ctrl+Alt+U')]), '-',
 		sub('Diagnostics', [row('Dump Metadata Model'), row('Generate Introspector Diagnostic Files'), '-', row('Clear Stored Sources')]), '-', row('Drop…', 'Delete')];

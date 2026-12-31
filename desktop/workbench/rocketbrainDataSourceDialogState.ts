@@ -49,6 +49,8 @@ export interface DataSourceDialogState {
 		protection?: { level: 'choose' | 'open' | 'unchecked' | 'checked'; text: string }; urlFields?: string[] } | null;
 	schemaSelection?: { available: boolean; sourceId: string; names: string[]; selected: string[];
 		truncated: boolean; dirty: boolean; note?: string } | null;
+	// Default level of MySQL and MariaDB: 0 is Auto select.
+	introspectionLevel?: number | null;
 	passwordPolicies: { id: string; enabled: boolean }[];
 	actions: { test: boolean; saveTemplate?: boolean; apply: boolean; ok: boolean; cancel: boolean };
 	problem: { kind: string; message: string } | null;

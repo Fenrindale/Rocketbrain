@@ -4810,6 +4810,36 @@
 }
 
 /* The active DataGrip source's schema count is a separate hit target beside its name. */
+/* Introspection Level Icons: a pill that is filled up to the level, blue where the level was set. */
+.customview-tree .rb-introspection-level {
+	flex: 0 0 auto;
+	align-self: center;
+	box-sizing: border-box;
+	width: 7px;
+	height: 13px;
+	margin: 0 5px 0 1px;
+	padding: 1px;
+	border: 1px solid var(--vscode-descriptionForeground);
+	border-radius: 3px;
+	color: var(--vscode-descriptionForeground);
+	background: linear-gradient(currentColor, currentColor) bottom / 100% var(--rb-level, 0) no-repeat content-box;
+}
+.customview-tree .rb-introspection-level[hidden] {
+	display: none;
+}
+.customview-tree .rb-introspection-level.rb-level-1 {
+	--rb-level: 3px;
+}
+.customview-tree .rb-introspection-level.rb-level-2 {
+	--rb-level: 6px;
+}
+.customview-tree .rb-introspection-level.rb-level-3 {
+	--rb-level: 9px;
+}
+.customview-tree .rb-introspection-level.rb-level-own {
+	border-color: var(--vscode-charts-blue);
+	color: var(--vscode-charts-blue);
+}
 .customview-tree .rb-schema-count-row > .monaco-icon-label-container {
 	flex: 0 1 auto;
 }

@@ -48,7 +48,7 @@ function completeSql(text, offset, schema, options = {}) {
     if (table.name.toLocaleLowerCase().startsWith(prefix)) items.push({ label: table.name, kind: 'table', detail: (table.kind || 'table') + ' · current database metadata', insertText: quote(table.name) });
   }
   for (const table of selected) for (const column of table.columns || []) {
-    if (column.name.toLocaleLowerCase().startsWith(prefix)) items.push({ label: column.name, kind: 'column', detail: table.name + ' · ' + column.type, insertText: quote(column.name), table: table.name });
+    if (column.name.toLocaleLowerCase().startsWith(prefix)) items.push({ label: column.name, kind: 'column', detail: [table.name, column.type].filter(Boolean).join(' · '), insertText: quote(column.name), table: table.name });
   }
   return items;
 }

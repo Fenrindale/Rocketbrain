@@ -157,6 +157,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  const driverDrafts=new Map(),driverRemovals=new Map();
  const templateDrafts=new Map(),templateRemovals=new Map();
  const schemaDrafts=new Map(),schemaIssues=new Map();
+ // Default level of a source of MySQL or MariaDB (Introspection Level): 0 is Auto select. It is kept beside the source and not in it.
+ const levelDrafts=new Map(),savedLevel=id=>existing(id)&&database?.sources?.has?.(id)&&database.sources.levelOf?.(id).own||0;
+ const levelDirty=([id,level])=>level!==savedLevel(id);
+ const introspectionLevel=row=>['mysql','mariadb'].includes(row?.engine)&&database?.sources?.levelOf?levelDrafts.get(row.profile.id)??savedLevel(row.profile.id):null;
  const registry=createDataSourceAdapterRegistry(manager,{postgresql:jdbcAdapter,sqlite:sqliteAdapter,
   duckdb:duckDbAdapter,sqlserver:sqlServerAdapter,localdb:localDbAdapter,oracle:oracleAdapter,h2:h2Adapter,
   hsqldb:hsqldbAdapter,derby:derbyAdapter,cockroach:cockroachAdapter,firebird:firebirdAdapter,clickhouse:clickhouseAdapter,
@@ -469,7 +473,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     {id:'forSession',enabled:keepsPassword},
     {id:'forever',enabled:keepsPassword}
    ],
-   schemaSelection:schemaSelection(),
+   schemaSelection:schemaSelection(),introspectionLevel:introspectionLevel(chosen),
    selected:chosen?{profile:displayProfile(chosen),revision:chosen.revision??null,
     scope:chosen.scope||'project',
     engine:engineLabels.get(chosen.profile.id)||chosen.engine||chosen.profile.provider||'mysql-family',
@@ -487,7 +491,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      !!templateAdapter&&!busy&&isTrusted(),apply:!busy&&isTrusted()&&
     ![...drafts.values()].some(row=>row.engine==='localdb')&&
     (Boolean(pendingConnection)||removed.size>0||driverRemovals.size>0||templateRemovals.size>0||templateDrafts.size>0||
-     [...schemaDrafts.values()].some(schemaDirty)||
+     [...schemaDrafts.values()].some(schemaDirty)||[...levelDrafts].some(levelDirty)||
      [...drafts.values(),...driverDrafts.values()].some(row=>row.dirty)),
     ok:!busy&&isTrusted()&&chosen?.engine!=='localdb',cancel:!busy}
   };
@@ -511,7 +515,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
   if(action==='cancel'){
    if(busy)throw Error('Wait for the current data source operation.');
    drafts.clear();removed.clear();engineLabels.clear();driverDrafts.clear();driverRemovals.clear();
-   templateDrafts.clear();templateRemovals.clear();schemaDrafts.clear();schemaIssues.clear();
+   templateDrafts.clear();templateRemovals.clear();schemaDrafts.clear();schemaIssues.clear();levelDrafts.clear();
    pendingConnection=null;closed=true;
    return {closed:true,applied:appliedChanges>0};
   }
@@ -601,6 +605,10 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    if(!entry(request.id))throw Error('The selected data source no longer exists.');
    if(section!=='Data Sources'||selected!==request.id)clearRoutes();
    selected=request.id;section='Data Sources';return tab==='Schemas'?loadSchemas():snapshot();
+  }
+  if(action==='introspectionLevel'){
+   const row=current();if(section!=='Data Sources'||introspectionLevel(row)===null||![0,1,2,3].includes(request.level))throw dialogFail('Choose an introspection level for a MySQL or MariaDB data source.');
+   levelDrafts.set(row.profile.id,request.level);return snapshot();
   }
   if(action==='schemaSelect'){
    try{
@@ -951,7 +959,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
    const row=current();if(!row)throw Error('Select a data source to remove.');
    const id=row.profile.id;
    if(pendingConnection?.id===id)pendingConnection=null;
-   schemaDrafts.delete(id);schemaIssues.delete(id);
+   schemaDrafts.delete(id);schemaIssues.delete(id);levelDrafts.delete(id);
    if(row.created){drafts.delete(id);engineLabels.delete(id);}
    else{removed.set(id,{revision:row.revision,engine:row.engine});drafts.delete(id);}
    chooseNext();return snapshot();
@@ -992,7 +1000,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      row.dirty=true;drafts.set(id,row);
     }
     lastApply={attempted:removed.size+driverRemovals.size+templateRemovals.size+templateDrafts.size+
-     [...schemaDrafts.values()].filter(schemaDirty).length+
+     [...schemaDrafts.values()].filter(schemaDirty).length+[...levelDrafts].filter(levelDirty).length+
      [...drafts.values(),...driverDrafts.values()].filter(row=>row.dirty).length,
      applied:0,partial:false,failed:false};
     if([...drafts.values()].some(row=>row.engine==='localdb'))
@@ -1121,6 +1129,12 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
      draft.baseline=[...draft.selected];draft.offer=schemaCatalog.currentOffer(draft.sourceId);
      appliedChanges++;batchApplied++;
     }
+    // Before a new source is connected, so that it is read that way from the beginning. A connected one is read again.
+    for(const [id,level] of levelDrafts){
+     levelDrafts.delete(id);if(!existing(id)||level===savedLevel(id))continue;
+     const names=await database.sources.setLevel(id,undefined,level||undefined);appliedChanges++;batchApplied++;
+     if(names.length&&isConnected(id))void Promise.resolve(database.sources.refresh(id,{schemas:names,force:true,front:false})).catch(()=>{/* The row of the source tells it. */});
+    }
     lastApply={...lastApply,applied:batchApplied};
     if(pendingConnection){
      const pending=pendingConnection;
@@ -1143,7 +1157,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
     }
     if(action==='ok'&&!connectionFailed){closed=true;drafts.clear();removed.clear();engineLabels.clear();
      driverDrafts.clear();driverRemovals.clear();templateDrafts.clear();templateRemovals.clear();
-     schemaDrafts.clear();schemaIssues.clear();
+     schemaDrafts.clear();schemaIssues.clear();levelDrafts.clear();
      return {closed:true,applied:true};}
    }
   }catch(error){
@@ -1188,7 +1202,7 @@ function createDataSourceDialogSession(manager,{isTrusted=()=>true,selectedId,en
  }
  return {snapshot,dispatch:perform,dispose(){drafts.clear();removed.clear();engineLabels.clear();
   driverDrafts.clear();driverRemovals.clear();templateDrafts.clear();templateRemovals.clear();
-  schemaDrafts.clear();schemaIssues.clear();closed=true;}};
+  schemaDrafts.clear();schemaIssues.clear();levelDrafts.clear();closed=true;}};
 }
 
 module.exports={createDataSourceDialogSession,tabs};

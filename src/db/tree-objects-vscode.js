@@ -11,6 +11,7 @@ const { sqliteObjectSource } = require('./sqlite-object-editor-vscode');
 const { createTableEditor, sqliteTableModel } = require('./table-editor-vscode');
 const { codeStyleOf, nameTemplates } = require('./sql-code-style');
 const { createDataTransfer } = require('./data-transfer-vscode');
+const { textOf } = require('./explorer-drag-vscode');
 const jdbcTransfer = require('./jdbc-transfer');
 const { mysqlView, sqliteView } = require('./view-model');
 const { jdbcTable, jdbcView, jdbcScriptText } = require('./jdbc-ddl');
@@ -757,6 +758,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (source.family === 'mysql') return database.openMysqlObjectData({ schema: target.schema, name, kind }, undefined, { sourceId: source.id });
     return live().openTable(source.item, [...upwards(row)].find(node => node.objectTarget)?.objectTarget.object ?? { name, schema: target.schema, kind });
   }
+  /** Ctrl+C: the names alone, the same text that a row gives an editor it is dragged into. */
+  const copyNames = (item, items) => copy(textOf(several(item, items)));
   function copyReference(item, items) {
     const rows = several(item, items), known = new Map();
     // The names alone need no connection, and say the same whichever server the source leads to by now.
@@ -880,7 +883,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       return { error: `Only one MySQL or MariaDB data source can be connected at a time, so the rows of ${sources.record(ids[0]).profile?.name} cannot be copied to ${sources.record(ids[1]).profile?.name}.` };
     return transfer.answer(request);
   }
-  const actions = { ...passed, ...adds, sqlGenerator, dumpDdl: item => execute('rocketbrain.db.ddl.dump', ...(item ? [item] : [])), findUsages: item => execute('rocketbrain.sql.findUsages', usable(item)), showUsages: item => execute('rocketbrain.sql.showUsages', usable(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: answerTransfer, exportData, copyTable, importFiles, dropInto, importIntoEditor, runScript, refresh, editData, goToDdl, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+  const actions = { ...passed, ...adds, sqlGenerator, dumpDdl: item => execute('rocketbrain.db.ddl.dump', ...(item ? [item] : [])), findUsages: item => execute('rocketbrain.sql.findUsages', usable(item)), showUsages: item => execute('rocketbrain.sql.showUsages', usable(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: answerTransfer, exportData, copyTable, importFiles, dropInto, importIntoEditor, runScript, refresh, editData, goToDdl, copyNames, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
     viewDefinition: item => write('viewDefinition', item),
     copyDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items))), copyOriginalDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items, { original: true }))),

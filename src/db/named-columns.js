@@ -25,9 +25,9 @@ function unreadTables(catalog, text) {
   return [...found];
 }
 
-/** Another catalog, with the columns that were read since: a Map of the tables with their columns. The one before stays as it is, as others may still read it. */
+/** Another catalog, with the columns that were read since: a Map of the tables with their columns, or with all of the table as MySQL has it. The one before stays as it is, as others may still read it. */
 function withColumns(catalog, columns) {
-  const given = table => { if (!columns.has(table.name)) return table; const { unread, ...rest } = table; return { ...rest, columns: columns.get(table.name) }; };
+  const given = table => { if (!columns.has(table.name)) return table; const { unread, ...rest } = table, own = columns.get(table.name); return Array.isArray(own) ? { ...rest, columns: own } : own; };
   const tables = catalog.tables.map(given), views = (catalog.views ?? []).map(given), isLeft = [...tables, ...views].some(table => table.unread);
   return { ...catalog, tables, views, coverage: { ...catalog.coverage, columns: isLeft ? 'partial' : 'loaded' }, complete: !isLeft && catalog.coverage.tables === 'loaded' };
 }

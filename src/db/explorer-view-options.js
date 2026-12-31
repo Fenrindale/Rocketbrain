@@ -7,7 +7,7 @@ const defaults = Object.freeze({
   databasesAndSchemas: false, serverObjects: true, groupSchemaObjects: true, objectElements: true, objectsByPrefix: false,
   separateRoutines: false, elementsUnderSchema: false, naturalOrder: true, sortSources: false,
   allNamespaces: false, showEmptyGroups: false, queryFiles: true,
-  commentsInsteadOfDetails: false, schemaRefreshTime: false, boldSources: false, hiddenKinds: Object.freeze([])
+  commentsInsteadOfDetails: false, schemaRefreshTime: false, levelIcons: false, boldSources: false, hiddenKinds: Object.freeze([])
 });
 /** The kinds of the Filter row in its order. */
 const KINDS = Object.freeze([['check', 'Check'], ['collation', 'Collation'], ['column', 'Column'], ['foreign key', 'Foreign Key'], ['index', 'Index'], ['key', 'Key'], ['materialized view', 'Materialized View'],

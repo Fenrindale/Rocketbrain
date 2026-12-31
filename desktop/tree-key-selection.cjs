@@ -69,7 +69,7 @@ function patchTreePlace(source) {
     '// A key that is pressed right behind the click goes by the row that was clicked.',
     "if (this.id === 'rocketbrain.databases') {",
     '\tthis.treeDisposables.add(this.tree.onDidChangeSelection(e => {',
-    '\t\tconst row = this.tree?.getFocus()[0] ?? e.elements[0], value = row?.contextValue ?? \'\';',
+    '\t\tconst row = this.tree?.getFocus()[0] ?? e.elements[0], value = (row?.contextValue ?? \'\').split(\'#\')[0];',
     '\t\tif (!e.elements.length) {',
     '\t\t\treturn;',
     '\t\t}',

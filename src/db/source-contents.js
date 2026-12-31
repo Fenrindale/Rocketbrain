@@ -68,7 +68,7 @@ const keepObjects = list(value => filterDefinition(keepObject(value)));
  * A new catalog with the fields that may be written. Of a warning that is where it arose and its code, as its text comes from the server;
  * of an object that could not be read again its name.
  */
-const keepCatalog = record({ ...all('database revision loadedAt scope visibility complete dialect serverVersion tableNameCaseSensitive semanticContextObserved'),
+const keepCatalog = record({ ...all('database level revision loadedAt scope visibility complete dialect serverVersion tableNameCaseSensitive semanticContextObserved'),
   engine: word, collation: word, sqlMode: list(plain), tables: keepObjects, views: keepObjects,
   routines: list(record(all('name type returnType deterministic dataAccess security comment'))), triggers: list(record(all('name table timing event'))),
   coverage: keepCoverage, warnings: list(record(all('area code', word))),

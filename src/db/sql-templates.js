@@ -36,10 +36,10 @@ function templates(configured=[]) {
 
 function resolveTemplate(template,catalog,selected) {
   if (!template.requiresTable) return template.body;
-  if (!validIdentifier(catalog?.database)||catalog.coverage?.tables!=='loaded'||catalog.coverage?.columns!=='loaded') {
+  const table=[...(catalog?.tables||[]),...(catalog?.views||[])].find(item=>item.name===selected);
+  if (!validIdentifier(catalog?.database)||catalog.coverage?.tables!=='loaded'||catalog.coverage?.columns!=='loaded'&&(!table||table.unread||catalog.coverage?.columns!=='partial')) {
     throw Error('Refresh MySQL or MariaDB metadata before using a table template.');
   }
-  const table=[...catalog.tables,...(catalog.views||[])].find(item=>item.name===selected);
   if (!table||!validIdentifier(table.name)||!Array.isArray(table.columns)||!table.columns.length||
       table.columns.length>256||table.columns.some(column=>!validIdentifier(column.name))) {
     throw Error('Choose a visible table with one to 256 columns.');

@@ -361,7 +361,7 @@ async function openWindow({ project, storage, kept, closed }) {
       await walk(await window.row(name), [], depth); return paths;
     }),
     /** What the row of a data source itself shows. */
-    source: name => steady(async () => { const { description, contextValue, iconPath } = await view.item(await window.row(name)); return { count: description, active: /Active$/u.test(contextValue), icon: iconPath.id }; }),
+    source: name => steady(async () => { const { description, contextValue, iconPath } = await view.item(await window.row(name)); return { count: description, active: /Active(?:#|$)/u.test(contextValue), icon: iconPath.id }; }),
     select: (...rows) => view.choose(...rows),
     /** Runs a command on a row the way the menu of the tree does: the row is chosen, then the command gets it. */
     onRow: async (command, row) => { view.choose(row); return window.run(command, row, [row]); },

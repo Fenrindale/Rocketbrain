@@ -167,6 +167,8 @@ class SchemaTree {
       if (!path.some(row => row.kind === 'duckdb-profile' || /^dictionary$/iu.test(row.diagramTarget?.object?.kind)) &&
           (schema?.outlineTicket || item.kind === 'source-name' && schema?.isCurrent)) place = 'rocketbrain.jdbcDocumentation';
     }
+    // Introspection Level: the menu of the desktop marks the level of a row, and the row may show it.
+    const level = this.state.desktop && this.kept?.levelMark?.(item); if (level && (place || item.contextValue)) place = `${place || item.contextValue}${level}`;
     // The tooltip of a data source is the number of its connections; one without a connection has none, not even its name.
     const connections = this.state.desktop && this.connectionsOf && isSourceRow(item) && typeof item.profileId === 'string' ? { tooltip: this.connectionsOf(item.sourceId ?? item.profileId) ?? '' } : undefined;
     // Which rows are open counts only for the ones the view does not have yet: after a restart, and when a source has its rows again.

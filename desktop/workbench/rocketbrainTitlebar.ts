@@ -5207,6 +5207,13 @@ class RocketbrainWorkbench {
 						note.textContent = 'Changing this setting for a connected data source asks whether to keep or disconnect its current sessions.';
 						connectionSettings.append(note);
 						fields.append(connectionSettings);
+						if (typeof state.introspectionLevel === 'number') {
+							const introspection = this.element('div', 'rb-datasources-general'), title = this.element('h3', 'rb-datasources-heading');
+							title.textContent = 'Introspection';
+							introspection.append(title, makeField('Default level', String(state.introspectionLevel), value => { void flush().then(isSent => isSent && command('introspectionLevel', { level: Number(value) })); }, 'text',
+								['Auto select', 'Level 1: Names only', 'Level 2: Skip sources', 'Level 3: Everything'].map((label, value) => ({ value: String(value), label }))));
+							fields.append(introspection);
+						}
 						field('Group', 'group');
 						fields.append(makeField('Color', String(profile.color || 'none'), value => { pendingPatch.color = value; }, 'text',
 							['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value }))));
