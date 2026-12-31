@@ -4,7 +4,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { LEVELS, TARGET, checkedCompiler, levelOf, meaningFor, parametersOf, problemOf, readCompiler, wordsOf, writeCompiler } = require('../src/java/compiler-settings');
+const { LEVELS, TARGET, checkedCompiler, checksFor, levelOf, meaningFor, parametersOf, problemOf, readCompiler, wordsOf, writeCompiler } = require('../src/java/compiler-settings');
 
 const HEAD = '<?xml version="1.0" encoding="UTF-8"?>\n<project version="4">\n', C = 'org.eclipse.jdt.core.compiler.';
 /** The settings of a text with one change. */
@@ -84,4 +84,12 @@ test('a module that cannot be compiled so says why', () => {
   assert.equal(problem(() => {}, { language: 25, jdk: 25 }), undefined); assert.equal(problem(state => { state.level = '25'; }, { language: 25, jdk: 25 }), undefined);
   assert.match(problem(state => { state.javac.parameters = '-Xfoo -parameters -Xbar'; }), /^Unknown compiler parameters for web: -Xfoo -Xbar$/u); assert.match(problem(state => { state.javac.parameters = '-Xfoo'; }), /^Unknown compiler parameter for web: -Xfoo$/u);
   assert.match(problem(state => { state.level = '22'; }, { language: 25 }), /Java 22, because its language level is 25/u); assert.match(problem(state => { state.level = '27'; }, { language: 25, jdk: 25 }), /Java 27, because its JDK is Java 25/u); assert.match(problem(state => { state.level = '1.4'; }), /oldest bytecode version is 8/u);
+});
+
+test('the engine looks for what a build may have to tell in any module', () => {
+  const checks = (change = () => {}) => { const state = readCompiler(); change(state.javac, state); return Object.entries(checksFor([state])).filter(([, value]) => value === 'warning').map(([name]) => name.split('.').at(-1)); };
+  assert.deepEqual(checks(), ['terminalDeprecation', 'deprecation']); assert.deepEqual(checks(javac => { javac.deprecation = false; }), ['terminalDeprecation']);
+  assert.deepEqual(checks(javac => { javac.overrides.push({ name: 'web', parameters: '-Xlint:rawtypes' }); }), ['terminalDeprecation', 'deprecation', 'rawTypeReference']); assert.equal(checks(javac => { javac.parameters = '-Xlint'; }).length, 12);
+  assert.deepEqual(checks((_, state) => { state.compiler = 'Eclipse'; state.eclipse.deprecation = false; }), ['terminalDeprecation', 'uncheckedTypeOperation', 'rawTypeReference', 'missingSerialVersion', 'staticAccessReceiver', 'finallyBlockNotCompletingNormally', 'varargsArgumentNeedCast']);
+  assert.deepEqual(checks((_, state) => { state.compiler = 'Eclipse'; state.eclipse.noWarnings = true; }), []); assert.deepEqual(Object.values(checksFor([])), ['enabled']);
 });

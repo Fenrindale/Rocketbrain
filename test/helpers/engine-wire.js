@@ -34,6 +34,7 @@ function createEditor() {
   }
   class Position { constructor(line, character) { Object.assign(this, { line, character }); } }
   class Range { constructor(...at) { [this.start, this.end] = at.length === 4 ? [new Position(at[0], at[1]), new Position(at[2], at[3])] : at; } }
+  class Diagnostic { constructor(range, message, severity = 0) { Object.assign(this, { range, message, severity }); } }
   class CancellationError extends Error {}
   class CancellationTokenSource {
     constructor() { const heard = new EventEmitter(); this.token = { isCancellationRequested: false, onCancellationRequested: heard.event }; this.cancel = () => { this.token.isCancellationRequested = true; heard.fire(); }; }
@@ -51,7 +52,7 @@ function createEditor() {
   const some = name => new Proxy(class { constructor(...values) { this.values = values; } }, { get: (target, key) => key in target || typeof key === 'symbol' ? target[key] : `${name}.${key}` });
   const settings = { enabled: true, javaHome: 'C:\\jdk', serverPath: 'C:\\jdtls' };
   const vscode = new Proxy({
-    version: '1.143.1', env: { appName: 'Editor', language: 'en' }, Disposable, EventEmitter, Uri, Position, Range, CancellationError, CancellationTokenSource, CodeActionKind,
+    version: '1.143.1', env: { appName: 'Editor', language: 'en' }, Disposable, EventEmitter, Uri, Position, Range, Diagnostic, DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 }, CancellationError, CancellationTokenSource, CodeActionKind,
     StatusBarAlignment: { Left: 1, Right: 2 }, LogLevel: { Off: 0, Trace: 1, Debug: 2, Info: 3, Warning: 4, Error: 5 },
     workspace: part({ isTrusted: true, workspaceFolders: undefined, notebookDocuments: [], getWorkspaceFolder: () => ({}),
       get textDocuments() { return documents.filter(item => !item.isClosed); },
@@ -152,7 +153,7 @@ function loadModule(file, vscode, library, parts = {}) {
  * as they are beside those that always do, and `stands` others by what takes their place. `prepare(editor)` runs before everything, and
  * `context` is that of the extension.
  */
-async function startEngine({ start = true, parts = [], stands = {}, prepare, context = { workspaceState: {} }, ...options } = {}) {
+async function startEngine({ start = true, parts = [], stands = {}, prepare, inspections, context = { workspaceState: {} }, ...options } = {}) {
   const editor = createEditor(); prepare?.(editor);
   const { library, engine, wire, settle, client, end } = connectEngine(editor.vscode, options), given = {};
   const disposable = () => ({ dispose() {}, refresh() {}, async stop() {}, async stopSessions() {}, hasActiveSessions: () => false, hasActiveRunsOrTasks: () => false });
@@ -172,7 +173,7 @@ async function startEngine({ start = true, parts = [], stands = {}, prepare, con
   const other = new Proxy({}, { get: (_target, name) => String(name).startsWith('register') ? () => disposable() : undefined }), loaded = { exports: {} };
   const source = path.join(__dirname, '../../src/java/index.js');
   vm.runInThisContext(`(function(require,module,exports){${fs.readFileSync(source, 'utf8')}\n})`, { filename: source })(name => imports.get(name) || other, loaded, loaded.exports);
-  const java = loaded.exports.registerJavaFeatures(context, editor.vscode);
+  const java = loaded.exports.registerJavaFeatures(context, editor.vscode, { inspections });
   if (start) { await java.start(); await settle(); }
   return { editor, engine, wire, java, given, settle,
     client,

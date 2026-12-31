@@ -273,11 +273,12 @@ function registerInspections(context, vscode, { getMode = () => 'intellij', proj
 
   // The preferences file of the Java engine. Its name holds what is in it: the engine reads a file again when the address changes.
   // The folder of Code OSS for this has a scheme of its own, which the engine cannot open.
-  async function engineSettingsUrl() {
+  // more: what the engine looks for beside the inspections, for the builds (src/java/compiler-settings-vscode.js).
+  async function engineSettingsUrl(more = {}) {
     await ready;
     // With a file of its own the engine no longer asks for the indentation of the editor, which its fixes and generated code need. The page Editor > Code Style > Java has the rest.
     const style = engineCodeStyle(vscode.workspace.getConfiguration ? layoutStyleOf(vscode, { languageId: 'java' }) : {});
-    const text = ['eclipse.preferences.version=1', ...Object.entries(engineOptions(active())).map(([name, value]) => `${name}=${value}`), ...Object.entries(style).map(([name, value]) => `org.eclipse.jdt.core.formatter.${name}=${value}`)].join('\n') + '\n';
+    const text = ['eclipse.preferences.version=1', ...Object.entries({ ...engineOptions(active()), ...more }).map(([name, value]) => `${name}=${value}`), ...Object.entries(style).map(([name, value]) => `org.eclipse.jdt.core.formatter.${name}=${value}`)].join('\n') + '\n';
     const where = join(ideFolder, 'engine'), uri = join(where, `${crypto.createHash('sha256').update(text).digest('hex').slice(0, 20)}.prefs`);
     try { await files.stat(uri); } catch { await files.createDirectory(where); await write(uri, text); }
     return vscode.Uri.file(uri.fsPath).toString();

@@ -50,7 +50,7 @@ const { registerBasicCompletionCycle, registerSecondBasicCompletion } = require(
 const { ownImportsOf, registerOptimizeImports } = require('./optimize-imports-vscode');
 const { engineFilters, engineStatics, staticMembers } = require('./auto-import');
 const { excludedNames, registerAutoImport } = require('./auto-import-vscode');
-const { CHANGED } = require('./compiler-settings-vscode');
+const { CHANGED, createBuildWarnings } = require('./compiler-settings-vscode');
 const { jdtCommand, markJdtCompletions, resolveJdtCompletion,
   runOriginalCompletionCommand, showParametersLater, bracketsLater } = require('./jdt-completion-acceptance');
 const { asksForCommands } = require('./command-completion-vscode');
@@ -376,6 +376,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     state = { ...state, annotationProcessing: { ...state.annotationProcessing, gradle: isOn } };
     if (hasGradle) await server.sendRequest('workspace/executeCommand', { command: 'java.project.getAll', arguments: [] });
   }
+  // What the engine looks for only because a build has to tell it. Without inspections all that it finds is shown.
+  const buildWarnings = inspections && createBuildWarnings(vscode);
   // Every build goes to the engine through here, because of the annotation processors that fail in it or never end.
   const engineBuilds = createEngineBuilds(vscode, { server: () => client, memory: context.workspaceState, output, restart: () => javaModeActive() ? api.restart() : api.stop(),
     programsRun: () => debuggerController?.hasActiveSessions() || api.workbench?.hasActiveRunsOrTasks(), gradleWanted: () => config().get('annotationProcessing.gradleEnabled', true) === true,
@@ -444,7 +446,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   // the engine then reads it and checks the project again.
   async function syncInspections() {
     if(!inspections||!client?.isRunning()||!lastSettings||disposed||!vscode.workspace.isTrusted)return;
-    const server=client,url=await inspections.engineSettingsUrl();
+    const server=client,url=await inspections.engineSettingsUrl(api.compilerOptions?.checks());
     if(client!==server||!lastSettings||lastSettings.java.settings?.url===url)return;
     await tellSettings({java:{...lastSettings.java,settings:{...lastSettings.java.settings,url}}});
   }
@@ -745,7 +747,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       }
       const {profile:nullChecks,...nullAnalysis}=readNullChecks(config);
       settings.java.compile.nullAnalysis=nullAnalysis;
-      if (inspections) settings.java.settings = { url: await inspections.engineSettingsUrl() };
+      if (inspections) settings.java.settings = { url: await inspections.engineSettingsUrl(api.compilerOptions?.checks()) };
       engineBuilds.starting(settings);
       const { LanguageClient, ErrorAction, CloseAction, RevealOutputChannelOn, State, Trace } = require('vscode-languageclient/node');
       if (generatedBefore && context.globalState?.update) {
@@ -774,7 +776,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         before: () => client === next && engineBuilds.beforeImport()
       });
       const asked = (type, param, token, send) => plain(type, param, token, changes.asked(send)), toEngine = addresses?.asked(asked) ?? asked;
-      projectChanges = changes;
+      projectChanges = changes; buildWarnings?.clear();
       const readiness = createDefinitionReadiness(), startFiles = (await triggerFiles(vscode)).map(file => addresses ? addressOf(vscode.Uri.parse(file)) : file);
       const texts = createEngineTexts(vscode, async (method, params) => { if (client === next) await next.sendNotification(method, params); }, document => addressOf(document.uri));
       const told = texts.told(changes.told(reopenWhenBack(vscode, javaDocumentSelector, texts.open, document => addressOf(document.uri))));
@@ -789,7 +791,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
         revealOutputChannelOn: RevealOutputChannelOn.Never,
         initializationFailedHandler: () => false,
         middleware: {
-          ...texts.middleware,
+          ...texts.middleware, ...(buildWarnings && { handleDiagnostics: buildWarnings.handleDiagnostics }),
           // Rocketbrain lays out Java itself. With two formatters the editor would ask which of them to take.
           handleRegisterCapability: (params, register) => register(api.layout?.isOn ? withoutLayouts(params) : params),
           sendRequest: launch.annotationProcessing.lombok ? guardRenames(toEngine, id => javaText(id), { files: () => vscode.workspace.findFiles('**/*.java', '**/{node_modules,.git,.gradle}/**', 20000), wayTo: id => vscode.workspace.asRelativePath(vscode.Uri.parse(id), false) }) : toEngine,
@@ -1025,7 +1027,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   async function readyToBuild(cancellation, uris) {
     await buildStart?.filesAreKnown(cancellation);
     await engineBuilds.wait(processors.settled(cancellation), cancellation);
-    await api.compilerOptions?.ready(uris);
+    await api.compilerOptions?.ready(uris); await syncInspections();
     // Classes that were compiled with other options are as good as none. why: said in the build where that is the only reason.
     const gone = buildStart?.uncompiled(uris) ?? [], changed = (api.compilerOptions?.changed(uris) ?? []).filter(one => !gone.some(({ id }) => id === one.id));
     return { uncompiled: [...gone, ...changed], isStale: processors.isStale(), why: gone.length ? undefined : CHANGED };
@@ -1034,7 +1036,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     /** The log of the Java part, for what counts and asks from outside of it. */
     output,
     /** The builds of the engine: what they say beside their answer, and the processors that cannot run in it (processor-failure.js). */
-    engineBuilds,
+    engineBuilds, buildWarnings,
     /**
      * The engine has changed what it knows of the projects: 'changed' for a classpath, 'done' when it is through with an import or a reload.
      */

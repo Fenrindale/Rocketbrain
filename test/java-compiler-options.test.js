@@ -9,7 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { pathToFileURL, fileURLToPath } = require('node:url');
-const { SETTINGS, createCompilerOptions, moduleNameOf } = require('../src/java/compiler-settings-vscode');
+const { SETTINGS, createBuildWarnings, createCompilerOptions, moduleNameOf } = require('../src/java/compiler-settings-vscode');
 
 const C = 'org.eclipse.jdt.core.compiler.', TARGET = `${C}codegen.targetPlatform`, NAMES = `${C}codegen.methodParameters`, VARS = `${C}debug.localVariable`;
 const xml = inside => `<?xml version="1.0" encoding="UTF-8"?>\n<project version="4">\n${inside}</project>\n`;
@@ -82,4 +82,11 @@ test('each file is judged by the module that it stands in', async t => {
   const made = project(t, { web: {}, core: {} }, { file: xml('  <component name="JavacSettings">\n    <option name="DEPRECATION" value="false" />\n    <option name="ADDITIONAL_OPTIONS_OVERRIDE">\n      <module name="core" options="-Xlint:rawtypes -Werror" />\n    </option>\n  </component>\n') }), judge = made.options.judge(), at = (name, file = 'A.java') => path.join(made.root, name, 'src', file);
   assert.deepEqual([572, 103, 1401].map(number => judge.tells(number, at('core'))), [true, false, true]); assert.deepEqual([572, 103, 1401].map(number => judge.tells(number, at('web'))), [false, false, true]); assert.deepEqual([judge.isStrict(at('core')), judge.isStrict(at('web'))], [true, false]);
   assert.deepEqual([572, 103, 1401].map(number => judge.tells(number, path.join(made.root, '..', 'A.java'))), [false, true, true], 'as usual where no module is');
+});
+
+test('the editor does not get the warnings that only a build tells', () => {
+  const own = createBuildWarnings({ DiagnosticSeverity: { Error: 0, Warning: 1 } }), given = [], say = (name, ...list) => own.handleDiagnostics({ toString: () => name }, list, (uri, shown) => given.push([String(uri), ...shown.map(item => item.message)]));
+  const old = { message: 'old', severity: 1, code: { value: String(0x4000000 | 103) } }, unused = { message: 'unused', severity: 1, code: '268435844' }, wrong = { message: 'wrong', severity: 0, code: String(0x4000000 | 103) };
+  say('a', old, unused, wrong); say('b', unused); assert.deepEqual(given, [['a', 'unused', 'wrong'], ['b', 'unused']]); assert.deepEqual(own.all().map(([uri, list]) => [String(uri), ...list.map(item => item.message)]), [['a', 'old']]);
+  say('a'); assert.deepEqual(own.all(), []); say('b', old); own.clear(); assert.deepEqual(own.all(), []);
 });

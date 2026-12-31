@@ -43,7 +43,7 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
  };
  const tasks=new BuildTasks({runner:runner||nativeTaskRunner(vscode,{output,backgroundTasks}),storagePath:storage,roots,tools:toolsOf});
  // Builds started by runs and tests use the same window.
- const builds=java.builds=registerBuilds(vscode,{output,backgroundTasks,reason:()=>java.engineBuilds?.failureText(),judge:()=>java.compilerOptions.judge()});subscriptions.push(builds);
+ const builds=java.builds=registerBuilds(vscode,{output,backgroundTasks,reason:()=>java.engineBuilds?.failureText(),judge:()=>java.compilerOptions.judge(),hidden:()=>java.buildWarnings?.all()??[]});subscriptions.push(builds);
  const compilerOptions=java.compilerOptions=createCompilerOptions(vscode,{projects:()=>snapshot.projects,roots,memory:context.workspaceState,output,jdkOf:one=>inspectJdk(one.jdk)?.major,tell:text=>builds.tell(text),
   request:(name,args)=>java.requestWorkspaceCommand(name,args)});subscriptions.push(compilerOptions);
  if(java.engineBuilds)subscriptions.push(java.engineBuilds.onDidSay(text=>builds.tell(text)));

@@ -63,8 +63,8 @@ function stateOf(answer, token, reason = () => undefined) {
 }
 
 // reason: says for a build that the engine could not finish which module it was, or nothing. judge: answers which warnings a build tells and
-// where one ends it, by the settings of the moment.
-function registerBuilds(vscode, { output, backgroundTasks, reason, judge = () => usual, quiet = 250, longest = 2000 } = {}) {
+// where one ends it, by the settings of the moment. hidden: answers the warnings of the engine that only a build tells, as the editor has its own.
+function registerBuilds(vscode, { output, backgroundTasks, reason, judge = () => usual, hidden = () => [], quiet = 250, longest = 2000 } = {}) {
   let number = 0, current, last, changed = true, disposed = false;
   const root = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   const title = () => vscode.workspace.name || (root() ? path.basename(root()) : 'Project');
@@ -83,7 +83,7 @@ function registerBuilds(vscode, { output, backgroundTasks, reason, judge = () =>
   });
   function compilerProblems(inside) {
     const found = [], { tells, isStrict } = judge(); let strict;
-    for (const [uri, list] of vscode.languages.getDiagnostics()) {
+    for (const [uri, list] of [...vscode.languages.getDiagnostics(), ...hidden()]) {
       if (uri.scheme !== 'file' || inside && !inside(uri.fsPath)) continue;
       for (const item of list) {
         if (item.source !== 'Java' || found.length === PROBLEMS) continue;
@@ -128,6 +128,8 @@ function registerBuilds(vscode, { output, backgroundTasks, reason, judge = () =>
         const full = path.isAbsolute(file) ? file : path.join(root() ?? '', file);
         problems.push({ ...problem, path: full, uri: vscode.Uri.file(full).toString() });
       }
+      // Nothing was compiled, so no compiler has warned.
+      if (still && state === 'succeeded' && !problems.some(problem => problem.severity === 'error')) problems = [];
       const hasError = problems.some(problem => problem.severity === 'error'); if (state === 'succeeded' && hasError) state = 'errors';
       if (state === 'errors' && engine && !hasError) line(UNSEEN);
     } catch (error) {

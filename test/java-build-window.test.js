@@ -109,3 +109,10 @@ test('what is done for a build elsewhere stands in its text', async t => {
   const r = rig(t); r.builds.tell('nobody builds'); await r.builds.run({ work: async ({ line }) => { line('Compiling'); r.builds.tell('Compiling sea again without annotation processors'); return 'succeeded'; } }); r.builds.tell('it is over');
   assert.deepEqual(r.told.filter(event => event.type === 'write').flatMap(event => event.lines.map(line => line.text)), ['Compiling', 'Compiling sea again without annotation processors']);
 });
+
+test('a warning that only a build tells is told by the build that compiles, and by none that has nothing to do', async t => {
+  const r = rig(t, {}, root, { hidden: () => [[{ scheme: 'file', fsPath: at('A.java'), toString: () => 'file:a' }, [{ source: 'Java', severity: 1, code: '103', message: 'old', range: { start: { line: 2, character: 4 } } }]]] });
+  const run = more => r.builds.run({ whole: true, work: async () => 'succeeded', ...more }), told = answer => answer.files.flatMap(one => one.problems.map(problem => [problem.severity, problem.text, problem.line]));
+  assert.deepEqual(told(await run()), [['warning', 'old', 3]]); assert.deepEqual(told(await run()), []); assert.equal(r.end().upToDate, true);
+  assert.deepEqual(told(await run({ work: async ({ isAnew }) => { isAnew(); return 'succeeded'; } })), [['warning', 'old', 3]]);
+});

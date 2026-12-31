@@ -146,6 +146,11 @@ function warningKinds(options, said) {
   return options.noWarnings || said.noWarnings ? new Set([...on].filter(kind => MANDATORY.includes(kind))) : on;
 }
 const kindOf = number => Object.keys(KINDS).find(kind => KINDS[kind].includes(number));
+// The check of the engine that finds each kind, and the kinds that the compiler of Eclipse looks for of its own accord.
+const CHECK_OF = { removal: 'terminalDeprecation', deprecation: 'deprecation', unchecked: 'uncheckedTypeOperation', rawtypes: 'rawTypeReference', serial: 'missingSerialVersion', static: 'staticAccessReceiver', finally: 'finallyBlockNotCompletingNormally', cast: 'unnecessaryTypeCheck', fallthrough: 'fallthroughCase', empty: 'emptyStatement', varargs: 'varargsArgumentNeedCast', 'dep-ann': 'missingDeprecatedAnnotation' };
+const OF_ECLIPSE = ['removal', 'deprecation', 'unchecked', 'rawtypes', 'serial', 'static', 'finally', 'varargs'];
+// Two of these checks find something more: a semicolon too many and an instanceof that is always true.
+const FOUND = new Set([...Object.values(KINDS).flat(), 180, 183]);
 
 const C = 'org.eclipse.jdt.core.compiler.', TARGET = `${C}codegen.targetPlatform`, COMPLIANCE = `${C}compliance`, DEBUG = { lines: `${C}debug.lineNumber`, vars: `${C}debug.localVariable`, source: `${C}debug.sourceFile` };
 /**
@@ -164,6 +169,19 @@ function meaningFor(state, name, { isOwn = true } = {}) {
   return { level, settings, said, tells, isStrict: Boolean(said.isStrict) };
 }
 
+/** What the engine has to look for so that the builds with these settings can tell it, in any module, as its options. */
+function checksFor(states) {
+  const kinds = new Set();
+  for (const state of states) {
+    const isJavac = state.compiler !== 'Eclipse', options = isJavac ? state.javac : state.eclipse;
+    for (const { parameters } of [options, ...options.overrides]) {
+      const said = parametersOf(parameters, isJavac), own = isJavac ? warningKinds(options, said) : options.noWarnings || said.noWarnings ? [] : OF_ECLIPSE.filter(kind => kind !== 'deprecation' || options.deprecation);
+      for (const kind of own) kinds.add(kind);
+    }
+  }
+  return { ...Object.fromEntries([...kinds].map(kind => [`${C}problem.${CHECK_OF[kind]}`, 'warning'])), [`${C}problem.deprecationWhenOverridingDeprecatedMethod`]: 'enabled' };
+}
+
 /** Why a module cannot be compiled as it is set, or undefined. language: its language level; jdk: the version of its JDK, if it is known. */
 function problemOf(name, { level, said }, { language, jdk } = {}) {
   if (said.unknown.length) return `Unknown compiler parameter${said.unknown.length > 1 ? 's' : ''} for ${name}: ${said.unknown.join(' ')}`;
@@ -174,4 +192,4 @@ function problemOf(name, { level, said }, { language, jdk } = {}) {
   return undefined;
 }
 
-module.exports = { COMPILERS, COMPLIANCE, KINDS, LEVELS, TARGET, checkedCompiler, levelOf, meaningFor, numberOf, parametersOf, problemOf, readCompiler, wordsOf, writeCompiler };
+module.exports = { COMPILERS, COMPLIANCE, FOUND, KINDS, LEVELS, TARGET, checkedCompiler, checksFor, levelOf, meaningFor, numberOf, parametersOf, problemOf, readCompiler, wordsOf, writeCompiler };

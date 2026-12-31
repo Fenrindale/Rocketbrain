@@ -9,7 +9,7 @@ const path = require('node:path');
 const { projectDirOf } = require('./iml-layout');
 const { stampOf } = require('./processor-failure');
 const { replaceFile } = require('../replace-file');
-const { COMPLIANCE, TARGET, checkedCompiler, levelOf, meaningFor, numberOf, problemOf, readCompiler, writeCompiler } = require('./compiler-settings');
+const { COMPLIANCE, FOUND, TARGET, checkedCompiler, checksFor, levelOf, meaningFor, numberOf, problemOf, readCompiler, writeCompiler } = require('./compiler-settings');
 
 const SETTINGS = 'rocketbrain.java.compiler.settings', KEPT = 'rocketbrain.java.compilerOptions.v1', LARGEST = 1024 * 1024, NOTHING = '{}';
 const CHANGED = 'The compiler options have changed: compiling everything again';
@@ -22,6 +22,23 @@ function textIn(folder) {
   const place = path.join(folder, '.idea'), file = path.join(place, 'compiler.xml'); let known;
   try { if (!fs.lstatSync(place).isDirectory()) throw Error('The folder .idea is a link and is not read.'); known = fs.lstatSync(file); } catch (error) { if (error.code === 'ENOENT') return undefined; throw error; }
   if (!known.isFile() || known.size > LARGEST) throw Error('The file .idea/compiler.xml cannot be read.'); return fs.readFileSync(file, 'utf8');
+}
+const numberIn = code => Number(typeof code === 'object' && code ? code.value : code) & 0x1FFFFF;
+
+/**
+ * The warnings that the engine finds for the builds alone. The profile of the inspections says what the editor shows, and it has inspections of its own for most of what a compiler warns of. So these
+ * stay out of the editor and of Problems, and the Build window gets them from here.
+ */
+function createBuildWarnings(vscode) {
+  const kept = new Map(), isForBuilds = item => item.severity === vscode.DiagnosticSeverity.Warning && FOUND.has(numberIn(item.code));
+  return {
+    /** In the way of what the engine says of a file. */
+    handleDiagnostics(uri, list, next) {
+      const own = list.filter(isForBuilds); if (own.length) kept.set(uri.toString(), [uri, own]); else kept.delete(uri.toString());
+      return next(uri, own.length ? list.filter(item => !isForBuilds(item)) : list);
+    },
+    all: () => [...kept.values()], clear() { kept.clear(); },
+  };
 }
 const tokenOf = text => crypto.createHash('sha256').update(text === undefined ? 'none' : `text ${text}`).digest('hex');
 
@@ -42,6 +59,9 @@ function createCompilerOptions(vscode, { projects, roots, memory, output, reques
     const all = { ...kept() }, one = { ...all[uri], ...change }; for (const [name, value] of Object.entries(one)) if (value === undefined || value === NOTHING || typeof value === 'object' && !Object.keys(value).length) delete one[name];
     if (Object.keys(one).length) all[uri] = one; else delete all[uri]; if (JSON.stringify(all) !== JSON.stringify(kept())) void Promise.resolve(memory?.update?.(KEPT, Object.keys(all).length ? all : undefined)).catch(() => {});
   }
+
+  /** What the engine has to look for beside what the inspections want: all that a build may have to tell. Asked before the modules are known too. */
+  const checks = () => checksFor(new Set([...roots().map(root => ({ root })), ...projects()].map(stateFor)));
 
   const isOurs = module => module.tool !== 'gradle' && !module.buildOnly;
   /** The settings that count for a module. A file that cannot be read is told of once and counts as none. */
@@ -111,7 +131,7 @@ function createCompilerOptions(vscode, { projects, roots, memory, output, reques
   });
 
   return {
-    give, ready,
+    give, ready, checks,
     /** The modules of a build whose classes were compiled with other options. */
     changed: uris => partOf(uris).filter(module => meaningOf(module) && signatureOf(meaningOf(module)) !== (kept()[module.uri]?.built ?? NOTHING)),
     /** Told after a build of everything, of the whole project or of these. */
@@ -122,4 +142,4 @@ function createCompilerOptions(vscode, { projects, roots, memory, output, reques
   };
 }
 
-module.exports = { CHANGED, SETTINGS, createCompilerOptions, moduleNameOf };
+module.exports = { CHANGED, SETTINGS, createBuildWarnings, createCompilerOptions, moduleNameOf };
