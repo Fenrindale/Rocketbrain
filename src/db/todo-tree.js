@@ -5,7 +5,7 @@
 // Current File starts with the open file. A file row holds its items, each its line number and the trimmed source line.
 // Group By (todo-view-options-0282.png) has two checks of its own: Modules puts each project root above its files, and Packages
 // (checked at first) puts each file under the folders between its root and itself. Flatten View, which needs Packages, shows
-// those folders as one row each.
+// those folders as one row each. Without folders a file is named by its whole path.
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
@@ -13,13 +13,14 @@ function summaryLabel(items, files) {
   return `Found ${plural(items, 'TODO item')} in ${plural(files, 'file')}`;
 }
 
-// files: [{ id, name, root: { id, label }, folders: string[], items: [{ index, line, source, column, length }] }]
-// Returns every row in order with its depth and whether its parent rows are unfolded; collapsed holds the ids of folded rows.
+// files: [{ id, name, path, state, root: { id, label }, folders: string[], items: [{ index, line, source, column, length }] }], where state is
+// what Git tells of the file. Returns every row in order with its depth and whether its parent rows are unfolded; collapsed has the ids of
+// folded rows.
 function todoTreeRows(files, { tab = 'project', modules = false, packages = true, flatten = false, collapsed = new Set(), summary } = {}) {
   const rows = [];
   const add = (row, parentShown) => { rows.push({ ...row, shown: parentShown }); return parentShown && !collapsed.has(row.id); };
   const fileRows = (file, depth, shown) => {
-    const open = add({ id: `file:${file.id}`, kind: 'file', depth, label: file.name, detail: plural(file.items.length, 'item'),
+    const open = add({ id: `file:${file.id}`, kind: 'file', depth, label: tab === 'current' || packages ? file.name : file.path ?? file.name, ...file.state ? { state: file.state } : {}, detail: plural(file.items.length, 'item'),
       leaf: file.items.length === 0, expanded: !collapsed.has(`file:${file.id}`), file: file.id }, shown);
     for (const item of file.items) {
       const trimmed = item.source.trimStart(), lead = item.source.length - trimmed.length;

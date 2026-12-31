@@ -333,11 +333,12 @@ export function showProblems(view: ProblemsViewLike, tab: ProblemsTab): void {
 	filters.showInfos = tab === 'file' && saved.infos;
 }
 
-// TODO's Project, Current File and Scope Based tabs beside its title in the tool window's header (orig-idea/todo-toolwindow-0281.png,
+// TODO's Project, Current File and Scope Based tabs, and in a project with Git the one of the active changelist (changes: its name), beside
+// its title in the tool window's header (docs/desktop-05630-todo-changelist.md; orig-idea/todo-toolwindow-0281.png,
 // orig-dg/todo-toolwindow-0282.png). The extension keeps the chosen tab in the rocketbrain.todo.tab context key and switches it with the
 // rocketbrain.todo.tab command; a click on a tab runs that command.
 const todoHeaderTabs = new WeakMap<HTMLButtonElement, HTMLElement>();
-export function updateTodoHeader(options: HTMLButtonElement, shown: boolean, selected: unknown, run: (id: string, ...args: unknown[]) => unknown): void {
+export function updateTodoHeader(options: HTMLButtonElement, shown: boolean, selected: unknown, run: (id: string, ...args: unknown[]) => unknown, changes?: unknown): void {
 	const title = options.parentElement;
 	let tabs = todoHeaderTabs.get(options);
 	if (!shown || !title) { tabs?.remove(); return; }
@@ -348,9 +349,9 @@ export function updateTodoHeader(options: HTMLButtonElement, shown: boolean, sel
 		tabs.setAttribute('aria-label', 'TODO');
 		todoHeaderTabs.set(options, tabs);
 	}
-	const current = selected === 'current' || selected === 'scope' ? selected : 'project';
+	const changelist = typeof changes === 'string' ? changes : '', current = selected === 'current' || selected === 'scope' || selected === 'changes' && changelist ? selected : 'project';
 	const holder = tabs;
-	holder.replaceChildren(...([['project', 'Project'], ['current', 'Current File'], ['scope', 'Scope Based']] as const).map(([tab, text]) => {
+	holder.replaceChildren(...([['project', 'Project'], ['current', 'Current File'], ['scope', 'Scope Based'], ...changelist ? [['changes', changelist] as const] : []] as const).map(([tab, text]) => {
 		const element = holder.ownerDocument.createElement('div');
 		element.className = current === tab ? 'rb-problems-tab rb-selected' : 'rb-problems-tab';
 		element.setAttribute('role', 'tab');

@@ -61,6 +61,9 @@ body{margin:0;padding:0;overflow:hidden;color:var(--vscode-foreground);font:var(
 .label{overflow:hidden;text-overflow:ellipsis;padding-left:2px}
 .detail,.line{color:var(--vscode-descriptionForeground)}.detail{margin-left:8px}.line{margin-right:4px}
 .todo{color:var(--vscode-editorInfo-foreground);font-style:italic}
+/* The name of a file has the color of what Git tells of it. */
+.label[data-state="A"],.label[data-state="C"]{color:var(--vscode-gitDecoration-addedResourceForeground)}.label[data-state="?"]{color:var(--vscode-gitDecoration-untrackedResourceForeground)}
+.label[data-state="M"],.label[data-state="R"],.label[data-state="T"]{color:var(--vscode-gitDecoration-modifiedResourceForeground)}.label[data-state="U"]{color:var(--vscode-gitDecoration-conflictingResourceForeground)}
 /* Speed Search: the typed text over the top of the tree, red when no row has it. */
 .left{position:relative}
 .search{position:absolute;z-index:5;top:2px;left:8px;display:flex;align-items:center;gap:6px;height:26px;box-sizing:border-box;padding:0 10px 0 6px;border:1px solid var(--vscode-focusBorder);border-radius:4px;
@@ -130,7 +133,7 @@ function renderRows(at){
       const text=r.label,start=Math.min(r.start,text.length),end=Math.min(text.length,start+r.length);
       label.append(document.createTextNode(text.slice(0,start)),el('span','todo',text.slice(start,end)),document.createTextNode(text.slice(end)));
       line.append(label);line.setAttribute('aria-label',r.line+' '+text);
-    } else {line.append(el('span','label',r.label));if(r.detail)line.append(el('span','detail',r.detail));
+    } else {const name=el('span','label',r.label);if(r.state)name.dataset.state=r.state;line.append(name);if(r.detail)line.append(el('span','detail',r.detail));
       line.setAttribute('aria-label',r.detail?r.label+' '+r.detail:r.label);}
     line.addEventListener('mousedown',()=>tree.focus());
     line.addEventListener('click',()=>{select(r.id);if(state.singleClick&&(r.kind==='item'))send('navigate',{id:r.id,focus:false});});

@@ -11,7 +11,7 @@ const { countedDisk } = require('./helpers/counted-disk');
 const { registerDataGripTodo } = require('../src/db/todo-vscode');
 
 const none = () => ({ dispose() {} }), same = (found, wanted) => assert.deepEqual([...found].sort(), [...wanted].sort());
-async function setting(t, files, { attached, isWatchedBeside = false } = {}) {
+async function setting(t, files, { attached, isWatchedBeside = false, isPreviewed = false } = {}) {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-todo-reads-'))), project = path.join(root, 'project');
   fs.mkdirSync(project); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const view = countedDisk(project), commands = new Map(), reads = [], messages = [], values = {}, uri = file => view.uri(file); let provider, receive, seen;
@@ -31,7 +31,8 @@ async function setting(t, files, { attached, isWatchedBeside = false } = {}) {
   const todo = registerDataGripTodo({ subscriptions: [] }, vscode, { getMode: () => 'datagrip', defaultProject: attached && { read: async () => ({ attachedDirectories: [path.join(root, attached)] }) } }); t.after(() => todo.dispose());
   const shown = { visible: true, show() {}, onDidDispose: none, onDidChangeVisibility(run) { seen = run; return none(); },
     webview: { cspSource: 'x', options: {}, html: '', onDidReceiveMessage(run) { receive = run; return none(); }, async postMessage(message) { messages.push(message); return true; } } };
-  provider.resolveWebviewView(shown);
+  // The files are closed at first; what is read shows in their items.
+  provider.resolveWebviewView(shown); receive({ type: 'expandAll' }); receive({ type: 'preview', value: isPreviewed });
   /** The items after a run: the file, and the text of the item. */
   const items = async run => {
     messages.length = 0; run();
@@ -55,6 +56,14 @@ async function setting(t, files, { attached, isWatchedBeside = false } = {}) {
 }
 const FILES = { 'a.sql': '-- TODO a\n', 'in/b.sql': '-- TODO b\nSELECT 1;\n', 'in/c.sql': 'SELECT 2;\n', 'in/deep/d.sql': '-- FIXME d\n', 'note.bin': 'TODO', 'node_modules/e.sql': '-- TODO e' };
 const ALL = ['list .', 'list in', 'list in/deep', 'read a.sql', 'read in/b.sql', 'read in/c.sql', 'read in/deep/d.sql'];
+
+test('the preview of the first item reads its file once, until the file is another one', async t => {
+  const item = await setting(t, FILES, { isPreviewed: true }), deep = 'read in/deep/d.sql', times = async run => { await item.items(run); await new Promise(resolve => setTimeout(resolve, 40)); return item.told().filter(read => read === deep).length; };
+  // Once for the items, and once for the preview.
+  assert.equal(await times(item.ready), 2); assert.equal(await times(item.ready), 0);
+  fs.writeFileSync(item.view.at('in/deep/d.sql'), '-- FIXME d, longer\n'); item.view.fire('saved', { uri: item.view.uri(item.view.at('in/deep/d.sql')) }); await item.quiet(); item.told(); assert.equal(await times(item.ready), 0);
+  assert.match(item.messages.filter(message => message.type === 'preview').at(-1)?.lines?.[0] ?? '-- FIXME d, longer', /longer/u);
+});
 
 test('a save reads the saved file and nothing else', async t => {
   const { view, items, saved, ready, refresh, told } = await setting(t, FILES);

@@ -69,7 +69,8 @@ function mockVscode(root, values = {}) {
   };
   return { vscode, view, commands, calls, messages, shown, warnings,
     resolve() { provider.resolveWebviewView(view); },
-    send(message) { onMessage(message); },
+    // The files are closed at first, as in the originals; most tests look at the items in them.
+    send(message, isFolded = false) { onMessage(message); if (!isFolded && ['ready', 'tab'].includes(message.type)) onMessage({ type: 'expandAll' }); },
     setVisible(value) { view.visible = value; onVisibility?.(); },
     setActive(uri, text) { activeDocument = { uri, fileName: uri.fsPath, getText: () => text }; },
     // Another editor comes to the front, with the event Code OSS fires.
@@ -344,9 +345,9 @@ test('TODO tree groups by folders, folds, previews the selected item and switche
     assert.deepEqual(shape().slice(0, 3), ['Found 3 TODO items in 2 files', '  Project', '    reports']);
     setup.send({ type: 'group', value: { modules: false, packages: false } });
     await waitUntil(() => setup.last().packages === false);
-    assert.deepEqual(shape().filter(line => line.endsWith(')')), ['  notes.sql (1 item)', '  daily.sql (2 items)']);
+    assert.deepEqual(shape().filter(line => line.endsWith(')')).map(line => line.replace(/^( +)[A-Za-z]:\\?.*[\\/](?=project[\\/])|^( +)\/.*\/(?=project\/)/u, '$1$2').replaceAll('\\', '/')), ['  project/notes.sql (1 item)', '  project/reports/daily.sql (2 items)'], 'without folders each file has its whole path');
     const none = { modules: false, packages: false, flatten: false };
-    assert.deepEqual(values.get('rocketbrain.todo.view.v1'), { singleClick: false, preview: true, grouping: { project: none, current: none, scope: none } });
+    assert.deepEqual(values.get('rocketbrain.todo.view.v1'), { singleClick: false, preview: true, grouping: { project: none, current: none, scope: none, changes: none } });
     setup.send({ type: 'group', value: { packages: true } });
     await waitUntil(() => setup.last().packages === true);
     // Selecting an item previews its file with the item's line marked.
@@ -361,10 +362,10 @@ test('TODO tree groups by folders, folds, previews the selected item and switche
     setup.send({ type: 'next' });
     await waitUntil(() => setup.shown.length === 2 && setup.last().selected === itemIds(setup.last())[2]);
     assert.deepEqual([setup.last().canPrevious, setup.last().canNext], [true, false]);
-    // A folder row has no preview.
+    // A folder row shows the first item below it.
     setup.send({ type: 'select', value: 'folder::reports' });
     await waitUntil(() => setup.messages.at(-1).type === 'preview' && setup.messages.at(-1).id === 'folder::reports');
-    assert.equal(setup.messages.at(-1).lines, undefined);
+    assert.equal(setup.messages.at(-1).line, 2);
     // The header's tabs: Current File lists the open file even without TODO items and selects nothing.
     setup.setActive(setup.vscode.Uri.file(path.join(project, 'empty.sql')), 'SELECT 2;\n');
     await setup.commands.get('rocketbrain.todo.tab')('current');
@@ -401,6 +402,53 @@ test('TODO tree groups by folders, folds, previews the selected item and switche
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
+test('the tree begins with closed files, and the first row shows its first item in the preview', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-todo-folds-'));
+  try {
+    await fs.mkdir(path.join(root, 'shop'));
+    await fs.writeFile(path.join(root, 'shop', 'A.java'), '// TODO one\n// TODO two\n'); await fs.writeFile(path.join(root, 'shop', 'B.java'), '\n// TODO three\n');
+    const setup = mockVscode(root), context = { subscriptions: [], workspaceState: { get: () => undefined, update: async () => {} } };
+    registerDataGripTodo(context, setup.vscode, { getMode: () => 'intellij' }); setup.resolve();
+    const last = type => setup.messages.filter(message => message.type === type).at(-1), rows = () => last('results')?.rows.map(row => [row.id.replace(/^file:.*\//u, 'file:'), row.expanded]);
+    setup.send({ type: 'ready' }, true); await waitUntil(() => rows()?.length === 4);
+    assert.deepEqual(rows(), [['summary', true], ['folder::shop', true], ['file:A.java', false], ['file:B.java', false]]);
+    await waitUntil(() => last('preview')?.lines); assert.deepEqual([last('preview').id, last('preview').line], ['summary', 1]);
+    // A closed file shows its first item, too.
+    const file = last('results').rows.at(-1).id; setup.send({ type: 'select', value: file }); await waitUntil(() => last('preview').id === file && last('preview').lines); assert.equal(last('preview').line, 2);
+    setup.send({ type: 'toggle', value: file }); assert.equal(rows().length, 5); setup.send({ type: 'collapseAll' }); assert.deepEqual(rows(), [['summary', false]]);
+    setup.send({ type: 'expandAll' }); assert.equal(rows().length, 7);
+    // Without folders the files have their whole paths, and the first row is closed.
+    setup.send({ type: 'group', value: { packages: false } }); assert.equal(last('results').rows[1].label.toLowerCase(), path.join(root, 'shop', 'A.java').toLowerCase()); assert.match(last('results').rows[1].label, /^[A-Z]:|^\//u);
+    setup.send({ type: 'tab', value: 'scope' }, true); await waitUntil(() => last('results').tab === 'scope' && rows()[0][1] === false && rows().length === 1);
+    // Next TODO opens what is above the item.
+    setup.send({ type: 'next' }); await waitUntil(() => last('results').selected === 'item:0'); assert.deepEqual(rows().map(([, open]) => open), [true, true, undefined, undefined, false]);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('the tab of the active changelist has its name and every item of its files, and all files have the color of Git', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-todo-changes-'));
+  try {
+    for (const [name, text] of [['Shelf.java', '// TODO old\n// FIXME new\n'], ['Added.java', '// TODO added\n'], ['Quiet.java', '// TODO quiet\n'], ['Loose.java', '// TODO loose\n']]) await fs.writeFile(path.join(root, name), text);
+    const setup = mockVscode(root), context = { subscriptions: [], workspaceState: { get: () => undefined, update: async () => {} } }, place = name => path.join(root, name);
+    let found, hear, reads = 0; const todo = registerDataGripTodo(context, setup.vscode, { getMode: () => 'intellij' });
+    todo.useChanges({ read: async () => { reads++; return found; }, onDidChange: listener => { hear = listener; return { dispose() {} }; } }); setup.resolve();
+    const last = type => setup.messages.filter(message => message.type === type).at(-1), label = () => setup.calls.filter(({ id, args }) => id === 'setContext' && args[0] === 'rocketbrain.todo.changes').at(-1)?.args[1];
+    const files = () => last('results').rows.filter(row => row.kind === 'file').map(row => [path.basename(row.label), row.detail, row.state]);
+    // Without Git the tab is not there, and its command does nothing.
+    setup.send({ type: 'ready' }, true); await waitUntil(() => last('results')?.rows.length === 5); await setup.commands.get('rocketbrain.todo.tab')('changes'); assert.equal(last('results').tab, 'project'); assert.equal(label(), undefined); assert.deepEqual(files().map(([, , state]) => state), [undefined, undefined, undefined, undefined]);
+    found = { name: 'Changes', files: [place('Shelf.java'), place('Added.java'), path.join(os.tmpdir(), 'Elsewhere.java')], states: [[place('Shelf.java'), 'M'], [place('Added.java'), 'A'], [place('Loose.java'), '?']] };
+    hear(); await waitUntil(() => label() === 'Changes Changelist' && files()[0][2] === 'A');
+    assert.deepEqual(files(), [['Added.java', '1 item', 'A'], ['Loose.java', '1 item', '?'], ['Quiet.java', '1 item', undefined], ['Shelf.java', '2 items', 'M']]);
+    await setup.commands.get('rocketbrain.todo.tab')('changes'); assert.deepEqual([last('results').tab, last('results').rows.map(row => [row.label, row.expanded])], ['changes', [['Found 3 TODO items in 2 files', false]]]);
+    setup.send({ type: 'expandAll' }); assert.deepEqual(files(), [['Added.java', '1 item', 'A'], ['Shelf.java', '2 items', 'M']]); assert.equal(last('results').rows.length, 6);
+    // Another list becomes the active one, and it is empty.
+    const before = reads; found = { ...found, name: 'New changelist', files: [] }; hear(); hear(); await waitUntil(() => label() === 'New changelist' && last('results').rows.length === 1);
+    assert.deepEqual([last('results').rows[0].label, reads - before], ['Found 0 TODO items in 0 files', 1]);
+    // The repository is gone.
+    found = undefined; hear(); await waitUntil(() => label() === '' && last('results').tab === 'project' && last('results').rows.length === 5); todo.dispose();
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 // IntelliJ IDEA's Scope Based list (orig-idea/todo-scope-combo-0283.json): All Places at first, then its scopes in order, Module per
 // project root; the ones without Rocketbrain behavior are disabled. All Places adds scratch files and consoles to the project.
 test('IntelliJ IDEA Scope Based lists the original scopes and scans All Places, scratches, a module and the current file', async () => {
@@ -419,7 +467,7 @@ test('IntelliJ IDEA Scope Based lists the original scopes and scans All Places, 
     await waitUntil(() => status(setup.last())?.startsWith('Found 2 TODO'));
     assert.deepEqual(texts(setup.last()).sort(), ['FIXME in another file', 'TODO in the project'], 'Project leaves scratches out');
     await setup.commands.get('rocketbrain.todo.tab')('scope');
-    await waitUntil(() => setup.last().tab === 'scope' && status(setup.last())?.startsWith('Found 3 TODO'));
+    await waitUntil(() => setup.last().tab === 'scope' && status(setup.last())?.startsWith('Found 3 TODO')); setup.send({ type: 'expandAll' });
     assert.equal(setup.last().scopeId, 'all');
     assert.deepEqual(setup.last().scopes.map(row => `${row.disabled ? '-' : ''}${row.label}`), ['All Places', 'Project Files',
       '-Project and Libraries', '-Project Production Files', '-Project Test Files', 'Scratches and Consoles', '-Recently Viewed Files',

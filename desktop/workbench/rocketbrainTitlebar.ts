@@ -692,7 +692,7 @@ const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey, gitConflictFil
 const gitMergingKey = 'rocketbrain.git.merging', gitRebasingKey = 'rocketbrain.git.rebasing', gitRebasingBranchKey = 'rocketbrain.git.rebasingBranch', gitCherryPickingKey = 'rocketbrain.git.cherryPicking';
 const gitMergeStateKeys = new Set([gitMergingKey, gitRebasingKey, gitRebasingBranchKey, gitCherryPickingKey]);
 // What the headers show: the TODO tool window's chosen tab (src/db/todo-vscode.js), and what Files can do with the file in front.
-const headerStateKeys = new Set(['rocketbrain.todo.tab', 'rocketbrain.dbFiles.canSelectOpenedFile', 'isWorkspaceTrusted']), boldSourceKeys = new Set(['rocketbrain.databaseBoldSources']), powerSaveKeys = new Set(['rocketbrain.powerSave']);
+const headerStateKeys = new Set(['rocketbrain.todo.tab', 'rocketbrain.todo.changes', 'rocketbrain.dbFiles.canSelectOpenedFile', 'isWorkspaceTrusted']), boldSourceKeys = new Set(['rocketbrain.databaseBoldSources']), powerSaveKeys = new Set(['rocketbrain.powerSave']);
 const projectWindowStateKeys = new Set([modeKey, 'workspaceFolderCount']);
 // src/file-colors.js counts this up when the scopes, the source roots or the open files changed.
 const fileColorStateKeys = new Set([modeKey, 'rocketbrain.fileColors.revision']);
@@ -17546,7 +17546,7 @@ class RocketbrainWorkbench {
 			? this.views.getActiveViewWithId?.('workbench.panel.markers.view') as unknown as ProblemsViewLike | null ?? undefined : undefined,
 			{ run: id => this.commands.executeCommand(id), mode: this.currentMode(), ...this.inspecting ? { extra: this.inspecting.extra } : {} });
 		updateTodoHeader(button, part === Parts.PANEL_PART && target?.id === todoContainer, this.context.getContextKeyValue('rocketbrain.todo.tab'),
-			(id, ...args) => this.commands.executeCommand(id, ...args));
+			(id, ...args) => this.commands.executeCommand(id, ...args), this.context.getContextKeyValue('rocketbrain.todo.changes'));
 		this.git?.update(button, target?.id === gitLogContainer); this.git?.updateCommit(button, target?.id === gitCommitContainer); this.git?.updateChanges(button, target?.id === gitChangesContainer);
 		this.finding?.update(button, part === Parts.PANEL_PART && target?.label === 'Find');
 		this.building?.update(button, part === Parts.PANEL_PART && target?.label === 'Build');

@@ -32,12 +32,17 @@ const pad = (value, size = 2) => String(value).padStart(size, '0');
 const stamp = date => `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 
 function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMappedGitRoots = () => null, gitApi } = {}) {
-  let disposed = false, repositories = [];
-  const tabs = new Map(), console_ = [], listeners = [];
+  let disposed = false, repositories = [], isOld = true;
+  const tabs = new Map(), console_ = [], listeners = [], heard = new Set();
   // Settings > Version Control > Issue Navigation: the patterns that turn commit message text into links.
   const issueRules = () => rulesOf(vscode.workspace.getConfiguration?.('rocketbrain.vcs')?.get?.('issueNavigation', []));
   const trusted = () => !disposed && vscode.workspace.isTrusted;
-  const notify = (what, details = {}) => { if (!disposed) void Promise.resolve(vscode.commands.executeCommand(CHANGED, { what, ...details })).catch(() => {}); };
+  const notify = (what, details = {}) => {
+    if (disposed) return;
+    if (what === 'repository') isOld = true;
+    if (what !== 'console') for (const listener of [...heard]) listener();
+    void Promise.resolve(vscode.commands.executeCommand(CHANGED, { what, ...details })).catch(() => {});
+  };
   const actions = createActions({ report: entry => {
     console_.push({ time: stamp(entry.time), root: entry.root, args: entry.args, output: entry.output, failed: entry.code !== 0 });
     if (console_.length > CONSOLE_LIMIT) console_.splice(0, console_.length - CONSOLE_LIMIT);
@@ -62,7 +67,27 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
   async function refreshRepositories() {
     repositories = trusted() ? await model.workspaceRepositories(vscode.workspace.workspaceFolders || [],
       getMode() === 'intellij' ? getMappedGitRoots() : null) : [];
-    return repositories;
+    isOld = false; return repositories;
+  }
+  const namesOf = text => text.split('\0').filter(Boolean), headOf = async root => (await actions.git(root, ['rev-parse', '-q', '--verify', 'HEAD^{commit}'], { allow: [1, 128], quiet: true })).out.trim();
+  /** Every change that Git knows, against the last commit if there is one. */
+  const changedFiles = async (root, head) => head ? data.parseFiles(await data.git(root, ['diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', head, '--']))
+    : namesOf(await data.git(root, ['ls-files', '-z', '--cached'])).map(file => ({ status: 'A', path: file }));
+  const looseFiles = async root => namesOf(await data.git(root, ['ls-files', '-z', '--others', '--exclude-standard']));
+  /**
+   * The changes of the whole project for the TODO tool window (docs/desktop-05630-todo-changelist.md): the name of the changelist that takes new
+   * changes, its files that are there, and [file, status] of every file that is not as Git has it; ? is a file that Git does not know. Each
+   * repository has lists of its own, and the first one gives the name. Nothing without a repository.
+   */
+  async function activeChanges() {
+    const known = isOld ? await refreshRepositories() : repositories; if (!known.length) return undefined;
+    const read = await Promise.all(known.map(async ({ root }) => {
+      const at = changelists.began(root), [files, loose] = await Promise.all([headOf(root).then(head => changedFiles(root, head)), looseFiles(root)]);
+      const [list] = await changelists.read(runner(root), root, files, at), own = new Set(list.paths), whole = file => path.join(root, file);
+      return { name: list.name, files: files.filter(({ status, path: file }) => status !== 'D' && own.has(file)).map(({ path: file }) => whole(file)),
+        states: [...files.map(({ status, path: file }) => [whole(file), status]), ...loose.map(file => [whole(file), '?'])] };
+    }));
+    return { name: read[0].name, files: read.flatMap(({ files }) => files), states: read.flatMap(({ states }) => states) };
   }
   async function repository(key) {
     if (!trusted()) throw Error('Trust the project to use Git.');
@@ -265,12 +290,10 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     // The Commit tool window: the changes against HEAD, the files Git does not know, and the last commit for Amend.
     // Show Ignored Files adds what Git ignores; a folder that is ignored as a whole stands for its files and ends with /.
     async changes({ key, ignored }) {
-      const repo = await repository(key), at = changelists.began(repo.root), head = (await actions.git(repo.root, ['rev-parse', '-q', '--verify', 'HEAD^{commit}'], { allow: [1, 128], quiet: true })).out.trim();
+      const repo = await repository(key), at = changelists.began(repo.root), head = await headOf(repo.root);
       // The readings that do not wait for each other run together: each Git call takes a while on Windows (0.457.0 installed: 1.1 s in all).
       const [files, unversioned, last, listed, merge] = await Promise.all([
-        head ? data.git(repo.root, ['diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', head, '--']).then(text => data.parseFiles(text))
-          : data.git(repo.root, ['ls-files', '-z', '--cached']).then(text => text.split('\0').filter(Boolean).map(file => ({ status: 'A', path: file }))),
-        data.git(repo.root, ['ls-files', '-z', '--others', '--exclude-standard']).then(text => text.split('\0').filter(Boolean)),
+        changedFiles(repo.root, head), looseFiles(repo.root),
         head ? actions.git(repo.root, ['show', '-s', '--format=%an%x00%B', head], { quiet: true }).then(answer => answer.out.split('\0')) : null,
         // Git names a folder whose files are all ignored and, when no pattern names the folder itself, those files too: the folder stands for them.
         ignored === true ? data.git(repo.root, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory']).then(text => text.split('\0').filter(Boolean)) : undefined,
@@ -572,8 +595,9 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
   notify('repository');
 
   return { REQUEST, CHANGED, request: (op, details = {}) => vscode.commands.executeCommand(REQUEST, { op, ...details }), relative,
+    activeChanges, onDidChange: listener => { heard.add(listener); return { dispose: () => heard.delete(listener) }; },
     changed: () => { repositories = []; notify('repository'); },
-    dispose() { disposed = true; tabs.clear(); for (const item of listeners) item.dispose(); } };
+    dispose() { disposed = true; tabs.clear(); heard.clear(); for (const item of listeners) item.dispose(); } };
 }
 
 module.exports = { REQUEST, CHANGED, registerGitWindow };

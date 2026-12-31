@@ -125,3 +125,21 @@ test('a repository with stashes turns on Unstash Changes…, and the Commit wind
     assert.deepEqual(contexts(), [false, true, false]);
   } finally { window.dispose(); await item.close(); }
 });
+
+test('the TODO window hears of the active changelist: its name, its files that are there, and what each file is to Git', async () => {
+  const { registerGitWindow } = require('../src/vcs/git-window-vscode'), { fakeVscode } = require('./helpers/git-window-page');
+  const item = await fixture(), vscode = fakeVscode(item.root, []), never = () => ({ dispose() {} }), repo = { rootUri: { scheme: 'file', fsPath: item.root }, state: { HEAD: { name: 'main' }, remotes: [], indexChanges: [], workingTreeChanges: [], untrackedChanges: [], onDidChange: never } };
+  const window = registerGitWindow({ workspaceState: { get: () => undefined, update: async () => {} } }, vscode, { gitApi: async () => ({ repositories: [repo], onDidOpenRepository: never, onDidCloseRepository: never }) });
+  let told = 0; const drop = window.onDidChange(() => { told++; }), at = name => path.join(item.root, name), read = async () => { const now = await window.activeChanges(); return now && { name: now.name, files: now.files.sort(), states: Object.fromEntries(now.states.map(([file, state]) => [path.basename(file), state])) }; };
+  const change = async (how, more) => { const answer = await vscode.commands.executeCommand('rocketbrain.gitWindow.request', { op: 'changelist', key: (await vscode.commands.executeCommand('rocketbrain.gitWindow.request', { op: 'open' })).value.key, how, ...more }); assert.equal(answer.error, undefined); return answer.value; };
+  try {
+    window.changed(); assert.ok(told > 0);
+    await fs.writeFile(at('Third.java'), 'class Third {}\n'); await item.git('add', '--', 'Third.java'); await item.git('commit', '-m', 'Third', '--', 'Third.java'); await fs.rm(at('Third.java')); await fs.writeFile(at('Fourth.java'), 'class Fourth {}\n'); await item.git('add', '--', 'Fourth.java');
+    assert.deepEqual(await read(), { name: 'Changes', files: [at('First.java'), at('Fourth.java')], states: { 'First.java': 'M', 'Fourth.java': 'A', 'Third.java': 'D', 'Second.java': '?' } });
+    // The files of another list are not in the active one, and their state is told all the same.
+    const before = told, { id } = await change('create', { name: 'Later', active: true }); assert.ok(told > before, 'a change of the lists is told');
+    assert.deepEqual([(await read()).name, (await read()).files], ['Later', []]); await change('move', { id, paths: ['Fourth.java'] });
+    const now = await read(); assert.deepEqual([now.files, now.states['First.java']], [[at('Fourth.java')], 'M']);
+    drop.dispose(); const last = told; window.changed(); assert.equal(told, last);
+  } finally { window.dispose(); await item.close(); }
+});

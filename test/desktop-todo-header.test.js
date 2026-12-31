@@ -53,6 +53,13 @@ test('TODO puts its three tabs after its title and switches them through the ext
   assert.deepEqual(await header(), ['TODO', 'Project', '*Current File', 'Scope Based', 'Options', 'Hide']);
   await page.getByRole('tab', { name: 'Current File' }).click();
   assert.equal((await page.evaluate(() => window.ran)).length, 1, 'the selected tab does nothing');
+  // A project with Git has the tab of its active changelist (docs/desktop-05630-todo-changelist.md).
+  const named = (tab, changes) => page.evaluate(([tab, changes]) => window.rb.updateTodoHeader(document.querySelector('.rb-tool-header-options'), true, tab, (...args) => window.ran.push(args), changes), [tab, changes]);
+  await named('changes', 'Changes Changelist');
+  assert.deepEqual(await header(), ['TODO', 'Project', 'Current File', 'Scope Based', '*Changes Changelist', 'Options', 'Hide']);
+  await named('project', 'New changelist'); await page.getByRole('tab', { name: 'New changelist' }).click();
+  assert.deepEqual((await page.evaluate(() => window.ran)).at(-1), ['rocketbrain.todo.tab', 'changes']);
+  await named('changes', ''); assert.deepEqual(await header(), ['TODO', '*Project', 'Current File', 'Scope Based', 'Options', 'Hide'], 'without Git the tab is gone');
   await update(false, 'current');
   assert.deepEqual(await header(), ['TODO', 'Options', 'Hide'], 'another tool window has no TODO tabs');
 });

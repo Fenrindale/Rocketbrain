@@ -18,7 +18,9 @@ const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_RESULTS = 2000;
 const MAX_DEPTH = 14, MAX_SHOWN = 500;
 const OMIT_DIRECTORIES = new Set(['.git', '.gradle', '.idea', 'node_modules', 'target', 'build', 'dist', '.next']);
-const TABS = new Set(['project', 'current', 'scope']);
+const TABS = new Set(['project', 'current', 'scope', 'changes']);
+// The tab of the active changelist has its name, with the word behind it unless the name ends so (docs/desktop-05630-todo-changelist.md).
+const changesLabel = name => /changelist$/iu.test(name.trim()) ? name.trim() : `${name.trim()} Changelist`;
 // The window follows the disk once it is quiet for so long, and every so often while a build goes on writing, in ms.
 const QUIET = 300, LONGEST = 2000;
 
@@ -136,14 +138,21 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   const saved = context.workspaceState?.get(VIEW_STATE_KEY);
   const flag = (name, fallback) => typeof saved?.[name] === 'boolean' ? saved[name] : fallback;
   // Preview Source is on at first, as in the originals (orig-idea/todo-toolwindow-0281.png). Each tab has marks of its own under Group By:
-  // Packages is on at first on Project, nothing is on the other two (docs/desktop-04560-tool-window-menus.md).
+  // Packages is on at first on Project, nothing is on the others (docs/desktop-04560-tool-window-menus.md).
   const GROUPS = ['modules', 'packages', 'flatten'];
   const grouping = Object.fromEntries([...TABS].map(tab => {
     const own = saved?.grouping?.[tab] ?? (tab === 'project' ? saved : undefined);
     return [tab, Object.fromEntries(GROUPS.map(name => [name, typeof own?.[name] === 'boolean' ? own[name] : tab === 'project' && name === 'packages']))];
   }));
   const state = { tab: 'project', scopeId: typeof savedScopeId === 'string' ? savedScopeId : 'all', filter: '', selected: '',
-    singleClick: flag('singleClick', false), preview: flag('preview', true), collapsed: new Set(), summary: undefined, problem: '' };
+    singleClick: flag('singleClick', false), preview: flag('preview', true), summary: undefined, problem: '' };
+  // What was folded and unfolded, one by one or all at once. Before that each file is closed, and so is the first row where nothing but files
+  // stands below it.
+  const folds = { own: new Map(), all: undefined };
+  const isFolded = id => folds.own.get(id) ?? folds.all ?? (state.tab !== 'current' && (id.startsWith('file:') || id === 'summary' && !grouping[state.tab].packages && !grouping[state.tab].modules));
+  const foldAll = value => { folds.own.clear(); folds.all = value; };
+  // The changes that Git knows (useChanges): the name of the tab, the files of the active changelist, and what every other file is to Git.
+  let source, changes, isOld = true;
   // The folders and what was found in each file, for the patterns and the filter of `rule`. An open document counts as it is now.
   const disk = keepReads(vscode, hear, [...OMIT_DIRECTORIES]), drafts = new WeakMap(), turn = takingTurns();
   // isBehind: something the rows follow was another one while the window was hidden.
@@ -230,8 +239,8 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   };
   const send = (isQuiet = false) => {
     if (!view || disposed) return;
-    tree = todoTreeRows(files, { tab: state.tab, ...grouping[state.tab],
-      collapsed: state.collapsed, summary: state.summary });
+    tree = todoTreeRows(changes ? files.map(file => ({ ...file, state: changes.states.get(fold(file.path)) })) : files, { tab: state.tab, ...grouping[state.tab],
+      collapsed: { has: isFolded }, summary: state.summary });
     if (!tree.some(row => row.id === state.selected)) state.selected = defaultSelection();
     const { previous, next } = neighbours();
     // A scan that stopped early or bad saved patterns are told beside the first row; the originals have no status line.
@@ -249,20 +258,29 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       .filter(({ isSame, far }) => isSame || !far).sort((one, other) => other.isSame - one.isSame || one.far - other.far);
     return found.length ? `item:${found[0].index}` : `file:${file}`;
   };
-  // The preview shows the selected item's file around its line with the item marked, read again from the open document or disk.
+  /** The row of an item, or of the first one below another row. */
+  const itemAt = id => {
+    const at = tree.findIndex(row => row.id === id); let index = at;
+    while (index >= 0 && index < tree.length && (index === at || tree[index].depth > tree[at].depth)) { if (tree[index].kind === 'item') return tree[index]; index++; }
+    return undefined;
+  };
+  // The file that the preview read last, which it reads again once the file is another one.
+  let previewed = { stamp: '', text: undefined };
+  const textOf = async uri => {
+    const { size, mtime, ctime } = await vscode.workspace.fs.stat(uri), stamp = JSON.stringify([uri.toString(), size, Number(mtime), Number(ctime)]);
+    if (previewed.stamp === stamp && mtime !== undefined) return previewed.text;
+    const bytes = await vscode.workspace.fs.readFile(uri), text = bytes.length <= MAX_FILE_BYTES && !bytes.includes(0) ? new TextDecoder().decode(bytes) : undefined;
+    previewed = { stamp, text }; return text;
+  };
+  // The preview shows the selected item's file around its line with the item marked, from the open document or the disk.
   const sendPreview = async (isQuiet = false) => {
-    const id = state.selected, selected = tree.find(row => row.id === id);
-    const row = selected?.kind === 'item' ? rows[selected.item] : undefined;
+    const id = state.selected, row = rows[itemAt(id)?.item];
     if (!state.preview || !row) { post({ type: 'preview', id }, isQuiet); return; }
     let text;
     try {
       const open = (vscode.workspace.textDocuments || []).find(document => document.uri.toString() === row.uri.toString()) ||
         (vscode.window.activeTextEditor?.document?.uri.toString() === row.uri.toString() ? vscode.window.activeTextEditor.document : undefined);
-      if (open) text = open.getText();
-      else {
-        const bytes = await vscode.workspace.fs.readFile(row.uri);
-        if (bytes.length <= MAX_FILE_BYTES && !bytes.includes(0)) text = new TextDecoder().decode(bytes);
-      }
+      text = open ? open.getText() : await textOf(row.uri);
     } catch { text = undefined; }
     if (id !== state.selected || disposed) return;
     if (text === undefined) { post({ type: 'preview', id }, isQuiet); return; }
@@ -271,7 +289,16 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       line: row.line, column: own.column, length: row.length }, isQuiet);
   };
   const setTab = tab => {
-    state.tab = tab; state.selected = ''; state.collapsed = new Set(); tellMenus();
+    state.tab = tab; state.selected = ''; foldAll(undefined); tellMenus();
+  };
+  /** Asks Git again. Tells whether something is another than before. */
+  const readChanges = async () => {
+    isOld = false;
+    const found = source && active() ? await Promise.resolve(source.read()).catch(() => undefined) : undefined, before = changes;
+    if (disposed) return false;
+    changes = found && { label: changesLabel(found.name), files: found.files, states: new Map(found.states.map(([file, status]) => [fold(file), status])), text: JSON.stringify(found) };
+    if (changes?.label !== before?.label) void vscode.commands.executeCommand('setContext', 'rocketbrain.todo.changes', changes?.label ?? '')?.then?.(undefined, () => {});
+    return changes?.text !== before?.text;
   };
   /** The items of a text, or nothing for one that is too long or no text. */
   const itemsOf = (text, uri, { patterns, multiline }, filterPatternIds) => {
@@ -310,6 +337,10 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       const filterPatternIds = filter && new Set(filter.patterns);
       let candidates = [], truncated = false;
       if (state.tab === 'scope' && !usable(state.scopeId)) state.scopeId = 'all';
+      // The colors of the files may come behind the rows; the tab of the changelist needs its files first.
+      if (isOld) { const read = readChanges(); if (state.tab === 'changes') await read; else void read.then(isOther => { if (isOther && revision === generation) send(true); }); }
+      if (revision !== generation || disposed) return;
+      if (state.tab === 'changes' && !changes) setTab('project');
       const scope = state.tab === 'scope' ? state.scopeId : 'project';
       if (state.tab === 'current' || scope === 'current') {
         const document = vscode.window.activeTextEditor?.document;
@@ -318,6 +349,14 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
             !path.isAbsolute(path.relative(row.uri.fsPath, document.uri.fsPath)));
           candidates = [{ uri: document.uri, text: document.getText(), rootId: state.tab === 'current' ? undefined : root?.id }];
         }
+      } else if (state.tab === 'changes') {
+        watchBeside([]); listed.clear();
+        for (const file of changes.files) {
+          const root = roots.find(({ uri }) => contained(uri.fsPath, file));
+          if (!root || !languageForFile(file)) continue;
+          listed.add(fold(file)); candidates.push({ uri: vscode.Uri.file(file), rootId: root.id });
+        }
+        truncated = candidates.length > MAX_FILES; candidates.length = Math.min(candidates.length, MAX_FILES);
       } else {
         const selectedFileScope = fileScopes?.snapshot().scopes.find(row => row.id === scope);
         const chosenRoots = scope === 'all' ? [...roots, ...specials] : scope === 'scratches' ? specials
@@ -370,7 +409,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
         if (!byFile.has(key)) {
           const root = rootById.get(candidate.rootId);
           const relative = root ? path.relative(root.uri.fsPath, candidate.uri.fsPath) : path.basename(candidate.uri.fsPath);
-          byFile.set(key, { id: key, name: path.basename(candidate.uri.fsPath), root: { id: root?.id ?? '', label: root?.label ?? '' },
+          byFile.set(key, { id: key, name: path.basename(candidate.uri.fsPath), path: candidate.uri.fsPath.replace(/^([a-z]):/u, (whole, drive) => drive.toUpperCase() + ':'), root: { id: root?.id ?? '', label: root?.label ?? '' },
             folders: path.dirname(relative) === '.' ? [] : path.dirname(relative).split(/[\\/]+/), items: [] });
         }
         return byFile.get(key);
@@ -431,7 +470,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
     if (!target) return;
     const at = tree.indexOf(target);
     for (let index = at - 1, depth = target.depth; index >= 0 && depth > 1; index--) {
-      if (tree[index].depth < depth) { state.collapsed.delete(tree[index].id); depth = tree[index].depth; }
+      if (tree[index].depth < depth) { folds.own.set(tree[index].id, false); depth = tree[index].depth; }
     }
     state.selected = target.id; send();
     await navigate(target.id, false);
@@ -442,7 +481,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       case 'refresh': disk.forget();
       // falls through
       case 'ready': await load(); break;
-      case 'tab': if (TABS.has(message.value)) { setTab(message.value); await load(); } break;
+      case 'tab': if (TABS.has(message.value) && (message.value !== 'changes' || changes)) { setTab(message.value); await load(); } break;
       case 'scope': if (usable(message.value)) {
         state.scopeId = message.value; state.selected = ''; await load();
         void context.workspaceState?.update('rocketbrain.todo.selectedScope.v1', state.scopeId)
@@ -456,11 +495,10 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       case 'preview': state.preview = message.value === true; saveView(); send(); break;
       case 'group': group(message.value && typeof message.value === 'object' ? message.value : {}); break;
       case 'toggle': if (tree.some(row => row.id === message.value && !row.leaf)) {
-        if (state.collapsed.has(message.value)) state.collapsed.delete(message.value); else state.collapsed.add(message.value);
-        send();
+        folds.own.set(message.value, !isFolded(message.value)); send();
       } break;
-      case 'expandAll': state.collapsed = new Set(); send(); break;
-      case 'collapseAll': state.collapsed = new Set(tree.filter(row => !row.leaf).map(row => row.id)); send(); break;
+      case 'expandAll': foldAll(false); send(); break;
+      case 'collapseAll': foldAll(true); send(); break;
       case 'next': await step(1); break;
       case 'previous': await step(-1); break;
       case 'select': if (typeof message.value === 'string' && tree.some(row => row.id === message.value)) {
@@ -489,8 +527,8 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
     view?.show?.(false);
     await load();
   });
-  // The header's Project, Current File and Scope Based tabs (desktop/workbench/rocketbrainFilesHeader.ts updateTodoHeader).
-  register('tab', async tab => { if (active() && TABS.has(tab) && tab !== state.tab) { setTab(tab); await load(); } });
+  // The header's Project, Current File, Scope Based and changelist tabs (desktop/workbench/rocketbrainFilesHeader.ts updateTodoHeader).
+  register('tab', async tab => { if (active() && TABS.has(tab) && tab !== state.tab && (tab !== 'changes' || changes)) { setTab(tab); await load(); } });
   register('refresh', () => { disk.forget(); return load(); });
   register('next', () => step(1));
   register('previous', () => step(-1));
@@ -517,8 +555,10 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   // An open file that Git or another program wrote comes into its editor a moment after the disk has told of it.
   subscriptions.push(vscode.workspace.onDidChangeTextDocument?.(({ document }) => { if (document.isDirty === false && document.uri.scheme === 'file') hear(document.uri.fsPath, 'changed'); }) || { dispose() {} });
   // A mode switch changes the scope list and what is scanned (the installed 0.284.0 kept the other mode's list until a tab changed).
-  const refreshMode = () => follow();
+  const refreshMode = () => { isOld = true; follow(); };
   const result = { refresh: () => load(), refreshMode,
+    /** What Git knows of the project: { read(): { name, files, states } or nothing, onDidChange }. */
+    useChanges(given) { source = given; isOld = true; subscriptions.push(given.onDidChange(() => { isOld = true; followLater(); })); followLater(); },
     dispose() { disposed = true; generation++; clearTimeout(timer); watchBeside([]); for (const item of subscriptions) item?.dispose?.(); } };
   context.subscriptions.push(result);
   return result;

@@ -318,6 +318,7 @@ async function activate(context) {
   if (desktop) {
     const places = { getMode: () => workspaceMode, getMappedGitRoots: () => ideaDirectoryMappings?.mappedGitRoots() ?? null };
     gitWindow = require('./vcs/git-window-vscode').registerGitWindow(context, vscode, places);
+    dataGripTodo.useChanges({ read: gitWindow.activeChanges, onDidChange: gitWindow.onDidChange });
     gitToolWindows = require('./vcs/git-tool-windows-vscode').registerGitToolWindows(context, vscode, { ...places, onMappingsChanged: gitWindow.changed });
     if (desktop) context.subscriptions.push(require('./vcs/file-tracking-vscode').registerFileTracking(vscode));
     context.subscriptions.push(gitWindow, gitToolWindows);
