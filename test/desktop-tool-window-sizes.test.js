@@ -85,6 +85,9 @@ test('files whose names stand twice tell their folders', () => {
   const at = file => ({ path: `/D:/work/${file}`, fsPath: `d:\\work\\${file.replaceAll('/', '\\')}` }), project = { path: '/D:/work/shop', name: 'shop' }, note = (file, isMany = false, own = project) => made.folderNote(at(file), own, isMany);
   assert.equal(note('shop/web/src/web/Main.java'), 'web\\src\\web'); assert.equal(note('shop/core/settings.properties'), 'core'); assert.equal(note('shop/pom.xml'), 'shop'); assert.equal(note('shop/web/pom.xml', true), 'shop\\web'); assert.equal(note('other/pom.xml'), 'd:\\work\\other'); assert.equal(note('shop2/a/pom.xml'), 'd:\\work\\shop2\\a'); assert.equal(note('a/pom.xml', false, undefined), 'd:\\work\\a');
   assert.equal(made.folderNote({ path: '/work/shop/a/b.txt', fsPath: '/work/shop/a/b.txt' }, { path: '/work/shop/', name: 'shop' }, false), 'a');
+  // The list of files that were open has the drive in the other case. Elsewhere two such folders are not the same.
+  assert.equal(made.folderNote({ path: '/d:/work/shop/core/a.txt', fsPath: 'd:\\work\\shop\\core\\a.txt' }, project, false), 'core');
+  assert.equal(made.folderNote({ path: '/work/Shop/a/b.txt', fsPath: '/work/Shop/a/b.txt' }, { path: '/work/shop', name: 'shop' }, false), '/work/Shop/a');
   const row = (label, folder) => ({ label, folder, icon: 'file', open() {} }), rows = [row('pom.xml', 'web'), row('Main.java', 'src'), row('pom.xml', 'core'), row('Main.java', 'src'), row('Untitled'), row('Untitled')]; made.noteFolders(rows, item => item.folder); assert.deepEqual(rows.map(item => item.note), ['web', undefined, 'core', undefined, undefined, undefined]);
 });
 

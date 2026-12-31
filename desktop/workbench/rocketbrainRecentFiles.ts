@@ -37,7 +37,9 @@ export const recentToolNames: Readonly<Record<'java' | 'database', readonly stri
 
 /** A folder as the originals write it behind a name: from the folder of the project, and whole outside of it. */
 export function folderNote(file: { readonly path: string; readonly fsPath: string }, project: { readonly path: string; readonly name: string } | undefined, isOneOfMany: boolean): string {
-	const sign = file.fsPath.includes('\\') ? '\\' : '/', root = project?.path.replace(/\/$/, ''); if (!project || !file.path.startsWith(`${root}/`)) return file.fsPath.replace(/[\\/][^\\/]*$/, '');
+	const sign = file.fsPath.includes('\\') ? '\\' : '/', root = project?.path.replace(/\/$/, '');
+	// Windows writes the letter of a drive in both ways.
+	const plain = (text: string) => sign === '\\' ? text.toLowerCase() : text; if (!project || !plain(file.path).startsWith(plain(`${root}/`))) return file.fsPath.replace(/[\\/][^\\/]*$/, '');
 	const parts = file.path.slice(root!.length + 1).split('/').slice(0, -1); return (isOneOfMany || !parts.length ? [project.name, ...parts] : parts).join(sign);
 }
 /** Files whose names stand twice in a list tell their folders. */
