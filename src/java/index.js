@@ -1716,6 +1716,15 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   } catch (error) {
     output.appendLine(`Import hint unavailable: ${error.message}`);
   }
+  // Completion, Generate and problems in build files, and the quick fixes that add a dependency for an unknown class.
+  if(desktop)try {
+    const build=require('./build-files-vscode').registerBuildFiles(vscode,{output,isActive:()=>workspaceMode!=='datagrip'});subscriptions.push(build);
+    subscriptions.push(require('./missing-class-vscode').registerMissingClass(vscode,{java:api,build,output}));
+    // An import can have brought artifacts to this computer. No part of the model itself matters here.
+    if(api.workbench.onDidChange)subscriptions.push(onDidChangeModel(api.workbench,()=>0,build.forget));
+  } catch (error) {
+    output.appendLine(`Build file support unavailable: ${error.message}`);
+  }
   // Implementation(s) jumps or lists them in the same window as Go to Test, when a Rocketbrain list exists.
   try {
     api.goToImplementation=require('./go-to-implementation').registerGoToImplementation(vscode,{java:api,output});

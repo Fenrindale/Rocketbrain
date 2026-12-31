@@ -7,6 +7,7 @@ const { isRocketbrainDesktop } = require('../workspace-mode');
 const { registerJavaCommandCompletion } = require('./command-completion-vscode');
 const { registerJavaPostfixTemplates } = require('./postfix-templates');
 const { analyzeJavaSources } = require('./signature-compiler');
+const { GENERATE_IN_POM, isPom } = require('./build-files-vscode');
 const { inside, local } = require('./workbench-model');
 const { inspectClass, directMethods, delegateMethods, emitMembers, materializeMembers } = require('./member-generation');
 
@@ -210,6 +211,8 @@ function registerJavaEditing(context, vscode, { java }) {
   }
 
   async function generateInteractive() {
+    // The menus have one Generate for all files.
+    if (isPom(vscode.window.activeTextEditor?.document)) return vscode.commands.executeCommand(GENERATE_IN_POM);
     // The desktop build has its own popup and windows.
     if (java.refactoringWindows) return java.refactoringWindows.run('generate');
     trusted();

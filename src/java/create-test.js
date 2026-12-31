@@ -5,9 +5,8 @@
 
 const path = require('node:path');
 const M = require('./class-members');
-const { pomTree } = require('./dependency-builds');
+const { gradleDependencyEdit, pomDependencyEdit } = require('./build-file-edits');
 const { changed, isName } = require('./introduce');
-const { lexJava } = require('../spring/java');
 const { BUILTIN } = require('../file-code-templates');
 
 const TEST_CASE = 'junit.framework.TestCase';
@@ -89,38 +88,11 @@ function caretIn(text) {
 
 // ----- The dependency in the build file
 
-const lineStart = (text, offset) => text.lastIndexOf('\n', offset - 1) + 1, eolOf = text => text.includes('\r\n') ? '\r\n' : '\n';
-const indentAt = (text, offset) => /^[ \t]*/u.exec(text.slice(lineStart(text, offset)))[0];
-const inner = node => node.children ?? [], child = (node, name) => inner(node).find(item => item.name === name), wordIn = (node, name) => child(node, name)?.text.trim();
-
-function inPom(text, [group, artifact, version]) {
-  const project = pomTree({ text }), own = child(project, 'dependencies'), managed = child(child(project, 'dependencyManagement') ?? {}, 'dependencies'), isIt = item => wordIn(item, 'groupId') === group && wordIn(item, 'artifactId') === artifact;
-  if (inner(own ?? {}).some(isIt)) return undefined;
-  const eol = eolOf(text), first = inner(project).find(item => item.name !== 'modelVersion'), step = first && indentAt(text, first.start) || '    ', base = own ? indentAt(text, own.start) : step, deep = base + step;
-  const lines = [`${deep}<dependency>`, `${deep}${step}<groupId>${group}</groupId>`, `${deep}${step}<artifactId>${artifact}</artifactId>`, ...inner(managed ?? {}).some(isIt) ? [] : [`${deep}${step}<version>${version}</version>`], `${deep}${step}<scope>test</scope>`, `${deep}</dependency>`].join(eol);
-  const closing = (node, name) => text.lastIndexOf(`</`, text.lastIndexOf(name, node.end));
-  if (own && text.slice(own.start, own.end).trimEnd().endsWith('/>')) return { start: own.start, end: own.end, text: `<dependencies>${eol}${lines}${eol}${base}</dependencies>` };
-  const node = own ?? project, at = closing(node, node.name), begin = lineStart(text, at), isOwnLine = !text.slice(begin, at).trim(), block = own ? lines : `${base}<dependencies>${eol}${lines}${eol}${base}</dependencies>`;
-  return isOwnLine ? { start: begin, end: begin, text: `${block}${eol}` } : { start: at, end: at, text: `${eol}${block}${eol}${own ? base : ''}` };
-}
-function inGradle(text, dependency, isKotlin) {
-  const { tokens, issues } = lexJava(text), eol = eolOf(text), quoted = dependency.join(':'), line = isKotlin ? `testImplementation("${quoted}")` : `testImplementation '${quoted}'`; let depth = 0;
-  if (issues.length || tokens.some(token => typeof token.value === 'string' && token.value.startsWith(`${dependency[0]}:${dependency[1]}:`))) return undefined;
-  for (const [index, token] of tokens.entries()) {
-    if (!depth && token.text === 'dependencies' && tokens[index + 1]?.text === '{') {
-      let end = index + 2, nesting = 1; for (; end < tokens.length; end++) { if (tokens[end].text === '{') nesting++; else if (tokens[end].text === '}' && !--nesting) break; }
-      if (!tokens[end]) return undefined;
-      const at = tokens[end].start, begin = lineStart(text, at), base = indentAt(text, token.start), isOwnLine = !text.slice(begin, at).trim(), next = tokens[index + 2], step = end > index + 2 && lineStart(text, next.start) !== lineStart(text, token.start) ? indentAt(text, next.start) : `${base}    `;
-      return isOwnLine ? { start: begin, end: begin, text: `${step}${line}${eol}` } : { start: at, end: at, text: `${eol}${step}${line}${eol}${base}` };
-    }
-    if (token.text === '{') depth++; else if (token.text === '}') depth--;
-  }
-  return { start: text.length, end: text.length, text: `${text && !text.endsWith('\n') ? eol : ''}${eol}dependencies {${eol}    ${line}${eol}}${eol}` };
-}
 /** The change that gives a module a library, or undefined when its build file names it already or can't be read. */
 function dependencyEdit(text, fileName, id) {
   const library = libraryOf(id); if (!library) return undefined;
-  try { return fileName === 'pom.xml' ? inPom(text, library.dependency) : /^build\.gradle(?:\.kts)?$/u.test(fileName) ? inGradle(text, library.dependency, fileName.endsWith('.kts')) : undefined; } catch { return undefined; }
+  const [group, artifact, version] = library.dependency, wanted = { group, artifact, version };
+  try { return fileName === 'pom.xml' ? pomDependencyEdit(text, { ...wanted, scope: 'test' }) : /^build\.gradle(?:\.kts)?$/u.test(fileName) ? gradleDependencyEdit(text, wanted, 'testImplementation', fileName.endsWith('.kts')) : undefined; } catch { return undefined; }
 }
 
 module.exports = { LIBRARIES, TEST_CASE, caretIn, dependencyEdit, firstLibrary, isType, librariesIn, libraryOf, subjectAt, testClass, testNames, testedMethods };

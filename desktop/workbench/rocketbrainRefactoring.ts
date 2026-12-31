@@ -273,7 +273,8 @@ export type RefactorItem =
 	| { kind: 'list'; id: string; label?: string; value: string; options: RefactorOption[]; off?: boolean; more?: boolean | string; width?: number; beside?: number }
 	| { kind: 'check'; id: string; label: string; on?: boolean; off?: boolean; indent?: number; wide?: boolean }
 	| { kind: 'radio'; id: string; label?: string; value: string; options: RefactorOption[]; row?: boolean; line?: boolean }
-	| { kind: 'choices'; id: string; label: string; value: string; options: RefactorOption[]; width?: number; height: number }
+	// from: the field that searches in this list. Its arrows move the choice, and a double click in the list is OK.
+	| { kind: 'choices'; id: string; label: string; value: string; options: RefactorOption[]; width?: number; height: number; from?: string }
 	| { kind: 'line'; text: string }
 	| { kind: 'row'; items: RefactorItem[]; gap?: number }
 	| { kind: 'tabs'; tabs: { label: string; items: RefactorItem[] }[]; height: number }
@@ -303,7 +304,8 @@ export interface RefactorWindowAnswer { action: 'refactor' | 'preview' | 'back';
 // What the extension says about the values: the text of the preview, what is missing, and what can't be chosen now.
 // signs: members that don't fit what is chosen, and why. rows: other members for a table; those that were chosen stay it. set: other texts for fields.
 // notices: what the lines with a button say; isBusy: the button did its work and isn't done yet, hasButton: false without it.
-export interface RefactorWindowState { code?: string; error?: string; block?: boolean; off?: string[]; signs?: Record<string, { sign: 'error' | 'warning'; note: string }>; rows?: Record<string, RefactorMember[]>; set?: Record<string, string>; notices?: Record<string, { text: string; isBusy?: boolean; hasButton?: boolean }> }
+// options: other rows for a list of which one is chosen; the choice stays when its row is still there. again: ask once more after so many ms.
+export interface RefactorWindowState { code?: string; error?: string; block?: boolean; off?: string[]; signs?: Record<string, { sign: 'error' | 'warning'; note: string }>; rows?: Record<string, RefactorMember[]>; options?: Record<string, RefactorOption[]>; again?: number; set?: Record<string, string>; notices?: Record<string, { text: string; isBusy?: boolean; hasButton?: boolean }> }
 export interface RefactorWindowHost { readonly root: HTMLElement; closeDialog: (() => void) | undefined; focusBack?(previous: HTMLElement | null): void; run(command: string, ...args: unknown[]): Promise<unknown> }
 
 export const javaWords: ReadonlySet<string> = new Set('abstract boolean byte char class default double enum extends final float implements import int interface long native new null package private protected public record return sealed short static strictfp super synchronized this throw throws transient var void volatile while true false'.split(' '));
@@ -323,20 +325,21 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 	const host: GitDialogHost = { root: outer.root, get closeDialog() { return outer.closeDialog; }, set closeDialog(value) { outer.closeDialog = value; }, focusBack: outer.focusBack, menu: () => undefined, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined) };
 	const document = outer.root.ownerDocument, view = document.defaultView!;
 	return gitDialog<RefactorWindowAnswer>(host, { title: request.title, width: request.width, height: request.height, ok: request.ok ?? 'Refactor', help: request.help !== false }, (body, frame) => {
-		const read = new Map<string, () => unknown>(), off = new Map<string, (value: boolean) => void>(), focus = new Map<string, HTMLElement>(), codes: { element: HTMLElement; words: ReadonlySet<string> }[] = [], signs = new Map<string, HTMLElement>(), refill = new Map<string, (rows: RefactorMember[]) => void>(), write = new Map<string, (value: string) => void>(), notices = new Map<string, (notice: { text: string; isBusy?: boolean; hasButton?: boolean } | undefined) => void>();
+		const read = new Map<string, () => unknown>(), off = new Map<string, (value: boolean) => void>(), focus = new Map<string, HTMLElement>(), codes: { element: HTMLElement; words: ReadonlySet<string> }[] = [], signs = new Map<string, HTMLElement>(), refill = new Map<string, (rows: RefactorMember[]) => void>(), relist = new Map<string, (options: RefactorOption[]) => void>(), write = new Map<string, (value: string) => void>(), notices = new Map<string, (notice: { text: string; isBusy?: boolean; hasButton?: boolean } | undefined) => void>();
 		const isPreviewOff = request.preview === 'off' || request.previewOff === true;
-		let preview: HTMLButtonElement | undefined, isBlocked = false, isUnchosen = false, unchoose = () => { }, asked = 0, waiting: ReturnType<typeof setTimeout> | undefined;
+		let preview: HTMLButtonElement | undefined, isBlocked = false, isUnchosen = false, unchoose = () => { }, asked = 0, waiting: ReturnType<typeof setTimeout> | undefined, later: ReturnType<typeof setTimeout> | undefined;
 		const values = () => Object.fromEntries([...read].map(([id, value]) => [id, value()]));
 		const tell = (state: RefactorWindowState | undefined) => {
 			if (state?.code !== undefined) for (const { element, words } of codes) element.replaceChildren(...refactorCode(document, state.code, words));
 			frame.say(state?.error || undefined); isBlocked = state?.block === true; frame.accept.disabled = isBlocked || isUnchosen; if (preview) preview.disabled = isPreviewOff || state?.block === true;
 			for (const [id, rows] of Object.entries(state?.rows ?? {})) refill.get(id)?.(rows);
+			for (const [id, options] of Object.entries(state?.options ?? {})) relist.get(id)?.(options);
 			for (const [id, value] of Object.entries(state?.set ?? {})) write.get(id)?.(value);
 			for (const [id, set] of notices) set(state?.notices?.[id]);
 			for (const [id, set] of off) set(state?.off?.includes(id) === true);
 			for (const [id, mark] of signs) { const { sign, note = '' } = state?.signs?.[id] ?? {}; mark.className = `rb-rf-sign${sign ? ` codicon codicon-${sign === 'error' ? 'error' : 'warning'} rb-rf-${sign}` : ''}`; mark.title = note; if (sign) mark.setAttribute('aria-label', note); else mark.removeAttribute('aria-label'); }
 		};
-		const ask = async () => { waiting = undefined; if (!request.check) return; const number = ++asked, state = await outer.run(request.check, request.token, values()).catch(() => undefined) as RefactorWindowState | undefined; if (number === asked && body.isConnected) tell(state); };
+		const ask = async () => { waiting = undefined; clearTimeout(later); if (!request.check) return; const number = ++asked, state = await outer.run(request.check, request.token, values()).catch(() => undefined) as RefactorWindowState | undefined; if (number !== asked || !body.isConnected) return; tell(state); if (state?.again) later = view.setTimeout(() => { if (body.isConnected && waiting === undefined) void ask(); }, state.again) as unknown as ReturnType<typeof setTimeout>; };
 		// One question for all that changes at once.
 		const changed = () => { if (waiting === undefined) waiting = view.setTimeout(() => void ask(), 0) as unknown as ReturnType<typeof setTimeout>; };
 		const width = (element: HTMLElement, value: number | undefined) => { if (value) { element.style.width = `${value}px`; element.style.flex = `0 0 ${value}px`; } return element; };
@@ -474,13 +477,21 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 		};
 		// A list of which one row is chosen.
 		const choices = (item: Extract<RefactorItem, { kind: 'choices' }>) => {
-			const box = gitPart(document, 'div', 'rb-rf-list rb-rf-choices'), list = gitPart(document, 'div', 'rb-rf-choice-rows'); let current = Math.max(0, item.options.findIndex(option => option.id === item.value));
+			const box = gitPart(document, 'div', 'rb-rf-list rb-rf-choices'), list = gitPart(document, 'div', 'rb-rf-choice-rows'); let current = Math.max(0, item.options.findIndex(option => option.id === item.value)), options = item.options;
 			list.tabIndex = 0; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', item.label); box.style.height = `${item.height}px`;
-			const rows = item.options.map((option, index) => { const row = gitPart(document, 'div', 'rb-rf-choice', option.label); if (option.icon) row.prepend(gitPart(document, 'span', `codicon codicon-${option.icon}`)); row.id = `rb-rf-choice-${item.id}-${index}`; row.title = option.label; row.setAttribute('role', 'option'); row.addEventListener('mousedown', () => choose(index)); return row; });
-			const show = () => { rows.forEach((row, index) => { row.classList.toggle('rb-selected', index === current); row.setAttribute('aria-selected', String(index === current)); }); if (rows[current]) list.setAttribute('aria-activedescendant', rows[current].id); rows[current]?.scrollIntoView?.({ block: 'nearest' }); };
+			const rowsOf = () => options.map((option, index) => { const row = gitPart(document, 'div', 'rb-rf-choice', option.label); if (option.icon) row.prepend(gitPart(document, 'span', `codicon codicon-${option.icon}`)); row.id = `rb-rf-choice-${item.id}-${index}`; row.title = option.label; row.setAttribute('role', 'option'); row.addEventListener('mousedown', () => choose(index)); if (item.from) row.addEventListener('dblclick', () => frame.accept.click()); return row; });
+			let rows = rowsOf();
+			const show = () => { rows.forEach((row, index) => { row.classList.toggle('rb-selected', index === current); row.setAttribute('aria-selected', String(index === current)); }); if (rows[current]) list.setAttribute('aria-activedescendant', rows[current].id); else list.removeAttribute('aria-activedescendant'); rows[current]?.scrollIntoView?.({ block: 'nearest' }); };
 			const choose = (index: number) => { const next = Math.max(0, Math.min(rows.length - 1, index)); if (next === current) return; current = next; show(); changed(); };
-			list.addEventListener('keydown', event => { const to = ({ ArrowUp: current - 1, ArrowDown: current + 1, Home: 0, End: rows.length - 1 } as Record<string, number>)[event.key]; if (to === undefined || event.ctrlKey || event.altKey) return; event.preventDefault(); event.stopPropagation(); choose(to); });
-			list.append(...rows); box.append(list); show(); read.set(item.id, () => item.options[current]?.id); focus.set(item.id, list); return width(box, item.width);
+			const move = (event: KeyboardEvent, isList: boolean) => { const to = ({ ArrowUp: current - 1, ArrowDown: current + 1, PageUp: current - 8, PageDown: current + 8, ...isList ? { Home: 0, End: rows.length - 1 } : {} } as Record<string, number>)[event.key]; if (to === undefined || event.ctrlKey || event.altKey || !rows.length) return; event.preventDefault(); event.stopPropagation(); choose(to); };
+			list.addEventListener('keydown', event => move(event, true));
+			// The keyboard stays in the field that searches, as in the search windows of the original.
+			if (item.from) { list.tabIndex = -1; focus.get(item.from)?.addEventListener('keydown', event => move(event, false)); list.addEventListener('mousedown', event => event.preventDefault()); }
+			relist.set(item.id, next => {
+				if (next.length === options.length && next.every((option, index) => option.id === options[index].id && option.label === options[index].label)) return;
+				const chosen = options[current]?.id; options = next; rows = rowsOf(); current = Math.max(0, options.findIndex(option => option.id === chosen)); list.replaceChildren(...rows); show();
+			});
+			list.append(...rows); box.append(list); show(); read.set(item.id, () => options[current]?.id); focus.set(item.id, list); return width(box, item.width);
 		};
 		// Members of a class: a box for each, its icons and its text, and for some tables a second box. Space turns the chosen rows.
 		const members = (item: Extract<RefactorItem, { kind: 'members' | 'accessors' }>) => {

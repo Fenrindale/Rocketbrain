@@ -7,10 +7,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const M = require('./class-members');
 const model = require('./workbench-model');
-const { descriptor } = require('./build-tool-window-model');
 const { javaPackageName, javaPackages, javaSourceRoot } = require('./copy-class');
 const T = require('./create-test');
 const { isName } = require('./introduce');
+const { buildFileOf, reloadModule } = require('./module-reload');
 const { Hint } = require('./refactoring-flows');
 const { createTestFinder, testsIn } = require('./test-finder');
 const { pointAt } = require('./usage-target');
@@ -94,14 +94,8 @@ function createTestWindows(tools, { inherited }) {
     const answer = await vscode.window.showWarningMessage('Put the test beside its class?', { modal: true, detail: 'This module has no folder for test sources.' }, 'Create Test');
     return answer ? { root: own } : undefined;
   }
-  const buildFile = project => { try { return ['maven', 'gradle'].includes(project?.tool) ? descriptor(project, roots()) : undefined; } catch { return undefined; } };
-  /** The Java engine reads the module again after its build file or its folders changed. */
-  async function readAgain(project, title) {
-    const file = buildFile(project); if (!file || !java.workbench?.resyncProject) return;
-    let graph; try { graph = model.verifiedModuleGraph(project.root, project.tool, roots())?.fingerprint; } catch { /* Without it the engine looks at this module alone. */ }
-    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (_, cancellation) => java.workbench.resyncProject({ projectUri: project.uri, allowProjectExecution: true, configurationFile: file,
-      expectedDescriptorDigest: model.hash(fs.readFileSync(file, 'utf8')), expectedFingerprint: model.buildFingerprint(project.root), expectedModel: project.tool, ...graph ? { expectedModuleFingerprint: graph } : {}, cancellation }));
-  }
+  const buildFile = project => buildFileOf(project, roots());
+  const readAgain = (project, title) => reloadModule(vscode, java, project, title);
   async function addLibrary(project, id) {
     const file = buildFile(project), uri = file && vscode.Uri.file(file); if (!uri) throw new Error('This module has no build file that can be changed.');
     const before = await tools.read(uri), edit = T.dependencyEdit(before, path.basename(file), id);

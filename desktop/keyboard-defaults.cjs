@@ -101,6 +101,7 @@ const editorJava = editor + javaModeFile + ' && (editorLangId == java || editorL
 /** A file whose layout comes from an engine of its language, which may be off or still starting. */
 const engineLanguage = javaModeFile + ' && (editorLangId == java || editorLangId == kotlin || editorLangId == scala)';
 const editableJava = editorJava + ' && editorLangId == java && !editorReadonly && isWorkspaceTrusted';
+const editablePom = editor + javaModeFile + ' && resourceFilename == pom.xml && !editorReadonly && isWorkspaceTrusted';
 const javaRefactoring = editableJava + ' && !editorHasMultipleSelections && workspaceFolderCount > 0';
 const javaHierarchy = editor + ' && rocketbrain.workspaceMode == intellij && editorLangId == java && resourceScheme == file && isWorkspaceTrusted && workspaceFolderCount > 0';
 const stopped = workspace + ' && debugState == stopped';
@@ -511,6 +512,7 @@ const newBindings = [
   ['ctrl+shift+t', 'rocketbrain.java.goToTest', editorJava + ' && editorLangId == java && isWorkspaceTrusted'],
   ['ctrl+alt+home', 'rocketbrain.java.relatedSymbol', editorJava + ' && editorLangId == java && isWorkspaceTrusted'],
   ['alt+insert', 'rocketbrain.java.generateMembers', editableJava],
+  ['alt+insert', 'rocketbrain.java.generateInPom', editablePom],
   ['ctrl+i', 'rocketbrain.java.implementMethods', javaRefactoring],
   ['ctrl+o', 'rocketbrain.java.overrideMethods', javaRefactoring],
   ['alt+insert', 'rocketbrain.database.generate', databaseSqlEditor + ' && !editorReadonly', 'editor'],

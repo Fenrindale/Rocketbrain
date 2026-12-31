@@ -779,6 +779,15 @@ test('Ctrl+B declaration route activates before other extension tools finish loa
   assert.deepEqual([isOn({ editorLangId: 'java' }), isOn({ editorLangId: 'sql' }), isOn({}), isOn({ editorLangId: 'json' }), isOn({ editorLangId: 'java', isWorkspaceTrusted: false })], [true, true, false, false, false]);
 });
 
+// Generate has rows of its own in a pom.xml (docs/desktop-05770-build-files.md).
+test('Alt+Insert generates elements in a pom.xml and members in a Java file, in the mode for Java alone', () => {
+  const state = { 'rocketbrain.workspaceMode': 'intellij', editorTextFocus: true, textInputFocus: true, resourceScheme: 'file', editorLangId: 'xml', resourceFilename: 'pom.xml', isWorkspaceTrusted: true };
+  const holds = (clause, keys) => vm.runInNewContext(clause.replace(/([\w.]+) (==|!=) ([\w.]+)|(?<![\w.])[a-zA-Z][\w.]*/gu, (whole, name, sign, value) => name ? `(keys[${JSON.stringify(name)}] ${sign}= ${JSON.stringify(value)})` : `Boolean(keys[${JSON.stringify(whole)}])`), { keys, Boolean });
+  const runs = keys => evaluateProfile(false).filter(([key, command, when]) => key === 'alt+insert' && command.startsWith('rocketbrain.java.') && holds(when, { ...state, ...keys })).map(([, command]) => command);
+  assert.deepEqual(runs(), ['rocketbrain.java.generateInPom']); assert.deepEqual(runs({ editorLangId: 'java', resourceFilename: 'A.java' }), ['rocketbrain.java.generateMembers']);
+  for (const keys of [{ resourceFilename: 'web.xml' }, { isWorkspaceTrusted: false }, { editorReadonly: true }, { 'rocketbrain.workspaceMode': 'datagrip' }, { suggestWidgetVisible: true }]) assert.deepEqual(runs(keys), [], JSON.stringify(keys));
+});
+
 // The New popup of DataGrip 2026.3 (docs/desktop-04730-explorer-new-popup.md).
 test('DataGrip Explorer Alt+Insert opens node-aware New, while SQL editor keeps Generate', () => {
   const bindings = evaluateProfile(false);
