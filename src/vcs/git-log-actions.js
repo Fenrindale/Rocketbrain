@@ -694,10 +694,10 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000, settings =
       return { files: await conflicts.conflictFiles(git, root), during, ours: await currentBranch(root), theirs: during === 'merge' ? await conflicts.mergedName(git, root) : null };
     },
     mergeVersions: (root, args) => conflicts.mergeVersions(git, root, args),
+    mergeCommits: (root, args) => conflicts.mergeCommits(git, root, args),
     acceptConflict: (root, args) => conflicts.acceptSide(git, root, args),
-    saveMerge: (root, args) => conflicts.saveMerge(git, root, args),
     writeMerge: (root, args) => conflicts.writeMerge(git, root, args),
-    resolveSimple: (root, args) => conflicts.resolveSimpleConflicts(git, root, args),
+    finishConflicts: (root, args) => conflicts.finishConflicts(git, root, args),
     mergeState: root => conflicts.mergeState(git, root),
     rebaseBranch: root => conflicts.rebaseBranch(git, root),
     worktrees: root => listWorktrees(root),

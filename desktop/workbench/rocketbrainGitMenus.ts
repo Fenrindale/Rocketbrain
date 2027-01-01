@@ -6,7 +6,7 @@ import type { GitDialogHost, GitFile, GitPushChoice, GitPushInfo, GitRebaseRow, 
 import type { HistoryDiff } from './rocketbrainLocalHistory.js';
 import { showGitConflicts } from './rocketbrainGitConflicts.js';
 import type { GitConflicts } from './rocketbrainGitConflicts.js';
-import type { GitMergeChunk } from './rocketbrainGitMerge.js';
+import type { GitMergeCommit, GitMergeOutcome, GitMergeRequest, GitMergeVersions } from './rocketbrainGitMerge.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN GIT MENUS
@@ -68,6 +68,7 @@ export async function gitPatchMade(host: GitWindowHost, repo: GitRepo | undefine
 		if (answer.isAccepted) reveal();
 	} else if (how === 'explorer') reveal(); else host.notify('info', 'Patch created', file);
 }
+const gitDated = (iso: string) => { const date = new Date(iso); return `on ${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} at ${new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(date)}`; };
 const gitNamed = (files: readonly string[]) => `${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}`;
 // Group by directory of the Conflicts dialog stays while the IDE runs.
 let conflictsGrouped = false;
@@ -111,15 +112,18 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 	const conflicts = () => {
 		const root = repo().root, run = <T>(name: string, args: object) => ask<T>('action', { name, args });
 		return showGitConflicts(host, {
-			read: () => run<GitConflicts>('conflicts', {}),
+			read: () => run<GitConflicts>('conflicts', {}), folder: root.split(/[\\/]/).filter(Boolean).at(-1) ?? '',
 			accept: (paths, side) => run('acceptConflict', { paths, side }),
-			simple: paths => run('resolveSimple', { paths }),
-			manual: async (file, names) => {
-				const versions = await run<{ base: string; ours: string; theirs: string; chunks: GitMergeChunk[] }>('mergeVersions', { path: file.path });
+			finish: paths => run('finishConflicts', { paths }),
+			versions: (path, ignore) => run<GitMergeVersions>('mergeVersions', { path, ignore }),
+			save: (path, text) => run('writeMerge', { path, text }),
+			manual: async (file, names, versions, kept) => {
 				const full = root.includes('\\') ? `${root.replace(/\\+$/, '')}\\${file.path.replaceAll('/', '\\')}` : `${root.replace(/\/+$/, '')}/${file.path}`;
-				await host.run('rocketbrain.desktop.gitMergeWindow', { path: file.path, full, names, base: versions.base, ours: versions.ours, theirs: versions.theirs, chunks: versions.chunks,
-					accept: (side: 'ours' | 'theirs') => run('acceptConflict', { paths: [file.path], side }),
-					save: (text: string, resolved: boolean) => run(resolved ? 'saveMerge' : 'writeMerge', { path: file.path, text }) });
+				const request: GitMergeRequest = { path: file.path, full, names, versions, kept, read: ignore => run<GitMergeVersions>('mergeVersions', { path: file.path, ignore }),
+					accept: side => run('acceptConflict', { paths: [file.path], side }), save: text => run('writeMerge', { path: file.path, text }),
+					commits: (side, isAll) => run<{ commits: GitMergeCommit[]; isCut: boolean }>('mergeCommits', { side, ...isAll ? {} : { path: file.path } }),
+					files: id => ask<{ files: GitFile[] }[]>('details', { ids: [id] }).then(details => details[0].files), diff: (changed, id) => fileDiff(changed, id), date: gitDated };
+				return await host.run('rocketbrain.desktop.gitMergeWindow', request) as GitMergeOutcome | undefined;
 			},
 			grouped: { get: () => conflictsGrouped, set: value => { conflictsGrouped = value; } }
 		});

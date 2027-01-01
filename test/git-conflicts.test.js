@@ -47,26 +47,31 @@ test('Conflicts lists the files with each side, and the sides, the merge window 
   // The three versions of a file; a file that both added takes the lines common to both as its base.
   const dates = await actions.mergeVersions(repo.root, { path: 'src/Dates.java' });
   assert.deepEqual([dates.base, dates.ours, dates.theirs, dates.added], ['class Dates {\n  int fifth = 5;\n  int sixth = 6;\n}\n', 'class Dates {\n  int fifth = 55;\n  int sixth = 6;\n}\n', 'class Dates {\n  int fifth = 50;\n  int sixth = 6;\n}\n', false]);
-  assert.deepEqual(dates.chunks, [{ kind: 'conflict', base: [1, 2], ours: [1, 2], theirs: [1, 2], text: { base: '  int fifth = 5;\n', ours: '  int fifth = 55;\n', theirs: '  int fifth = 50;\n' } }]);
+  assert.deepEqual(dates.chunks, [{ kind: 'conflict', base: [1, 2], ours: [1, 2], theirs: [1, 2], text: { base: '  int fifth = 5;\n', ours: '  int fifth = 55;\n', theirs: '  int fifth = 50;\n' },
+    words: { base: [[14, 15]], ours: [[14, 16]], theirs: [[14, 16]] } }]);
+  assert.deepEqual([dates.revision, dates.hasDetails], [repo.git('rev-parse', 'long').trim(), true]);
   const words = await actions.mergeVersions(repo.root, { path: 'web/words.txt' });
   assert.equal(words.chunks[0].simple, 'ONE two THREE\n');
   const added = await actions.mergeVersions(repo.root, { path: 'web/new.txt' });
-  assert.deepEqual({ ...added, chunks: added.chunks.map(chunk => chunk.kind) }, { path: 'web/new.txt', base: '', added: true, ours: 'ours\n', theirs: 'theirs\n', chunks: ['conflict'] });
+  assert.deepEqual({ ...added, chunks: added.chunks.map(chunk => chunk.kind) }, { path: 'web/new.txt', base: '', added: true, ours: 'ours\n', theirs: 'theirs\n', chunks: ['conflict'], revision: dates.revision, hasDetails: true });
   await assert.rejects(actions.mergeVersions(repo.root, { path: 'src/Gone.java' }), /deleted on one side/);
-  // Resolve All Simple Conflicts resolves the file whose sides changed different words, and leaves the others.
-  assert.deepEqual(await actions.resolveSimple(repo.root, {}), { resolved: ['web/words.txt'], left: ['src/Dates.java', 'src/Gone.java', 'web/new.txt'] });
-  assert.equal(await repo.read('web/words.txt'), 'ONE two THREE\n');
-  // Accept: theirs brings the file back, ours keeps it deleted.
+  // Accept: theirs brings the file back, ours keeps it deleted. The files stay unmerged until the window finishes.
   await actions.acceptConflict(repo.root, { paths: ['src/Gone.java'], side: 'theirs' });
   assert.equal(await repo.read('src/Gone.java'), 'class Gone { int kept; }\n');
   await actions.acceptConflict(repo.root, { paths: ['web/new.txt'], side: 'ours' });
   assert.equal(await repo.read('web/new.txt'), 'ours\n');
-  // The merge window saves its result and marks the file resolved.
-  await actions.saveMerge(repo.root, { path: 'src/Dates.java', text: 'class Dates {\n  int fifth = 105;\n  int sixth = 6;\n}\n' });
+  await actions.writeMerge(repo.root, { path: 'web/words.txt', text: 'ONE two THREE\n' });
+  await actions.writeMerge(repo.root, { path: 'src/Dates.java', text: 'class Dates {\n  int fifth = 105;\n  int sixth = 6;\n}\n' });
   assert.equal(await repo.read('src/Dates.java'), 'class Dates {\n  int fifth = 105;\n  int sixth = 6;\n}\n');
+  assert.equal((await read()).files.length, 4);
+  // Close with some files resolved puts those into the index; the others stay in conflict.
+  assert.deepEqual(await actions.finishConflicts(repo.root, { paths: ['src/Gone.java', 'web/new.txt', 'other.txt'] }), { paths: ['src/Gone.java', 'web/new.txt'] });
+  assert.deepEqual((await read()).files.map(file => file.path), ['src/Dates.java', 'web/words.txt']);
+  await actions.finishConflicts(repo.root, { paths: ['src/Dates.java', 'web/words.txt'] });
   assert.deepEqual((await read()).files, []);
   assert.match(repo.git('status', '--porcelain'), /^M {2}src\/Dates\.java/m);
-  await assert.rejects(actions.saveMerge(repo.root, { path: 'src/Dates.java', text: 'x' }), /no conflict any more/);
+  await assert.rejects(actions.writeMerge(repo.root, { path: 'src/Dates.java', text: 'x' }), /no conflict any more/);
+  await assert.rejects(actions.finishConflicts(repo.root, {}), /Choose a file/);
   await assert.rejects(actions.acceptConflict(repo.root, { paths: ['src/Dates.java'], side: 'both' }), /yours or theirs/);
   // Git cannot commit a part of a merge: the commit holds all that the merge put in the index, with both parents.
   const head = repo.git('rev-parse', 'HEAD').trim();
@@ -75,4 +80,39 @@ test('Conflicts lists the files with each side, and the sides, the merge window 
   assert.equal(repo.git('log', '-1', '--format=%P').trim().split(' ').length, 2);
   assert.equal(repo.git('status', '--porcelain'), '');
   assert.deepEqual(await actions.mergeState(repo.root), { conflicts: [], message: null });
+});
+
+test('Accept of the side that deleted a file takes it out of the working tree, and finishing takes it out of the index', async t => {
+  const { repo } = await conflicted(t);
+  await actions.acceptConflict(repo.root, { paths: ['src/Gone.java'], side: 'ours' });
+  await assert.rejects(repo.read('src/Gone.java'), /ENOENT/);
+  assert.ok((await actions.conflicts(repo.root)).files.some(file => file.path === 'src/Gone.java'));
+  await actions.finishConflicts(repo.root, { paths: ['src/Gone.java'] });
+  assert.equal(repo.git('ls-files', '--', 'src/Gone.java'), '');
+});
+
+test('blanks are passed over on request, and Show Details lists the commits of each side', async t => {
+  const repo = await repository(t);
+  await repo.commit('Start', { 'a.txt': 'left + right\n', 'b.txt': 'one\n' });
+  repo.git('checkout', '-q', '-b', 'long');
+  await repo.commit('Other place', { 'b.txt': 'two\n' });
+  await repo.commit('Long turns it\n\nA longer text.', { 'a.txt': 'right + left\n' });
+  repo.git('checkout', '-q', 'main');
+  await repo.commit('Main spreads it', { 'a.txt': 'left  +  right\n' });
+  try { repo.git('merge', '-q', 'long'); } catch { /* It stops at the conflict. */ }
+  const kinds = async ignore => (await actions.mergeVersions(repo.root, { path: 'a.txt', ignore })).chunks.map(chunk => chunk.kind);
+  assert.deepEqual([await kinds(), await kinds('trim'), await kinds('all')], [['conflict'], ['conflict'], ['theirs']]);
+  const subjects = async args => (await actions.mergeCommits(repo.root, args)).commits.map(commit => commit.subject);
+  assert.deepEqual([await subjects({ side: 'ours' }), await subjects({ side: 'theirs' }), await subjects({ side: 'theirs', path: 'a.txt' })], [['Main spreads it'], ['Long turns it', 'Other place'], ['Long turns it']]);
+  const [first] = (await actions.mergeCommits(repo.root, { side: 'theirs', path: 'a.txt' })).commits;
+  assert.deepEqual([first.id, first.message], [repo.git('rev-parse', 'long').trim(), 'Long turns it\n\nA longer text.']);
+  await assert.rejects(actions.mergeCommits(repo.root, { side: 'both' }), /yours or theirs/);
+  // A cherry-pick brings one commit; the side of the branch has what came since the two parted.
+  repo.git('merge', '--abort');
+  try { repo.git('cherry-pick', 'long'); } catch { /* It stops at the conflict. */ }
+  assert.deepEqual([await subjects({ side: 'ours' }), await subjects({ side: 'theirs', path: 'a.txt' })], [['Main spreads it'], ['Long turns it']]);
+  repo.git('cherry-pick', '--abort');
+  // While main is rebased, Yours is its commit and Theirs what it goes onto.
+  try { repo.git('rebase', 'long'); } catch { /* It stops at the conflict. */ }
+  assert.deepEqual([await subjects({ side: 'ours', path: 'a.txt' }), await subjects({ side: 'theirs' })], [['Main spreads it'], ['Long turns it', 'Other place']]);
 });

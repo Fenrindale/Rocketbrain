@@ -32,7 +32,7 @@ const CHANGES = ['mergeChanges', 'indexChanges', 'workingTreeChanges', 'untracke
 const isSameChanges = (lists, before) => lists.every((list, at) => list.length === before[at].length && list.every(({ uri, status }, index) => status === before[at][index].status && uri?.path === before[at][index].uri?.path));
 // What changes the files on the disk or takes them as they are there.
 const TAKES_FILES = { ops: new Set(['commitBefore', 'shelve', 'unshelve', 'createPatch', 'applyPatch', 'patchShelf', 'files']), actions: new Set(['checkout', 'newBranch', 'merge', 'rebase', 'checkoutRebase', 'pull', 'pullWith', 'mergeWith', 'rebaseWith', 'stash', 'unstash', 'add', 'rollback',
-  'commitFiles', 'update', 'updateProject', 'cherryPick', 'revert', 'reset', 'undoCommit', 'reword', 'drop', 'squash', 'rebaseFrom', 'moveBack', 'abort', 'proceed', 'skip']) };
+  'commitFiles', 'update', 'updateProject', 'cherryPick', 'revert', 'reset', 'undoCommit', 'reword', 'drop', 'squash', 'rebaseFrom', 'moveBack', 'abort', 'proceed', 'skip', 'finishConflicts']) };
 const pad = (value, size = 2) => String(value).padStart(size, '0');
 const stamp = date => `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 
@@ -527,7 +527,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       if (!Object.hasOwn(actions, name) || ['git', 'unmerged', 'currentBranch', 'commitOf'].includes(name)) throw Error(`Unknown action ${name}`);
       if (TAKES_FILES.actions.has(name)) await save(repo.root, name === 'commitFiles' && Array.isArray(args.paths) ? args.paths.filter(file => typeof file === 'string') : [], args.how === 'force' || args.how === 'reset' || /^(?:rollback|reset|abort)$/.test(name));
       try { return await actions[name](repo.root, args) ?? {}; }
-      finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision|worktrees|conflicts|mergeVersions)$/.test(name)) notify('repository', { key }); if (/^(?:add|ignore|rollback|commitFiles|stash|unstash|dropStash|clearStashes|acceptConflict|saveMerge|writeMerge|resolveSimple|abort)$/.test(name)) notify('changes', { key }); }
+      finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision|worktrees|conflicts|mergeVersions|mergeCommits)$/.test(name)) notify('repository', { key }); if (/^(?:add|ignore|rollback|commitFiles|stash|unstash|dropStash|clearStashes|acceptConflict|writeMerge|finishConflicts|abort)$/.test(name)) notify('changes', { key }); }
     },
   };
 

@@ -1,14 +1,15 @@
 'use strict';
 
 // The merge conflicts of a repository: the files Git left unmerged, the three versions of one, taking one side, saving a merged
-// result and resolving the simple conflicts (docs/desktop-03820-git-conflicts.md). `git` is the runner of the Git window
-// actions: (root, args, options) => Promise<{ out }>.
+// result, the commits that each side brought and marking files resolved (docs/desktop-03820-git-conflicts.md,
+// docs/desktop-05890-merge-window.md). `git` is the runner of the Git window actions: (root, args, options) => Promise<{ out }>.
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { commonBase, merge3, resolveSimple, resolveWords } = require('./merge3');
+const { changedWords, commonBase, merge3, resolveWords } = require('./merge3');
+const { resolveImports } = require('./merge-imports');
 
-const LIMIT = 4 * 1024 * 1024;
+const LIMIT = 4 * 1024 * 1024, MOST_COMMITS = 1000, AT_ONCE = 100;
 
 class ConflictFailure extends Error {
   constructor(message) { super(message); this.name = 'GitFailure'; }
@@ -132,9 +133,9 @@ const inside = (root, file) => {
 };
 
 // The three versions of a file as the working tree would hold them, and the changes of the merge window: every chunk that a side
-// changed, and for a conflict the text it resolves to word by word, if it does. A file that both sides added has no base; the
-// lines common to both stand for it.
-async function mergeVersions(git, root, { path: file }) {
+// changed with the words that differ, and for a conflict the text it resolves to word by word or as imports, if it does. A file that
+// both sides added has no base; the lines common to both stand for it. ignore: none, or trim or all for the blanks that do not count.
+async function mergeVersions(git, root, { path: file, ignore = 'none' }) {
   const { stages } = await unmergedFile(git, root, file), stage = await sides(git, root);
   if (!stages[2] || !stages[3]) throw new ConflictFailure(`${file} was deleted on one side. Accept the side to keep.`);
   const blob = async stage => {
@@ -145,38 +146,56 @@ async function mergeVersions(git, root, { path: file }) {
     return text;
   };
   const [base, ours, theirs] = [await blob(1), await blob(stage.ours), await blob(stage.theirs)], common = base ?? commonBase(ours, theirs);
-  const chunks = merge3(common, ours, theirs).chunks.filter(chunk => chunk.kind !== 'same').map(chunk => {
-    const simple = chunk.kind === 'conflict' ? resolveWords(chunk.text.base, chunk.text.ours, chunk.text.theirs) : undefined;
-    return simple === undefined ? chunk : { ...chunk, simple };
+  const chunks = merge3(common, ours, theirs, ignore).chunks.filter(chunk => chunk.kind !== 'same').map(chunk => {
+    const isConflict = chunk.kind === 'conflict', simple = isConflict ? resolveWords(chunk.text.base, chunk.text.ours, chunk.text.theirs) : undefined;
+    const imports = isConflict ? resolveImports(file, chunk.text) : undefined, words = changedWords(chunk, ignore);
+    return { ...chunk, ...simple !== undefined && { simple }, ...imports !== undefined && { imports }, ...words && { words } };
   });
-  return { path: file, base: common, added: base === null, ours, theirs, chunks };
+  const parted = await sideRanges(git, root);
+  return { path: file, base: common, added: base === null, ours, theirs, chunks, revision: parted?.theirs.tip ?? null, hasDetails: !!parted };
 }
 
-// Takes one side for each file: its version goes to the working tree and the index; a side that deleted the file deletes it.
+// The commits that each side brought: those since the two parted, or the one commit that a rebase or a cherry-pick applies. Undefined when
+// the conflicts come from something else, such as a stash.
+async function sideRanges(git, root) {
+  const id = async name => (await read(git, root, ['rev-parse', '-q', '--verify', `${name}^{commit}`]).catch(() => '')).trim() || null;
+  const [head, merging, pick, rebase] = await Promise.all([id('HEAD'), id('MERGE_HEAD'), picked(git, root), rebasing(git, root)]);
+  const applied = !merging && rebase ? (await rebaseInfo(git, root)).applying?.id : merging ? null : pick, other = merging ?? applied;
+  if (!head || !other) return undefined;
+  const from = (await read(git, root, ['merge-base', head, other]).catch(() => '')).trim() || null;
+  const mine = { tip: head, from }, theirs = merging ? { tip: merging, from } : { tip: other, from: null, single: true };
+  // Yours is the commit of the branch while it is rebased; see sides().
+  return rebase && !merging ? { ours: theirs, theirs: mine } : { ours: mine, theirs };
+}
+
+// Show Details of the merge window: the commits of one side, the newest first, all of them or those that changed the file.
+async function mergeCommits(git, root, { side, path: file }) {
+  if (side !== 'ours' && side !== 'theirs') throw new ConflictFailure('Choose yours or theirs.');
+  const range = (await sideRanges(git, root))?.[side];
+  if (!range) return { commits: [], isCut: false };
+  const args = ['log', `--format=%x1e%H%x1f%an%x1f%ae%x1f%aI%x1f%B`, ...range.single ? ['-1'] : ['-n', String(MOST_COMMITS + 1)], range.tip, ...!range.single && range.from ? [`^${range.from}`] : [], '--', ...file && !range.single ? [`:(literal,top)${file}`] : []];
+  const commits = (await read(git, root, args)).split('\x1e').filter(part => part.trim()).map(part => {
+    const [commit, author, email, time, ...message] = part.split('\x1f'), text = message.join('\x1f').replace(/\s+$/, '');
+    return { id: commit, author, email, time, message: text, subject: text.split('\n')[0] };
+  });
+  return { commits: commits.slice(0, MOST_COMMITS), isCut: commits.length > MOST_COMMITS };
+}
+
+// Takes one side for each file: its version goes to the working tree; a side that deleted the file deletes it. The file stays unmerged
+// until finishConflicts.
 async function acceptSide(git, root, { paths, side }) {
   if (side !== 'ours' && side !== 'theirs') throw new ConflictFailure('Choose yours or theirs.');
   if (!Array.isArray(paths) || !paths.length) throw new ConflictFailure('Choose a file.');
   const stage = (await sides(git, root))[side];
   for (const file of paths) {
     const { stages } = await unmergedFile(git, root, file);
-    if (stages[stage]) {
-      await git(root, ['checkout', stage === 2 ? '--ours' : '--theirs', '--', file]);
-      await git(root, ['add', '--', file]);
-    } else await git(root, ['rm', '-q', '--', file]);
+    if (stages[stage]) await git(root, ['checkout', stage === 2 ? '--ours' : '--theirs', '--', file]);
+    else await fs.rm(inside(root, file), { force: true });
   }
   return { paths };
 }
 
-// Writes the merged text of a file and marks it resolved.
-async function saveMerge(git, root, { path: file, text }) {
-  if (typeof text !== 'string') throw new ConflictFailure('There is no merged text.');
-  await unmergedFile(git, root, file);
-  await fs.writeFile(inside(root, file), text);
-  await git(root, ['add', '--', file]);
-  return { path: file };
-}
-
-// Save and Close of the merge window: the merged text goes to the file, which stays unmerged.
+// Apply Changes and Save and Close of the merge window: the merged text goes to the file, which stays unmerged until finishConflicts.
 async function writeMerge(git, root, { path: file, text }) {
   if (typeof text !== 'string') throw new ConflictFailure('There is no merged text.');
   await unmergedFile(git, root, file);
@@ -184,20 +203,13 @@ async function writeMerge(git, root, { path: file, text }) {
   return { path: file };
 }
 
-// Resolve All Simple Conflicts: each text file whose conflicts all resolve word by word is written and marked resolved; the
-// others stay as they are.
-async function resolveSimpleConflicts(git, root, { paths } = {}) {
-  const files = await conflictFiles(git, root), chosen = Array.isArray(paths) ? files.filter(file => paths.includes(file.path)) : files;
-  const resolved = [], left = [];
-  for (const file of chosen) {
-    const versions = await mergeVersions(git, root, file).catch(() => null);
-    const merged = versions && resolveSimple(versions.base, versions.ours, versions.theirs);
-    if (!merged || merged.left) { left.push(file.path); continue; }
-    await fs.writeFile(inside(root, file.path), merged.text);
-    await git(root, ['add', '--', file.path]);
-    resolved.push(file.path);
-  }
-  return { resolved, left };
+// Accept and Finish of the Conflicts window, and Close for the files that are resolved by then: the files go to the index as they stand in
+// the working tree. A file that something else has marked resolved in the meantime is left alone.
+async function finishConflicts(git, root, { paths }) {
+  if (!Array.isArray(paths) || paths.some(file => typeof file !== 'string')) throw new ConflictFailure('Choose a file.');
+  const unmerged = new Set(unmergedOf(await read(git, root, ['ls-files', '-u', '-z'])).map(item => item.path)), chosen = paths.filter(file => unmerged.has(file));
+  for (let at = 0; at < chosen.length; at += AT_ONCE) await git(root, ['--literal-pathspecs', 'add', '-A', '--', ...chosen.slice(at, at + AT_ONCE)]);
+  return { paths: chosen };
 }
 
-module.exports = { unmergedOf, conflictFiles, mergedName, mergeState, rebaseBranch, rebaseInfo, cherryPickInfo, mergeVersions, acceptSide, saveMerge, writeMerge, resolveSimpleConflicts };
+module.exports = { unmergedOf, conflictFiles, mergedName, mergeState, rebaseBranch, rebaseInfo, cherryPickInfo, mergeVersions, mergeCommits, acceptSide, writeMerge, finishConflicts };

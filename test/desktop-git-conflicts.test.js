@@ -1,7 +1,8 @@
 'use strict';
 
 // The Conflicts dialog and the merge window of Git in a browser, over a repository whose merge stopped at conflicts
-// (desktop/workbench/rocketbrainGitConflicts.ts, rocketbrainGitMerge.ts; docs/desktop-03820-git-conflicts.md).
+// (desktop/workbench/rocketbrainGitConflicts.ts, rocketbrainGitMerge.ts; docs/desktop-03820-git-conflicts.md, docs/desktop-05890-merge-window.md).
+// The three editors are text boxes here; test/desktop-git-merge-window.test.js has the real ones.
 
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -18,7 +19,7 @@ new Function('module', 'exports', buildSync({ stdin: { contents: "export * from 
 const { gitMergeCount, gitMergeMapLine, gitMergeKind, gitConflictNames } = module_.exports;
 
 test('the merge window counts what is left, names the sides and keeps the lines of the three editors together', () => {
-  assert.deepEqual([gitMergeCount(0, 1), gitMergeCount(2, 0), gitMergeCount(1, 3)], ['No changes, 1 conflict', '2 changes, no conflicts', '1 change, 3 conflicts']);
+  assert.deepEqual([gitMergeCount(0, 1), gitMergeCount(2, 0), gitMergeCount(1, 3), gitMergeCount(0, 0)], ['No changes, 1 conflict', '2 changes, no conflicts', '1 change, 3 conflicts', 'All conflicts resolved']);
   const chunk = (base, ours, theirs, kind = 'ours') => ({ kind, base, ours, theirs, text: { base: '', ours: '', theirs: '' } });
   assert.deepEqual([gitMergeKind(chunk([2, 2], [2, 4], [2, 2]), 'ours'), gitMergeKind(chunk([2, 3], [2, 2], [2, 3]), 'ours'), gitMergeKind(chunk([2, 3], [2, 3], [2, 3]), 'ours'), gitMergeKind(chunk([2, 3], [2, 3], [2, 4], 'conflict'), 'theirs')],
     ['inserted', 'deleted', 'modified', 'conflict']);
@@ -62,19 +63,20 @@ test('Conflicts lists the files of the merge, takes sides, resolves simple confl
       for (const side of ['ours', 'result', 'theirs']) { areas[side] = document.createElement('textarea'); areas[side].className = `merge-${side}`; containers[side].append(areas[side]); }
       let count = 0;
       return {
-        show({ ours, result, theirs }) { areas.ours.value = ours; areas.result.value = result; areas.theirs.value = theirs; },
-        result: () => areas.result.value,
+        show({ ours, result, theirs }) { tracked.clear(); areas.ours.value = ours; areas.result.value = result; areas.theirs.value = theirs; },
+        result: () => areas.result.value, address: () => undefined, count: side => lines(areas[side].value).length, selection: () => '',
         track(range) { const key = String(++count); tracked.set(key, [...range]); return key; },
-        lines: key => tracked.get(key),
-        replace(key, text) {
-          const [from, to] = tracked.get(key), list = lines(areas.result.value), put = lines(text), moved = put.length - (to - from);
-          list.splice(from, to - from, ...put); areas.result.value = list.join('');
-          for (const [other, range] of tracked) if (other !== key && range[0] >= to) tracked.set(other, [range[0] + moved, range[1] + moved]);
-          tracked.set(key, [from, from + put.length]); for (const listener of changes) listener();
+        lines: key => tracked.get(key), move(key, range) { tracked.set(key, [...range]); }, text: key => lines(areas.result.value).slice(...tracked.get(key)).join(''),
+        apply(list, undone, redone) {
+          const before = areas.result.value, all = lines(before), places = list.map(({ id, text }) => ({ lines: tracked.get(id), text })).sort((a, b) => b.lines[0] - a.lines[0]);
+          for (const { lines: [from, to], text } of places) all.splice(from, to - from, text);
+          areas.result.value = all.join(''); for (const listener of changes) listener();
+          window.undoMerge = () => { areas.result.value = before; undone(); }; window.redoMerge = redone;
         },
-        paint(marks) { window.mergeMarks = marks.map(mark => `${mark.side} ${mark.lines.join('-')} ${mark.kind}`); },
+        paint(marks) { window.mergeMarks = marks.map(mark => `${mark.side} ${mark.lines.join('-')} ${mark.kind}${mark.isSettled ? ' settled' : ''}${mark.words ? ` ${mark.words.map(spot => spot.join(':')).join(' ')}` : ''}`); },
+        fold(parts) { window.mergeFolds = parts; }, foldTop: () => 0,
         top: (side, line) => line * 19, topLine: () => 0, showLine() {}, caret: () => 0, moveCaret() {}, options() {},
-        onScroll() {}, onChange(listener) { changes.push(listener); }, onCaret() {}, layout() {}, focus() {}, dispose() { window.mergeDisposed = true; }
+        onScroll() {}, onChange(listener) { changes.push(listener); }, onCaret() {}, layout() {}, focus() {}, dispose() { window.mergeDisposed = (window.mergeDisposed ?? 0) + 1; }
       };
     };
     const run = window.host.run;
@@ -89,8 +91,8 @@ test('Conflicts lists the files of the merge, takes sides, resolves simple confl
           let done; const closed = new Promise(resolve => { done = resolve; });
           return { root, focus() {}, close() { root.remove(); done(); }, closed };
         },
-        view, dialogs: root => ({ root, closeDialog: undefined, menu: (point, label, entries) => { window.closeMenu?.(); window.closeMenu = gitw.showRecordedMenu(root, point, label, entries); } })
-      }, request);
+        view, settings: () => ({ context: 3, applyChanges: false, resolveImports: false }), dialogs: root => ({ root, closeDialog: undefined, menu: (point, label, entries) => { window.closeMenu?.(); window.closeMenu = gitw.showRecordedMenu(root, point, label, entries); } })
+      }, request).then(outcome => { window.lastOutcome = outcome; return outcome; });
     };
   });
   // The Commit tool window in place of the Git window: Merge Conflicts stands first below Changes, and the message Git keeps for
@@ -119,7 +121,7 @@ test('Conflicts lists the files of the merge, takes sides, resolves simple confl
   assert.deepEqual(await texts(`${dialog} .rb-gitd-conflicts-group`), ['Unresolved3 files']);
   const rows = () => page.$$eval(`${dialog} .rb-gitd-conflicts-row`, list => list.map(row => [row.querySelector('.rb-gitw-text').textContent, row.querySelector('.rb-gitw-detail')?.textContent ?? '',
     ...[...row.querySelectorAll('.rb-gitd-conflicts-status')].map(node => node.textContent)]));
-  assert.deepEqual(await rows(), [['Dates.java', 'src', 'Modified', 'Modified'], ['Gone.java', 'src', 'Deleted', 'Modified'], ['words.txt', '', 'Modified', 'Modified']]);
+  assert.deepEqual(await rows(), [['Dates.java', 'src', 'Modified', 'Modified'], ['Gone.java', 'src', 'Deleted', 'Modified'], ['words.txt', name, 'Modified', 'Modified']]);
   assert.deepEqual(await texts(`${dialog} .rb-dialog-actions .rb-dialog-button`), ['Close', 'Accept and Finish', 'Resolve Manually']);
   assert.equal(await page.$eval(`${dialog} .rb-dialog-actions .rb-dialog-button:nth-child(2)`, node => node.disabled), true);
   // View Options groups the files by directory.
@@ -127,47 +129,93 @@ test('Conflicts lists the files of the merge, takes sides, resolves simple confl
   assert.deepEqual(await texts('.rb-tool-window-context-menu [role^=menuitem]'), ['Group by directory']);
   await page.locator('.rb-tool-window-context-menu [role^=menuitem]', { hasText: 'Group by directory' }).click();
   assert.deepEqual(await texts(`${dialog} .rb-gitd-conflicts-folder`), ['src']);
-  // Resolve All Simple Conflicts resolves words.txt, whose sides changed different words; Accept of Theirs brings Gone.java back.
+  // Resolve All Simple Conflicts resolves words.txt, whose sides changed different words. In Dates.java it settles what meets nothing, which
+  // the window keeps for itself, and Gone.java needs a choice. Git still has all three in conflict.
+  const groups = () => texts(`${dialog} .rb-gitd-conflicts-group`), badges = () => page.$$eval(`${dialog} .rb-gitd-conflicts-row`, list => Object.fromEntries(list.map(row => [row.dataset.path, row.querySelector('.rb-gitd-conflicts-badge')?.textContent ?? ''])));
+  const buttons = () => page.$$eval(`${dialog} .rb-dialog-actions .rb-dialog-button`, list => list.filter(node => node.getClientRects().length).map(node => `${node.disabled ? '-' : ''}${node.textContent}${node.classList.contains('rb-dialog-primary') ? '*' : ''}`));
+  const dates = await repo.read('src/Dates.java');
+  assert.deepEqual(await badges(), { 'src/Dates.java': '', 'src/Gone.java': '', 'words.txt': '' });
   await page.click(`${dialog} .rb-gitd-conflicts-simple`);
-  await until(dialog => document.querySelectorAll(`${dialog} .rb-gitd-conflicts-row`).length === 2, dialog);
-  assert.equal(await repo.read('words.txt'), 'ONE two THREE\n');
+  await until(dialog => /left to you/.test(document.querySelector(`${dialog} .rb-gitd-conflicts-bar`).textContent) && !document.querySelector(`${dialog} .rb-gitd-conflicts-row[data-path="words.txt"] .rb-gitd-conflicts-accept`), dialog);
+  assert.deepEqual(await texts(`${dialog} .rb-gitd-conflicts-bar [role="status"]`), ['3 conflicts resolved. 2 conflicts in 2 files are left to you.']);
+  assert.equal(await page.$eval(`${dialog} .rb-gitd-conflicts-simple`, node => node.disabled), true);
+  assert.deepEqual([await groups(), await badges()], [['Unresolved2 files', 'Resolved1 file'], { 'src/Dates.java': '2/3', 'src/Gone.java': '', 'words.txt': '1/1' }]);
+  assert.deepEqual([await repo.read('words.txt'), await repo.read('src/Dates.java')], ['ONE two THREE\n', dates]);
+  assert.equal(repo.git('ls-files', '-u').split('\n').filter(Boolean).length, 8);
+  // Close asks as long as a file is resolved only in part.
+  await page.locator(`${dialog} .rb-dialog-button`, { hasText: 'Close' }).click();
+  const discard = '.rb-gitd[aria-label="Discard Changes?"]'; await page.waitForSelector(discard);
+  assert.deepEqual((await texts(`${discard} .rb-dialog-button`)).sort(), ['Continue Merge', 'Discard Changes']);
+  await page.locator(`${discard} .rb-dialog-button`, { hasText: 'Continue Merge' }).click(); await until(discard => !document.querySelector(discard), discard);
+  assert.ok(await page.$(dialog));
+  // Accept of Theirs brings Gone.java back. A deleted file has no merge window.
+  await page.locator(`${dialog} .rb-gitd-conflicts-row[data-path="src/Gone.java"]`).click();
+  assert.deepEqual(await buttons(), ['Close', '-Accept and Finish', '-Resolve Manually*']);
   await page.locator(`${dialog} .rb-gitd-conflicts-row[data-path="src/Gone.java"] .rb-gitd-conflicts-accept`).nth(1).click();
-  await until(dialog => document.querySelectorAll(`${dialog} .rb-gitd-conflicts-row`).length === 1, dialog);
+  await until(dialog => /Resolved2 files/.test(document.querySelector(`${dialog} .rb-gitd-conflicts-rows`).textContent), dialog);
   assert.equal(await repo.read('src/Gone.java'), 'class Gone { int kept; }\n');
-  // Resolve Manually opens the merge window of Dates.java; the result starts from the common text.
+  // A resolved file opens with Review Changes; Escape leaves it as it is.
+  await page.locator(`${dialog} .rb-gitd-conflicts-row[data-path="words.txt"]`).click();
+  assert.deepEqual(await buttons(), ['Close', '-Accept and Finish', 'Review Changes*']);
+  await page.click(`${dialog} .rb-dialog-primary`); await page.waitForSelector('.merge-window .rb-gitm');
+  assert.equal(await page.$eval('.merge-window .merge-result', node => node.value), 'ONE two THREE\n');
+  assert.deepEqual([await texts('.merge-window .rb-gitm-count'), await page.evaluate('window.mergeMarks')], [['All conflicts resolved'], ['ours 0-1 conflict settled', 'theirs 0-1 conflict settled', 'result 0-1 conflict settled']]);
+  await page.locator('.merge-window .rb-gitm-footer .rb-dialog-primary').focus(); await page.keyboard.press('Escape');
+  await until(() => !document.querySelector('.merge-window')); await until(dialog => !document.querySelector(`${dialog} .rb-dialog-primary`).disabled, dialog);
+  assert.deepEqual(await groups(), ['Unresolved1 file', 'Resolved2 files']);
+  // Resolve Manually opens the merge window of Dates.java, which goes on from what is settled already.
+  await page.locator(`${dialog} .rb-gitd-conflicts-row[data-path="src/Dates.java"]`).click();
   await page.click(`${dialog} .rb-dialog-primary`);
   await page.waitForSelector('.merge-window .rb-gitm');
   assert.equal(await page.evaluate('window.mergeTitle'), `Merge Revisions for ${path.join(repo.root, 'src', 'Dates.java')}`);
-  const merge = '.merge-window';
+  const merge = '.merge-window', result = () => page.$eval(`${merge} .merge-result`, node => node.value), count = () => texts(`${merge} .rb-gitm-count`);
   assert.deepEqual(await texts(`${merge} .rb-gitm-title`), ['Changes from mainShow Details', 'Resultsrc\\Dates.java', 'Changes from longShow Details']);
   assert.deepEqual(await texts(`${merge} .rb-gitm-footer .rb-dialog-button`), ['Accept Left', 'Accept Right', 'Apply Changes', 'Save and Close']);
-  assert.equal(await page.$eval(`${merge} .merge-result`, node => node.value), 'class Dates {\n  int first = 1;\n  int second = 2;\n  int fifth = 5;\n  int sixth = 6;\n}\n');
-  assert.deepEqual(await texts(`${merge} .rb-gitm-count`), ['2 changes, 1 conflict']);
-  const tools = () => page.$$eval(`${merge} .rb-gitm-bar .rb-gitm-tool`, list => list.map(node => `${node.disabled ? '-' : ''}${node.getAttribute('aria-label')}`));
-  assert.deepEqual(await tools(), ['-Previous Difference (Shift+F7)', 'Next Difference (F7)', '-Compare Contents', '-Collapse Unchanged Fragments', 'Apply Non-Conflicting Changes from the Left Side',
+  const half = 'class Dates {\n  int first = 11;\n  int second = 2;\n  int fifth = 5;\n  int sixth = 6;\n  int tenth = 10;\n}\n', start = 'class Dates {\n  int first = 1;\n  int second = 2;\n  int fifth = 5;\n  int sixth = 6;\n}\n';
+  assert.deepEqual([await result(), await count()], [half, ['No changes, 1 conflict']]);
+  // Revert starts the file over, after a question.
+  const tools = () => page.$$eval(`${merge} .rb-gitm-bar .rb-gitm-tool`, list => list.map(node => `${node.disabled ? '-' : ''}${node.getAttribute('aria-label')}`)), press = label => page.click(`${merge} .rb-gitm-tool[aria-label="${label}"]`);
+  const answer = async (title, button) => { const box = `${merge} .rb-gitd[aria-label="${title}"]`; await page.waitForSelector(box); await page.locator(`${box} .rb-dialog-button`, { hasText: button }).click(); await until(box => !document.querySelector(box), box); };
+  await press('Revert Conflict Resolution'); await answer('Confirm Revert', 'Cancel'); assert.equal(await result(), half);
+  await press('Revert Conflict Resolution'); await answer('Confirm Revert', 'Revert');
+  assert.deepEqual([await result(), await count()], [start, ['2 changes, 1 conflict']]);
+  assert.deepEqual(await tools(), ['-Previous Difference (Shift+F7)', 'Next Difference (F7)', 'Compare Contents', 'Collapse Unchanged Fragments', 'Apply Non-Conflicting Changes from the Left Side',
     'Apply All Non-Conflicting Changes', 'Apply Non-Conflicting Changes from the Right Side', '-Resolve Simple Conflicts', '-Revert Conflict Resolution', 'Settings']);
-  assert.deepEqual(await page.evaluate('window.mergeMarks'), ['ours 1-2 modified', 'result 1-2 modified', 'ours 3-4 conflict', 'theirs 3-4 conflict', 'result 3-4 conflict', 'theirs 5-6 inserted', 'result 5-5 inserted']);
-  // All takes the changes of both sides that meet nothing; then the conflict takes the left side and gets the right one after it.
-  await page.click(`${merge} .rb-gitm-tool[aria-label="Apply All Non-Conflicting Changes"]`);
-  assert.equal(await page.$eval(`${merge} .merge-result`, node => node.value), 'class Dates {\n  int first = 11;\n  int second = 2;\n  int fifth = 5;\n  int sixth = 6;\n  int tenth = 10;\n}\n');
-  assert.deepEqual(await texts(`${merge} .rb-gitm-count`), ['No changes, 1 conflict']);
+  assert.deepEqual(await page.evaluate('window.mergeMarks'), ['ours 1-2 modified 1:14:16', 'result 1-2 modified 1:14:15', 'ours 3-4 conflict 3:14:16', 'theirs 3-4 conflict 3:14:16', 'result 3-4 conflict 3:14:15', 'theirs 5-6 inserted', 'result 5-5 inserted']);
+  // Left takes only what the left side changed; then All the rest that meets nothing.
+  await press('Apply Non-Conflicting Changes from the Left Side'); assert.deepEqual(await count(), ['1 change, 1 conflict']);
+  await press('Apply All Non-Conflicting Changes'); assert.deepEqual([await result(), await count()], [half, ['No changes, 1 conflict']]);
+  // Undo takes the step back with its state, Redo does it again.
+  await page.evaluate('window.undoMerge()'); assert.deepEqual(await count(), ['1 change, 1 conflict']); await page.evaluate('window.redoMerge()'); assert.deepEqual(await count(), ['No changes, 1 conflict']);
+  await page.$eval(`${merge} .merge-result`, (node, value) => { node.value = value; }, half);
+  // The conflict takes the left side and gets the right one after it.
   assert.deepEqual([await page.locator(`${merge} .rb-gitm-actions-left button`).count(), await page.locator(`${merge} .rb-gitm-actions-right button`).count()], [2, 2]);
   assert.equal(await page.getAttribute(`${merge} .rb-gitm-actions-left .rb-gitm-skip`, 'title'), 'Ignore\nCtrl+click to resolve conflict');
   await page.click(`${merge} .rb-gitm-actions-left .rb-gitm-take`);
   assert.equal(await page.getAttribute(`${merge} .rb-gitm-actions-right .rb-gitm-take`, 'title'), 'Append');
+  // Apply Changes with something left asks first; Escape keeps all for the Conflicts window.
+  await page.click(`${merge} .rb-gitm-footer .rb-dialog-primary`); await answer('Unprocessed Changes', 'Back to Resolving');
+  await page.locator(`${merge} .rb-gitm-footer .rb-dialog-primary`).focus(); await page.keyboard.press('Escape'); await until(() => !document.querySelector('.merge-window'));
+  await until(dialog => !document.querySelector(`${dialog} .rb-dialog-primary`).disabled, dialog);
+  assert.deepEqual([await badges(), await repo.read('src/Dates.java')], [{ 'src/Dates.java': '2/3', 'src/Gone.java': '', 'words.txt': '1/1' }, dates]);
+  await page.click(`${dialog} .rb-dialog-primary`); await page.waitForSelector('.merge-window .rb-gitm');
   await page.click(`${merge} .rb-gitm-actions-right .rb-gitm-take`);
-  assert.equal(await page.$eval(`${merge} .merge-result`, node => node.value), 'class Dates {\n  int first = 11;\n  int second = 2;\n  int fifth = 55;\n  int fifth = 50;\n  int sixth = 6;\n  int tenth = 10;\n}\n');
-  assert.deepEqual(await texts(`${merge} .rb-gitm-count`), ['No changes, no conflicts']);
+  const both = 'class Dates {\n  int first = 11;\n  int second = 2;\n  int fifth = 55;\n  int fifth = 50;\n  int sixth = 6;\n  int tenth = 10;\n}\n';
+  assert.deepEqual([await result(), await count()], [both, ['All conflicts resolved']]);
   // The Settings menu.
-  await page.click(`${merge} .rb-gitm-tool[aria-label="Settings"]`);
+  await press('Settings');
   assert.deepEqual(await texts('.merge-window .rb-tool-window-context-menu [role^=menuitem]'), ['Synchronize Scrolling', 'None', 'Trim whitespaces', 'Ignore whitespaces', 'Lines', 'Words', 'Appearance', 'Help']);
   await page.keyboard.press('Escape');
-  // Apply Changes saves the result and marks the file resolved; with no conflict left, Conflicts closes.
+  // Apply Changes writes the result. With every file resolved Accept and Finish is what is left to press, and only then Git hears of them.
   await page.click(`${merge} .rb-gitm-footer .rb-dialog-primary`);
-  await until(() => !document.querySelector('.merge-window') && !document.querySelector('.rb-gitd[aria-label="Conflicts"]'));
-  assert.equal(await repo.read('src/Dates.java'), 'class Dates {\n  int first = 11;\n  int second = 2;\n  int fifth = 55;\n  int fifth = 50;\n  int sixth = 6;\n  int tenth = 10;\n}\n');
+  await until(dialog => !document.querySelector('.merge-window') && document.querySelector(`${dialog} .rb-dialog-primary:not(:disabled)`)?.textContent === 'Accept and Finish', dialog);
+  assert.equal(await repo.read('src/Dates.java'), both);
+  assert.deepEqual([await groups(), await buttons()], [['Resolved3 files'], ['Close', 'Accept and Finish*']]);
+  assert.deepEqual(await texts(`${dialog} .rb-gitd-conflicts-line`), ['Every file is resolved']);
+  assert.equal(repo.git('ls-files', '-u').split('\n').filter(Boolean).length, 8);
+  await page.click(`${dialog} .rb-dialog-primary`); await until(dialog => !document.querySelector(dialog), dialog);
   assert.equal(repo.git('ls-files', '-u'), '');
-  assert.equal(await page.evaluate('window.mergeDisposed'), true);
+  assert.equal(await page.evaluate('window.mergeDisposed'), 3);
   // With nothing unmerged the Commit tool window commits the whole merge, with both parents.
   await until(() => ![...document.querySelectorAll('.rb-gitc-page .rb-gitw-row .rb-gitw-text')].some(node => node.textContent === 'Merge Conflicts'));
   if (!await page.$eval('.rb-gitc-page .rb-gitw-row[data-key="changes"] .rb-gitw-check', node => node.checked)) await page.click('.rb-gitc-page .rb-gitw-row[data-key="changes"] .rb-gitw-check');

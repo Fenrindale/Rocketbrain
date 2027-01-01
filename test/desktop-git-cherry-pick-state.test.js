@@ -108,7 +108,7 @@ test('a stopped cherry-pick keeps its message, refuses a commit with unmerged fi
   assert.match(kept.message, /^Long one\n\n# Conflicts:\n#\tsrc\/Dates\.java$/);
   await assert.rejects(actions.commitFiles(repo.root, { paths: ['src/Dates.java'], message: 'Long one' }), /Committing is not possible because you have unmerged files\./);
   // Yours keeps the line of main.
-  await actions.acceptConflict(repo.root, { paths: ['src/Dates.java'], side: 'ours' });
+  await actions.acceptConflict(repo.root, { paths: ['src/Dates.java'], side: 'ours' }); await actions.finishConflicts(repo.root, { paths: ['src/Dates.java'] });
   assert.equal((await repo.read('src/Dates.java')).replace(/\r\n/g, '\n'), 'class Dates {\n  int fifth = 55;\n}\n');
   // One checked file of several: Git commits the cherry-pick as a whole.
   await fs.writeFile(path.join(repo.root, 'notes.txt'), 'two\n');

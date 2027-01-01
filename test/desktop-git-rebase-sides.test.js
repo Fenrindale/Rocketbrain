@@ -44,7 +44,7 @@ test('the extension gives the sides of a stopped rebase the other way round from
   assert.deepEqual(state.files, [{ path: 'src/Dates.java', base: true, ours: 'Modified', theirs: 'Modified' }]);
   const versions = await actions.mergeVersions(repo.root, { path: 'src/Dates.java' });
   assert.deepEqual([versions.ours.includes('fifth = 9'), versions.theirs.includes('fifth = 7')], [true, true]);
-  await actions.acceptConflict(repo.root, { paths: ['src/Dates.java'], side: 'ours' });
+  await actions.acceptConflict(repo.root, { paths: ['src/Dates.java'], side: 'ours' }); await actions.finishConflicts(repo.root, { paths: ['src/Dates.java'] });
   assert.equal((await repo.read('src/Dates.java')).replace(/\r\n/g, '\n'), 'class Dates {\n  int fifth = 9;\n}\n');
   assert.equal(repo.git('ls-files', '-u'), '');
   // A rebase onto a commit no branch points at names the commit.
@@ -70,6 +70,7 @@ test('the Conflicts dialog of a stopped rebase names the sides as IntelliJ IDEA 
   assert.deepEqual(await texts(`${dialog} .rb-gitd-conflicts-subject`), ['Main one']);
   assert.deepEqual(await texts(`${dialog} .rb-gitd-conflicts-head > div`), ['', 'Yours (main)', 'Theirs (long)']);
   await page.click(`${dialog} .rb-gitd-conflicts-row .rb-gitd-conflicts-side:nth-of-type(2) .rb-gitd-conflicts-accept`);
-  await closed;
+  await page.locator(`${dialog} .rb-dialog-button:not(:disabled)`, { hasText: 'Accept and Finish' }).click();
+  await closed; assert.equal(repo.git('ls-files', '-u'), '');
   assert.equal((await repo.read('src/Dates.java')).replace(/\r\n/g, '\n'), 'class Dates {\n  int fifth = 9;\n}\n');
 });

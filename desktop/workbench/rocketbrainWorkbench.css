@@ -9442,7 +9442,9 @@
 .monaco-workbench.rb-workbench .rb-gitd-conflicts-rows { flex: 1 1 0; min-height: 0; overflow: hidden auto; user-select: none; }
 .monaco-workbench.rb-workbench .rb-gitd-conflicts-group,
 .monaco-workbench.rb-workbench .rb-gitd-conflicts-folder { display: flex; align-items: center; gap: 5px; height: 26px; white-space: nowrap; }
-.monaco-workbench.rb-workbench .rb-gitd-conflicts-mark { color: var(--vscode-errorForeground); }
+.monaco-workbench.rb-workbench .rb-gitd-conflicts-mark { color: var(--vscode-errorForeground); } .monaco-workbench.rb-workbench .rb-gitd-conflicts-done { color: var(--vscode-testing-iconPassed, #5fad65); }
+.monaco-workbench.rb-workbench .rb-gitd-conflicts-badge { flex: none; min-width: 20px; padding: 0 7px; border-radius: 9px; background: var(--vscode-toolbar-hoverBackground); color: var(--vscode-descriptionForeground); line-height: 17px; text-align: center; } .monaco-workbench.rb-workbench .rb-gitd-conflicts-badge.rb-gitd-conflicts-some { background: rgba(53, 116, 240, .45); color: inherit; }
+.monaco-workbench.rb-workbench .rb-gitd-conflicts-row:not(:hover, [aria-selected="true"], :focus-within) .rb-gitd-conflicts-accept { visibility: hidden; }
 .monaco-workbench.rb-workbench .rb-gitd-conflicts-row { height: 28px; }
 .monaco-workbench.rb-workbench .rb-gitd-conflicts-row[aria-selected="true"] { background: var(--vscode-list-inactiveSelectionBackground); color: var(--vscode-list-inactiveSelectionForeground, inherit); }
 .monaco-workbench.rb-workbench .rb-gitd-conflicts-name { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; }
@@ -9458,12 +9460,12 @@
 .monaco-workbench.rb-workbench .rb-gitm-label,
 .monaco-workbench.rb-workbench .rb-gitm-count { padding: 0 6px; color: var(--vscode-descriptionForeground); white-space: nowrap; }
 .monaco-workbench.rb-workbench .rb-gitm-head,
-.monaco-workbench.rb-workbench .rb-gitm-panes { display: grid; grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr) 36px minmax(0, 1fr); }
+.monaco-workbench.rb-workbench .rb-gitm-panes { display: grid; grid-template-columns: minmax(0, 1fr) 54px minmax(0, 1fr) 36px minmax(0, 1fr); }
 .monaco-workbench.rb-workbench .rb-gitm-head { flex: none; align-items: center; height: 28px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
 .monaco-workbench.rb-workbench .rb-gitm-title { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 8px; overflow: hidden; white-space: nowrap; }
 .monaco-workbench.rb-workbench .rb-gitm-title > b { overflow: hidden; text-overflow: ellipsis; }
 .monaco-workbench.rb-workbench .rb-gitm-title-result { gap: 8px; }
-.monaco-workbench.rb-workbench .rb-gitm-details { margin-left: 10px; color: var(--vscode-textLink-foreground); opacity: .55; }
+.monaco-workbench.rb-workbench .rb-gitm button.rb-gitm-details { flex: none; margin-left: auto; padding: 0; border: 0; background: transparent; color: var(--vscode-textLink-foreground); cursor: pointer; } .monaco-workbench.rb-workbench .rb-gitm button.rb-gitm-details:disabled { opacity: .55; cursor: default; }
 .monaco-workbench.rb-workbench .rb-gitm-panes { flex: 1 1 0; min-height: 0; }
 .monaco-workbench.rb-workbench .rb-gitm-editor { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 .monaco-workbench.rb-workbench .rb-gitm-gap { position: relative; min-height: 0; overflow: hidden; border-left: 1px solid var(--vscode-panel-border, var(--rb-border)); border-right: 1px solid var(--vscode-panel-border, var(--rb-border)); }
@@ -9472,9 +9474,16 @@
 .monaco-workbench.rb-workbench .rb-gitm-actions-left { left: 1px; }
 .monaco-workbench.rb-workbench .rb-gitm-actions-right { right: 1px; }
 .monaco-workbench.rb-workbench .rb-gitm button.rb-gitm-take,
+.monaco-workbench.rb-workbench .rb-gitm button.rb-gitm-wand,
 .monaco-workbench.rb-workbench .rb-gitm button.rb-gitm-skip { width: 16px; height: 18px; padding: 0; border: 0; background: transparent; font-size: 14px; cursor: pointer; }
 .monaco-workbench.rb-workbench .rb-gitm-take { color: var(--vscode-textLink-foreground); }
-.monaco-workbench.rb-workbench .rb-gitm-skip { color: var(--vscode-errorForeground); }
+.monaco-workbench.rb-workbench .rb-gitm-skip { color: var(--vscode-errorForeground); } .monaco-workbench.rb-workbench .rb-gitm button.rb-gitm-wand { position: absolute; right: 1px; }
+.monaco-workbench.rb-workbench .rb-gitm-tool[aria-pressed="true"] { background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground)); }
+.monaco-workbench.rb-workbench .rb-gitm-all-done { display: inline-flex; align-items: center; gap: 4px; color: var(--vscode-testing-iconPassed, #5fad65); }
+.monaco-workbench.rb-workbench .rb-gitm-dots { fill: none; stroke-width: 1; stroke-dasharray: 1 2; } .monaco-workbench.rb-workbench .rb-gitm-dots.rb-gitm-conflict { stroke: rgba(232, 92, 92, .9); } .monaco-workbench.rb-workbench .rb-gitm-dots.rb-gitm-modified { stroke: rgba(86, 142, 232, .9); } .monaco-workbench.rb-workbench .rb-gitm-dots.rb-gitm-inserted { stroke: rgba(92, 180, 92, .9); } .monaco-workbench.rb-workbench .rb-gitm-dots.rb-gitm-deleted { stroke: rgba(150, 150, 150, .9); }
+.monaco-workbench.rb-workbench .rb-gitm-wave { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1; opacity: .7; }
+.monaco-workbench.rb-workbench .rb-gitm-fold { z-index: 1; cursor: pointer; background: center / 24px 6px repeat-x url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='6'%3E%3Cpath d='M0 3Q3 -1 6 3T12 3T18 3T24 3' fill='none' stroke='%238c8c8c'/%3E%3C/svg%3E"); opacity: .8; }
+.monaco-workbench.rb-workbench .rb-gitm-compare { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; } .monaco-workbench.rb-workbench .rb-gitm-commits > :is(.rb-gitd-rebase-left, .rb-gitd-rebase-right) { flex: 1 1 0; } .monaco-workbench.rb-workbench .rb-gitm-only { margin-right: auto; }
 .monaco-workbench.rb-workbench .rb-gitm-band.rb-gitm-conflict { fill: rgba(232, 92, 92, .26); }
 .monaco-workbench.rb-workbench .rb-gitm-band.rb-gitm-modified { fill: rgba(86, 142, 232, .24); }
 .monaco-workbench.rb-workbench .rb-gitm-band.rb-gitm-inserted { fill: rgba(92, 180, 92, .24); }
@@ -9483,7 +9492,15 @@
 .monaco-workbench.rb-workbench .rb-gitm-line.rb-gitm-modified { background: rgba(86, 142, 232, .18); }
 .monaco-workbench.rb-workbench .rb-gitm-line.rb-gitm-inserted { background: rgba(92, 180, 92, .18); }
 .monaco-workbench.rb-workbench .rb-gitm-line.rb-gitm-deleted { background: rgba(150, 150, 150, .22); }
-.monaco-workbench.rb-workbench .rb-gitm-line.rb-gitm-empty { background: transparent; }
+.monaco-workbench.rb-workbench .rb-gitm-line.rb-gitm-light.rb-gitm-conflict { background: rgba(232, 92, 92, .1); } .monaco-workbench.rb-workbench .rb-gitm-line.rb-gitm-light.rb-gitm-modified { background: rgba(86, 142, 232, .09); } .monaco-workbench.rb-workbench .rb-gitm-line.rb-gitm-light.rb-gitm-inserted { background: rgba(92, 180, 92, .09); }
+.monaco-workbench.rb-workbench .rb-gitm-word.rb-gitm-conflict { background: rgba(232, 92, 92, .3); } .monaco-workbench.rb-workbench .rb-gitm-word.rb-gitm-modified { background: rgba(86, 142, 232, .34); } .monaco-workbench.rb-workbench .rb-gitm-word.rb-gitm-inserted { background: rgba(92, 180, 92, .3); } .monaco-workbench.rb-workbench .rb-gitm-word.rb-gitm-deleted { background: rgba(150, 150, 150, .34); }
+.monaco-workbench.rb-workbench .rb-gitm-line.rb-gitm-empty,
+.monaco-workbench.rb-workbench .rb-gitm-line.rb-gitm-settled { background: transparent; }
+.monaco-workbench.rb-workbench .rb-gitm-line.rb-gitm-settled.rb-gitm-conflict { border: 0 dotted rgba(232, 92, 92, .9); box-sizing: border-box; box-shadow: none; }
+.monaco-workbench.rb-workbench .rb-gitm-line.rb-gitm-settled.rb-gitm-modified { border: 0 dotted rgba(86, 142, 232, .9); box-sizing: border-box; box-shadow: none; }
+.monaco-workbench.rb-workbench .rb-gitm-line.rb-gitm-settled.rb-gitm-inserted { border: 0 dotted rgba(92, 180, 92, .9); box-sizing: border-box; box-shadow: none; }
+.monaco-workbench.rb-workbench .rb-gitm-line.rb-gitm-settled.rb-gitm-deleted { border: 0 dotted rgba(150, 150, 150, .9); box-sizing: border-box; box-shadow: none; }
+.monaco-workbench.rb-workbench .rb-gitm-line.rb-gitm-settled:is(.rb-gitm-settled-top, .rb-gitm-empty-above) { border-top-width: 1px; } .monaco-workbench.rb-workbench .rb-gitm-line.rb-gitm-settled:is(.rb-gitm-settled-bottom, .rb-gitm-empty-below) { border-bottom-width: 1px; }
 .monaco-workbench.rb-workbench .rb-gitm-empty-above.rb-gitm-conflict { box-shadow: inset 0 1px 0 rgba(232, 92, 92, .9); }
 .monaco-workbench.rb-workbench .rb-gitm-empty-above.rb-gitm-deleted { box-shadow: inset 0 1px 0 rgba(150, 150, 150, .9); }
 .monaco-workbench.rb-workbench .rb-gitm-empty-below.rb-gitm-conflict { box-shadow: inset 0 -1px 0 rgba(232, 92, 92, .9); }

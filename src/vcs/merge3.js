@@ -2,7 +2,12 @@
 
 // A three-way merge of texts: the common text (base) and two changed texts (ours and theirs). The Conflicts dialog and the merge
 // window use it to find what each side changed, which changes meet, and which conflicts resolve word by word
-// (docs/desktop-03820-git-conflicts.md).
+// (docs/desktop-03820-git-conflicts.md, docs/desktop-05890-merge-window.md).
+
+// What counts as the same line under Ignore Differences of the merge window: all of it, all but the blanks around it, or all but
+// its blanks.
+const COMPARED = Object.freeze({ none: line => line, trim: line => line.trim(), all: line => line.replace(/\s+/g, '') });
+const MOST_WORDS = 6000;
 
 // The lines of a text with their line ends, so that joining them gives the text back.
 function linesOf(text) {
@@ -55,8 +60,9 @@ const same = (a, b) => a.length === b.length && a.every((item, index) => item ==
 
 // The merge as a list of chunks over the three sequences. A chunk is { kind, base: [from, to], ours: [from, to],
 // theirs: [from, to] } with kind 'same' (nobody changed it), 'ours' or 'theirs' (one side changed it), 'both' (both sides
-// made the same change) or 'conflict'.
-function chunks(base, ours, theirs) {
+// made the same change) or 'conflict'. compared gives what counts of an item.
+function chunks(baseItems, oursItems, theirsItems, compared = COMPARED.none) {
+  const [base, ours, theirs] = [baseItems, oursItems, theirsItems].map(list => list.map(compared));
   const inOurs = new Int32Array(base.length).fill(-1), inTheirs = new Int32Array(base.length).fill(-1);
   for (const [i, j] of common(base, ours)) inOurs[i] = j;
   for (const [i, k] of common(base, theirs)) inTheirs[i] = k;
@@ -100,24 +106,38 @@ function resolveWords(base, ours, theirs) {
 }
 
 // The merge of three texts by lines: the chunks with their texts, and how many conflicts are left.
-function merge3(baseText, oursText, theirsText) {
+function merge3(baseText, oursText, theirsText, ignore = 'none') {
   const base = linesOf(baseText), ours = linesOf(oursText), theirs = linesOf(theirsText);
-  const list = chunks(base, ours, theirs).map(chunk => ({ ...chunk, text: {
+  const list = chunks(base, ours, theirs, COMPARED[ignore] ?? COMPARED.none).map(chunk => ({ ...chunk, text: {
     base: base.slice(...chunk.base).join(''), ours: ours.slice(...chunk.ours).join(''), theirs: theirs.slice(...chunk.theirs).join('') } }));
+  // With blanks passed over, a last line without a line end is the same as one that has it, and lines can come after it.
+  const end = /\r\n/.test(baseText) ? '\r\n' : '\n', last = list.at(-1);
+  if (last && last.kind !== 'same' && last.base[0] === base.length && base.length && !base.at(-1).endsWith('\n')) for (const side of ['ours', 'theirs']) if (last.text[side]) last.text[side] = end + last.text[side];
   return { base, ours, theirs, chunks: list, conflicts: list.filter(chunk => chunk.kind === 'conflict').length };
 }
 
-// The result of taking every change that does not meet another, and of resolving the conflicts that resolve word by word.
-// `left` counts the conflicts that remain; their place holds the base text.
-function resolveSimple(baseText, oursText, theirsText) {
-  const merged = merge3(baseText, oursText, theirsText), parts = [];
-  let left = 0;
-  for (const chunk of merged.chunks) {
-    if (chunk.kind !== 'conflict') { parts.push(taken(chunk, merged.base, merged.ours, merged.theirs)); continue; }
-    const text = resolveWords(chunk.text.base, chunk.text.ours, chunk.text.theirs);
-    if (text === undefined) { left++; parts.push(chunk.text.base); } else parts.push(text);
+// The words of a chunk that differ, as [from, to] in its three texts: in a side what it brought, in the base what a side changed or
+// took away. Lines that came or went as a whole have none, nor has a chunk that is too long for it.
+function changedWords({ kind, text }, ignore = 'none') {
+  const words = { base: wordsOf(text.base), ours: wordsOf(text.ours), theirs: wordsOf(text.theirs) };
+  if (Object.values(words).some(list => list.length > MOST_WORDS)) return undefined;
+  const changed = { base: new Set(), ours: new Set(), theirs: new Set() };
+  for (const side of ['ours', 'theirs']) {
+    if (kind === (side === 'ours' ? 'theirs' : 'ours') || !text.base || !text[side]) continue;
+    const pairs = common(words.base, words[side]), kept = [new Set(pairs.map(([at]) => at)), new Set(pairs.map(([, at]) => at))];
+    for (const [name, has] of [['base', kept[0]], [side, kept[1]]]) words[name].forEach((word, at) => { if (!has.has(at) && (ignore === 'none' || word.trim())) changed[name].add(at); });
   }
-  return { text: parts.join(''), left };
+  const placed = name => {
+    const list = [];
+    let offset = 0;
+    words[name].forEach((word, at) => {
+      if (changed[name].has(at)) { if (list.at(-1)?.[1] === offset) list.at(-1)[1] = offset + word.length; else list.push([offset, offset + word.length]); }
+      offset += word.length;
+    });
+    return list;
+  };
+  const found = { base: placed('base'), ours: placed('ours'), theirs: placed('theirs') };
+  return Object.values(found).some(list => list.length) ? found : undefined;
 }
 
 // Two texts with no common one, as Git leaves a file that both sides added: their common lines stand for the base.
@@ -126,4 +146,4 @@ function commonBase(oursText, theirsText) {
   return common(ours, theirs).map(([i]) => ours[i]).join('');
 }
 
-module.exports = { linesOf, wordsOf, common, chunks, merge3, resolveSimple, resolveWords, commonBase };
+module.exports = { linesOf, wordsOf, common, chunks, merge3, changedWords, resolveWords, commonBase };
