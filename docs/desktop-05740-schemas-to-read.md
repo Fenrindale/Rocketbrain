@@ -59,3 +59,7 @@
 
 - 원본에서 H2, Oracle, SQL Server의 목록과 `Object filter`의 효과
 - Oracle, SQL Server, ClickHouse의 실제 서버. 실제 연결로 확인한 것은 PostgreSQL과 H2다.
+
+## 설치본 확인
+
+이 버전은 0.577.0과 함께 묶어 공개한다. [Windows x64 빌드 53053559590](https://github.com/Fenrindale/Rocketbrain/actions/runs/53053559590)의 격리 설치본과 일회용 PostgreSQL 18.7에서 **24건**을 확인했다. 이름 뒤의 숫자와 트리 메뉴에서 연 목록, 정규식으로 나중에 생긴 스키마를 찾기, Data Sources and Drivers의 Schemas 탭과 Apply를 검사했다.

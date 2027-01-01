@@ -55,3 +55,7 @@ DataGrip 2026.3의 Search Everywhere에서 `Database` 탭(`Ctrl+N`)은 모든 �
 - PostgreSQL 말고 드라이버로 읽는 엔진(H2, Oracle, SQL Server 등)은 표, 뷰, 스키마만 찾는다. 열은 SQLite, MySQL, MariaDB와 DDL 데이터 소스에서만 찾는다.
 - `User, Roles…`, `Synonyms`, `Servers`는 여전히 꺼져 있다.
 - 원본에서 보지 못한 것은 점과 빈칸을 함께 쓴 검색, 따옴표가 든 이름, `*`, All 탭에 나오는 객체의 종류다. All 탭은 Database 탭의 `Filter`를 따른다고 짐작했다.
+
+## 설치본 확인
+
+이 버전은 0.577.0과 함께 묶어 공개한다. [Windows x64 빌드 53053559590](https://github.com/Fenrindale/Rocketbrain/actions/runs/53053559590)의 격리 설치본에서 일회용 PostgreSQL 18.7 24건, MySQL 8.4.13 20건, 모두 **44건**을 확인했다. 단어의 첫 글자로 찾기, 스키마를 앞에 쓴 검색, 데이터 소스와 종류의 선택, 정의와 데이터를 여는 것을 검사했다.

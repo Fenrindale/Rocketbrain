@@ -55,3 +55,7 @@ MySQL, MariaDB, SQLite도 한쪽에 올 수 있다. 어느 엔진에서나 뜻�
 - 자기 표를 가리키는 외래 키는 행을 다 넣은 뒤에 만든다. DuckDB와 MySQL, MariaDB는 그렇게 하지 못해서, 가리키는 행이 뒤에 나오면 복사가 멈춘다. 그때는 `Data Only`를 쓴다.
 - Firebird는 초의 소수를 네 자리까지만 가진다. 그 아래는 잘린다.
 - PostgreSQL의 `numeric`처럼 자릿수가 없는 형식은 MySQL과 MariaDB에서 `decimal(65, 30)`이 된다.
+
+## 설치본 확인
+
+이 버전은 0.577.0과 함께 묶어 공개한다. [Windows x64 빌드 53053559590](https://github.com/Fenrindale/Rocketbrain/actions/runs/53053559590)의 격리 설치본에서 PostgreSQL 18.7과 Firebird 5.0.4 31건, H2 2.6.260과 DuckDB 2.0.1 30건, 모두 **61건**을 확인했다. `Data Only`를 끈 복사의 문장과 `Not copied:`, 서버에 남은 제약과 행, 이름이 겹치는 두 번째 복사, CSV 파일 가져오기를 검사했다.
