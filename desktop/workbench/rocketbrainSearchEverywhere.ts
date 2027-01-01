@@ -8,6 +8,8 @@ import { datagripMainMenuSpec, intellijMainMenuSpec, mainMenuAction, mainMenuSpe
 import { previewServices } from './rocketbrainPreviewServices.js';
 import type { SettingField, SettingsPage } from './rocketbrainSettingsCatalog.js';
 import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
+import { searchCalculation, searchEverywhereChoices, searchGitKinds, searchGitParts, searchWithSlips } from './rocketbrainSearchSources.js';
+import type { SearchGitFound, SearchGitKind } from './rocketbrainSearchSources.js';
 
 // BEGIN ROCKETBRAIN SEARCH EVERYWHERE
 // Search Everywhere of IntelliJ IDEA and DataGrip 2026.3 (docs/desktop-04590-search-everywhere.md, orig-idea/pages-0459 and
@@ -22,6 +24,8 @@ export type SeTab = 'all' | 'classes' | 'files' | 'symbols' | 'actions' | 'text'
 export interface SeFound {
 	id: string; type: string; label: string; description: string; preview: string; external: boolean;
 	folder?: string; module?: string; container?: string; line?: number; kind?: string; source?: string;
+	/** A file that was opened before. */
+	recent?: boolean;
 	/** The letters of the name that were found, where they are not the text of the field: [from, to] each. */
 	marks?: readonly (readonly [number, number])[];
 	/** Where the row stands in its file: the preview shows it, marked when mark is true. */
@@ -60,6 +64,8 @@ export interface SeHost {
 	/** A command that no menu has can run now. */
 	enabled(command: string): boolean;
 	menu: SeMenu;
+	/** Puts a text on the clipboard. */
+	copy?(text: string): Promise<void>;
 	pages(): readonly SettingsPage[];
 	setting: { has(key: string): boolean; get(key: string): unknown; set(key: string, value: unknown): Promise<void> };
 	/** The actions that Settings > Keymap gave abbreviations. */
@@ -73,7 +79,12 @@ export type SeRow =
 	| { kind: 'option'; label: string; field?: SettingField }
 	| { kind: 'page'; label: string; where: string; page: string }
 	| { kind: 'command'; name: string; detail?: string; usable: boolean }
-	| { kind: 'configuration'; label: string; id: string; session: string };
+	| { kind: 'configuration'; label: string; id: string; session: string }
+	| { kind: 'calculation'; value: string }
+	| { kind: 'git'; item: SearchGitFound };
+/** What a row is, to find it again when more rows have come. */
+const searchRowKey = (row: SeRow | undefined): string => !row ? '' : row.kind === 'found' ? `found ${row.item.type} ${row.item.label} ${row.item.description}` : row.kind === 'git' ? `git ${row.item.repository} ${row.item.kind} ${row.item.name} ${row.item.commit}`
+	: row.kind === 'action' ? `action ${row.group} ${row.label}` : row.kind === 'configuration' ? `configuration ${row.id}` : row.kind === 'page' ? `page ${row.page}` : row.kind === 'command' ? `command ${row.name}` : row.kind === 'option' ? `option ${row.label}` : 'calculation';
 
 const searchOptionRows: readonly string[] = ["File Colors enabled", "Use File Colors in Editor Tabs", "Use File Colors in Project View", "Window: Show tool window bars", "Window: Show tool window numbers", "Different tool window background", "Window: Enable mnemonics in menu", "Window: Enable mnemonics in controls", "UI: Smooth scrolling", "Window: Widescreen tool window layout", "Window: Side-by-side layout on the left", "Window: Side-by-side layout on the right", "UI: Use smaller indents", "UI: Show indent guides", "UI: Drag-and-drop with Alt pressed only", "Always show full path in window header", "UI: Use project colors in main toolbar", "Window: Display icons in menu items", "View: Show Main Toolbar", "View: Show Status Bar", "View: Show Navigation Bar", "View: Show Members in Navigation Bar", "Window: Show code lens on scrollbar hover", "UI: Display balloon notifications", "Appearance: Caret blinking", "Appearance: Use block caret", "Appearance: Show right margin", "Appearance: Show method separators", "Appearance: Show whitespaces", "Appearance: Show leading whitespaces", "Appearance: Show inner whitespaces", "Appearance: Show trailing whitespaces", "Appearance: Show vertical indent guides", "Closing Policy: Close unchanged", "Appearance: Show line numbers", "Appearance: Show gutter icons", "Show directory for non-unique file names", "Mark modified", "Show full path on mouse hover", "Show file extension", "Hide tabs if there is no space", "Sort tabs alphabetically", "Open new tabs at the end", "Enable preview tab", "Use small font for labels", "Tab placement | Top", "Tab placement | Left", "Tab placement | Bottom", "Tab placement | Right", "Tab placement | None", "Close button position | Left", "Close button position | Right", "Close button position | None", "Home moves caret to first non-whitespace character", "End on blank line moves caret to indent position", "Insert paired brackets (), [], {}, <>", "Insert pair quote", "Reformat block on typing '}'", "Use \"CamelHumps\" words", "Surround selection on typing quote or brace", "Jump outside closing bracket/quote with Tab when typing", "Add multiple carets on double Ctrl with arrow keys", "Smart indent", "Insert pair '}'", "Close block comment", "Insert documentation comment stub", "Honor \"CamelHumps\" words settings when selecting on double c...", "Automatically insert closing tag in JavaDoc", "Convert pasted Java code to Kotlin", "Don't show Java to Kotlin conversion dialog on paste", "Auto add 'val' keyword to data/value class constructor param...", "Show code folding outline", "Fold by default in General: File header", "Fold by default in General: Imports", "Fold by default in General: Documentation comments", "Fold by default in General: Method bodies", "Fold by default in General: Custom folding regions", "Fold by default in Java: One-line methods", "Fold by default in Java: Simple property accessors", "Fold by default in Java: Inner classes", "Fold by default in Java: Anonymous classes", "Fold by default in Java: Annotations", "Fold by default in Java: \"Closures\" (anonymous classes imple...", "Fold by default in Java: Generic constructor and method para...", "Fold by default in Java: Replace 'var' with inferred type", "Fold by default in Java: I18n strings", "Fold by default in Java: @SuppressWarnings", "Fold by default in Java: End of line comments sequence", "Fold by default in Java: Multiline comments", "Fold by default in JavaScript: One-line functions in JavaScr...", "Fold by default in JavaScript: Object literals", "Fold by default in JavaScript: Array literals", "Fold by default in JavaScript: XML literals", "Show key count in folded JSON", "Show the first key in folded JSON", "Fold by default in Markdown: Collapse front matter", "Fold by default in Markdown: Collapse links", "Fold by default in Markdown: Collapse tables", "Fold by default in Markdown: Collapse code fences", "Fold by default in Markdown: Collapse table of contents", "Fold by default in XML: XML tags", "Fold by default in XML: HTML 'style' attribute", "Fold by default in XML: XML entities", "Fold by default in XML: Data URIs", "Change font size with Ctrl+Mouse Wheel in", "Move code fragments with drag-and-drop", "Allow Caret Placement: After the end of line", "Allow Caret Placement: Inside tabs", "Show virtual space at the bottom of the file", "Highlight on Caret Movement: Matched brace", "Highlight on Caret Movement: Current scope", "Highlight on Caret Movement: Usages of element at caret", "Specify Refactoring Options: In the editor", "Refactorings: Preselect current symbol name for Rename refac...", "Show inline dialog for local variables", "Reopen projects on startup", "Confirm before exiting the IDE", "Move files to the bin instead of deleting permanently", "When switching to the IDE window or opening an editor tab", "Periodically when the IDE is inactive (experimental)", "Save files when switching to a different application or a bu...", "Save files if the IDE is idle for", "Back up files before saving", "Show tips on startup", "Support screen readers", "Start search in background", "Toggle 'File System Sync' Widget", "Language", "Toggle 'Language Services' Widget", "Appearance: Show lines between statements or functions", "Fold by default in SQL: Put underscores inside numeric liter..."];
 const searchOptionLists: Record<'java' | 'database', Record<string, readonly number[]>> = { java: { "appearance": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23], "editor": [24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103], "editor.preferences.folding": [71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103], "editor.preferences.tabs": [36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70], "editor.title.kotlin": [68,69,70], "preferences.editor": [66,104,105,106,107,108,109,110,111,112,113,114], "system": [115,116,117,118,119,120,121,122,123,124,125,126], "language": [127,128] }, database: { "appearance": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23], "editor": [24,25,26,129,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,71,72,73,74,75,76,93,94,95,96,97,98,99,130,100,101,102,103], "editor.preferences.folding": [71,72,73,74,75,76,93,94,95,96,97,98,99,130,100,101,102,103], "editor.preferences.tabs": [36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66], "preferences.editor": [66,104,105,106,107,108,109,110,111,112,113,114], "system": [115,116,117,118,119,120,121,122,123,124,125,126], "language": [127,128] } };
@@ -96,9 +107,9 @@ const searchTabs: Record<'java' | 'database', readonly (readonly [SeTab, string]
 	java: [['all', 'All'], ['classes', 'Classes'], ['files', 'Files'], ['symbols', 'Symbols'], ['actions', 'Actions'], ['text', 'Text']],
 	database: [['all', 'All'], ['database', 'Database'], ['files', 'Files'], ['symbols', 'Code'], ['actions', 'Actions'], ['text', 'Text']],
 };
-// The sources of the All tab's Filter in IntelliJ IDEA; those Rocketbrain does not search are there and cannot be cleared.
-const searchSources: readonly (readonly [string, boolean])[] = [['Actions', true], ['Calculator', false], ['Classes', true], ['Config keys', false], ['Endpoints', false],
-	['Files', true], ['Git', false], ['Non-indexable files', false], ['Recent Files', false], ['Run Configurations', false], ['Symbols', true], ['Text', true], ['Top Hit', false]];
+// The sources of the All tab's Filter in IntelliJ IDEA, with the modes in which Rocketbrain searches them. The others are there and cannot be cleared.
+const searchSources: readonly (readonly [string, 'both' | 'java' | 'none'])[] = [['Actions', 'both'], ['Calculator', 'both'], ['Classes', 'both'], ['Config keys', 'none'], ['Endpoints', 'java'],
+	['Files', 'both'], ['Git', 'both'], ['Non-indexable files', 'none'], ['Recent Files', 'both'], ['Run Configurations', 'java'], ['Symbols', 'both'], ['Text', 'both'], ['Top Hit', 'none']];
 const searchFileTypes: readonly (readonly [string, string])[] = [['java', 'Java'], ['kotlin', 'Kotlin'], ['sql', 'SQL'], ['other', 'Other']];
 const searchSymbolKinds: readonly (readonly [string, string])[] = [['class', 'Classes'], ['method', 'Methods'], ['field', 'Fields'], ['other', 'Other']];
 // The Filter of DataGrip's Database tab, in its order and with its first marks (orig-dg/pages-0460), and the kinds of the database search of
@@ -242,7 +253,7 @@ export function searchFoundParts(item: SeFound): { icon: string; label: string; 
 	switch (item.type) {
 		case 'file': return { icon: /\.(?:java|kt|kts)$/iu.test(item.label) ? 'symbol-class' : (item.kind ? item.kind === 'sql' : searchSqlName.test(item.label)) ? 'database' : 'file', label: item.label, after: folder, right: item.module ?? '', module: !!item.module };
 		case 'symbol': {
-			const icon = item.kind === 'class' ? 'symbol-class' : item.kind === 'method' ? 'symbol-method' : item.kind === 'field' ? 'symbol-field' : 'symbol-misc';
+			const icon = item.kind === 'endpoint' ? 'globe' : item.kind === 'class' ? 'symbol-class' : item.kind === 'method' ? 'symbol-method' : item.kind === 'field' ? 'symbol-field' : 'symbol-misc';
 			return { icon, label: item.label, after: item.container ? `of ${item.container}` : '', right: item.module ?? '', module: !!item.module };
 		}
 		case 'text': return { icon: 'symbol-text', label: item.preview || item.label, after: '', right: `${file.replace(/:\d+$/u, '')}${item.line ? ` ${item.line}` : ''}`, module: false };
@@ -254,35 +265,39 @@ export function searchFoundParts(item: SeFound): { icon: string; label: string; 
 
 /** Opens the window. The tab is the one a key asked for (Go to Class, Find Action); a tab the product does not have opens All. */
 export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query?: string } = {}): void {
-	const document = host.root.ownerDocument, view = document.defaultView!, mode = host.mode(), tabs = searchTabs[mode];
+	const document = host.root.ownerDocument, view = document.defaultView!, mode = host.mode(), choices = searchEverywhereChoices(key => host.setting.get(key));
+	// The Git tab stands before Text.
+	const tabs: (readonly [SeTab, string])[] = [...searchTabs[mode].filter(([id]) => id !== 'text'), ...choices.showGitTab ? [['git', 'Git'] as const] : [], ...choices.showText ? searchTabs[mode].filter(([id]) => id === 'text') : []];
 	const previous = document.activeElement as HTMLElement | null, sessionId = `desktop:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 10)}`;
 	const box = searchPart(document, 'div', 'rb-se'), head = searchPart(document, 'div', 'rb-se-head'), tabRow = searchPart(document, 'div', 'rb-se-tabs'), tools = searchPart(document, 'div', 'rb-se-tools');
 	const fieldRow = searchPart(document, 'div', 'rb-se-field'), historyButton = searchPart(document, 'button', 'rb-se-history'), field = searchPart(document, 'input', 'rb-se-input');
 	const hint = searchPart(document, 'span', 'rb-se-hint', 'Type / to see commands'), textToggles = searchPart(document, 'span', 'rb-se-text-toggles');
 	const list = searchPart(document, 'div', 'rb-se-list'), foot = searchPart(document, 'div', 'rb-se-foot'), path = searchPart(document, 'span', 'rb-se-path'), link = searchPart(document, 'button', 'rb-se-link');
 	const lower = searchPart(document, 'div', 'rb-se-preview'), none = searchPart(document, 'div', 'rb-se-preview-none', 'There is no preview for the selected item'), code = searchPart(document, 'div', 'rb-se-preview-code');
-	const nothing = searchPart(document, 'div', 'rb-se-nothing', 'Nothing found.');
+	const nothing = searchPart(document, 'div', 'rb-se-nothing'), nothingText = searchPart(document, 'span', '', 'Nothing found.'), widen = searchPart(document, 'button', 'rb-se-widen', 'Set scope to all places'), note = searchPart(document, 'div', 'rb-se-note');
+	widen.type = 'button'; nothing.append(nothingText, widen); note.setAttribute('role', 'status'); note.hidden = true;
 	box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Search Everywhere'); tabRow.setAttribute('role', 'tablist'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Search Everywhere results');
 	field.type = 'text'; field.setAttribute('aria-label', 'Search Everywhere query'); field.spellcheck = false;
 	historyButton.type = 'button'; historyButton.setAttribute('aria-label', 'Recent Searches'); historyButton.append(seIcon(document, 'search'), seIcon(document, 'chevron-down', 'rb-se-small'));
 	link.type = 'button';
 	lower.append(none, code);
-	head.append(tabRow, tools); fieldRow.append(historyButton, field, hint, textToggles); foot.append(path, link); box.append(head, fieldRow, list, nothing, lower, foot);
+	head.append(tabRow, tools); fieldRow.append(historyButton, field, hint, textToggles); foot.append(path, link); box.append(head, fieldRow, note, list, nothing, lower, foot);
 	host.root.append(box);
 	// The originals place it in the middle of the window, a fifth of the window's height below its top.
 	const place = () => { const width = view.innerWidth, height = view.innerHeight; box.style.left = `${Math.max(0, Math.round((width - 700) / 2))}px`; box.style.top = `${Math.round(height * 0.207)}px`; };
 	place();
 
 	let tab: SeTab = tabs.some(([id]) => id === options.tab) ? options.tab! : options.tab === 'symbols' ? 'symbols' : 'all';
-	let rows: SeRow[] = [], chosen = 0, revision = 0, timer: number | undefined, closed = false, opening = false, lastShift = 0, message = '', isPartial = false;
+	let rows: SeRow[] = [], chosen = 0, revision = 0, asked = 0, timer: number | undefined, closed = false, opening = false, lastShift = 0, message = '', isPartial = false;
 	// source: 'all', 'connected', 'context' or the id of a data source. without: the kinds of databases that are not ticked.
 	let source = 'all', without = new Set<string>(), found: SeSources | undefined;
-	let everywhere = false, disabledActions = false, mask = '', popup: HTMLElement | undefined, searched = false;
+	let everywhere = false, isByHand = false, widenedFor = '', disabledActions = false, mask = '', popup: HTMLElement | undefined, searched = false;
 	// Preview stays as it was left, in every tab that has it.
 	let previewOn = host.storage?.getItem(searchPreviewKey) === 'true', preview: SePreview | undefined, previewAsked = false;
-	const sources = new Set(searchSources.map(([name]) => name)), fileTypes = new Set(searchFileTypes.map(([id]) => id)), symbolKinds = new Set(searchSymbolKinds.map(([id]) => id));
+	const sources = new Set(searchSources.map(([name]) => name)), gitKinds = new Set<string>(searchGitKinds.map(([id]) => id)), fileTypes = new Set(searchFileTypes.map(([id]) => id)), symbolKinds = new Set(searchSymbolKinds.map(([id]) => id));
 	const objectKinds = new Set(savedObjectKinds(host.storage?.getItem(searchObjectKindsKey) ?? null)), textOptions = { matchCase: false, wholeWords: false, regex: false };
 	let fields: Map<string, SettingField> | undefined, actions: Extract<SeRow, { kind: 'action' }>[] | undefined, configurations: SeConfigurations | undefined;
+	const setPlaces = (value: boolean) => { everywhere = value; isByHand = true; widenedFor = ''; };
 	const fieldsNow = () => fields ??= searchFields(host.pages(), mode, key => host.setting.has(key));
 	const history = (): string[] => { try { const saved = JSON.parse(host.storage?.getItem(searchHistoryKey) ?? '[]'); return Array.isArray(saved) ? saved.filter(item => typeof item === 'string') : []; } catch { return []; } };
 	const remember = (text: string) => { const own = text.trim(); if (!own) return; try { host.storage?.setItem(searchHistoryKey, JSON.stringify([own, ...history().filter(item => item !== own)].slice(0, 20))); } catch { /* The window works without the list. */ } };
@@ -366,7 +381,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		button.addEventListener('click', () => openPopup(button, target => {
 			for (const [value, label] of [[false, 'Project Files'], [true, 'All Places']] as const) {
 				const item = searchPart(document, 'button', 'rb-se-popup-row', label); item.type = 'button'; item.classList.toggle('rb-se-popup-chosen', everywhere === value);
-				item.addEventListener('click', () => { everywhere = value; closePopup(); drawHead(); search(true); field.focus(); }); target.append(item);
+				item.addEventListener('click', () => { setPlaces(value); closePopup(); drawHead(); search(true); field.focus(); }); target.append(item);
 			}
 		}));
 		return button;
@@ -393,9 +408,10 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		preview.setAttribute('aria-pressed', String(previewOn)); preview.classList.toggle('rb-se-tool-on', previewOn);
 		if (tab === 'all') {
 			const label = searchPart(document, 'label', 'rb-se-check-tool'), check = searchPart(document, 'input'); check.type = 'checkbox'; check.checked = everywhere;
-			check.addEventListener('change', () => { everywhere = check.checked; search(true); field.focus(); }); label.append(check, searchPart(document, 'span', '', 'Include non-project items'));
-			tools.append(label, preview, filterButton(searchSources.map(([name, own]) => [name, name, !own] as const), sources), findButton(true));
-		} else if (tab === 'actions') {
+			check.addEventListener('change', () => { setPlaces(check.checked); search(true); field.focus(); }); label.append(check, searchPart(document, 'span', '', 'Include non-project items'));
+			tools.append(label, preview, filterButton(searchSources.filter(([name]) => name !== 'Text' || choices.showText).map(([name, own]) => [name, name, own !== 'both' && own !== mode] as const), sources), findButton(true));
+		} else if (tab === 'git') tools.append(filterButton(searchGitKinds, gitKinds), findButton(false));
+		else if (tab === 'actions') {
 			const label = searchPart(document, 'label', 'rb-se-check-tool'), check = searchPart(document, 'input'); check.type = 'checkbox'; check.checked = disabledActions;
 			check.addEventListener('change', () => { disabledActions = check.checked; search(true); field.focus(); }); label.append(check, searchPart(document, 'span', '', 'Include disabled actions'));
 			tools.append(label, findButton(false));
@@ -438,7 +454,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		if (row.kind === 'found') {
 			const parts = searchFoundParts(row.item); icon(parts.icon); line.append(marked(parts.label, query.startsWith('/') ? searchSlash(query).rest : query, row.item.marks));
 			if (parts.after) line.append(searchPart(document, 'span', 'rb-se-after', parts.after));
-			if (parts.right) { right(parts.right); if (parts.module) line.append(seIcon(document, 'folder', 'rb-se-module')); }
+			if (parts.right) { right(parts.right); if (parts.module) line.append(seIcon(document, row.item.external ? 'library' : 'folder', 'rb-se-module')); }
 			line.classList.toggle('rb-se-external', row.item.external);
 		} else if (row.kind === 'action') {
 			blank(); line.append(marked(row.label, query)); if (row.key) line.append(searchPart(document, 'span', 'rb-se-key', row.key)); right(row.group); line.classList.toggle('rb-se-off', !row.enabled);
@@ -448,25 +464,29 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		}
 		else if (row.kind === 'page') { blank(); line.append(marked(row.label, query)); right(row.where); }
 		else if (row.kind === 'command') { blank(); line.append(searchPart(document, 'span', 'rb-se-name', `/${row.name}`)); if (row.detail) line.append(searchPart(document, 'span', 'rb-se-after', row.detail)); line.classList.toggle('rb-se-off', !row.usable); }
-		else { icon('run'); line.append(marked(row.label, searchSlash(query).rest)); right('Debug(Enter) / Run(Shift+Enter)'); }
+		else if (row.kind === 'calculation') { icon('symbol-operator'); line.append(searchPart(document, 'span', 'rb-se-name', `Result: ${row.value}`)); }
+		else if (row.kind === 'git') { const parts = searchGitParts(row.item); icon(parts.icon); line.append(marked(parts.label, query)); if (parts.right) right(parts.right); }
+		else { icon('run'); line.append(marked(row.label, query.startsWith('/') ? searchSlash(query).rest : query)); right('Debug(Enter) / Run(Shift+Enter)'); }
 		line.addEventListener('mousedown', event => event.preventDefault());
 		line.addEventListener('click', event => { chosen = index; mark(); void activate(event.shiftKey); });
 		return line;
 	};
 	const drawFoot = () => {
-		const row = rows[chosen], empty = !field.value.trim() && tab !== 'all', isBare = !empty && !rows.length && !!field.value.trim() && !message, lost = isBare && searched;
+		const row = rows[chosen], empty = !field.value.trim() && (tab !== 'all' || searched && !rows.length), isBare = !empty && !rows.length && !!field.value.trim() && !message, lost = isBare && searched;
 		// "Nothing found." takes the place of the list and of the preview, but only when the search has ended.
-		box.classList.toggle('rb-se-short', empty); list.hidden = empty || isBare; nothing.hidden = !isBare; nothing.textContent = searched ? 'Nothing found.' : 'Searching…'; foot.hidden = empty;
+		box.classList.toggle('rb-se-short', empty); list.hidden = empty || isBare; nothing.hidden = !isBare; nothingText.textContent = searched ? 'Nothing found.' : 'Searching…'; widen.hidden = !searched || everywhere || !hasPlaces(); foot.hidden = empty;
+		note.hidden = empty || !choices.showNotifications || waiting !== revision; note.textContent = note.hidden ? '' : 'The Java files are still being read. More is found when that has ended.';
 		path.textContent = message || (lost && isPartial ? 'Some files are too large, or too many, to be searched here. Find in Files searches all of them.' : row?.kind === 'found' ? row.item.type === 'text' ? row.item.description.replace(/:\d+$/u, '') : row.item.type === 'database' ? [row.item.container, row.item.label].filter(Boolean).join('.') : row.item.description : '');
-		link.hidden = false;
+		// A sum, a configuration and what is of Git have neither a path nor a link.
+		link.hidden = tab === 'git' || !!row && ['calculation', 'configuration', 'git'].includes(row.kind);
 		// An action row has Assign Shortcut in every tab, as in the originals.
-		if (row?.kind === 'action' || tab === 'actions' && !row) { link.textContent = 'Assign Shortcut Alt+Enter'; link.disabled = !canAssign(row); }
+		if (row && ['action', 'option', 'page'].includes(row.kind) || tab === 'actions' && !row) { link.textContent = 'Assign Shortcut Alt+Enter'; link.disabled = !canAssign(row); }
 		else { link.textContent = 'Open In Right Split'; link.disabled = row?.kind !== 'found' || row.item.type === 'database'; }
 		showPreview(empty || isBare);
 	};
 	// The preview of the chosen row: its file with the place in the middle, or the words of the originals when the row has no file.
 	const showPreview = (hide: boolean) => {
-		const shown = previewOn && tab !== 'actions' && !hide;
+		const shown = previewOn && tab !== 'actions' && tab !== 'git' && !hide;
 		box.classList.toggle('rb-se-previewing', shown); lower.hidden = !shown;
 		if (!shown) { preview?.show(undefined); return; }
 		const row = rows[chosen], place = row?.kind === 'found' ? row.item.place : undefined;
@@ -493,26 +513,37 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 			const isOf = (action: { command: string }) => { const target = mainMenuAction(action.command); return target.command === item.command && JSON.stringify(target.args) === JSON.stringify(item.args[0]); };
 			return actions!.find(action => action.enabled && isOf(action)) ?? { kind: 'action' as const, label: item.label, group: '', enabled: host.enabled(item.command), command: item.command, args: item.args };
 		});
-		return [...named, ...own.filter(row => !named.includes(row)), ...options, ...pages];
+		// The Actions tab forgives a slip when little has the word as it stands.
+		const near = tab === 'actions' && choices.typoTolerant && own.length < 5 ? searchWithSlips(actions.filter(action => (action.enabled || disabledActions) && !own.includes(action)), query, action => action.label).slice(0, 20) : [];
+		return [...named, ...own.filter(row => !named.includes(row)), ...near.filter(row => !named.includes(row)), ...options, ...pages];
 	};
 	const extensionTab = (): string | undefined => tab === 'actions' ? undefined : tab === 'symbols' && mode === 'database' ? 'symbols' : tab;
 	const collect = async (query: string, now: number, more: Record<string, unknown> = {}, as = extensionTab()): Promise<SeFound[]> => {
 		if (!as) return [];
 		await host.ready('rocketbrain.searchEverywhere'); if (closed || now !== revision) return [];
-		const answer = await host.run<SeAnswer>('rocketbrain.searchEverywhere.collect', { sessionId, revision: now, query, tab: as, scope: everywhere ? 'all' : 'project',
+		const answer = await host.run<SeAnswer>('rocketbrain.searchEverywhere.collect', { sessionId, revision: ++asked, query, tab: as, scope: everywhere ? 'all' : 'project',
+			...as === 'all' ? { isBrief: true, withText: choices.showText && sources.has('Text'), withRecent: sources.has('Recent Files'), recentFirst: choices.recentFilesFirst && sources.has('Recent Files'), withEndpoints: mode === 'java' && sources.has('Endpoints') } : {},
 			fileTypes: tab === 'text' && mask ? [mask] : [...fileTypes], symbolKinds: [...symbolKinds], textOptions: { ...textOptions }, ...as === 'database' || as === 'all' && mode === 'database' ? { databaseKinds: searchKindsOf(objectKinds) } : {},
 			...as === 'database' ? { databaseSource: source, databaseWithout: [...without] } : {}, ...more });
 		if (answer?.waiting === true && now === revision) waiting = now;
 		if (now === revision) isPartial = answer?.partial === true;
 		return closed || now !== revision || answer?.stale || !Array.isArray(answer?.items) ? [] : answer.items;
 	};
+	const configurationRows = async (word: string): Promise<SeRow[]> => {
+		if (!configurations) { await host.ready('rocketbrain.java.workbench.runAnything'); configurations = await host.run<SeConfigurations>('rocketbrain.java.workbench.runAnythingCatalog').catch(() => undefined); }
+		return searchMatches(configurations?.rows.filter(row => row.kind === 'configuration') ?? [], word, row => row.label).map((row): SeRow => ({ kind: 'configuration', label: row.label, id: row.id, session: configurations!.sessionId }));
+	};
+	const gitRows = async (word: string, kinds: readonly string[]): Promise<SeRow[]> => {
+		if (word.length < 2 || !kinds.length) return [];
+		await host.ready('rocketbrain.gitWindow.request');
+		const answer = await host.run<{ value?: SearchGitFound[]; error?: string }>('rocketbrain.gitWindow.request', { op: 'searchEverywhere', text: word, kinds: kinds as SearchGitKind[] });
+		if (answer?.error) throw Error(answer.error); return (Array.isArray(answer?.value) ? answer.value : []).map((item): SeRow => ({ kind: 'git', item }));
+	};
 	const slashRows = async (query: string, now: number): Promise<SeRow[]> => {
 		const { name, rest, complete } = searchSlash(query);
 		if (complete && (name === 'run' || name === 'debug')) {
 			if (mode !== 'java') return [];
-			if (!configurations) { await host.ready('rocketbrain.java.workbench.runAnything'); configurations = await host.run<SeConfigurations>('rocketbrain.java.workbench.runAnythingCatalog').catch(() => undefined); }
-			const own = configurations?.rows.filter(row => row.kind === 'configuration') ?? [];
-			return searchMatches(own, rest, row => row.label).map(row => ({ kind: 'configuration', label: row.label, id: row.id, session: configurations!.sessionId }));
+			return configurationRows(rest);
 		}
 		// The endpoints of the project; without a word all of them.
 		if (complete && name === 'url' && mode === 'java') return (await collect(rest, now, {}, 'endpoints')).map(item => ({ kind: 'found', item }));
@@ -521,27 +552,60 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 			const kinds = searchDatabaseKinds[name]!;
 			return (await collect(rest, now, { databaseKinds: kinds.length ? kinds : searchObjectKinds.flatMap(([, , , own]) => own) }, 'database')).map(item => ({ kind: 'found', item }));
 		}
-		if (!configurations && mode === 'java' && !complete) { await host.ready('rocketbrain.java.workbench.runAnything'); configurations = await host.run<SeConfigurations>('rocketbrain.java.workbench.runAnythingCatalog').catch(() => undefined); }
-		return searchSlashRows(mode, query, fieldsNow(), !!configurations?.rows.some(row => row.kind === 'configuration'));
+		if (mode === 'java' && !complete) await configurationRows('');
+		const own = searchSlashRows(mode, query, fieldsNow(), !!configurations?.rows.some(row => row.kind === 'configuration'));
+		// An address such as /books/{id} is no command: the endpoints with it follow, as the ordinary results do in the originals.
+		return mode === 'java' && tab === 'all' && query.trim().length > 2 && sources.has('Endpoints') ? [...own, ...(await collect(query.trim(), now, {}, 'endpoints').catch(() => [])).map((item): SeRow => ({ kind: 'found', item }))] : own;
 	};
 	let waiting = -1;
+	// Whether the tab looks into the project alone and can look beyond it.
+	const hasPlaces = () => tab !== 'actions' && tab !== 'database' && tab !== 'git';
+	const foundRow = (item: SeFound): SeRow => ({ kind: 'found', item });
+	// The rows of All: the value of a sum, files and symbols, three actions, the configurations, the other actions, Git and the texts.
+	const allRows = (term: string, parts: { items: readonly SeFound[]; runs: readonly SeRow[]; git: readonly SeRow[] }): SeRow[] => {
+		const isShown = (item: SeFound) => item.type === 'file' ? sources.has('Files') || !!item.recent : item.type === 'text' ? sources.has('Text') : item.type === 'symbol' ? sources.has(item.kind === 'endpoint' ? 'Endpoints' : item.kind === 'class' ? 'Classes' : 'Symbols') : true;
+		const own = parts.items.filter(item => ['file', 'symbol', 'text', 'database'].includes(item.type) && isShown(item)), value = sources.has('Calculator') ? searchCalculation(term) : undefined;
+		const actions = term.length >= 2 && sources.has('Actions') ? localRows(term).slice(0, 30) : [];
+		return [...value === undefined ? [] : [{ kind: 'calculation' as const, value }], ...own.filter(item => item.type !== 'text').map(foundRow), ...actions.slice(0, 3), ...parts.runs, ...actions.slice(3), ...parts.git, ...own.filter(item => item.type === 'text').map(foundRow)];
+	};
+	// drawnFor: the search whose rows stand in the list. Rows that come later leave the chosen one chosen.
+	let drawnFor = -1;
+	const put = (now: number, made: readonly SeRow[], ended: boolean) => {
+		const before = drawnFor === now && chosen ? searchRowKey(rows[chosen]) : ''; drawnFor = now; rows = made.slice(0, 120); chosen = Math.max(0, before ? rows.findIndex(row => searchRowKey(row) === before) : 0); searched = ended && waiting !== now; draw();
+	};
+	const collectAll = async (term: string, now: number): Promise<SeRow[]> => {
+		const parts: { items: readonly SeFound[]; runs: readonly SeRow[]; git: readonly SeRow[] } = { items: [], runs: [], git: [] }, none = (): SeRow[] => [];
+		const works: Promise<unknown>[] = [collect(term, now).then(items => { parts.items = items; })]; let left = 0;
+		if (term.length >= 2) {
+			if (mode === 'java' && sources.has('Run Configurations')) works.push(configurationRows(term).catch(none).then(list => { parts.runs = list; }));
+			if (sources.has('Git')) works.push(gitRows(term, [...gitKinds]).catch(none).then(list => { parts.git = list; }));
+		}
+		const show = () => { if (!closed && now === revision && left) put(now, allRows(term, parts), false); };
+		left = works.length; for (const work of works) void work.then(() => { left--; if (!choices.waitForAll) show(); }, () => { left = 0; });
+		// What has not answered by then comes later.
+		const late = term ? view.setTimeout(show, choices.waitTimeout) : undefined;
+		try { await Promise.all(works); } finally { left = 0; if (late !== undefined) view.clearTimeout(late); }
+		return allRows(term, parts);
+	};
 	const run = async (now: number) => {
 		const query = field.value, term = query.trim();
 		let found: SeRow[] = []; isPartial = false;
+		if (widenedFor && !term.includes(widenedFor)) { widenedFor = ''; if (everywhere) { everywhere = false; drawHead(); } }
 		try {
 			if (term.startsWith('/') && (tab === 'all' || tab === 'database' || tab === 'actions')) found = await slashRows(query.trimStart(), now);
 			else if (tab === 'actions') found = term ? localRows(term) : [];
-			else if (term || tab === 'all') {
-				const items = (await collect(term, now)).filter(item => tab !== 'all' || ['file', 'symbol', 'text', 'database'].includes(item.type));
-				const shown = (item: SeFound) => tab !== 'all' || item.type === 'file' ? sources.has('Files') : item.type === 'text' ? sources.has('Text') : item.type === 'symbol' ? sources.has(item.kind === 'class' ? 'Classes' : 'Symbols') : true;
-				const own = items.filter(shown).map((item): SeRow => ({ kind: 'found', item }));
-				const extra = tab === 'all' && term.length >= 2 && sources.has('Actions') ? localRows(term).slice(0, 30) : [];
-				found = [...own.filter(row => row.kind === 'found' && row.item.type !== 'text'), ...extra, ...own.filter(row => row.kind === 'found' && row.item.type === 'text')];
+			else if (tab === 'git') found = await gitRows(term, [...gitKinds]);
+			else if (tab === 'all') found = await collectAll(term, now);
+			else if (term) found = (await collect(term, now)).map(foundRow);
+			// What only the libraries have is looked for there, and the box says so then.
+			if (!found.length && term && !term.startsWith('/') && hasPlaces() && !everywhere && !isByHand && !closed && now === revision && waiting !== now) {
+				const items = await collect(term, now, { scope: 'all' }), beyond = tab === 'all' ? allRows(term, { items, runs: [], git: [] }) : items.map(foundRow);
+				if (beyond.length && !closed && now === revision) { found = beyond; everywhere = true; widenedFor = term; drawHead(); }
 			}
 			message = '';
 		} catch (error) { if (closed || now !== revision) return; message = `Search failed: ${String(error instanceof Error ? error.message : error)}`; }
 		if (closed || now !== revision) return;
-		rows = found.slice(0, 120); chosen = 0; searched = waiting !== now; draw();
+		put(now, found, true);
 		// Asks again while the Java server is not ready, as the list of the originals fills in when indexing ends.
 		if (waiting === now) view.setTimeout(() => { if (!closed && now === revision) search(true); }, 2000);
 	};
@@ -561,12 +625,15 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		}
 		if (row.kind === 'action' && !row.enabled) return;
 		// What is opened takes the focus itself. For the rest it goes back first: Settings and the dialogs return it where they found it.
-		remember(field.value); opening = true; close(row.kind !== 'found', true);
+		remember(field.value); opening = true; close(row.kind !== 'found' && row.kind !== 'git', true);
 		try {
 			if (row.kind === 'found') await host.run('rocketbrain.searchEverywhere.openResult', { sessionId, id: row.item.id });
 			else if (row.kind === 'action') await host.run(row.command, ...row.args);
 			else if (row.kind === 'page') await host.run('rocketbrain.desktop.settingsDialog', { page: row.page });
 			else if (row.kind === 'configuration') await host.run('rocketbrain.java.workbench.runAnythingExecute', { sessionId: row.session, rowId: row.id, debug: !shift });
+			else if (row.kind === 'calculation') await host.copy?.(row.value);
+			// The Log opens at the commit, that of a branch or a tag too.
+			else if (row.kind === 'git') await host.run('rocketbrain.desktop.git', 'show', { commit: row.item.commit, root: row.item.repository });
 		} catch { /* The command says what went wrong itself. */ } finally { opening = false; endSession(); giveBack(); }
 	};
 	const openSide = async () => {
@@ -586,13 +653,14 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		const saved = history(); if (!saved.length) target.append(searchPart(document, 'div', 'rb-se-popup-empty', 'No recent searches'));
 		for (const text of saved) { const item = searchPart(document, 'button', 'rb-se-popup-row', text); item.type = 'button'; item.addEventListener('click', () => { field.value = text; closePopup(); search(true); field.focus(); }); target.append(item); }
 	}));
+	widen.addEventListener('click', () => { setPlaces(true); drawHead(); search(true); field.focus(); });
 	field.addEventListener('input', () => search());
 	box.addEventListener('keydown', event => {
 		// The keys typed in the preview are the editor's.
 		if (lower.contains(event.target as Node) && event.key !== 'Escape') return;
 		if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (popup) closePopup(); else close(); return; }
 		if (event.key === 'Shift' && !event.ctrlKey && !event.altKey) {
-			const now = Date.now(); if (now - lastShift < 550 && tab === 'all') { event.preventDefault(); everywhere = !everywhere; drawHead(); search(true); } lastShift = now; return;
+			const now = Date.now(); if (now - lastShift < 550 && tab === 'all') { event.preventDefault(); setPlaces(!everywhere); drawHead(); search(true); } lastShift = now; return;
 		}
 		if (event.key === 'Tab') { event.preventDefault(); event.stopPropagation(); const index = tabs.findIndex(([id]) => id === tab); turn(tabs[(index + (event.shiftKey ? -1 : 1) + tabs.length) % tabs.length][0]); return; }
 		if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'a') { event.preventDefault(); event.stopPropagation(); turn('actions'); return; }

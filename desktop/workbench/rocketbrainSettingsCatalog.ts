@@ -350,7 +350,7 @@ export function orderSettingsPages<T extends { path: string[] }>(pages: readonly
 }
 // Advanced Settings as recorded in DataGrip and IntelliJ IDEA 2026.3 (orig-dg/settings-advanced-rows-0237.txt with
 // orig-dg/advanced-0237/*.png; orig-idea/settings-advanced-rows-0237.txt with orig-idea/advanced-0237/*.png). Rows are in the
-// recorded order; a row only one original lists names its product. Two rows have Rocketbrain behavior; the others keep the
+// recorded order; a row only one original lists names its product. A row with a key acts; the others keep the
 // recorded value and are disabled. A section the original lists without rows (Container Environments) is a heading only.
 type AdvancedRow = [section: string, label: string, value: boolean | string, extra?: {
 	kind?: 'number' | 'text' | 'select'; note?: string; suffix?: string; mode?: 'java' | 'database'; key?: string }];
@@ -461,15 +461,15 @@ const advancedSettingsRows = (hideToolWindowsKey: string): AdvancedRow[] => {
 		['SSH', 'Configuration files parser', 'OpenSSH', pick({ note: 'Legacy reads ~/.ssh/config as releases up to 2021.3 did. OpenSSH reads it with the ssh -G command, which needs OpenSSH installed on this computer.' })],
 		['SSH', 'Custom path to an OpenSSH tool', 'ssh', text()],
 		['SSH', 'Preferred SSH session backend', 'Legacy', pick({ note: 'Legacy uses the older SSHJ backend and OpenSSH the newer OpenSSH library backend. Remote Development always uses the OpenSSH library backend, whichever is chosen here.' })],
-		['Search Everywhere', 'Wait for all contributors to finish before showing results', true, { note: 'Keeps results in place once they appear instead of moving them as more contributors answer. Results can show up a little later.' }],
-		['Search Everywhere', 'Show notifications above search results', true],
-		['Search Everywhere', 'Contributors waiting timeout (ms)', '2000', num()],
-		['Search Everywhere', 'Show recent files at the top of results list', true, { note: 'Recently opened files stay first in the list of results, even when other files match the search better than they do.' }],
-		['Search Everywhere', 'Show text search results in Search Everywhere', true, { note: 'Adds text matches to the All tab and shows a Text tab in Search Everywhere' }],
+		['Search Everywhere', 'Wait for all contributors to finish before showing results', true, { key: 'rocketbrain.workbench.searchEverywhere.waitForAll', note: 'Keeps results in place once they appear instead of moving them as more contributors answer. Results can show up a little later.' }],
+		['Search Everywhere', 'Show notifications above search results', true, { key: 'rocketbrain.workbench.searchEverywhere.showNotifications' }],
+		['Search Everywhere', 'Contributors waiting timeout (ms)', '2000', num({ key: 'rocketbrain.workbench.searchEverywhere.waitTimeout' })],
+		['Search Everywhere', 'Show recent files at the top of results list', true, { key: 'rocketbrain.workbench.searchEverywhere.recentFilesFirst', note: 'Recently opened files stay first in the list of results, even when other files match the search better than they do.' }],
+		['Search Everywhere', 'Show text search results in Search Everywhere', true, { key: 'rocketbrain.workbench.searchEverywhere.showText', note: 'Adds text matches to the All tab and shows a Text tab in Search Everywhere' }],
 		['Search Everywhere', 'Sort results in the Actions tab based on machine learning', true],
 		['Search Everywhere', 'Sort results in the Files tab based on machine learning', true],
 		['Search Everywhere', 'Sort results in the Classes tab based on machine learning', true],
-		['Search Everywhere', 'Enable typo-tolerant search in the Search Everywhere Action tab', true],
+		['Search Everywhere', 'Enable typo-tolerant search in the Search Everywhere Action tab', true, { key: 'rocketbrain.workbench.searchEverywhere.typoTolerantActions' }],
 		['Search Scopes in Find, Replace, Rename', 'Keep last selected search scope', false],
 		['Startup', 'Open README.md file if there are no open files on the first project startup', true],
 		['Suggested refactoring', 'Show a hint for suggested refactoring in the editor', false],
@@ -490,7 +490,7 @@ const advancedSettingsRows = (hideToolWindowsKey: string): AdvancedRow[] => {
 		['User Interface', 'Activate menu items on right mouse button release', true, { note: 'On macOS and Linux' }],
 		['User Interface', 'Cyclic scrolling in lists and trees', true, { note: 'Up on the first item goes to the last one, and Down on the last to the first' }],
 		['User Interface', 'Position mouse cursor on default button in dialogs', false],
-		['User Interface', 'Disable double modifier key shortcuts', false, { note: 'Shift twice opens Search Everywhere, Ctrl twice Run Anything' }],
+		['User Interface', 'Disable double modifier key shortcuts', false, { key: 'rocketbrain.workbench.disableDoubleModifiers', note: 'Shift twice opens Search Everywhere, Ctrl twice Run Anything' }],
 		['User Interface', 'Show settings in a non-modal dialog', true, { note: 'The Settings dialog stays open beside the editor and other actions keep working.' }],
 		['User Interface', 'Use simplified splash screen', false, java],
 		['Version Control', 'Open Diff as Editor Tab', true, { note: 'Opens a Diff in an editor tab rather than in a window of its own' }],
@@ -512,7 +512,7 @@ const advancedSettingsRows = (hideToolWindowsKey: string): AdvancedRow[] => {
 		['Version Control. Git', 'Use Windows certificate store', false, { note: 'Git checks SSL connections against the Windows certificate store. Needs Git 2.14 or later.' }],
 		['Version Control. Git', 'Branch name cleanup symbol', '-', text({ note: 'The character put in place of characters a Git branch name can\'t have' })],
 		['Version Control. Git', 'Show branch names in the list of recent projects', 'All projects', pick({ note: 'Recent projects on the Welcome screen and in the main menu also show their current branch name' })],
-		['Version Control. Git', 'Show Git tab in Search Everywhere', false],
+		['Version Control. Git', 'Show Git tab in Search Everywhere', false, { key: 'rocketbrain.workbench.searchEverywhere.showGitTab' }],
 		['Welcome Screen', 'Show the Quick Tour banner on the non-modal Welcome screen', true, { ...database, note: 'When cleared, the non-modal Welcome screen has no Quick Tour banner' }],
 	];
 };

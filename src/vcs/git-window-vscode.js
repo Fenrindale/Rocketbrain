@@ -20,6 +20,7 @@ const { createGitChecks } = require('./commit-git-checks');
 const { detectedGit, followGitProgram } = require('./git-program');
 const { changeGitSettings, gitSettings } = require('./git-settings');
 const { createSigning } = require('./git-signing');
+const { createGitSearch } = require('./git-search');
 
 const REQUEST = 'rocketbrain.gitWindow.request', CHANGED = 'rocketbrain.desktop.gitWindowChanged', VIEW = 'rocketbrain.gitLog';
 const NONE = 'rocketbrain-no-revision', SHELF = 'rocketbrain-shelf', PATCHED = 'rocketbrain-patched';
@@ -53,6 +54,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     notify('console');
   } });
   const checks = createCommitChecks(vscode, { git: (root, args, options) => data.git(root, args, options), isJava: () => getMode() === 'intellij', isDisposed: () => disposed });
+  const search = createGitSearch({ git: data.git, repositories: async () => isOld || !repositories.length ? refreshRepositories() : repositories });
   const gitChecks = createGitChecks({ actions, settings }), signing = createSigning({ actions });
   // The originals write what is typed to the disk before Git works with the files, so that nothing on the screen is missing in a commit, a
   // stash or a shelf. A file of the commit that cannot be saved stops it.
@@ -330,6 +332,8 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       if (isLast === true) await changeGitSettings(vscode, { warnCrlf: false }); return true;
     },
     gitOptions({ changes }) { return changeGitSettings(vscode, changes); },
+    // Search Everywhere: branches, tags and commits.
+    searchEverywhere({ text, kinds }) { return trusted() ? search({ text, kinds }) : []; },
     // A file that was made anywhere, such as a patch, in the explorer of the system.
     async showFile({ file }) { if (typeof file !== 'string' || !path.isAbsolute(file)) throw Error('A file with its whole path is needed.'); await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(file)); },
     // Settings > Version Control > Git: where Git is found by itself, and whether it signs the commits of the project.

@@ -742,7 +742,11 @@ export function createGitWindow(host: GitWindowHost) {
 	};
 	// One reading at a time; what changes meanwhile brings one more.
 	const reload = (): Promise<void> => { if (reading) { again = true; return reading; } reading = read().finally(() => { reading = undefined; if (again && !disposed) { again = false; void reload(); } }); return reading; };
-	const showCommit = async ({ commit }: { root?: string; commit: string }) => { await (reading ?? (repo ? undefined : reload())); const tab = tabs[0]; select(tab); if (!await tab.go!(commit)) host.notify('warning', 'The commit is not in the log', gitShortId(commit)); else tab.focus(); };
+	const showCommit = async ({ root, commit }: { root?: string; commit: string }) => {
+		await (reading ?? (repo ? undefined : reload()));
+		// A commit of another repository of the project: the window goes there first.
+		const other = root && root !== repo?.root ? repo?.repositories.find(item => item.root === root) : undefined; if (other) { view.repository = other.key; save(); await reload(); }
+		const tab = tabs[0]; select(tab); if (!await tab.go!(commit)) host.notify('warning', 'The commit is not in the log', gitShortId(commit)); else tab.focus(); };
 	return {
 		actions, repo: () => repo, reload, option: place.option,
 		// A tab of the Changes tool window.

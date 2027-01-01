@@ -337,13 +337,14 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       }
       if (mode === '$') return databaseItems();
 
-      const sources = [];
+      const sources = [], isBrief = filters.isBrief === true;
       // What a build made is no file of the project. The Database mode builds nothing: there a folder with such a name is one of the user.
       if (!mode || mode === 'files') sources.push(filters.scope === 'project' && getMode() !== 'datagrip' ? files.items().then(items => items.filter(item => !item.isBuilt)) : files.items());
-      if (mode === '>' || !mode && term.length >= 2) sources.push(actions ??= vscode.commands.getCommands(true)
+      // The window has the actions, the settings and Git from elsewhere.
+      if (mode === '>' || !mode && !isBrief && term.length >= 2) sources.push(actions ??= vscode.commands.getCommands(true)
         .then(commands => actionsIndex(vscode.extensions.all, commands).filter(item => item.command !== 'rocketbrain.searchEverywhere')));
-      if (mode === '@' || !mode && term.length >= 2) sources.push(settings ??= settingsIndex(vscode.extensions.all));
-      if (mode === '%' || !mode && term.length >= 2) sources.push(git ??= gitIndex(vscode));
+      if (mode === '@' || !mode && !isBrief && term.length >= 2) sources.push(settings ??= settingsIndex(vscode.extensions.all));
+      if (mode === '%' || !mode && !isBrief && term.length >= 2) sources.push(git ??= gitIndex(vscode));
       if (mode === '#' || mode === 'class' || !mode && term.length >= 2) sources.push(symbols());
       if (!mode && term.length >= 2 && getMode() === 'datagrip') sources.push(databaseItems());
       const resolved = await Promise.allSettled(sources);
@@ -403,9 +404,21 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     const words = term.toLowerCase().split(/\s+/u).filter(Boolean), found = await vscode.commands.executeCommand('rocketbrain.spring.endpointList');
     return (found ?? []).filter(item => words.every(word => `${item.name} ${item.container}`.toLowerCase().includes(word))).slice(0, MAX_RESULTS).map(item => {
       const uri = vscode.Uri.parse(item.uri), { start, end } = item.range;
-      return { type: 'symbol', label: item.name, description: ['Symbol', item.container, vscode.workspace.asRelativePath(uri, true)].filter(Boolean).join(' · '), uri,
+      return { type: 'symbol', isEndpoint: true, label: item.name, description: ['Symbol', item.container, vscode.workspace.asRelativePath(uri, true)].filter(Boolean).join(' · '), uri,
         range: new vscode.Range(start.line, start.character, end.line, end.character), symbolKind: vscode.SymbolKind?.Method, external: false };
     });
+  }
+
+  /** The files opened before, without the one in the editor: the newest first. */
+  async function openedBefore() {
+    const front = vscode.window.activeTextEditor?.document.uri.toString();
+    return (await enqueueHistory(pruneHistory)).filter(uri => uri.toString() !== front).map(uri => ({ ...fileItem(uri), isRecent: true }));
+  }
+  /** Those of them that fit come before all else. The class of such a file has no row of its own then. */
+  function withRecentFirst(items, opened, term) {
+    const words = term.toLowerCase().split(/\s+/u).filter(Boolean), first = opened.filter(item => words.length && words.every(word => item.label.toLowerCase().includes(word))); if (!first.length) return items;
+    const names = new Map(first.map(item => [item.uri.toString(), path.parse(item.label).name]));
+    return [...first, ...items.filter(item => !item.uri || !names.has(item.uri.toString()) || item.type !== 'file' && (item.type !== 'symbol' || item.label !== names.get(item.uri.toString())))];
   }
 
   async function collectPopupResults(request) {
@@ -435,7 +448,8 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
         databaseSchemas.some(schema => typeof schema !== 'string' || !schema.length || schema.length > 64 ||
           /[\x00-\x1f\x7f]/u.test(schema)) || !Number.isSafeInteger(databaseScopeRevision) ||
         databaseScopeRevision < 0)) throw Error('Choose one to eight current connection schemas.');
-    const filters = { scope, textOptions,
+    const isWindow = tab === 'all' && request?.isBrief === true;
+    const filters = { scope, textOptions, isBrief: isWindow,
       fileTypes: filterFiles ? acceptedFileTypes : undefined,
       symbolKinds: filterSymbols ? acceptedSymbolKinds : undefined,
       databaseKinds: filterDatabase ? acceptedDatabaseKinds : undefined, databaseSource, databaseWithout: databaseWithout.length ? databaseWithout : undefined,
@@ -455,17 +469,19 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       } else if (tab === 'endpoints') {
         items = await endpointItems(term);
       } else if (!term && (tab === 'all' || tab === 'files')) {
-        items = (await enqueueHistory(pruneHistory)).map(fileItem);
+        items = request?.withRecent === false ? [] : await openedBefore();
       } else {
         let search = session.searches.get(tab);
         if (!search) { search = searchSession(session.files, modes[tab]); session.searches.set(tab, search); }
         if (tab === 'text') ({ items } = texts = await textResults(term, active.token, textOptions, filters.fileTypes, session.files));
         else items = await search(term, active.token, filters);
+        if (isWindow && request.withEndpoints === true && term.length > 2 && term.includes('/') && !term.startsWith('/')) items = [...items, ...await endpointItems(term).catch(() => [])];
+        if (isWindow && request.recentFirst === true && !active.token.isCancellationRequested) items = withRecentFirst(items, await openedBefore(), term);
       }
       if (active.token.isCancellationRequested || session.revision !== revision || !popupSessions.has(sessionId)) {
         return { revision, stale: true, items: [] };
       }
-      if (tab === 'all' && !term.startsWith('/') && term.length >= 2 && term.length <= 128 && items.length < 5) {
+      if (tab === 'all' && request?.withText !== false && !term.startsWith('/') && term.length >= 2 && term.length <= 128 && items.length < (isWindow ? 20 : 5)) {
         texts = await textResults(term, active.token, undefined, filters.fileTypes, session.files, allTextTime);
         items = [...items, ...texts.items].slice(0, MAX_RESULTS);
       }
@@ -509,9 +525,11 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       if (folder?.name) parts.module = folder.name;
       const relative = vscode.workspace.asRelativePath(item.uri, false).replace(/\\/g, '/');
       parts.folder = relative.includes('/') ? relative.split('/').slice(0, -1).join('/') : '';
+      if (item.external) parts.module = libraryOf(item.uri);
     }
+    if (item.isRecent) parts.recent = true;
     if (item.type === 'symbol') {
-      parts.kind = symbolFamily(item.symbolKind);
+      parts.kind = item.isEndpoint ? 'endpoint' : symbolFamily(item.symbolKind);
       const container = /^Symbol · (.+) · [^·]+$/u.exec(item.description || '')?.[1];
       if (container) parts.container = container;
     }
@@ -685,6 +703,12 @@ function textFilesOf(uris, roots) {
   // The editor answers in another order each time. The rows of a word stand in the same one whenever it is typed.
   return uris.filter(uri => TEXT_FILE.test(uri.fsPath) && !isBuilt(uri))
     .sort((one, other) => one.fsPath < other.fsPath ? -1 : one.fsPath > other.fsPath ? 1 : 0);
+}
+
+/** The library a class outside the project is in: the name of its archive, or the JDK. */
+function libraryOf(uri) {
+  if (uri.scheme === 'jdt') { const first = decodeURIComponent(uri.path.split('/').filter(Boolean)[0] ?? ''); return /\.jar$/iu.test(first) && first !== 'rt.jar' ? first.slice(0, -4) : first ? '< JDK >' : ''; }
+  return /([^/\\]+)\.(?:jar|zip)(?:!|\/|$)/iu.exec(decodeURIComponent(uri.path ?? ''))?.[1] ?? '';
 }
 
 function readHistory(value) {

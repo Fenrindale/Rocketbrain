@@ -2971,6 +2971,13 @@
 .monaco-workbench.rb-workbench .rb-se-switch-off { opacity: .45; }
 .monaco-workbench.rb-workbench .rb-se-nothing,
 .monaco-workbench.rb-workbench .rb-se-preview-none { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-se-nothing { flex-direction: column; gap: 6px; }
+.monaco-workbench.rb-workbench .rb-se-widen { border: 0; padding: 0; background: transparent; color: var(--vscode-textLink-foreground); font: inherit; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-se-note { padding: 4px 12px; color: var(--vscode-descriptionForeground); background: var(--vscode-editorWidget-background); border-bottom: 1px solid var(--vscode-widget-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-se-row.rb-se-external:not(.rb-se-row-chosen) { background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #b8860b) 12%, transparent); }
+.monaco-workbench.rb-workbench .rb-se-note[hidden],
+.monaco-workbench.rb-workbench .rb-se-link[hidden],
+.monaco-workbench.rb-workbench .rb-se-widen[hidden],
 .monaco-workbench.rb-workbench .rb-se-nothing[hidden],
 .monaco-workbench.rb-workbench .rb-se-preview[hidden],
 .monaco-workbench.rb-workbench .rb-se-preview-none[hidden],

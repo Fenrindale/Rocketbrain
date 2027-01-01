@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.584.163",
+  "version": "0.585.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -3673,6 +3673,14 @@
           "scope": "application",
           "description": "Advanced Settings | Find / Replace: maximum results shown in Find in Files and Show Usages previews."
         },
+        "rocketbrain.workbench.searchEverywhere.waitForAll": { "type": "boolean", "default": true, "scope": "application", "description": "Advanced Settings | Search Everywhere: show the rows of the All tab when every source has answered, or when the waiting time is over." },
+        "rocketbrain.workbench.searchEverywhere.showNotifications": { "type": "boolean", "default": true, "scope": "application", "description": "Advanced Settings | Search Everywhere: say above the rows that the Java files are still being read." },
+        "rocketbrain.workbench.searchEverywhere.waitTimeout": { "type": "integer", "default": 2000, "minimum": 1, "maximum": 10000, "scope": "application", "description": "Advanced Settings | Search Everywhere: how many milliseconds the All tab waits for its sources before it shows what has come." },
+        "rocketbrain.workbench.searchEverywhere.recentFilesFirst": { "type": "boolean", "default": true, "scope": "application", "description": "Advanced Settings | Search Everywhere: files that were opened before come first." },
+        "rocketbrain.workbench.searchEverywhere.showText": { "type": "boolean", "default": true, "scope": "application", "description": "Advanced Settings | Search Everywhere: the Text tab, and texts in the All tab." },
+        "rocketbrain.workbench.searchEverywhere.typoTolerantActions": { "type": "boolean", "default": true, "scope": "application", "description": "Advanced Settings | Search Everywhere: the Actions tab finds an action in spite of a slip." },
+        "rocketbrain.workbench.searchEverywhere.showGitTab": { "type": "boolean", "default": false, "scope": "application", "description": "Advanced Settings | Version Control. Git: a Git tab in Search Everywhere." },
+        "rocketbrain.workbench.disableDoubleModifiers": { "type": "boolean", "default": false, "scope": "application", "description": "Advanced Settings | User Interface: Shift twice and Ctrl twice do nothing." },
         "rocketbrain.workbench.editorTabCloseSelection": {
           "type": "string",
           "enum": ["native", "left", "right", "recent"],

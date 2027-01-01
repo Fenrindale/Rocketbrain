@@ -13586,7 +13586,7 @@ class RocketbrainWorkbench {
 			hold: close => { this.closeDialog = close; }, release: close => { if (this.closeDialog === close) this.closeDialog = undefined; },
 			...this.actionMenu(), abbreviations: () => keymapAbbreviationRows(this.configuration.getValue(keymapAbbreviationsKey), command => { const title = MenuRegistry.getCommand(command)?.title; return typeof title === 'string' ? title : title?.value; }),
 			assign: (command, label) => assignKeymapKeys(this.keymapHost(), command, label).catch(error => this.notifications.error(error)),
-			pages: () => settingsPages,
+			pages: () => settingsPages, copy: text => this.nativeHost.writeClipboardText(text),
 			setting: { has: key => this.configuration.keys().default.includes(key), get: key => this.configuration.getValue(key),
 				set: (key, value) => this.configuration.updateValue(key, value) },
 		}, { tab: options.tab === 'git' ? undefined : options.tab, query: options.query });

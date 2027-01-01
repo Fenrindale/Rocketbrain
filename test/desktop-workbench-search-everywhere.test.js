@@ -126,7 +126,7 @@ test('Search Everywhere Preview shows the file of the chosen row below the list,
   assert.deepEqual(shown.at(-1), items[1].place);
   // Nothing found takes the place of the list and of the preview.
   w.type('zzz'); await w.wait();
-  assert.deepEqual([part('rb-se-nothing').hidden, part('rb-se-nothing').textContent, w.find(element => element.className === 'rb-se-list').hidden, part('rb-se-preview').hidden, shown.at(-1)],
+  assert.deepEqual([part('rb-se-nothing').hidden, part('rb-se-nothing').children[0].textContent, w.find(element => element.className === 'rb-se-list').hidden, part('rb-se-preview').hidden, shown.at(-1)],
     [false, 'Nothing found.', true, true, undefined]);
   // A row without a file: the words of the originals, and Assign Shortcut for an action row in All.
   w.key('Tab', { shiftKey: true }); w.key('Tab', { shiftKey: true }); w.key('Tab', { shiftKey: true }); await w.wait();
@@ -390,7 +390,7 @@ test('Search Everywhere says that nothing was found only when the search has end
   let answer; const externalCommands = { 'rocketbrain.searchEverywhere.collect': request => request.query ? new Promise(resolve => { answer = items => resolve({ revision: request.revision, items }); }) : { revision: request.revision, items: [] }, 'rocketbrain.searchEverywhere.closeSession': () => {} };
   const workbench = createWorkbench('datagrip', false, 1, [], { externalCommands }), w = searchWindowParts(workbench);
   await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog'); await w.wait(); w.tab('Database').click(); await w.wait();
-  const says = () => { const line = w.find(element => element.className === 'rb-se-nothing'); return line.hidden ? '' : line.textContent; };
+  const says = () => { const line = w.find(element => element.className === 'rb-se-nothing'); return line.hidden ? '' : line.children[0].textContent; };
   // The empty field was searched when the window opened. The first letters of a word are not answered by that.
   assert.equal(says(), ''); w.type('crat'); assert.equal(says(), 'Searching…'); await w.wait(); assert.equal(says(), 'Searching…');
   answer([{ id: '1', type: 'database', label: 'crate', description: 'crate', preview: '', external: true, kind: 'table' }]); await w.wait(); assert.deepEqual([says(), w.rowTexts()], ['', ['crate']]);
@@ -421,7 +421,7 @@ test('Search Everywhere asks again while the Java server is not ready', async ()
   const w = searchWindowParts(workbench);
   await workbench.commands.executeCommand('rocketbrain.desktop.searchEverywhereDialog', { tab: 'classes' }); await w.wait();
   w.type('Calc'); await w.wait();
-  assert.deepEqual([asked, w.rows().length], [1, 0]); assert.equal(w.find(element => element.className === 'rb-se-nothing').textContent, 'Searching…');
+  assert.deepEqual([asked, w.rows().length], [1, 0]); assert.equal(w.find(element => element.className === 'rb-se-nothing').children[0].textContent, 'Searching…');
   await new Promise(resolve => setTimeout(resolve, 2300));
   assert.equal(asked, 2);
   assert.match(w.rowTexts()[0], /^Calc/u);

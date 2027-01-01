@@ -1238,7 +1238,9 @@ test('IDE keys route by active editor, focused database object, and Java debug s
   expectRule('alt+shift+f7', 'rocketbrain.java.forceStepInto', /debugState == stopped.*intellij.*isWorkspaceTrusted.*debugType == rocketbrain-java/);
   expectRule('shift+f7', 'rocketbrain.oracle.smartStepInto', /debugState == stopped.*datagrip.*isWorkspaceTrusted.*debugType == rocketbrain-oracle-probe/);
   expectRule('alt+shift+f7', 'rocketbrain.oracle.forceStepInto', /debugState == stopped.*datagrip.*isWorkspaceTrusted.*debugType == rocketbrain-oracle-probe/);
-  expectRule('ctrl ctrl', 'rocketbrain.java.workbench.runAnything', /intellij.*isWorkspaceTrusted.*workspaceFolderCount > 0.*!inQuickInput.*!inDebugMode/);
+  expectRule('ctrl ctrl', 'rocketbrain.java.workbench.runAnything', /intellij.*isWorkspaceTrusted.*workspaceFolderCount > 0.*!inQuickInput.*!inDebugMode.*!config\.rocketbrain\.workbench\.disableDoubleModifiers/);
+  // Advanced Settings > User Interface > Disable double modifier key shortcuts.
+  for (const [key, command] of [['ctrl ctrl', 'rocketbrain.sql.runAnything'], ['shift shift', 'rocketbrain.searchEverywhere']]) expectRule(key, command, /!config\.rocketbrain\.workbench\.disableDoubleModifiers/);
   expectRule('shift+enter', 'rocketbrain.java.workbench.runAnythingDebug', /inQuickInput.*runAnythingVisible.*intellij.*isWorkspaceTrusted/);
   expectRule('alt+enter', 'rocketbrain.java.workbench.runAnythingCurrentFile', /inQuickInput.*runAnythingVisible.*intellij.*isWorkspaceTrusted/);
 });
