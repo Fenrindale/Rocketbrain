@@ -3858,6 +3858,59 @@
 .monaco-workbench.rb-workbench .rb-datasources-general > .rb-datasources-note {
 	margin: -7px 0 0 106px;
 }
+/* SSH/SSL (pages-0497c/pg-ssl1.png): the names of the tunnel take 110 px, those of SSL 126, and the folder stands in its field. */
+.monaco-workbench.rb-workbench :is(.rb-datasources-ssh, .rb-datasources-ssl) > .rb-datasources-note { margin: 0; }
+.monaco-workbench.rb-workbench .rb-datasources-ssh { padding-bottom: 14px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-datasources-ssh > .rb-datasources-general-row > .rb-datasources-field { grid-template-columns: 110px minmax(0, 1fr); gap: 0; }
+.monaco-workbench.rb-workbench .rb-datasources-ssl > .rb-datasources-general-row > .rb-datasources-field:first-child, .monaco-workbench.rb-workbench .rb-datasources-stores { grid-template-columns: 126px minmax(0, 1fr); gap: 0; }
+.monaco-workbench.rb-workbench .rb-datasources-ssh > .rb-datasources-general-pair > .rb-clone-button { flex: none; min-width: 28px; width: 28px; min-height: 28px; padding: 0; }
+.monaco-workbench.rb-workbench .rb-datasources-ssh > .rb-datasources-local-port > .rb-datasources-field { flex: 0 0 220px; }
+.monaco-workbench.rb-workbench .rb-datasources-ssl-head { justify-content: space-between; }
+.monaco-workbench.rb-workbench .rb-datasources-link { padding: 0; border: 0; background: transparent; color: var(--vscode-textLink-foreground); font: inherit; font-size: 12px; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-datasources-link:disabled { color: var(--vscode-disabledForeground); cursor: default; }
+.monaco-workbench.rb-workbench .rb-datasources-copies > .rb-datasources-choice-menu { left: auto; right: 0; min-width: 160px; }
+.monaco-workbench.rb-workbench .rb-datasources-file-row { position: relative; }
+.monaco-workbench.rb-workbench .rb-datasources-file-row > .rb-datasources-field > .rb-datasources-input { padding-right: 30px; }
+.monaco-workbench.rb-workbench .rb-datasources-file-row > .rb-gitw-tool { position: absolute; right: 2px; }
+.monaco-workbench.rb-workbench .rb-datasources-stores { display: grid; grid-template-columns: 126px repeat(3, max-content); align-items: center; column-gap: 0; font-size: 12px; }
+.monaco-workbench.rb-workbench .rb-datasources-stores > .rb-datasources-check { margin-right: 10px; }
+.monaco-workbench.rb-workbench .rb-datasources-ssl > .rb-datasources-key-password > .rb-datasources-field:nth-child(2) { grid-template-columns: 35px minmax(0, 1fr); flex: 0 0 158px; }
+.monaco-workbench.rb-workbench .rb-datasources-ssl > .rb-datasources-ssl-mode > .rb-datasources-field { flex: 0 0 276px; }
+.monaco-workbench.rb-workbench :is(.rb-datasources-ssh, .rb-datasources-ssl) :is(.rb-datasources-field:has(> :disabled), .rb-datasources-check:has(> :disabled), .rb-datasources-off) { color: var(--vscode-disabledForeground); }
+.monaco-workbench.rb-workbench :is(.rb-datasources-ssh, .rb-datasources-ssl) .rb-datasources-input:disabled, .monaco-workbench.rb-workbench :is(.rb-datasources-ssh, .rb-datasources-ssl) .rb-datasources-input:disabled::placeholder { color: var(--vscode-disabledForeground); }
+/* Tools > SSH Configurations and its window: the list of 110 px in the picture shows no whole name, so it is wider here. */
+.monaco-workbench.rb-workbench .rb-sshc { display: flex; flex: 1 1 auto; min-height: 0; font-size: 13px; }
+.monaco-workbench.rb-workbench .rb-settings-heading + .rb-sshc { min-height: 540px; }
+.monaco-workbench.rb-workbench .rb-sshc-side { flex: 0 0 200px; display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-sshc-tools { flex: none; display: flex; align-items: center; height: 28px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-sshc-list { flex: 1 1 auto; min-height: 0; overflow: auto; outline: none; }
+.monaco-workbench.rb-workbench .rb-sshc-none { padding-top: 40%; text-align: center; color: var(--vscode-disabledForeground); }
+.monaco-workbench.rb-workbench .rb-sshc-row { height: 24px; padding: 0 8px; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+.monaco-workbench.rb-workbench .rb-sshc-row[aria-selected="true"] { background: var(--vscode-list-inactiveSelectionBackground); }
+.monaco-workbench.rb-workbench .rb-sshc-list:focus > .rb-sshc-row[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground, inherit); }
+.monaco-workbench.rb-workbench .rb-sshc-row > .rb-dialog-input { height: 22px; min-height: 22px; margin: 1px 0 0 -4px; padding: 0 3px; }
+.monaco-workbench.rb-workbench .rb-sshc-form { flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 2px 4px 4px 16px; overflow: auto; }
+.monaco-workbench.rb-workbench .rb-sshc-form .rb-gitd-label { min-width: 126px; }
+.monaco-workbench.rb-workbench .rb-sshc-form .rb-dialog-input { height: 28px; min-height: 28px; padding: 3px 8px; }
+.monaco-workbench.rb-workbench .rb-sshc-form .rb-gitd-browse > .rb-dialog-input { padding-right: 30px; }
+.monaco-workbench.rb-workbench .rb-sshc-form > .rb-dialog-choice { padding-left: 134px; }
+.monaco-workbench.rb-workbench .rb-sshc-form > .rb-dialog-choice:last-of-type { padding-left: 0; }
+.monaco-workbench.rb-workbench .rb-sshc-host { display: flex; gap: 10px; }
+.monaco-workbench.rb-workbench .rb-sshc-host > .rb-gitd-field:first-child { flex: 1 1 auto; min-width: 0; }
+.monaco-workbench.rb-workbench .rb-sshc-host > .rb-gitd-field:last-child { flex: 0 0 114px; }
+.monaco-workbench.rb-workbench .rb-sshc-host > .rb-gitd-field:last-child > .rb-gitd-label { min-width: 0; }
+.monaco-workbench.rb-workbench .rb-sshc-form > :is(.rb-sshc-note, .rb-sshc-problem) { margin: 0; color: var(--vscode-descriptionForeground); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.monaco-workbench.rb-workbench .rb-sshc-form > .rb-sshc-problem, .monaco-workbench.rb-workbench .rb-sshc-wrong { color: var(--vscode-errorForeground); }
+.monaco-workbench.rb-workbench .rb-sshc-problem:empty { display: none; }
+.monaco-workbench.rb-workbench .rb-sshc-add { margin: auto; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-sshc-add:disabled { cursor: default; color: var(--vscode-disabledForeground); }
+.monaco-workbench.rb-workbench .rb-sshc-host-key { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
+.monaco-workbench.rb-workbench .rb-sshc-host-key > code { min-width: 0; overflow-wrap: anywhere; }
+.monaco-workbench.rb-workbench :is(.rb-sshc-host-key, .rb-sshc-test) > .rb-dialog-button { flex: none; min-height: 26px; padding: 2px 12px; }
+.monaco-workbench.rb-workbench .rb-sshc-test { display: flex; align-items: flex-start; gap: 10px; margin-top: 4px; }
+.monaco-workbench.rb-workbench .rb-sshc-said { padding-top: 5px; line-height: 17px; overflow-wrap: anywhere; user-select: text; }
+/* What the extensions ask while one of our windows is open stands before the window: Code OSS gives its questions 2575 and its input box 2550. */
+.monaco-workbench.rb-workbench:has(> :is(.rb-dialog-backdrop, .rb-clone-backdrop:not(.rb-datasources-main-blocker))) > :is(.monaco-dialog-modal-block, .quick-input-widget) { z-index: 10010; }
 
 .monaco-workbench.rb-workbench .rb-datasources-field {
 	display: flex;

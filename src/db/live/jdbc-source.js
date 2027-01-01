@@ -58,7 +58,7 @@ function createJdbcSource({ engine, dialect, profile, credential, getJavaHome, g
     for (;;) {
       await closing;
       if (!running) {
-        const starting = running = start({ javaHome: getJavaHome(), profile, dialect: name, memory: getMemory?.() });
+        const starting = running = start({ javaHome: getJavaHome(), profile, dialect: name, memory: getMemory?.(), ...(route.via && { via: route.via }) });
         starting.catch(() => { if (running === starting) running = undefined; });
         return starting;
       }
@@ -132,7 +132,8 @@ function createJdbcSources({ getJavaHome, getMemory, start, wait, read = runJdbc
   const placeOf = credential => { const url = consoleUrl(credential.url).toLowerCase(); return embedded(url) ? url.replace(/[;?].*$/su, '') : url; };
   // A second approved driver may have the very same URL and login. It must
   // never inherit a process started with a different class or set of JARs.
-  const keyOf = (credential, profile) => JSON.stringify([consoleUrl(credential.url), credential.user, credential.password ?? '', filesOf(profile)]);
+  // Neither one of another tunnel or with other certificates.
+  const keyOf = (credential, profile) => JSON.stringify([consoleUrl(credential.url), credential.user, credential.password ?? '', filesOf(profile), credential.via?.key ?? null]);
   const find = (credential, profile) => { const source = credential?.url && sources.get(keyOf(credential, profile)); return source?.running() ? source : undefined; };
   /** Waits until Database Explorer has read. A console that connects before that could not open the file, or would be read-only as long as it lives. */
   async function whenRead(place, signal) {

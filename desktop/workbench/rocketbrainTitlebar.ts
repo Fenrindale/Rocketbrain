@@ -76,7 +76,9 @@ import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.j
 import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, showProblems, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
 import type { ProblemsViewLike, TerminalViewLike } from './rocketbrainFilesHeader.js';
 import type { DataSourceDialogState, DataSourcesStart } from './rocketbrainDataSourceDialogState.js';
-import { dataSourceFixedCheck, dataSourceOnly, dataSourceOptionsPage, dataSourceRows, dataSourceSaveBox, dataSourceSslPage, dataSourceUrl, dataSourceWarnings, type DataSourcePage } from './rocketbrainDataSourceFields.js';
+import { dataSourceNetworkPage } from './rocketbrainDataSourceNetwork.js';
+import { createSshConfigurationsPage } from './rocketbrainSshConfigurations.js';
+import { dataSourceFixedCheck, dataSourceOnly, dataSourceOptionsPage, dataSourceRows, dataSourceSaveBox, dataSourceUrl, dataSourceWarnings, type DataSourcePage } from './rocketbrainDataSourceFields.js';
 import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
 import { homeProjectIconMaxFileBytes, homeProjectIconMaxDataUrlLength, homeProjectIconMaxSaved,
@@ -3892,6 +3894,7 @@ class RocketbrainWorkbench {
 		const consoleIds = new Set<string>();
 		const openComments = new Set<string>();
 		let templateOverlay: HTMLElement | undefined;
+		const dialogs: DataSourcePage['dialogs'] = { root: backdrop, closeDialog: undefined };
 		let resolveSessionModeReview: ((choice: 'keep' | 'disconnect' | null) => void) | undefined;
 		let dismissTrustReview: (() => void) | undefined;
 		const finish = () => {
@@ -4604,7 +4607,8 @@ class RocketbrainWorkbench {
 				const change = (values: Record<string, unknown>) => { Object.assign(pendingPatch, values); void flush(); };
 				const page: DataSourcePage = { document: content.ownerDocument, state, field: makeField, own: profileField, button: makeButton, edit: change, get pending() { return pendingPatch; }, touched: markPending,
 					policy: preserveDrafts && pendingPolicy !== undefined ? pendingPolicy : state.selected.passwordPolicy, keep: value => { pendingPolicy = value; },
-					pickFile: title => this.commands.executeCommand<string>('rocketbrain.desktop.pickFile', title) };
+					pickFile: title => this.commands.executeCommand<string>('rocketbrain.desktop.pickFile', title), run: (id, ...args) => this.commands.executeCommand(id, ...args),
+					refresh: () => { void flush().then(isSent => isSent && command('snapshot')); }, dialogs };
 				const top = this.element('div', 'rb-datasources-top');
 				const name = profileField('Name', 'name'); name.classList.add('rb-datasources-top-name');
 				top.append(name);
@@ -5202,18 +5206,7 @@ class RocketbrainWorkbench {
 							['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'].map(value => ({ value, label: value }))));
 					}
 				} else if (state.tab === 'SSH/SSL') {
-					const own = dataSourceSslPage(page);
-					if (own) fields.append(...own); else {
-					const tls = profile.tls as Record<string, unknown> | undefined;
-					fields.append(makeField('TLS', String(tls?.mode || 'disabled'), value => {
-						pendingPatch.tls = value === 'verify' ? { mode: 'verify', serverName: String(tls?.serverName || '') } : { mode: 'disabled' };
-						void flush();
-					}, 'text', [{ value: 'disabled', label: 'Disabled' }, { value: 'verify', label: 'Verify server' }]));
-					if (tls?.mode === 'verify') fields.append(makeField('Certificate DNS name', String(tls.serverName || ''),
-						value => { pendingPatch.tls = { ...tls, serverName: value }; }));
-					const note = this.element('p', 'rb-datasources-note');
-					note.textContent = 'Additional SSH and certificate settings require further integration.'; fields.append(note);
-					}
+					fields.append(...dataSourceNetworkPage(page));
 				} else if (state.tab === 'Schemas') {
 					const mysqlSchema = state.selected.engine === 'mysql' || state.selected.engine === 'mariadb';
 					if (!sqlite && !duckdb && !sqlServer && !localDb && !oracle && !h2 && !hsqldb && !derby && !cockroach && !firebird && !clickhouse && !dynamoDbLocal && !customJdbc && !mysqlSchema) field('Database', 'database');
@@ -5360,7 +5353,7 @@ class RocketbrainWorkbench {
 		};
 		closeButton.addEventListener('click', () => { void cancel(); });
 		const dialogKeydown = (event: KeyboardEvent) => {
-			if (closed || templateOverlay || resolveSessionModeReview || dismissTrustReview) return;
+			if (closed || templateOverlay || resolveSessionModeReview || dismissTrustReview || dialogs.closeDialog) return;
 			if (feedback.handleVersionKey(event)) return;
 			if (event.key === 'Escape' && feedback.escape()) {
 				event.preventDefault(); event.stopPropagation(); return;
@@ -14406,7 +14399,7 @@ class RocketbrainWorkbench {
 		};
 		const finish = () => {
 			if (closed || busy) return;
-			terminalVariables.close(); databaseDialectsPage.close();
+			terminalVariables.close(); databaseDialectsPage.close(); sshPage.close();
 			pendingQueryChooserEscape = undefined;
 			quickListsPage.closePicker?.();
 			closeTodoChildDialog?.();
@@ -15183,7 +15176,10 @@ class RocketbrainWorkbench {
 		const compilerPage = createJavaCompilerPage(this.fileActionsHost(), { content, width: 611, run: (id, arg) => this.commands.executeCommand(id, arg),
 			active: () => !closed && selectedPage === compilerPage.id, accept: () => ok.click(), update: text => { message = text ?? ''; updateFooter(); } });
 		if (systemPages[compilerPage.id]) systemPages[compilerPage.id] = compilerPage;
-		trustedChanged = () => trustedLocationsPage.changed() || inspectionsPage.changed() || databaseDialectsPage.changed() || compilerPage.changed();
+		const sshPage = createSshConfigurationsPage({ content, run: request => this.commands.executeCommand('rocketbrain.ssh.configurations', request),
+			pickFile: title => this.commands.executeCommand<string>('rocketbrain.desktop.pickFile', title), update: () => updateFooter() });
+		if (systemPages[sshPage.id]) systemPages[sshPage.id] = sshPage;
+		trustedChanged = () => trustedLocationsPage.changed() || inspectionsPage.changed() || databaseDialectsPage.changed() || compilerPage.changed() || sshPage.changed();
 		const databaseAiToolsPage = createDatabaseMiscPage(this, { content, title: 'Database › AI Tools', rows: databaseAiToolsRows, className: 'rb-dbmisc-ai-tools', height: 380 });
 		const databaseDialectsPage = createDialectPage(this.fileActionsHost(), { content, run: (id, arg) => this.commands.executeCommand(id, arg),
 			active: () => !closed && selectedPage === 'database-sql-dialects', accept: () => ok.click(),
@@ -15731,6 +15727,7 @@ class RocketbrainWorkbench {
 			if (page.id === 'tools-terminal' && terminalVariables.dirty) return true;
 			if (page.id === 'database-sql-dialects') return databaseDialectsPage.changed();
 			if (page.id === compilerPage.id) return compilerPage.changed();
+			if (page.id === sshPage.id) return sshPage.changed();
 			if (colorSchemePages.owns(page.id)) return colorSchemePages.changed(page.id);
 			if (page.id === 'vcs-file-status-colors') return fileStatusColorsPage.changed();
 			if (Array.from(drafts.values()).some(draft => draftOn(page, draft))) return true;
@@ -15772,6 +15769,7 @@ class RocketbrainWorkbench {
 				case 'tools-terminal': terminalVariables.reset(); break;
 				case 'database-sql-dialects': databaseDialectsPage.reset(); break;
 				case compilerPage.id: compilerPage.reset(); break;
+				case sshPage.id: sshPage.reset(); break;
 				case 'editor-inspections': inspectionsPage.revert(); break;
 				case 'file-templates': fileTemplatesPage.reset(); break;
 				case 'editor-live-templates': liveTemplatesState.model = undefined; break;
@@ -16918,6 +16916,9 @@ class RocketbrainWorkbench {
 			}
 			if (compilerPage.changed()) {
 				try { await compilerPage.apply(); applied++; } catch (error) { failed++; message = `Java Compiler: ${error instanceof Error ? error.message : String(error)}`; }
+			}
+			if (sshPage.changed()) {
+				try { await sshPage.apply(); applied++; } catch (error) { failed++; message = `SSH Configurations: ${error instanceof Error ? error.message : String(error)}`; }
 			}
 			if (inspectionsPage.changed()) {
 				try { await inspectionsPage.apply(); applied++; } catch (error) { failed++; message = `Inspections: ${error instanceof Error ? error.message : String(error)}`; }

@@ -252,9 +252,7 @@ test('Stepping: Add opens the two choices, and New Filter takes a class name or 
   assert.deepEqual(['demo.Main', 'demo.*', '*.Generated', 'demo.Main$Inner', 'a.*.b', '', 'x y', '*'].map(recorded.isClassPattern), [true, true, true, true, false, false, false, false]);
 });
 
-test('SSH Configurations lists the workspace\'s SSH profiles and a line of Groovy Compiler leads to Java Compiler', async () => {
-  const ssh = await open('datagrip', 'Tools > SSH Configurations', { 'rocketbrain.sshWorkspace.profiles': [{ id: 'build', host: 'build.example', user: 'dev', root: '/srv', knownHostsPath: 'C:\\known' }] });
-  assert.deepEqual(ssh.all().filter(ssh.has('rb-dbmisc-cell')).map(cell => cell.textContent), ['dev@build.example:22']);
+test('a line of Groovy Compiler leads to Java Compiler', async () => {
   const groovy = await open('intellij', 'Build, Execution, Deployment > Compiler > Groovy Compiler');
   const line = groovy.all().find(groovy.has('rb-dbmisc-open'));
   assert.deepEqual([line.attributes.get('role'), line.tabIndex], ['link', 0]);

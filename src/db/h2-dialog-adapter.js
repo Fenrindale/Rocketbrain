@@ -20,7 +20,7 @@ const selectedKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);
 const { catalogNames, isAsked, plainKind } = require('./jdbc-schema-names');
 
 function createH2DialogAdapter({ scopeOf = () => undefined, state, isTrusted = () => true, changed = () => {}, getJavaHome,
-  approve = async () => false, approveSource = async () => false,
+  approve = async () => false, approveSource = async () => false, protect = connectionProtection, routed = (_id, credential) => credential,
   inspect = examineChosenDriver, run = runJdbc, fileSystem = fs, passwords }) {
   let disposed = false;
   let pending = Promise.resolve();
@@ -79,16 +79,15 @@ function createH2DialogAdapter({ scopeOf = () => undefined, state, isTrusted = (
     trusted();
     const endpoint = h2JdbcUrl(profile);
     // The database Database Explorer is connected to is read again without asking.
-    if (profile.id && current(profile.id)?.credential.url === endpoint) return;
-    const cached = sourceApprovals.get(profile.id);
-    if (cached?.endpoint === endpoint && cached.expires > Date.now()) return;
-    if (!await approveSource({ name: profile.name, connectionType: profile.connectionType,
+    const cached = sourceApprovals.get(profile.id), protection = protect('h2', { id: profile.id, host: h2Host(profile) }), place = JSON.stringify([endpoint, protection?.level]);
+    if (cached?.place === place && (cached.expires > Date.now() || profile.id && current(profile.id)?.credential.url === endpoint)) return;
+    if (!await approveSource({ id: profile.id, profile, name: profile.name, connectionType: profile.connectionType,
       endpoint, file,
-      warning: ['H2 databases can contain Java aliases that execute with server privileges during reads. Connect only to a database you trust.', connectionProtection('h2', { host: h2Host(profile) })?.text].filter(Boolean).join(' ') })) {
+      level: protection?.level, warning: ['H2 databases can contain Java aliases that execute with server privileges during reads. Connect only to a database you trust.', protection?.text].filter(Boolean).join(' ') })) {
       throw fail('The H2 database trust approval was cancelled.');
     }
     trusted();
-    sourceApprovals.set(profile.id, { endpoint,
+    sourceApprovals.set(profile.id, { place,
       expires: Date.now() + 5 * 60 * 1000 });
   }
   async function driver(profile) {
@@ -125,12 +124,13 @@ function createH2DialogAdapter({ scopeOf = () => undefined, state, isTrusted = (
     const approved = await driver(reviewed);
     await sourceApproval(reviewed, file);
     const catalog = await run({ javaHome: getJavaHome(), profile: approved,
-      credential: { url: h2JdbcUrl(reviewed), user: reviewed.user, password }, operation: 'catalog' });
+      credential: routed(reviewed.id, { url: h2JdbcUrl(reviewed), user: reviewed.user, password }), operation: 'catalog' });
     trusted();
     const connection = connectionDetails(catalog);
     return { database: connection.catalog || '', serverVersion: connection.version || '' };
   }
   const sessions = createEngineSessions({ trusted, stored, attempts, changed, read: readCatalog,
+    wayOf(id) { const saved = stored().find(item => item.id === id); return saved && routed(id, { url: h2JdbcUrl(saved) }).via; },
     project: catalog => ({ connection: connectionDetails(catalog),
       objects: catalog.objects.filter(object => selectedKinds.has(plainKind(object.kind)) &&
         (object.schema !== 'INFORMATION_SCHEMA' || isAsked(catalog, object.schema)) && typeof object.name === 'string'),
@@ -147,7 +147,7 @@ function createH2DialogAdapter({ scopeOf = () => undefined, state, isTrusted = (
     if (typeof password !== 'string') throw fail('Enter the H2 password for this connection, or leave it empty.');
     const file = await existingFile(saved);
     await sourceApproval(saved, file);
-    const credential = { url: h2JdbcUrl(saved), user: saved.user, password };
+    const credential = routed(id, { url: h2JdbcUrl(saved), user: saved.user, password });
     const entry = { id, revision, turn, credential, profile: saved.approved };
     const catalog = await readCatalog(entry, signal);
     trusted();

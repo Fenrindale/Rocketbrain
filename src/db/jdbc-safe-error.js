@@ -25,10 +25,15 @@ function withoutPassword(password) {
 const saidBy = error => engineSentenceOf(error) ?? (error?.code === 'ROCKETBRAIN_DATABASE' && typeof error.vendorCode === 'number' ?
   engineSentence(error.sqlState, error.vendorCode, error.message) : undefined);
 
+const WAYS = new Set(['ROCKETBRAIN_SSH', 'ROCKETBRAIN_SOURCE_NETWORK']);
+/** The error of the SSH tunnel or of the SSL settings of a data source. Its sentence is ours and tells what to do (ssh-configurations.js, source-network.js). */
+const wayErrorOf = cause => [cause, cause?.connectionDiagnostic, cause?.cause].find(error => WAYS.has(error?.code));
+
 function safeJdbcError(cause) {
   const said = saidBy(cause) ?? engineSentenceOf(cause?.connectionDiagnostic);
   if (said) return said;
   const code = typeof cause?.code === 'string' ? cause.code : '';
+  if (wayErrorOf(cause)) return wayErrorOf(cause).message;
   if (code === 'ROCKETBRAIN_JDBC_JAR') return 'The JDBC driver JAR is unavailable, invalid, or changed after approval.';
   if (code === 'ROCKETBRAIN_JDBC_CLASS') return 'Check the JDBC driver class in the selected JAR.';
   if (code === 'ROCKETBRAIN_JDBC_JAVA') return 'Configure an independent JDK 25 or newer for JDBC.';
@@ -55,4 +60,4 @@ function safeJdbcError(cause) {
 /** An error for a place that shows its message as it is, such as a row of Database Explorer: with what the engine said, where it said something. */
 const tellingError = error => saidBy(error) ? Object.assign(Error(safeJdbcError(error)), { code: error.code, sqlState: error.sqlState }) : error;
 
-module.exports = { safeJdbcError, tellingError, engineSentence, engineSentenceOf, saidBy, withEngineSentence, withoutPassword };
+module.exports = { safeJdbcError, tellingError, engineSentence, engineSentenceOf, saidBy, wayErrorOf, withEngineSentence, withoutPassword };

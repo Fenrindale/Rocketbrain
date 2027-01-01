@@ -15,9 +15,12 @@ function isOnlyNamed(before, after) {
 
 /** Catalogs of one JDBC engine, indexed by saved data source. A command without
  * a row uses the most recently requested connection that is still open.
- * A command with a row never falls back to a different source. `scopeOf(id)`: the schemas that are read of a source (schema-scope.js). */
-function createEngineSessions({ trusted, stored, attempts, changed, read, project, scopeOf = () => undefined }) {
-  const sessions = new Map(), listeners = new Set(), opening = new Map(), refreshing = new Map();
+ * A command with a row never falls back to a different source. `scopeOf(id)`: the schemas that are read of a source (schema-scope.js).
+ * `wayOf(id)`: the way of a saved source to its server (source-network.js), whose tunnel stays open for as long as the source is connected. */
+function createEngineSessions({ trusted, stored, attempts, changed, read, project, scopeOf = () => undefined, wayOf = () => undefined }) {
+  // `holds`: what ends the hold of a tunnel, by the attempt that has it until its connection is there.
+  const sessions = new Map(), listeners = new Set(), opening = new Map(), refreshing = new Map(), holds = new Map();
+  const end = entry => { const closing = entry.jdbc?.close(); return entry.leave ? Promise.resolve(closing).finally(entry.leave) : closing; };
   function latest() {
     let result;
     for (const entry of sessions.values()) if (!result || entry.turn > result.turn) result = entry;
@@ -29,7 +32,7 @@ function createEngineSessions({ trusted, stored, attempts, changed, read, projec
     sessions.delete(id);
     refreshing.delete(id);
     for (const notify of listeners) notify(id);
-    return old.jdbc?.close();
+    return end(old);
   }
   /** After a data source was saved: `before` and `after` are what is kept of it. Its connection goes on under another name, and ends where it would be another one now. */
   function saved(before, after) {
@@ -68,7 +71,11 @@ function createEngineSessions({ trusted, stored, attempts, changed, read, projec
     const job = attempts.run(id, async (signal, turn) => {
       if (previous) await previous;
       signal.throwIfAborted();
-      return work(signal, turn);
+      const way = wayOf(id);
+      if (!way?.isTunnel) return work(signal, turn);
+      holds.set(turn, await way.hold({ signal }));
+      try { return await work(signal, turn); }
+      finally { const leave = holds.get(turn); holds.delete(turn); await leave?.(); }
     });
     const done = job.catch(() => {});
     opening.delete(id);
@@ -83,8 +90,10 @@ function createEngineSessions({ trusted, stored, attempts, changed, read, projec
       void entry.jdbc?.close().catch(() => {});
       return;
     }
-    sessions.set(entry.id, { ...entry, ...project(catalog, entry), connectionId: randomUUID(), loadedAt: new Date().toISOString() });
-    void old?.jdbc?.close().catch(() => {});
+    const leave = holds.get(entry.turn);
+    sessions.set(entry.id, { ...entry, ...project(catalog, entry), ...(leave && { leave }), connectionId: randomUUID(), loadedAt: new Date().toISOString() });
+    holds.delete(entry.turn);
+    if (old) void Promise.resolve(end(old)).catch(() => {});
     changed();
   }
   /** Re-read the list after DDL using the existing approval and login. Never

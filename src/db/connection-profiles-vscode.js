@@ -299,18 +299,23 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  globalProfileState,
  getJavaHome=()=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get('javaHome'),
  schemaScopes=createSchemaScopes({memento:context.workspaceState}),
+ network,
  sources=createJdbcSources({getJavaHome,getMemory:()=>vscode.workspace.getConfiguration('rocketbrain.database').get('jdbcMemory')}),
  createService=config=>new MysqlService(config,{reportActivity:database.activityLog?.createReporter()})}){
  const passwords={state:passwordNotes(context,profileState),secrets:context.secrets,sessionId:vscode.env?.sessionId};
  const areSeveral=database.sources?.maxConnected>1,hasConnection=id=>database.sources.has(id)&&Boolean(database.sources.record(id).db);
  const managerOptions={secrets:context.secrets,connect:database.connectMysql,disconnect:database.disconnectMysql,getActiveProfile:database.activeConnectionProfile,
   ...areSeveral&&{areSeveral,isConnected:hasConnection},isTrusted:()=>vscode.workspace.isTrusted,createService,openProfileConsole:database.openProfileConsole,hasProfileConsole:database.hasProfileConsole,nameProfileConsoles:database.nameProfileConsoles,applySessionMode:database.applySessionMode,getJavaHome,sessionId:vscode.env?.sessionId,
-  hasSourceOptions:id=>database.sourceOptions?.has(id)===true};
+  hasSourceOptions:id=>database.sourceOptions?.has(id)===true,
+  ...network&&{network,approveServer:profile=>network.approveServer('mysql',profile)}};
+ // How the drivers get to their servers, and what is asked about a server (source-network-vscode.js).
+ const ways=network?{routed:network.routed,protect:network.protect}:{},once=(source,ask)=>network?network.approveSource(source,ask):ask();
  const projectManager=createConnectionProfiles({state:profileState,...managerOptions});
  const globalManager=desktop&&globalProfileState
   ? createConnectionProfiles({state:globalProfileState,...managerOptions}) : null;
  const {sourceOptions}=database;
- sourceOptions?.locate(id=>globalManager?.list().some(row=>row.id===id)===true);
+ const isOfAll=id=>globalManager?.list().some(row=>row.id===id)===true;
+ sourceOptions?.locate(isOfAll);network?.locate(isOfAll);
  const manager=globalManager ? createScopedConnectionProfiles({project:projectManager,
   global:globalManager,activeProfile:database.activeConnectionProfile}) : projectManager;
  const viewOptions=()=>database.explorerViewOptions?.read()??viewDefaults;
@@ -332,7 +337,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     row.profile.file===session.profileFile&&row.profile.name===session.name))duckdb.close?.();
    events.fire();database.refreshDatabaseExplorer?.();
   }});
- const sqlServerAdapter=createSqlServerDialogAdapter({scopeOf:schemaScopes.get,state:profileState,passwords,run:sources.run,
+ const sqlServerAdapter=createSqlServerDialogAdapter({...ways,...network&&{approveServer:profile=>network.approveServer('sqlserver',profile)},scopeOf:schemaScopes.get,state:profileState,passwords,run:sources.run,
   isTrusted:()=>vscode.workspace.isTrusted,
   getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();},
@@ -345,7 +350,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const dynamoDbLocalAdapter=createDynamoDbLocalDialogAdapter({state:profileState,
   isTrusted:()=>vscode.workspace.isTrusted,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();}});
- const oracleAdapter=createOracleDialogAdapter({scopeOf:schemaScopes.get,state:profileState,passwords,run:sources.run,
+ const oracleAdapter=createOracleDialogAdapter({...ways,...network&&{approveServer:profile=>network.approveServer('oracle',profile)},scopeOf:schemaScopes.get,state:profileState,passwords,run:sources.run,
   isTrusted:()=>vscode.workspace.isTrusted,
   getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
@@ -355,7 +360,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     'Classpath SHA-256 '+plan.classpathFingerprint,
     'Use only a driver JAR you trust. The JVM uses your account permissions.'].join('\n\n')},
    'Approve Exact JAR')==='Approve Exact JAR'});
- const h2Adapter=createH2DialogAdapter({scopeOf:schemaScopes.get,state:profileState,passwords,run:sources.run,
+ const h2Adapter=createH2DialogAdapter({...ways,scopeOf:schemaScopes.get,state:profileState,passwords,run:sources.run,
   isTrusted:()=>vscode.workspace.isTrusted,
   getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
@@ -364,13 +369,13 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    {modal:true,detail:[plan.jar,'SHA-256 '+plan.sha256,'Driver '+plan.driverClass,
     'Use only a driver JAR you trust. The JVM uses your account permissions.'].join('\n\n')},
    'Approve Exact JAR')==='Approve Exact JAR',
-  approveSource:async source=>await vscode.window.showWarningMessage(
+  approveSource:source=>once(source,async()=>await vscode.window.showWarningMessage(
    'Trust this H2 database before connecting?',
    {modal:true,detail:[source.name,source.file||source.endpoint,
     ...(source.sha256?['Database file SHA-256 '+source.sha256]:[]),source.warning,
     'H2 Java aliases may access host files with the database server account.'].join('\n\n')},
-   'Trust H2 Database')==='Trust H2 Database'});
- const hsqldbAdapter=createHSQLDBDialogAdapter({scopeOf:schemaScopes.get,state:profileState,passwords,run:sources.run,
+   'Trust H2 Database')==='Trust H2 Database')});
+ const hsqldbAdapter=createHSQLDBDialogAdapter({...ways,scopeOf:schemaScopes.get,state:profileState,passwords,run:sources.run,
   isTrusted:()=>vscode.workspace.isTrusted,getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
   approve:async plan=>await vscode.window.showWarningMessage(
@@ -378,12 +383,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    {modal:true,detail:[plan.jar,'SHA-256 '+plan.sha256,'Driver '+plan.driverClass,
     'Use only a driver JAR you trust. The JVM uses your account permissions.'].join('\n\n')},
    'Approve Exact JAR')==='Approve Exact JAR',
-  approveSource:async source=>await vscode.window.showWarningMessage(
+  approveSource:source=>once(source,async()=>await vscode.window.showWarningMessage(
    'Trust this HSQLDB database before connecting?',
    {modal:true,detail:[source.name,source.file||source.endpoint,
     ...(source.sha256?['Database files SHA-256 '+source.sha256]:[]),source.warning].join('\n\n')},
-   'Trust HSQLDB Database')==='Trust HSQLDB Database'});
- const derbyAdapter=createDerbyDialogAdapter({scopeOf:schemaScopes.get,state:profileState,passwords,open:sources.openSession,
+   'Trust HSQLDB Database')==='Trust HSQLDB Database')});
+ const derbyAdapter=createDerbyDialogAdapter({...ways,scopeOf:schemaScopes.get,state:profileState,passwords,open:sources.openSession,
   isTrusted:()=>vscode.workspace.isTrusted,getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
   approve:async plan=>await vscode.window.showWarningMessage(
@@ -393,12 +398,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     'Classpath SHA-256 '+plan.classpathFingerprint,
     'Use only driver JARs you trust. The JVM uses your account permissions.'].join('\n\n')},
    'Approve Exact JARs')==='Approve Exact JARs',
-  approveSource:async source=>await vscode.window.showWarningMessage(
+  approveSource:source=>once(source,async()=>await vscode.window.showWarningMessage(
    'Trust this Apache Derby database before connecting?',
    {modal:true,detail:[source.name,source.file||source.endpoint,
     ...(source.sha256?['Database service SHA-256 '+source.sha256]:[]),source.warning].join('\n\n')},
-   'Trust Derby Database')==='Trust Derby Database'});
- const cockroachAdapter=createCockroachDialogAdapter({scopeOf:schemaScopes.get,state:profileState,passwords,open:sources.openSession,
+   'Trust Derby Database')==='Trust Derby Database')});
+ const cockroachAdapter=createCockroachDialogAdapter({...ways,scopeOf:schemaScopes.get,state:profileState,passwords,open:sources.openSession,
   isTrusted:()=>vscode.workspace.isTrusted,getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
   approve:async plan=>await vscode.window.showWarningMessage(
@@ -406,12 +411,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    {modal:true,detail:[plan.jar,'SHA-256 '+plan.sha256,'Driver '+plan.driverClass,
     'Use only a driver JAR you trust. The JVM uses your account permissions.'].join('\n\n')},
    'Approve Exact JAR')==='Approve Exact JAR',
-  approveSource:async source=>await vscode.window.showWarningMessage(
+  approveSource:source=>once(source,async()=>await vscode.window.showWarningMessage(
    'Trust this CockroachDB cluster before connecting?',
    {modal:true,detail:[source.name,source.endpoint,
     source.security,...(source.ca?['CA file '+source.ca]:[]),
-    source.warning].join('\n\n')},'Trust CockroachDB Cluster')==='Trust CockroachDB Cluster'});
- const firebirdAdapter=createFirebirdDialogAdapter({state:profileState,passwords,run:sources.run,
+    source.warning].join('\n\n')},'Trust CockroachDB Cluster')==='Trust CockroachDB Cluster')});
+ const firebirdAdapter=createFirebirdDialogAdapter({...ways,state:profileState,passwords,run:sources.run,
   isTrusted:()=>vscode.workspace.isTrusted,getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
   approve:async plan=>await vscode.window.showWarningMessage(
@@ -419,11 +424,11 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    {modal:true,detail:[plan.jar,'SHA-256 '+plan.sha256,'Driver '+plan.driverClass,
     'Use only a driver JAR you trust. The JVM uses your account permissions.'].join('\n\n')},
    'Approve Exact JAR')==='Approve Exact JAR',
-  approveSource:async source=>await vscode.window.showWarningMessage(
+  approveSource:source=>once(source,async()=>await vscode.window.showWarningMessage(
    'Trust this Firebird database before connecting?',
    {modal:true,detail:[source.name,source.endpoint,source.warning].join('\n\n')},
-   'Trust Firebird Database')==='Trust Firebird Database'});
- const clickhouseAdapter=createClickHouseDialogAdapter({scopeOf:schemaScopes.get,state:profileState,passwords,run:sources.run,
+   'Trust Firebird Database')==='Trust Firebird Database')});
+ const clickhouseAdapter=createClickHouseDialogAdapter({...ways,scopeOf:schemaScopes.get,state:profileState,passwords,run:sources.run,
   isTrusted:()=>vscode.workspace.isTrusted,getJavaHome,
   changed:()=>{events.fire();database.refreshDatabaseExplorer?.();publishConsoleAvailability();},
   approve:async plan=>await vscode.window.showWarningMessage(
@@ -431,10 +436,10 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    {modal:true,detail:[plan.jar,'SHA-256 '+plan.sha256,'Driver '+plan.driverClass,
     'Use only a driver JAR you trust. The JVM uses your account permissions.'].join('\n\n')},
    'Approve Exact JAR')==='Approve Exact JAR',
-  approveSource:async source=>await vscode.window.showWarningMessage(
+  approveSource:source=>once(source,async()=>await vscode.window.showWarningMessage(
    'Trust this ClickHouse database before connecting?',
    {modal:true,detail:[source.name,source.endpoint,source.warning].join('\n\n')},
-   'Trust ClickHouse Database')==='Trust ClickHouse Database'});
+   'Trust ClickHouse Database')==='Trust ClickHouse Database')});
  // What the rows of the data sources, Deactivate and the status bar tell of their connections (docs/desktop-04980-data-sources.md).
  let publishStates=()=>{};
  const sourceStates=createSourceStates({isReadOnly:id=>database.isReadOnlySource?.(id)===true,mysql:()=>database.sources,isActive:id=>database.activeConnectionProfile?.()?.id===id,withdraw:id=>manager.withdraw?.(id),
@@ -469,6 +474,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
  const sourceSearch=createSourceSearch({live,database,sqliteTree,driverSearch,trusted:()=>!closed&&vscode.workspace.isTrusted,execute:(id,...args)=>vscode.commands.executeCommand(id,...args),definitions:()=>searchTabs?.mysql,ddl:()=>ddl,
   contextOf:()=>{const document=vscode.window.activeTextEditor?.document;return document&&(live.ofFile(document.uri)?.id??database.consoleSourceId?.(document));}});
  const {kept}=driverSearch;
+ // With another tunnel or other SSL settings the open connection of a source is not the one that its page shows. The next use connects it again.
+ if(network)subscriptions.push(network.onDidChange(id=>{const row=live.find(id);if(row&&row.engine!=='sqlite'&&row.active())row.close();}));
  live.jdbcOutline=kept?.read;
  live.jdbcCatalog=driverSearch.catalog;
  const schemaChooser=createSchemaScopeChooser(vscode,{scopes:schemaScopes,live,catalogOf:driverSearch.catalog,outlineOf:row=>kept?.read(row),isTrusted:()=>!closed&&vscode.workspace.isTrusted,isDesktop:desktop});
@@ -798,7 +805,7 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    jdbcAdapter:jdbc?.dialogAdapter,driverAdapter:jdbc?.dialogDriverAdapter,
    customJdbcAdapter:jdbc?.dialogSourceAdapter,
     sqliteAdapter,duckDbAdapter,sqlServerAdapter,localDbAdapter,oracleAdapter,h2Adapter,hsqldbAdapter,derbyAdapter,cockroachAdapter,firebirdAdapter,clickhouseAdapter,dynamoDbLocalAdapter,templateAdapter,
-   schemaCatalog,database,schemaScopes:schemaChooser,
+   schemaCatalog,database,schemaScopes:schemaChooser,sourceNetwork:network,sshConfigurations:network?.ssh,
    // The dialog shows itself why its data source could not be connected.
    connectSaved:({id,revision,engine,credential,openConsole})=>sourceStates.unannounced(id,async()=>{
     trusted();
@@ -1293,10 +1300,10 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
    const result=await database.disconnectProfileSource?.(liveRow.id,()=>true);
    if(result?.state==='retained')return result;
    await live.close(liveRow);
-   const removed=await live.remove(liveRow);await sourceOptions?.forget(liveRow.id);await schemaChooser.forget(liveRow.id);
+   const removed=await live.remove(liveRow);await sourceOptions?.forget(liveRow.id);await network?.forget(liveRow.id);await schemaChooser.forget(liveRow.id);
    return removed;
   }
-  const r=await choose(value);if(!r)return;if(await vscode.window.showWarningMessage('Remove '+r.profile.name+' and its saved password? An active connection will be disconnected.',{modal:true},'Remove connection')!=='Remove connection')return;const removed=await manager.remove({id:r.id,expectedRevision:r.revision,disconnect:true});await sourceOptions?.forget(r.id);return removed;});
+  const r=await choose(value);if(!r)return;if(await vscode.window.showWarningMessage('Remove '+r.profile.name+' and its saved password? An active connection will be disconnected.',{modal:true},'Remove connection')!=='Remove connection')return;const removed=await manager.remove({id:r.id,expectedRevision:r.revision,disconnect:true});await sourceOptions?.forget(r.id);await network?.forget(r.id);return removed;});
  command('rocketbrain.connections.export',async()=>{trusted();const content=manager.exportProfiles(),uri=await vscode.window.showSaveDialog({title:'Export credential-free profiles',filters:{JSON:['json']}});if(uri)await vscode.workspace.fs.writeFile(uri,Buffer.from(JSON.stringify(content,null,2)+'\n'));return{profiles:content.profiles.length,credentialsIncluded:false};});
  command('rocketbrain.connections.import',async()=>{
   trusted();

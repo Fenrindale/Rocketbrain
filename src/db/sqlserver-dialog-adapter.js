@@ -75,7 +75,7 @@ function sqlServerJdbcUrl(profile) {
 
 function createSqlServerDialogAdapter({ scopeOf = () => undefined,
   state, isTrusted = () => true, changed = () => {}, getJavaHome,
-  approve = async () => false, inspect = examineJdbcDriver, run = runJdbc, passwords
+  approve = async () => false, approveServer = async () => true, inspect = examineJdbcDriver, run = runJdbc, passwords, routed = (_id, credential) => credential
 }) {
   let disposed = false;
   let pending = Promise.resolve();
@@ -127,19 +127,26 @@ function createSqlServerDialogAdapter({ scopeOf = () => undefined,
     approvals.set(profile.id, { jar: profile.jar, approved, expires: Date.now() + 5 * 60 * 1000 });
     return approved;
   }
+  /** Asks once whether a connection may go to another computer that others can read, or that does not check who answers. */
+  async function serverApproval(profile) {
+    if (!await approveServer(profile)) throw fail('The connection to the SQL Server was not allowed. Change its settings on the SSH/SSL page.');
+    trusted();
+  }
   async function test({ profile, password }) {
     trusted();
     const reviewed = normalize(profile);
     if (typeof password !== 'string') throw fail('Enter a SQL Server password for this test.');
     const approved = await driver(reviewed);
+    await serverApproval(reviewed);
     const catalog = await run({ javaHome: getJavaHome(), profile: approved,
-      credential: { url: sqlServerJdbcUrl(reviewed), user: reviewed.user, password },
+      credential: routed(reviewed.id, { url: sqlServerJdbcUrl(reviewed), user: reviewed.user, password }),
       operation: 'catalog' });
     trusted();
     const connection = connectionDetails(catalog, reviewed.database);
     return { database: connection.catalog, serverVersion: connection.version || '' };
   }
   const sessions = createEngineSessions({ trusted, stored, attempts, changed, read: readCatalog,
+    wayOf(id) { const saved = stored().find(item => item.id === id); return saved && routed(id, { url: sqlServerJdbcUrl(saved) }).via; },
     project(catalog, { database }) {
       const connection = connectionDetails(catalog, database);
       const objects = catalog.objects.filter(object => object.catalog === connection.catalog &&
@@ -165,7 +172,8 @@ function createSqlServerDialogAdapter({ scopeOf = () => undefined,
     const saved = stored().find(item => item.id === id && item.revision === revision);
     if (!saved) throw fail('The SQL Server data source changed. Reopen Database Explorer.');
     if (typeof password !== 'string') throw fail('Enter the SQL Server password for this connection.');
-    const credential = { url: sqlServerJdbcUrl(saved), user: saved.user, password };
+    await serverApproval(saved);
+    const credential = routed(id, { url: sqlServerJdbcUrl(saved), user: saved.user, password });
     const entry = { id, revision, turn, credential, profile: saved.approved, database: saved.database };
     const catalog = await readCatalog(entry, signal);
     trusted();

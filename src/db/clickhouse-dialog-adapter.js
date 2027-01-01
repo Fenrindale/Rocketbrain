@@ -5,6 +5,7 @@ const { examineChosenDriver, runJdbc, listedName } = require('./jdbc');
 const { schemaList, isAsked, plainKind } = require('./jdbc-schema-names');
 const { withSourcePasswords } = require('./source-passwords');
 const { createConnectionAttempts } = require('./connection-attempts');
+const { connectionProtection } = require('./connection-protection');
 const { createEngineSessions } = require('./engine-sessions');
 const { clickhouseProfile, clickhouseJdbcUrl, validJar } = require('./clickhouse-jdbc-route');
 const projections = require('./clickhouse-projection-catalog');
@@ -21,7 +22,7 @@ const objectKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW', 'MATERIALIZED VIEW',
   'LOG TABLE', 'REMOTE TABLE', 'DICTIONARY', 'SYSTEM TABLE', 'TEMPORARY TABLE']);
 
 function createClickHouseDialogAdapter({ scopeOf = () => undefined, state, isTrusted = () => true, changed = () => {}, getJavaHome,
-  approve = async () => false, approveSource = async () => false,
+  approve = async () => false, approveSource = async () => false, protect = connectionProtection, routed = (_id, credential) => credential,
   inspect = examineChosenDriver, run = runJdbc, passwords }) {
   let disposed = false, pending = Promise.resolve();
   const approvals = new Map(), sourceApprovals = new Map(), attempts = createConnectionAttempts('ClickHouse');
@@ -80,16 +81,16 @@ function createClickHouseDialogAdapter({ scopeOf = () => undefined, state, isTru
   }
   async function sourceApproval(profile) {
     trusted();
-    const endpoint = clickhouseJdbcUrl(profile), cached = sourceApprovals.get(profile.id);
+    const endpoint = clickhouseJdbcUrl(profile), cached = sourceApprovals.get(profile.id),
+      protection = protect('clickhouse', profile), place = JSON.stringify([endpoint, protection?.level]);
     // The database Database Explorer is connected to is read again without asking.
-    if (profile.id && current(profile.id)?.credential.url === endpoint) return;
-    if (cached?.endpoint === endpoint && cached.expires > Date.now()) return;
-    if (!await approveSource({ name: profile.name, endpoint,
-      warning: 'No verified TLS or SSH is configured. Server identity is not verified; do not assume this connection is encrypted. SELECT can invoke server-side code with effects. Use a least-privilege database account on a server you trust.' })) {
+    if (cached?.place === place && (cached.expires > Date.now() || profile.id && current(profile.id)?.credential.url === endpoint)) return;
+    if (!await approveSource({ id: profile.id, profile, name: profile.name, endpoint,
+      level: protection?.level, warning: ['SELECT can invoke server-side code with effects. Use a least-privilege database account on a server you trust.', protection?.text].filter(Boolean).join(' ') })) {
       throw fail('The ClickHouse database trust approval was cancelled.');
     }
     trusted();
-    sourceApprovals.set(profile.id, { endpoint, expires: Date.now() + 5 * 60 * 1000 });
+    sourceApprovals.set(profile.id, { place, expires: Date.now() + 5 * 60 * 1000 });
   }
   function connectionDetails(catalog) {
     if (!/^ClickHouse\b/iu.test(catalog?.connection?.product || '') || !Array.isArray(catalog.objects)) {
@@ -108,10 +109,10 @@ function createClickHouseDialogAdapter({ scopeOf = () => undefined, state, isTru
   function connectionCredential(profile, password) {
     if (profile.authMode === 'no-auth') {
       if (password !== undefined && password !== '') throw fail('No auth does not accept a ClickHouse password.');
-      return { url: clickhouseJdbcUrl(profile), user: '', password: '', authMode: 'no-auth' };
+      return routed(profile.id, { url: clickhouseJdbcUrl(profile), user: '', password: '', authMode: 'no-auth' });
     }
     if (typeof password !== 'string') throw fail('Enter a ClickHouse password for this connection.');
-    return { url: clickhouseJdbcUrl(profile), user: profile.user, password };
+    return routed(profile.id, { url: clickhouseJdbcUrl(profile), user: profile.user, password });
   }
   async function test({ profile, password }) {
     trusted();
@@ -128,6 +129,7 @@ function createClickHouseDialogAdapter({ scopeOf = () => undefined, state, isTru
     return { database: connection.catalog || reviewed.database, serverVersion: connection.version || '' };
   }
   const sessions = createEngineSessions({ trusted, stored, attempts, changed, read: readCatalog,
+    wayOf(id) { const saved = stored().find(item => item.id === id); return saved && routed(id, { url: clickhouseJdbcUrl(saved) }).via; },
     project: (catalog, { saved }) => ({ connection: connectionDetails(catalog),
       objects: catalog.objects.filter(object => objectKinds.has(plainKind(object.kind)) &&
         listedName(object.name) &&

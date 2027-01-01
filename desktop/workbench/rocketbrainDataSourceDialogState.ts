@@ -9,6 +9,16 @@ export interface DataSourceOptions {
 	autoDisconnect: boolean; autoDisconnectSeconds: number; startupScript: string; autoSync: boolean;
 }
 
+// The page SSH/SSL (src/db/data-source-network-page.js). `applies` is false for a database of this computer that no network leads to.
+export interface DataSourceNetwork {
+	applies: boolean; note?: string;
+	tunnel?: { on: boolean; configuration: string; localPort: number; problem?: string }; configurations?: { id: string; label: string }[];
+	/** `fixed` are the fields that something else decides, `note` says what the driver of the engine does, and `serverName` is there where the page asks for the name on the certificate. */
+	tls?: { on: boolean; mode: string; ca: string; cert: string; key: string; serverName?: string; hasKeyPassword: boolean; modes: { value: string; label: string }[]; takesCertificate: boolean; fixed: string[]; note?: string };
+	/** The data sources whose settings can be taken over. */
+	copies?: { id: string; name: string; tunnel: boolean; tls: boolean }[];
+}
+
 // How Data Sources and Drivers opens: on a source, with a new one (of a driver, from a URL or from a file), or on another section.
 export interface DataSourcesStart { place?: string; selectedId?: string; engine?: string; startAdd?: boolean; startDuplicate?: boolean; importFromClipboard?: boolean; url?: string; file?: string; section?: string; addDriver?: boolean; ddl?: boolean; ddlId?: string; ddlFrom?: string }
 
@@ -55,7 +65,7 @@ export interface DataSourceDialogState {
 		// What others can see of a connection to another computer, and the fields that the options of a URL decide.
 		protection?: { level: 'choose' | 'open' | 'unchecked' | 'checked'; text: string }; urlFields?: string[];
 		// Options (src/db/source-options.js), and which of them the engine knows.
-		options?: DataSourceOptions; optionTraits?: { timeZone: boolean; isolation: boolean } } | null;
+		options?: DataSourceOptions; optionTraits?: { timeZone: boolean; isolation: boolean }; network?: DataSourceNetwork } | null;
 	schemaSelection?: { available: boolean; sourceId: string; names: string[]; selected: string[];
 		truncated: boolean; dirty: boolean; note?: string } | null;
 	// Which schemas of another engine are read (rocketbrainSchemaScope.ts).

@@ -8,6 +8,7 @@ const test = require('node:test');
 const { createWorkbench, layoutDialog, exclusiveNativeCommands } = require('./support/desktop-workbench-harness.js');
 const { glyphClass: javaGutterRunClass } = require('../desktop/java-gutter-breakpoints.cjs');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
+const { createSourceNetwork } = require('../src/db/source-network');
 const { createSourceOptions } = require('../src/db/source-options');
 const { parseDataSourceSnippet } = require('../src/db/datagrip-project-files');
 const { createDataSourceTemplates } = require('../src/db/data-source-templates');
@@ -13568,7 +13569,7 @@ test('Data Sources and Drivers cancels its draft if a separate window cannot ope
 });
 
 test('Data Sources and Drivers keeps provider, settings, problems, and commit controls in one dialog', async () => {
-  const stored = new Map(), operations = [];
+  const stored = new Map(), operations = [], kept = new Map();
   const manager = {
     list: () => [...stored.values()].map(row => structuredClone(row)),
     async test(request) {
@@ -13588,7 +13589,8 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   let session;
   const externalCommands = {
     'rocketbrain.connections.dialogOpen'(options) {
-      session = createDataSourceDialogSession(manager, { engine: options?.engine, selectedId: options?.selectedId });
+      const sourceNetwork = createSourceNetwork({ state: { get: key => kept.get(key), async update(key, value) { kept.set(key, value); } }, secrets: new Map() });
+      session = createDataSourceDialogSession(manager, { engine: options?.engine, selectedId: options?.selectedId, sourceNetwork });
       return { sessionId: 'desktop-test-session', ...session.snapshot() };
     },
     'rocketbrain.connections.dialogAction'(request) {
@@ -13671,9 +13673,11 @@ test('Data Sources and Drivers keeps provider, settings, problems, and commit co
   assert.equal(operations.find(item => item[0] === 'save')[2], false);
   assert.equal(input('Password').value, '');
   button('SSH/SSL').click(); await flush();
-  const tls = input('TLS'); tls.value = 'verify'; tls.listeners.get('change')();
+  const tls = input('Use SSL'); tls.checked = true; tls.listeners.get('change')();
   await flush(); await flush();
-  assert.ok(input('Certificate DNS name'));
+  assert.equal(input('Mode').value, 'verify-full'); assert.equal(input('Certificate DNS name'), undefined);
+  button('General').click(); await flush(); const address = input('Host'); address.value = '127.0.0.1'; address.listeners.get('input')();
+  button('SSH/SSL').click(); await flush(); await flush(); assert.ok(input('Certificate DNS name'));
   button('General').click(); await flush();
   const unsavedName = input('Name'); unsavedName.value = 'Unapplied rename'; unsavedName.listeners.get('input')();
   const unsavedComment = input('Comment'); unsavedComment.value = 'Unapplied comment'; unsavedComment.listeners.get('input')();
@@ -15643,7 +15647,7 @@ test('central Firebird and ClickHouse General forms and CockroachDB TLS fields r
   const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
     'rocketbrain.connections.dialogOpen'(options) {
       session = createDataSourceDialogSession(manager, { engine: options?.engine,
-        firebirdAdapter: adapter, clickhouseAdapter: adapter, cockroachAdapter: adapter });
+        firebirdAdapter: adapter, clickhouseAdapter: adapter, cockroachAdapter: adapter, sourceNetwork: createSourceNetwork({ state: { get() {}, async update() {} }, secrets: new Map() }) });
       return { sessionId: 'provider-form-test', ...session.snapshot() };
     },
     'rocketbrain.connections.dialogAction'(request) { return session.dispatch(request); }
@@ -15666,7 +15670,7 @@ test('central Firebird and ClickHouse General forms and CockroachDB TLS fields r
   assert.ok(descendants(dialog()).some(child => String(child.textContent || '').includes('least-privilege database account')));
   button('SSH/SSL').click(); await flush();
   assert.equal(input('Host'), undefined);
-  assert.ok(descendants(dialog()).some(child => String(child.textContent || '').includes('Firebird SSH and TLS settings are unavailable')));
+  assert.deepEqual([input('Use SSH tunnel').disabled, input('Use SSL').disabled], [false, true]); assert.ok(descendants(dialog()).some(child => String(child.textContent || '').includes('The driver of Firebird has no SSL')));
   button('Cancel').click(); await flush();
 
   await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { engine: 'ClickHouse' });
@@ -15679,7 +15683,7 @@ test('central Firebird and ClickHouse General forms and CockroachDB TLS fields r
   assert.equal(input('User').value, 'default');
   assert.ok(input('Password'));
   button('SSH/SSL').click(); await flush();
-  assert.ok(descendants(dialog()).some(child => String(child.textContent || '').includes('ClickHouse SSH and TLS settings are unavailable')));
+  assert.deepEqual([input('Use SSH tunnel').disabled, input('Use SSL').disabled], [false, false]); assert.ok(descendants(dialog()).some(child => String(child.textContent || '').includes('needs the HTTPS port of the server')));
   button('Cancel').click(); await flush();
 
   await workbench.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { engine: 'CockroachDB' });
@@ -15690,7 +15694,7 @@ test('central Firebird and ClickHouse General forms and CockroachDB TLS fields r
   assert.equal(ssl.checked, false);
   assert.equal(input('CA file').disabled, true);
   ssl.checked = true; ssl.listeners.get('change')(); await flush(); await flush();
-  assert.equal(session.snapshot().selected.profile.tlsMode, 'require');
+  assert.equal(session.snapshot().selected.profile.tlsMode, 'verify-full');
   assert.equal(input('CA file').disabled, false);
   button('Cancel').click(); await flush();
 });

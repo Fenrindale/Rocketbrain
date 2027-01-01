@@ -17,7 +17,6 @@ const { createJdbcDriverLogCapture, supportedJdbcLogProvider } = require('./jdbc
 const { createJdbcLogSettingsState } = require('./jdbc-log-settings-state');
 const { safeJdbcError, tellingError } = require('./jdbc-safe-error');
 const { connectionValidationError } = require('./connection-test-diagnostics');
-const { connectionProtection } = require('./connection-protection');
 const { loginRefused } = require('./login-refused');
 const { thisComputer } = require('./server-host');
 const { connectWithPassword } = require('./source-password-prompt');
@@ -66,9 +65,9 @@ function expirePreviousPasswordOnOpen(api, passwordStore) {
   };
 }
 function registerJdbc(vscode, context, database, { profileState = context.workspaceState,
-  getJavaHome = () => vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome'), sources, schemaScopes } = {}) {
+  getJavaHome = () => vscode.workspace.getConfiguration('rocketbrain.java').get('javaHome'), sources, schemaScopes, network } = {}) {
   const api = createJdbcProfiles({ state: profileState, isTrusted: () => vscode.workspace.isTrusted,
-    getJavaHome, scopeOf: schemaScopes?.get, ...(sources && { read: sources.run, isShared: (credential, profile) => Boolean(sources.find?.(credential, profile)) }) });
+    getJavaHome, scopeOf: schemaScopes?.get, ...(network && { routed: network.routed, approveServer: source => network.approveServer('postgresql', { ...source, postgresqlTls: source.tls }) }), ...(sources && { read: sources.run, isShared: (credential, profile) => Boolean(sources.find?.(credential, profile)) }) });
   // Serialize reads of each source separately. A locked table must not delay
   // or cancel an unrelated source, even when they use the same driver.
   const last = new Map(), reading = new Map();
@@ -303,12 +302,11 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
 
   async function approve(plan) {
     const action = 'Approve Exact JARs';
-    const protection = plan.postgresql && connectionProtection('postgresql', { ...plan.postgresql, postgresqlTls: plan.postgresql.tls });
     const identity = [plan, ...plan.libraries].map((item, index) =>
       (index ? 'Library ' + index : 'Driver') + ' · ' + item.jar + '\nSHA-256 ' + item.sha256);
     return await vscode.window.showWarningMessage('Allow these JDBC artifacts to execute under your account?',
       { modal: true, detail: [plan.driverClass, 'Classpath SHA-256 ' + plan.classpathFingerprint,
-        ...identity, ...(protection && protection.level !== 'checked' ? [protection.text] : []), ...(plan.postgresqlGridEditing ? ['Reviewed PostgreSQL cell edits enabled for ' +
+        ...identity, ...(plan.postgresqlGridEditing ? ['Reviewed PostgreSQL cell edits enabled for ' +
           shown(plan.postgresql.database) + '.' + shown(plan.postgresql.schema) + ' at ' + plan.postgresql.host + ':' + plan.postgresql.port] : []),
         'Use artifacts you trust. The JVM uses your account permissions and the credentials you supply.'].join('\n\n') }, action) === action;
   }
@@ -531,7 +529,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
         driverClass: 'org.postgresql.Driver', libraries: existing?.libraries.map(item => item.jar) || [], postgresql: draft.route,
         postgresqlGridEditing: draft.postgresqlGridEditing });
       if (!await approveFor(draft, plan)) throw dialogError('The PostgreSQL driver approval was cancelled.');
-      const catalog = await api.testPrepared(plan.id, { user: draft.user, password }, true);
+      const catalog = await api.testPrepared(plan.id, { user: draft.user, password, sourceId: draft.id }, true);
       if (kept) passwordStore.accept(draft.id);
       return { database: catalog.connection.catalog || draft.route.database,
         serverVersion: catalog.connection.version };
@@ -568,7 +566,7 @@ function registerJdbc(vscode, context, database, { profileState = context.worksp
           postgresqlGridEditing: draft.postgresqlGridEditing });
         if (!await approveFor(draft, plan)) throw dialogError('The PostgreSQL driver approval was cancelled.');
         // The JARs that were just approved are the ones that are kept: the check asks no second time.
-        if (checks) await api.testPrepared(plan.id, { user: draft.user, password: credential }, true);
+        if (checks) await api.testPrepared(plan.id, { user: draft.user, password: credential, sourceId: draft.id }, true);
         saved = await passwordStore.withPolicyChange(plan.id, policy, seal(draft, credential),
           () => api.save(plan.id, true));
       }

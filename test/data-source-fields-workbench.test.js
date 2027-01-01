@@ -9,6 +9,7 @@ const { setImmediate: flush } = require('node:timers/promises');
 const { test } = require('node:test');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
 const { postgresqlRoute } = require('../src/db/postgresql-jdbc');
+const { createSourceNetwork } = require('../src/db/source-network');
 const { createSourceOptions } = require('../src/db/source-options');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
@@ -28,7 +29,7 @@ function adapter(engine, { normalize = profile => profile, storesPasswords } = {
 
 const memento = () => { const kept = new Map(); return { get: key => structuredClone(kept.get(key)), async update(key, value) { kept.set(key, value); } }; };
 async function openWindow(options, { file, add = true } = {}) {
-  let session;
+  let session; options = { sourceNetwork: createSourceNetwork({ state: memento(), secrets: new Map() }), ...options };
   const asked = [], inside = element => element.children.flatMap(child => [child, ...inside(child)]);
   const workbench = createWorkbench('datagrip', false, 0, [], { externalCommands: {
     'rocketbrain.connections.dialogOpen': () => { session = createDataSourceDialogSession(manager, options); return { sessionId: 'fields', ...session.snapshot() }; },
@@ -79,7 +80,7 @@ test('SSH/SSL of PostgreSQL has Use SSL, the CA file and the mode, and says what
   const jdbcAdapter = postgres(), item = await openWindow({ engine: 'PostgreSQL', jdbcAdapter }, { file: ca }), ssl = () => item.field('Use SSL');
   assert.equal(item.field('Host').value, 'localhost');
   await item.press('SSH/SSL');
-  assert.deepEqual([ssl().checked, item.field('CA file').disabled, item.field('Mode').disabled, item.button('Choose File…').disabled], [false, true, true, true]);
+  assert.deepEqual([ssl().checked, item.field('CA file').disabled, item.field('Mode').disabled, item.field('Select CA File').disabled], [false, true, true, true]);
   assert.deepEqual(item.labels('Mode'), ['Require', 'Verify CA', 'Full Verification']);
   assert.match(item.text(), /on this computer/);
   assert.equal(item.button('Connect Without SSL'), undefined, 'there is nothing to choose for this computer');
@@ -92,10 +93,11 @@ test('SSH/SSL of PostgreSQL has Use SSL, the CA file and the mode, and says what
   assert.match(item.text(), /not encrypted.*db\.example\.org/);
   await item.press('General'); assert.match(item.text(), /not encrypted.*db\.example\.org/);
   await item.press('SSH/SSL'); await item.tick('Use SSL', true);
-  // SSL starts without a check of the certificate, which the page says, and takes a CA file at once.
-  assert.deepEqual([item.field('Mode').value, item.field('Mode').disabled, item.field('CA file').disabled], ['require', false, false]);
+  // SSL starts with the mode that checks the most. The page says so when another one is chosen.
+  assert.deepEqual([item.field('Mode').value, item.field('Mode').disabled, item.field('CA file').disabled], ['verify-full', false, false]);
+  await item.choose('Mode', 'require');
   assert.match(item.text(), /not checked\. Another computer can answer/);
-  await item.press('Choose File…');
+  item.field('Select CA File').click(); await item.settle();
   assert.deepEqual(item.asked.map(({ title, canSelectFiles, canSelectFolders, canSelectMany }) => [title, canSelectFiles, canSelectFolders, canSelectMany]), [['Select CA File', true, false, false]]);
   assert.equal(item.field('CA file').value, ca);
   assert.match(item.text(), /also not with the CA file/);
@@ -103,7 +105,7 @@ test('SSH/SSL of PostgreSQL has Use SSL, the CA file and the mode, and says what
   await item.press('General'); assert.doesNotMatch(item.text(), /db\.example\.org/, 'a checked server needs no warning');
   await item.press('SSH/SSL');
   await item.tick('Use SSL', false);
-  assert.deepEqual([item.state().selected.profile.postgresqlTls, item.field('CA file').disabled, item.field('CA file').value, item.field('Mode').value], ['disable', true, ca, 'require']);
+  assert.deepEqual([item.state().selected.profile.postgresqlTls, item.field('CA file').disabled, item.field('CA file').value, item.field('Mode').value], ['disable', true, ca, 'verify-full']);
   // What was chosen for one computer is no permission for the next one.
   await item.press('General'); await item.type('Host', 'localhost'); await item.press('SSH/SSL'); await item.tick('Use SSL', true); await item.tick('Use SSL', false);
   assert.equal(item.state().selected.profile.postgresqlTls, 'loopback');
@@ -118,11 +120,11 @@ test('what the options of a PostgreSQL URL decide cannot be changed on the other
   assert.deepEqual([item.field('Schema').value, item.field('Schema').disabled], ['Sales', true]);
 });
 
-test('SSH/SSL of SQL Server lets the user trust the certificate of the server', async () => {
+test('SSH/SSL of SQL Server lets the user take the certificate of the server unchecked', async () => {
   const item = await openWindow({ engine: 'Microsoft SQL Server', sqlServerAdapter: adapter('sqlserver') });
   await item.type('Host', 'db.example.org'); await item.press('SSH/SSL');
-  assert.equal(item.field('Trust server certificate').checked, false);
-  await item.tick('Trust server certificate', true);
+  assert.deepEqual([item.field('Use SSL').checked, item.field('Mode').value, item.labels('Mode'), item.field('Client key file').disabled], [true, 'verify-full', ['Require', 'Full Verification'], true]);
+  await item.choose('Mode', 'require');
   assert.equal(item.state().selected.profile.trustServerCertificate, true);
   assert.match(item.text(), /db\.example\.org/);
   await item.press('General'); assert.match(item.text(), /not checked/);

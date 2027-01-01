@@ -174,7 +174,9 @@ async function activate(context) {
   context.subscriptions.push({ dispose: () => jdbcSources.dispose() });
   // Which schemas are read of the sources whose driver tells the catalog.
   const schemaScopes = require('./db/schema-scope').createSchemaScopes({ memento: context.workspaceState });
-  const jdbc = require('./db/jdbc-vscode').registerJdbc(vscode, context, database, { profileState, getJavaHome, sources: jdbcSources, schemaScopes });
+  // The SSH tunnels and the SSL settings of the data sources, and the SSH configurations.
+  const sourceNetwork = require('./db/source-network-vscode').registerSourceNetwork(context, vscode);
+  const jdbc = require('./db/jdbc-vscode').registerJdbc(vscode, context, database, { profileState, getJavaHome, sources: jdbcSources, schemaScopes, network: sourceNetwork });
   oracleDebugger = desktop && require('./db/oracle-debug/probe-workbench').registerOptionalOracleProbeWorkbench(vscode,
     { jdbc, getMode: () => workspaceMode });
   if (oracleDebugger) context.subscriptions.push(oracleDebugger);
@@ -183,7 +185,7 @@ async function activate(context) {
   if (desktop) context.subscriptions.push(require('./injection/java-vscode').registerJavaLanguages(vscode,
     { embeddedLanguage, catalogSnapshot: database.catalogSnapshot }));
   const dbConnections=require('./db/connection-profiles-vscode').registerConnectionProfiles(context,vscode,
-    {database,desktop,jdbc,sqlite,duckdb,contents:activeSourceContents,profileState,globalProfileState,getJavaHome,sources:jdbcSources,schemaScopes,getMode:()=>workspaceMode});activeDbConnections=dbConnections;
+    {database,desktop,jdbc,sqlite,duckdb,contents:activeSourceContents,profileState,globalProfileState,getJavaHome,sources:jdbcSources,schemaScopes,network:sourceNetwork,getMode:()=>workspaceMode});activeDbConnections=dbConnections;
   database.attachSavedConnectionTree(dbConnections.tree);
   if (profileState.unreadable?.length) require('./db/project-profile-recovery-vscode').reportUnreadableSources(vscode, java.output, profileState);
   if (desktop) context.subscriptions.push(require('./db/restored-tables').registerRestoredTables(vscode, { database }));

@@ -223,7 +223,7 @@ const sameCredentialTarget=(left,right)=>Boolean(right)&&left.user===right.user&
   JSON.stringify(left.auth)===JSON.stringify(right.auth);
 
 /** `isConnected(id)` tells whether a data source has a connection, `disconnect(id)` closes it. `areSeveral`: a connection leaves those of the other data sources as they are. */
-function createConnectionProfiles({state,secrets,connect,disconnect,getActiveProfile=()=>null,isConnected=id=>getActiveProfile()?.id===id,areSeveral=false,isTrusted,createService,createTunnel=openTunnel,
+function createConnectionProfiles({state,secrets,connect,disconnect,getActiveProfile=()=>null,isConnected=id=>getActiveProfile()?.id===id,areSeveral=false,isTrusted,createService,createTunnel=openTunnel,network,approveServer=async()=>true,
  openProfileConsole,hasProfileConsole=()=>false,nameProfileConsoles,applySessionMode,getJavaHome=()=>undefined,sessionId,hasSourceOptions=()=>false}={}){
  const events=new EventEmitter(),records=new Map(),operations=new Set(),controllers=new Set(),tlsReviews=new Map(),queue=createSourceQueue(),openings=new Map(),workbench=workbenchOf(connect);let disposed=false,revision=0;const secretScope=state.get(SCOPE)||crypto.randomUUID();
  // These credentials belong to the extension host process. They never enter workspace state.
@@ -354,6 +354,11 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   if(usesRdsIam(profile)&&(!profile.auth.source||!profile.tls.caPath))throw fail('Select the local AWS credential source and RDS CA bundle before connecting.');
   if(usesAzureMysqlEntra(profile)&&!profile.auth.account)throw fail('Select and review the local Azure CLI account in the connection editor.');
   const route=profile.transport?{transport:profile.transport}:{host:profile.host,port:profile.port};
+  // What the page SSH/SSL says (source-network.js). It stands for the SSH and TLS settings that the profile has from an older form.
+  const own=profile.transport?undefined:network?.mysql(profile.id,route),hasOwnTls=Boolean(own?.tls.mode)&&own.tls.mode!=='off';
+  if(own&&(profile.auth&&!isPasswordFree(profile)&&!usesOpenBao(profile)))throw fail('This sign-in works only with the SSH and SSL settings it was made with. Clear Use SSH tunnel and Use SSL on the SSH/SSL page.');
+  if(!profile.transport&&!await approveServer(profile))throw fail('The connection to the database server was not allowed. Change its settings on the SSH/SSL page.');
+  trusted();
   const config={...route,user:profile.user,database:profile.database,password:pass,readOnly:true,
    ...(profile.auth&&!usesOpenBao(profile)?{auth:profile.auth}:{}),...(profile.writeProtection?{writeProtection:profile.writeProtection}:{}),
    // Once the options of a source are saved (source-options.js), they stand for these settings.
@@ -365,7 +370,18 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   }
   const unlockTrust = jksPassphrase(trustStorePassphrase, profileUsesJksTrust(profile));
   const unlock = clientPassphrase(clientIdentityPassphrase,profileRequiresClientPassphrase(profile));
-  if (profile.tls.mode === 'verify') {
+  if (hasOwnTls) {
+   const { mode, ca, cert, key, serverName } = own.tls;
+   config.ssl = { rejectUnauthorized:true, verifyIdentity:true, ...(mode !== 'verify-full' ? { verification:mode === 'verify-ca' ? 'authority' : 'none' } : serverName && { serverName }) };
+   if (ca && mode !== 'require') config.ssl.ca = await readClientPem(ca);
+   if (cert && key) {
+    config.ssl.cert = await readClientPem(cert);
+    config.ssl.key = await readClientPem(key);
+    const secret = await own.keyPassword();
+    if (secret) config.ssl.passphrase = secret;
+   }
+   connectionSecurity(config);
+  } else if (profile.tls.mode === 'verify') {
    const { serverName, caPath, certPath, keyPath, clientIdentity, pfxPath } = profile.tls;
    config.ssl = { rejectUnauthorized:true, verifyIdentity:true, serverName };
    if (profileUsesJksTrust(profile)) {
@@ -382,12 +398,13 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
    connectionSecurity(config);
   }
   const observedRoute=profile.transport?{transport:{kind:profile.transport.kind}}:route;
-  const info={id:profile.id,name:profile.name,group:profile.group,color:profile.color,...observedRoute,database:profile.database,tls:profile.tls.mode==='verify',ssh:Boolean(profile.ssh),
+  const info={id:profile.id,name:profile.name,group:profile.group,color:profile.color,...observedRoute,database:profile.database,tls:hasOwnTls||profile.tls.mode==='verify',ssh:Boolean(profile.ssh||own?.isTunnel),
    ...(profile.auth?{authentication:profile.auth.kind}:{}),
    ...(profile.writeProtection?{writeProtection:profile.writeProtection}:{}),
    connectionKey:require('./result-layouts').tableLayoutConnectionKey(config,profile),server:require('./source-contents').targetOf(profile)};
+  if(own?.isTunnel){const leave=await own.hold({signal});return{isRouted:true,hasTls:hasOwnTls,config:bindConnectionResource(config,{open:own.open,endpoint:own.endpoint,dispose:leave,profile:info}),dispose:leave};}
   let tunnel;if(profile.ssh){tunnel=await createTunnel(profile.ssh,{host:profile.host,port:profile.port},{cancellation:signal,expectedAgentFingerprint,...(credential!==undefined&&{credential}),onExit:()=>events.emit('change')});return{config:bindConnectionResource(config,{endpoint:tunnel.endpoint,dispose:tunnel.dispose,profile:info}),dispose:tunnel.dispose,agentFingerprint:tunnel.agentFingerprint};}
-  return{config:identifyConnection(config,info),dispose:async()=>{}};
+  return{hasTls:hasOwnTls,config:identifyConnection(config,info),dispose:async()=>{}};
  }
  function savedAgentFingerprint(record) {
   if (!record.profile.ssh?.agent) return undefined;
@@ -397,7 +414,7 @@ function createConnectionProfiles({state,secrets,connect,disconnect,getActivePro
   }
   return fingerprint;
  }
- async function verify(profile,pass,signal,{schemas=false,clientIdentityPassphrase,trustStorePassphrase,sshCredential,expectedAgentFingerprint}={}){let prepared,service;try{prepared=await prepare(profile,pass,signal,{clientIdentityPassphrase,trustStorePassphrase,sshCredential,expectedAgentFingerprint});service=createService(prepared.config);const metadata=await service.metadata();const info=await service._metadataQuery('SELECT VERSION(), DATABASE(), CURRENT_USER()');const tls=await service._metadataQuery("SHOW SESSION STATUS LIKE 'Ssl_cipher'");const cipher=String(tls.rows[0]?.[1]||'');if(profile.tls.mode==='verify'&&!cipher)throw fail('The server did not confirm an encrypted TLS session.');const tlsPeer=profile.tls.mode==='verify'?service.serverTlsEvidence?.():null;const result={connected:true,...(tlsPeer&&{tlsPeer}),database:metadata.database,serverVersion:String(info.rows[0]?.[0]||''),currentUser:String(info.rows[0]?.[2]||''),tables:metadata.tables.length,views:metadata.views.length,tls:profile.tls.mode==='verify',cipher:cipher||null,ssh:Boolean(profile.ssh),...(profileUsesJksTrust(profile)&&{serverTrust:"jks"}),...(prepared.agentFingerprint&&{sshAgentFingerprint:prepared.agentFingerprint}),...(profile.transport&&{transport:{kind:profile.transport.kind}})};if(schemas){const available=await service._metadataQuery('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY SCHEMA_NAME LIMIT 200');result.schemas=available.rows.map(row=>String(row[0]));}return result;}finally{try{await service?.dispose();}finally{await prepared?.dispose();}}}
+ async function verify(profile,pass,signal,{schemas=false,clientIdentityPassphrase,trustStorePassphrase,sshCredential,expectedAgentFingerprint}={}){let prepared,service;try{prepared=await prepare(profile,pass,signal,{clientIdentityPassphrase,trustStorePassphrase,sshCredential,expectedAgentFingerprint});service=createService(prepared.config);const metadata=await service.metadata();const info=await service._metadataQuery('SELECT VERSION(), DATABASE(), CURRENT_USER()');const tls=await service._metadataQuery("SHOW SESSION STATUS LIKE 'Ssl_cipher'");const cipher=String(tls.rows[0]?.[1]||'');const isEncrypted=prepared.hasTls||profile.tls.mode==='verify';if(isEncrypted&&!cipher)throw fail('The server did not confirm an encrypted TLS session.');const tlsPeer=profile.tls.mode==='verify'?service.serverTlsEvidence?.():null;const result={connected:true,...(tlsPeer&&{tlsPeer}),database:metadata.database,serverVersion:String(info.rows[0]?.[0]||''),currentUser:String(info.rows[0]?.[2]||''),tables:metadata.tables.length,views:metadata.views.length,tls:isEncrypted,cipher:cipher||null,ssh:Boolean(profile.ssh||prepared.isRouted),...(profileUsesJksTrust(profile)&&{serverTrust:"jks"}),...(prepared.agentFingerprint&&{sshAgentFingerprint:prepared.agentFingerprint}),...(profile.transport&&{transport:{kind:profile.transport.kind}})};if(schemas){const available=await service._metadataQuery('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY SCHEMA_NAME LIMIT 200');result.schemas=available.rows.map(row=>String(row[0]));}return result;}finally{try{await service?.dispose();}finally{await prepared?.dispose();}}}
  async function persist(next,credentialChanges=[],runCredentialChanges=[]){await state.update(SCOPE,secretScope);const before=[];try{for(const change of [...credentialChanges.map(change=>({...change,key:secretKey(change.id)})),...runCredentialChanges.map(change=>({...change,key:runKey(change.id)}))]){const key=change.key,old=await secrets.get(key);before.push({key,old});if(change.value===undefined)await secrets.delete(key);else await secrets.store(key,change.value);}await state.update(KEY,[...next.values()].map(value=>clone(value)));}catch(error){for(const saved of before.reverse())try{if(saved.old===undefined)await secrets.delete(saved.key);else await secrets.store(saved.key,saved.old);}catch{}throw fail('The profile or credential could not be saved. Previous profile metadata is retained.');}records.clear();for(const [id,value]of next)records.set(id,value);revision++;events.emit('change');}
  function decodeProfiles(input) {
   exact(input,['format','version','credentialsIncluded','profiles']);

@@ -21,14 +21,15 @@ function current(guard, signal) {
   if (!guard() || signal?.aborted) throw fail('CANCELLED', 'The database changed or the native database operation was cancelled.');
 }
 
+/** Where the programs of the vendor connect: `shown` is the address of the data source, which is another one where an SSH tunnel leads to it. */
 function nativeConnection(db) {
-  const options = db?._options;
-  if (!options || options.ssl || options.socketPath || options.stream ||
-      !['127.0.0.1', '::1'].includes(options.host) || !Number.isInteger(options.port) ||
+  const options = db?._options, tunnel = db?._tunnelEndpoint?.();
+  if (!options || options.ssl || options.socketPath || options.stream && !tunnel ||
+      !tunnel && !['127.0.0.1', '::1'].includes(options.host) || !Number.isInteger(options.port) ||
       !legalName(options.database) || typeof options.user !== 'string' || !options.user || typeof options.password !== 'string') {
-    throw fail('ROUTE', 'Use a direct loopback TCP database connection and a supported schema name for native backup and restore.');
+    throw fail('ROUTE', 'Use a direct loopback TCP database connection or an SSH tunnel, without SSL, and a supported schema name for native backup and restore.');
   }
-  return options;
+  return { ...options, ...tunnel, shown: { host: options.host, port: options.port } };
 }
 
 async function one(db, sql, parameters = []) {
@@ -48,9 +49,10 @@ async function verifyTarget(db) {
   }
   const schemaKey = digest([dialect, server, database]);
   const serverKey = digest([dialect, server]);
+  const { host, port } = config.shown;
   return { dialect, version, database, account, config, schemaKey, serverKey, accountKey: digest([serverKey, account]),
-    route: digest([schemaKey, account, config.host, config.port]),
-    endpoint: config.host.includes(':') ? '[' + config.host + ']:' + config.port : config.host + ':' + config.port };
+    route: digest([schemaKey, account, host, port]),
+    endpoint: host.includes(':') ? '[' + host + ']:' + port : host + ':' + port };
 }
 
 function dumpable(catalog) {

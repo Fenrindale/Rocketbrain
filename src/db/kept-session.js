@@ -2,8 +2,9 @@
 
 const { loginRefused } = require('./login-refused');
 
-/** The server or the network ended the connection, or its process went while this waited for its turn. */
-const linkLost = (error, session) => /^08/u.test(error?.sqlState ?? '') || error?.code === 'ROCKETBRAIN_JDBC_DRIVER' && Boolean(session.ended?.());
+/** The server or the network ended the connection, its SSH tunnel broke, or its process went while this waited for its turn. */
+const linkLost = (error, session) => /^08/u.test(error?.sqlState ?? '') || error?.code === 'ROCKETBRAIN_SSH' && error.reason === 'broken' ||
+  error?.code === 'ROCKETBRAIN_JDBC_DRIVER' && Boolean(session.ended?.());
 
 /**
  * A connection that Database Explorer keeps. `connect` makes one with all its checks: { catalog, run, close }, and `ended()` where it can tell that

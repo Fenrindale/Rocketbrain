@@ -3,6 +3,7 @@
 const { randomUUID, createHash } = require('node:crypto');
 const { credentialFreeJdbcUrl } = require('./jdbc-url-credentials');
 const { driverDetails } = require('./connection-test-diagnostics');
+const { wayErrorOf } = require('./jdbc-safe-error');
 const { createConnectionAttempts } = require('./connection-attempts');
 const { isOnlyNamed } = require('./engine-sessions');
 
@@ -194,9 +195,10 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
     const before = resolveDriver(normalized, rebinding);
     let result;
     try {
-      result = await driverApi.testSaved(normalized.driverId, credentials(normalized, password), { signal });
+      result = await driverApi.testSaved(normalized.driverId, credentials(normalized, password), { signal, ...(normalized.id && { sourceId: normalized.id }) });
     } catch (error) {
       if (signal?.aborted || error?.code === 'ROCKETBRAIN_JDBC_CANCELLED') throw cancelled();
+      if (wayErrorOf(error)) throw wayErrorOf(error);
       const failure = fail('The JDBC source connection test failed. Review the driver, URL, user, and password.');
       failure.connectionDiagnostic = driverDetails(error, error?.serverVersion);
       throw failure;
@@ -227,6 +229,7 @@ function createCustomJdbcSourceAdapter({ state, isTrusted = () => true, driverAp
         ...(logLevel && { logLevel }), ...(onDriverLog && { onDriverLog }) });
     } catch (error) {
       if (signal?.aborted || error?.code === 'ROCKETBRAIN_JDBC_CANCELLED') throw cancelled();
+      if (wayErrorOf(error)) throw wayErrorOf(error);
       const failure = fail('The JDBC source connection failed. Review the driver, URL, user, and password.');
       failure.connectionDiagnostic = driverDetails(error, error?.serverVersion);
       throw failure;

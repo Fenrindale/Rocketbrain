@@ -243,15 +243,6 @@ function openClassFilterDialog(page: RecordedPageContext, add: (pattern: string)
 	input.focus();
 }
 
-// Tools > SSH Configurations lists the SSH profiles of the workspace's remote connections.
-export const sshProfilesKey = 'rocketbrain.sshWorkspace.profiles';
-const sshProfileNames = (page: RecordedPageContext): string[][] => {
-	const profiles = page.value(sshProfilesKey);
-	return (Array.isArray(profiles) ? profiles : []).slice(0, 64).flatMap(profile => {
-		return typeof profile?.host === 'string' && profile.host ? [[`${profile.user ? `${profile.user}@` : ''}${profile.host}:${profile.port ?? 22}`]] : [];
-	});
-};
-
 // Markdown: the preview's font size, and the two directions its scrolling can follow the editor's.
 const previewFontSizes = ['8', '9', '10', '11', '12', '13', '14', '16', '18', '20', '22', '24', '26', '28', '36', '48', '72'];
 const previewFontSize = { key: 'markdown.preview.fontSize', choices: previewFontSizes,
@@ -719,10 +710,8 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 		{ kind: 'tool', icon: 'info', label: 'Note', top: 204, left: 0, size: 16 },
 		{ kind: 'comment', text: 'On Windows, use the rsync and OpenSSH of Cygwin.\nGive their full paths.', top: 204, left: 22, width: 530, lines: 2 },
 	] },
-	{ path: 'Tools > SSH Configurations', mode: 'database', height: 550, rows: (w, page) => [
-		{ kind: 'table', top: 1, left: 0, width: 110, height: 540, columns: [], rows: sshProfileNames(page), tools: ['Add', 'Remove', 'Duplicate', 'Edit'], side: true, empty: 'Nothing to show', emptyTop: 193 },
-		{ kind: 'note', text: 'Press + to add an SSH connection', top: 262, left: 111, width: w - 111, center: true },
-	] },
+	// Drawn by rocketbrainSshConfigurations.ts. These are its names for the search of Settings.
+	{ path: 'Tools > SSH Configurations', mode: 'database', height: 550, rows: () => ['Host', 'Port', 'Username', 'Authentication type', 'Private key file', 'Passphrase', 'Visible only for this project', 'Test Connection'].map((text, at) => ({ kind: 'text' as const, text, top: at * 24, left: 0 })) },
 	{ path: 'Tools > Shared Indexes', mode: 'java', height: 200, rows: w => [
 		{ kind: 'heading', text: 'Project Shared Indexes', top: 0, width: w },
 		{ kind: 'note', text: 'No shared indexes are set up for this project.', top: 29, left: 24, width: w - 24 },

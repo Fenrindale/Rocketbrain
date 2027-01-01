@@ -104,7 +104,7 @@ test('Test and Apply keep passwords transient; Connect verifies database and sta
   const route = { id: opened.profileId, revision: opened.revision };
   assert.match(adapter.consoleRoute(route).credential.url, /^jdbc:clickhouse:/);
   assert.ok(calls.every(call => call.profile.driverClass === driverClass));
-  assert.ok(warnings[0].warning.includes('No verified TLS'));
+  assert.ok(warnings[0].warning.includes('can invoke server-side code'));
   adapter.closeSaved();
   assert.throws(() => adapter.consoleRoute(route), /Connect to the ClickHouse/);
   adapter.dispose();

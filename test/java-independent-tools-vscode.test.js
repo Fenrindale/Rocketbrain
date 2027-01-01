@@ -170,6 +170,7 @@ test('a failing optional Java registrar leaves Run, Test, navigation and databas
     ['./db/java-home', { createDatabaseJavaHome: () => () => undefined }],
     ['./db/live/jdbc-source', { createJdbcSources: () => ({ dispose() {} }) }],
     ['./db/schema-scope', { createSchemaScopes: () => ({}) }],
+    ['./db/source-network-vscode', { registerSourceNetwork: disposable }],
     ['./db/jdbc-vscode', { registerJdbc: () => {
       events.push('database-jdbc');
       throw Error('synthetic stop after database activation reached JDBC');

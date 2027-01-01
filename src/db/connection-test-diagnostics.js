@@ -3,7 +3,7 @@
 const { isIP } = require('node:net');
 const { dnsName } = require('./connection-security');
 const { providerFor } = require('./data-source-provider-catalog');
-const { safeJdbcError, engineSentenceOf, saidBy, withEngineSentence } = require('./jdbc-safe-error');
+const { safeJdbcError, engineSentenceOf, saidBy, wayErrorOf, withEngineSentence } = require('./jdbc-safe-error');
 
 const validationMessages = new WeakMap();
 
@@ -83,7 +83,7 @@ function connectionTestDiagnostics(error, engine, profile, driverUrl) {
   const supplied = error?.connectionDiagnostic || error;
   const details = driverDetails(supplied, supplied?.serverVersion);
   const generic = 'The connection test failed. Review the connection settings.';
-  let message = driverMessages.get(details.code) || validationMessages.get(error) || engineSentenceOf(details);
+  let message = wayErrorOf(error)?.message || driverMessages.get(details.code) || validationMessages.get(error) || engineSentenceOf(details);
   if (!message && jdbcCodes.has(details.code)) message = safeJdbcError(details);
   if (!message && error?.code === 'ROCKETBRAIN_PROFILE') message = 'The database connection could not be verified. Check the address, credentials, certificates and server availability.';
   return { dbms, ...(endpoint && { endpoint }), ...details, message: message || generic };

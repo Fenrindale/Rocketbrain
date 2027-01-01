@@ -22,7 +22,7 @@ const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/iu.test(v
 const tableKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);
 
 function createCockroachDialogAdapter({ scopeOf = () => undefined, state, getJavaHome, isTrusted = () => true,
-  changed = () => {}, approve = async () => false, approveSource = async () => false,
+  changed = () => {}, approve = async () => false, approveSource = async () => false, protect = connectionProtection, routed = (_id, credential) => credential,
   inspect = examineChosenDriver, open = openJdbcSession, passwords }) {
   let disposed = false, pending = Promise.resolve();
   const driverApprovals = new Map(), sourceApprovals = new Map(), attempts = createConnectionAttempts('CockroachDB');
@@ -74,21 +74,20 @@ function createCockroachDialogAdapter({ scopeOf = () => undefined, state, getJav
   async function sourceApproval(profile) {
     trusted();
     // The cluster Database Explorer is connected to is read again without asking. Connecting still compares its CA file.
-    const active = profile.id && current(profile.id);
-    if (active && active.credential.url === cockroachJdbcUrl(profile)) return active.caSha256;
+    const active = profile.id && current(profile.id), cached = sourceApprovals.get(profile.id), protection = protect('cockroach', profile);
+    if (active && active.credential.url === cockroachJdbcUrl(profile) && cached?.level === protection?.level) return active.caSha256;
     const caSha256 = await caFingerprint(profile);
     const endpoint = `${profile.host}:${profile.port}/${profile.database}`;
-    const cached = sourceApprovals.get(profile.id);
-    if (cached?.endpoint === endpoint && cached.tlsMode === profile.tlsMode &&
+    if (cached?.endpoint === endpoint && cached.level === protection?.level && cached.tlsMode === profile.tlsMode &&
         cached.ca === profile.ca && cached.caSha256 === caSha256 && cached.expires > Date.now()) return caSha256;
-    if (!await approveSource({ name: profile.name, endpoint, tlsMode: profile.tlsMode,
-      security: connectionProtection('cockroach', profile)?.text ?? 'The cluster runs on this computer. The connection to it is not encrypted.',
+    if (!await approveSource({ id: profile.id, profile, name: profile.name, endpoint, tlsMode: profile.tlsMode,
+      level: protection?.level, security: protection?.text ?? 'The cluster runs on this computer. The connection to it is not encrypted.',
       ca: caSha256 && profile.ca, caSha256, warning: 'Connect only to a CockroachDB cluster you trust.' }))
       throw fail('CockroachDB source approval was cancelled.');
     trusted();
     if (await caFingerprint(profile) !== caSha256)
       throw fail('The CockroachDB root CA file changed during approval. Review it again.');
-    sourceApprovals.set(profile.id, { endpoint, tlsMode: profile.tlsMode, ca: profile.ca, caSha256,
+    sourceApprovals.set(profile.id, { endpoint, level: protection?.level, tlsMode: profile.tlsMode, ca: profile.ca, caSha256,
       expires: Date.now() + 5 * 60 * 1000 });
     return caSha256;
   }
@@ -120,7 +119,7 @@ function createCockroachDialogAdapter({ scopeOf = () => undefined, state, getJav
       throw fail('The CockroachDB root CA file changed. Review the source again.');
     trusted();
     const jdbc = await open({ javaHome: getJavaHome(), profile: approved,
-      credential: { url: cockroachJdbcUrl(profile), user: profile.user, password }, scope, signal });
+      credential: routed(profile.id, { url: cockroachJdbcUrl(profile), user: profile.user, password }), scope, signal });
     try {
       if (profile.ca && await caFingerprint(profile) !== caSha256)
         throw fail('The CockroachDB root CA file changed while connecting.');
@@ -143,6 +142,7 @@ function createCockroachDialogAdapter({ scopeOf = () => undefined, state, getJav
     finally { await jdbc.close(); }
   }
   const sessions = createEngineSessions({ trusted, stored, attempts, changed, scopeOf,
+    wayOf(id) { const saved = stored().find(item => item.id === id); return saved && routed(id, { url: cockroachJdbcUrl(saved) }).via; },
     project: (catalog, { saved }) => ({ connection: details(catalog, saved),
       objects: catalog.objects.filter(object => object.catalog === saved.database &&
         (object.schema === saved.schema || isAsked(catalog, object.schema)) && tableKinds.has(plainKind(object.kind))),
@@ -168,7 +168,7 @@ function createCockroachDialogAdapter({ scopeOf = () => undefined, state, getJav
         if (!stored().some(item => item.id === id && item.revision === revision))
           throw fail('The CockroachDB data source changed while connecting.');
         sessions.put({ id, revision, turn, jdbc, caSha256, saved,
-          credential: { url: cockroachJdbcUrl(saved), user: saved.user, password } }, jdbc.catalog);
+          credential: routed(id, { url: cockroachJdbcUrl(saved), user: saved.user, password }) }, jdbc.catalog);
         return session(id);
       } catch (cause) {
         await jdbc.close(); throw cause;

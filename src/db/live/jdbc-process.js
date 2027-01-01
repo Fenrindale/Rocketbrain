@@ -4,11 +4,12 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { inspectClasspath, classpathFingerprint, credentials, javaExecutable, jvmLanguage, maxLibraries, namesFrom, readReport, removeWorkerFolder, reportOperation } = require('../jdbc');
+const { inspectClasspath, classpathFingerprint, credentials, enterWay, javaExecutable, jvmLanguage, maxLibraries, namesFrom, readReport, removeWorkerFolder, reportOperation } = require('../jdbc');
 const { words } = require('../sql-lexis');
 const { mayWrite } = require('./read-only');
 const { wireScope } = require('../schema-scope');
 const source = require('./jdbc-worker-abort');
+const { withoutPassword } = require('../jdbc-safe-error');
 const { createLineProcess, failure } = require('./process-lines');
 
 const MARK = 'RBLIVE1';
@@ -125,11 +126,16 @@ function endsWithoutHarm([, operation, sql], { dialect, autocommit }) {
   return (autocommit === false || dialect === 'hsqldb') && ROWS.has(first?.word) && !more.some(({ sign, word }) => sign === ';' || word === 'COMMIT');
 }
 
-/** Starts the process of one JDBC data source. Its connections share the driver and nothing else. */
-async function startJdbcProcess({ javaHome, profile, dialect, memory, signal, onExit, cancelGraceMs, abortGraceMs } = {}) {
+/**
+ * Starts the process of one JDBC data source. Its connections share the driver and nothing else. `via` is the way of the source to its server
+ * (source-network.js), for which Java is prepared once; each connection goes it by itself.
+ */
+async function startJdbcProcess({ javaHome, profile, dialect, memory, via, signal, onExit, cancelGraceMs, abortGraceMs } = {}) {
   const java = await javaExecutable(javaHome), { folder, approved, clean } = await stage(profile, signal);
+  let options;
+  try { options = await via?.stage(folder) ?? []; } catch (error) { await clean(); throw error; }
   const allowed = new Set(['SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']);
-  const child = spawn(java.executable, [`-Xmx${heapOf(memory)}m`, '-XX:+UseSerialGC', '-XX:TieredStopAtLevel=1', jvmLanguage, '-Duser.home=.', '-Djava.io.tmpdir=.',
+  const child = spawn(java.executable, [`-Xmx${heapOf(memory)}m`, '-XX:+UseSerialGC', '-XX:TieredStopAtLevel=1', jvmLanguage, '-Duser.home=.', '-Djava.io.tmpdir=.', ...options,
     '--class-path', '.', '--source', '25', 'ConsoleWorker.java'], { cwd: folder, windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'ignore'],
     env: Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.has(name.toUpperCase()))) });
   const connections = new Map(), opening = new Set();
@@ -157,20 +163,30 @@ async function startJdbcProcess({ javaHome, profile, dialect, memory, signal, on
   let next = 0;
   async function connect({ credential, autocommit = true, readOnly = false, signal: stop } = {}) {
     const auth = credentials(credential), name = 'c' + ++next;
-    let server, state;
+    let server, state, broken;
     opening.add(name);
-    // A connection that is made after nobody waits for it any more is closed again.
-    try { ({ server, state } = await request([name, 'open', auth.url, auth.user, auth.password, auth.noAuth ? 1 : 0, autocommit ? 1 : 0, readOnly ? 1 : 0],
-      { signal: stop, timeoutMs: CONNECT_MS, graceMs: 0, late(answer) { if (!answer.error) put(child, 0, 'close', name); } })); } finally { opening.delete(name); }
-    let closed = false, tail = Promise.resolve();
+    try {
+      // The tunnel tells it at once when it breaks. The driver would wait for an answer until its time is up.
+      const way = await enterWay(credential.via, auth.url, { signal: stop, onLost(error) { broken = error; connections.get(name)?.lost(error); } });
+      // A connection that is made after nobody waits for it any more is closed again.
+      try { ({ server, state } = await request([name, 'open', way.url, auth.user, auth.password, auth.noAuth ? 1 : 0, autocommit ? 1 : 0, readOnly ? 1 : 0],
+        { signal: stop, timeoutMs: CONNECT_MS, graceMs: 0, late(answer) { if (!answer.error) put(child, 0, 'close', name); } })); }
+      catch (error) {
+        for (const secret of way.secrets) if (typeof error?.message === 'string') for (const key of ['message', 'stack']) error[key] = withoutPassword(secret)(error[key]);
+        await way.release();
+        throw broken ?? way.explain(error);
+      }
+      connections.set(name, { state: () => state, lost(error) { if (closed) return; closed = true; connections.delete(name); void way.release(); if (error === broken) put(child, 0, 'close', name); for (const listener of listeners) listener(error); }, left: way.release });
+    } finally { opening.delete(name); }
     const listeners = new Set(), isClosed = () => closed || state?.open === false;
-    connections.set(name, { state: () => state, lost(error) { if (closed) return; closed = true; connections.delete(name); for (const listener of listeners) listener(error); } });
+    let closed = false, tail = Promise.resolve();
+    if (broken) { connections.get(name).lost(broken); throw broken; }
     // One connection does one thing at a time.
     const ask = (message, options) => {
       const job = tail.then(async () => {
-        if (closed) throw failure('ROCKETBRAIN_DATABASE_PROCESS', CLOSED);
+        if (closed) throw broken ?? failure('ROCKETBRAIN_DATABASE_PROCESS', CLOSED);
         try { const answer = await request([name, ...message], options); state = answer.state ?? state; return answer; }
-        catch (error) { state = error.sessionState ?? state; throw error; }
+        catch (error) { state = error.sessionState ?? state; throw broken ?? error; }
       });
       tail = job.catch(() => {});
       return job;
@@ -205,8 +221,10 @@ async function startJdbcProcess({ javaHome, profile, dialect, memory, signal, on
         ...operation === 'query' ? [sql, maxRows] : operation === 'catalog' ? [wireScope(scope)] : [object.catalog ?? '', object.schema ?? '', object.name ?? '']], { signal: abort, timeoutMs: READ_MS })).report ?? [], operation),
       async close() {
         if (closed) return;
+        const { left } = connections.get(name);
         closed = true; connections.delete(name);
         if (!lines.closed()) await request([name, 'close'], { timeoutMs: CLOSE_MS, graceMs: 0 }).catch(() => {});
+        await left();
       }
     };
   }

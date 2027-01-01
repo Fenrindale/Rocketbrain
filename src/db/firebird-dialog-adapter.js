@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto');
 const { examineChosenDriver, runJdbc, listedName } = require('./jdbc');
 const { withSourcePasswords } = require('./source-passwords');
 const { createConnectionAttempts } = require('./connection-attempts');
+const { connectionProtection } = require('./connection-protection');
 const { createEngineSessions } = require('./engine-sessions');
 const { firebirdProfile, firebirdJdbcUrl, validJar } = require('./firebird-jdbc-route');
 const { connectionValidationError } = require('./connection-test-diagnostics');
@@ -17,7 +18,7 @@ const objectKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);
 const { catalogNames } = require('./jdbc-schema-names');
 
 function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = () => {}, getJavaHome,
-  approve = async () => false, approveSource = async () => false,
+  approve = async () => false, approveSource = async () => false, protect = connectionProtection, routed = (_id, credential) => credential,
   inspect = examineChosenDriver, run = runJdbc, passwords }) {
   let disposed = false, pending = Promise.resolve();
   const approvals = new Map(), sourceApprovals = new Map(), attempts = createConnectionAttempts('Firebird');
@@ -76,16 +77,16 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
   }
   async function sourceApproval(profile) {
     trusted();
-    const endpoint = firebirdJdbcUrl(profile), cached = sourceApprovals.get(profile.id);
+    const endpoint = firebirdJdbcUrl(profile), cached = sourceApprovals.get(profile.id),
+      protection = protect('firebird', profile), place = JSON.stringify([endpoint, protection?.level]);
     // The database Database Explorer is connected to is read again without asking.
-    if (profile.id && current(profile.id)?.credential.url === endpoint) return;
-    if (cached?.endpoint === endpoint && cached.expires > Date.now()) return;
-    if (!await approveSource({ name: profile.name, endpoint,
-      warning: 'No verified TLS or SSH is configured. Server identity is not verified; do not assume this connection is encrypted. SELECT can invoke server-side code with effects. Use a least-privilege database account on a server you trust.' })) {
+    if (cached?.place === place && (cached.expires > Date.now() || profile.id && current(profile.id)?.credential.url === endpoint)) return;
+    if (!await approveSource({ id: profile.id, profile, name: profile.name, endpoint,
+      level: protection?.level, warning: ['SELECT can invoke server-side code with effects. Use a least-privilege database account on a server you trust.', protection?.text].filter(Boolean).join(' ') })) {
       throw fail('The Firebird database trust approval was cancelled.');
     }
     trusted();
-    sourceApprovals.set(profile.id, { endpoint, expires: Date.now() + 5 * 60 * 1000 });
+    sourceApprovals.set(profile.id, { place, expires: Date.now() + 5 * 60 * 1000 });
   }
   function connectionDetails(catalog) {
     if (!/^Firebird\b/iu.test(catalog?.connection?.product || '') || !Array.isArray(catalog.objects)) {
@@ -100,12 +101,13 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
     const approved = await driver(reviewed);
     await sourceApproval(reviewed);
     const catalog = await run({ javaHome: getJavaHome(), profile: approved,
-      credential: { url: firebirdJdbcUrl(reviewed), user: reviewed.user, password }, operation: 'catalog' });
+      credential: routed(reviewed.id, { url: firebirdJdbcUrl(reviewed), user: reviewed.user, password }), operation: 'catalog' });
     trusted();
     const connection = connectionDetails(catalog);
     return { database: connection.catalog || reviewed.database, serverVersion: connection.version || '' };
   }
   const sessions = createEngineSessions({ trusted, stored, attempts, changed, read: readCatalog,
+    wayOf(id) { const saved = stored().find(item => item.id === id); return saved && routed(id, { url: firebirdJdbcUrl(saved) }).via; },
     project: catalog => ({ connection: connectionDetails(catalog),
       objects: catalog.objects.filter(object => objectKinds.has(object.kind) &&
         typeof object.name === 'string' && object.name.length <= 128),
@@ -122,7 +124,7 @@ function createFirebirdDialogAdapter({ state, isTrusted = () => true, changed = 
     if (typeof password !== 'string') throw fail('Enter the Firebird password for this connection.');
     await sourceApproval(saved);
     signal.throwIfAborted();
-    const credential = { url: firebirdJdbcUrl(saved), user: saved.user, password };
+    const credential = routed(id, { url: firebirdJdbcUrl(saved), user: saved.user, password });
     const entry = { id, revision, turn, credential, profile: saved.approved };
     const catalog = await readCatalog(entry, signal);
     trusted();

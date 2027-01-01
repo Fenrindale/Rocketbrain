@@ -189,6 +189,8 @@ class MysqlService {
     this._initialization = this._sessionLifecycle ? initializationStatements(this._sessionLifecycle.initialSql) : [];
     this._writeProtection = normalizeWriteProtection(config.writeProtection);
     const security = require('./connection-security').connectionSecurity(config);Object.assign(this._options,security.options);this._connectionCleanup=security.dispose;
+    // Where the tunnel of the data source begins, for the programs of the vendor (native-dump.js).
+    this._tunnelEndpoint=security.endpoint;
     if (config.auth?.kind === 'password-free') {
       if (Object.keys(config.auth).length !== 1 || this._options.password) {
         throw fail('ROCKETBRAIN_PASSWORD_FREE_ACCOUNT', 'Password-free authentication takes only an explicit database user.');
@@ -508,7 +510,8 @@ class MysqlService {
       const finish = error => { if (finished) return; finished = true; clearTimeout(timer); if (session.active === active) session.active = null; error ? reject(error) : resolve(); };
       const active = { mayWrite: false, abort: finish };
       session.active = active;
-      const timeout = azure ? azureEntra.handshakeTimeout : tokenAuth ? handshakeTimeout : 5000;
+      // The tunnel of the data source may have to be opened again first.
+      const timeout = azure ? azureEntra.handshakeTimeout : tokenAuth ? handshakeTimeout : this._tunnelEndpoint ? 30_000 : 5000;
       const timer = setTimeout(() => this._lose(session, fail('ROCKETBRAIN_TIMEOUT', 'The MySQL connection timed out. Reconnect this console.')), timeout);
       try {
         connection.connect(error => {

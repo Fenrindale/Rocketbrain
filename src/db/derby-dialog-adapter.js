@@ -20,7 +20,7 @@ const selectedKinds = new Set(['TABLE', 'BASE TABLE', 'VIEW']);
 const { catalogNames, isAsked, plainKind } = require('./jdbc-schema-names');
 
 function createDerbyDialogAdapter({ scopeOf = () => undefined, state, isTrusted = () => true, changed = () => {}, getJavaHome,
-  approve = async () => false, approveSource = async () => false,
+  approve = async () => false, approveSource = async () => false, protect = connectionProtection, routed = (_id, credential) => credential,
   inspect = examineChosenDriver, open = openJdbcSession, fileSystem = fs, passwords }) {
   let disposed = false, pending = Promise.resolve();
   const approvals = new Map(), sourceApprovals = new Map(), attempts = createConnectionAttempts('Derby');
@@ -71,15 +71,14 @@ function createDerbyDialogAdapter({ scopeOf = () => undefined, state, isTrusted 
     trusted();
     const endpoint = derbyJdbcUrl(profile);
     // The database Database Explorer is connected to is read again without asking.
-    if (profile.id && current(profile.id)?.credential.url === endpoint) return;
-    const cached = sourceApprovals.get(profile.id);
-    if (cached?.endpoint === endpoint && cached.expires > Date.now()) return;
-    if (!await approveSource({ name: profile.name, connectionType: profile.connectionType,
+    const cached = sourceApprovals.get(profile.id), protection = protect('derby', profile), place = JSON.stringify([endpoint, protection?.level]);
+    if (cached?.place === place && (cached.expires > Date.now() || profile.id && current(profile.id)?.credential.url === endpoint)) return;
+    if (!await approveSource({ id: profile.id, profile, name: profile.name, connectionType: profile.connectionType,
       endpoint, file,
-      warning: ['Connect only to a Derby database and server you trust.', connectionProtection('derby', profile)?.text].filter(Boolean).join(' ') }))
+      level: protection?.level, warning: ['Connect only to a Derby database and server you trust.', protection?.text].filter(Boolean).join(' ') }))
       throw fail('The Derby database trust approval was cancelled.');
     trusted();
-    sourceApprovals.set(profile.id, { endpoint,
+    sourceApprovals.set(profile.id, { place,
       expires: Date.now() + 5 * 60 * 1000 });
   }
   async function driver(profile) {
@@ -114,7 +113,7 @@ function createDerbyDialogAdapter({ scopeOf = () => undefined, state, isTrusted 
   async function connect(profile, approved, password, signal, scope) {
     if (typeof password !== 'string') throw fail('Enter a Derby password or leave it empty.');
     const session = await open({ javaHome: getJavaHome(), profile: approved,
-      credential: { url: derbyJdbcUrl(profile), user: profile.user, password }, scope, signal });
+      credential: routed(profile.id, { url: derbyJdbcUrl(profile), user: profile.user, password }), scope, signal });
     try { details(session.catalog); return session; }
     catch (cause) { await session.close(); throw cause; }
   }
@@ -131,6 +130,7 @@ function createDerbyDialogAdapter({ scopeOf = () => undefined, state, isTrusted 
     } finally { await session.close(); }
   }
   const sessions = createEngineSessions({ trusted, stored, attempts, changed, scopeOf,
+    wayOf(id) { const saved = stored().find(item => item.id === id); return saved && routed(id, { url: derbyJdbcUrl(saved) }).via; },
     project: catalog => ({ connection: details(catalog), ...catalogNames(catalog),
       objects: catalog.objects.filter(object => selectedKinds.has(plainKind(object.kind)) &&
         (object.schema === catalog.connection.schema || isAsked(catalog, object.schema))), truncated: catalog.truncated }) });
@@ -155,7 +155,7 @@ function createDerbyDialogAdapter({ scopeOf = () => undefined, state, isTrusted 
       signal.throwIfAborted();
       if (!stored().some(item => item.id === id && item.revision === revision))
         throw fail('The Derby data source changed while connecting.');
-      sessions.put({ id, revision, turn, jdbc, credential: { url: derbyJdbcUrl(saved), user: saved.user, password } }, jdbc.catalog);
+      sessions.put({ id, revision, turn, jdbc, credential: routed(id, { url: derbyJdbcUrl(saved), user: saved.user, password }) }, jdbc.catalog);
       return session(id);
     } catch (cause) { await jdbc.close(); throw cause; }
   }

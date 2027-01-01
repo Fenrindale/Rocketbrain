@@ -44,7 +44,7 @@ function normalize(profile) {
 
 function createOracleDialogAdapter({ scopeOf = () => undefined, state, isTrusted = () => true, changed = () => {},
   getJavaHome = () => undefined, approve = async () => false,
-  examine = examineJdbcDriver, run = runJdbc, passwords } = {}) {
+  examine = examineJdbcDriver, run = runJdbc, passwords, approveServer = async () => true, routed = (_id, credential) => credential } = {}) {
   let disposed = false, pending = Promise.resolve();
   const approvals = new Set(), attempts = createConnectionAttempts('Oracle');
   const mutate = action => { const job = pending.then(action, action); pending = job.then(() => {}, () => {}); return job; };
@@ -81,8 +81,10 @@ function createOracleDialogAdapter({ scopeOf = () => undefined, state, isTrusted
     trusted();
     const reviewed = normalize(profile);
     const driver = await reviewedDriver(reviewed);
+    if (!await approveServer(reviewed)) throw fail('The connection to the Oracle server was not allowed. Change its settings on the SSH/SSL page.');
+    trusted();
     const result = await run({ javaHome: getJavaHome(), profile: driver,
-      credential: { url: reviewed.jdbcUrl, user: reviewed.user, password }, operation: 'catalog', scope, signal });
+      credential: routed(reviewed.id, { url: reviewed.jdbcUrl, user: reviewed.user, password }), operation: 'catalog', scope, signal });
     trusted();
     if (!/^oracle(?:\s|$)/iu.test(result.connection?.product || ''))
       throw fail('The approved JDBC driver did not report an Oracle database.');
@@ -123,6 +125,7 @@ function createOracleDialogAdapter({ scopeOf = () => undefined, state, isTrusted
     });
   }
   const sessions = createEngineSessions({ trusted, stored, attempts, changed,
+    wayOf(id) { const saved = stored().find(item => item.id === id); return saved && routed(id, { url: saved.jdbcUrl }).via; },
     read(opened, signal) {
       const { profile, credential } = consoleRoute(opened);
       return run({ javaHome: getJavaHome(), profile, credential, operation: 'catalog', scope: scopeOf(opened.id), signal });
@@ -155,7 +158,7 @@ function createOracleDialogAdapter({ scopeOf = () => undefined, state, isTrusted
     if (!row || opened.id !== id || opened.revision !== revision) throw fail('Connect to the Oracle data source first.');
     const reviewed = normalize(row.profile);
     return { profile: { jar: reviewed.jar, sha256: reviewed.sha256, size: reviewed.size, classpathFingerprint: reviewed.classpathFingerprint, driverClass, libraries: [] },
-      credential: { url: reviewed.jdbcUrl, user: reviewed.user, password: opened.password }, database: opened.catalog?.connection?.schema || reviewed.user.toUpperCase() };
+      credential: routed(id, { url: reviewed.jdbcUrl, user: reviewed.user, password: opened.password }), database: opened.catalog?.connection?.schema || reviewed.user.toUpperCase() };
   }
   async function readTable({ id, connectionId, sql }) {
     trusted();
@@ -170,7 +173,7 @@ function createOracleDialogAdapter({ scopeOf = () => undefined, state, isTrusted
     const report = await attempts.run(opened.id, signal => run({ javaHome: getJavaHome(), profile: {
       jar: reviewed.jar, sha256: reviewed.sha256, size: reviewed.size,
       classpathFingerprint: reviewed.classpathFingerprint, driverClass, libraries: [] },
-    credential: { url: reviewed.jdbcUrl, user: reviewed.user, password: opened.password },
+    credential: routed(opened.id, { url: reviewed.jdbcUrl, user: reviewed.user, password: opened.password }),
     operation: 'query', sql: query.sql, maxRows: 500, signal }));
     trusted();
     if (sessions.current(id)?.connectionId !== connectionId) throw fail('The Oracle connection changed while running the query.');

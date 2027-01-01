@@ -37,7 +37,8 @@ const classPattern = /^(?:[A-Za-z_$][A-Za-z0-9_$]*\.)+[A-Za-z_$][A-Za-z0-9_$]*$/
 const localPath = value => text(value, 4096) && path.isAbsolute(value) && !/^\\\\/.test(value);
 // Drivers and Java itself write their messages in the language of Windows. The program speaks English; the country stays the user's.
 const jvmLanguage = '-Duser.language=en';
-const workerOptions = ['-Xmx256m', '-XX:ActiveProcessorCount=2', jvmLanguage, '-Duser.home=.', '-Djava.io.tmpdir=.',
+/** `more`: what the way of a data source to its server needs (source-tls.js). */
+const workerOptions = (more = []) => ['-Xmx256m', '-XX:ActiveProcessorCount=2', jvmLanguage, '-Duser.home=.', '-Djava.io.tmpdir=.', ...more,
   '--class-path', '.', '--source', '25', 'DriverWorker.java'];
 
 async function driverCopy(file, destination, signal) {
@@ -175,10 +176,20 @@ function credentials(value) {
 }
 
 /** What the driver said, for the window. A driver may repeat what it was given, so nothing is taken from it where the URL holds a secret. */
-function tellerOf({ url, password }) {
+function tellerOf({ url, password }, secrets = []) {
   if (!credentialFreeJdbcUrl(url, true)) return () => undefined;
-  const hide = withoutPassword(password);
-  return (state, number, sentence) => engineSentence(state, number, hide(sentence));
+  const hide = [password, ...secrets].map(withoutPassword);
+  return (state, number, sentence) => engineSentence(state, number, hide.reduce((said, without) => without(said), sentence));
+}
+
+/**
+ * Goes the way of a data source to its server, which `credential.via` has (source-network.js), for one connection: { url, options, secrets, explain,
+ * release }. `options` are for the Java of the driver, whose folder is `folder`. Without it the driver goes straight to what the URL says.
+ */
+async function enterWay(via, url, { folder, signal, onLost } = {}) {
+  if (!via) return { url, options: [], secrets: [], explain: error => error, release: async () => {} };
+  const options = folder ? await via.stage(folder) : [];
+  return { options, ...await via.open(url, { signal, onLost }) };
 }
 
 function wire(value) { return Buffer.from(String(value), 'utf8').toString('base64'); }
@@ -398,11 +409,11 @@ function constraints(keys, links, indexes) {
 /** The answer of a reader that ran in a console process, checked like the answer of the one-shot worker. */
 const readReport = (lines, operation) => response(lines.map(([tag, ...fields]) => [protocol, tag, ...fields.map(field => field === null ? '-' : wire(field))].join('\t')).join('\n'), operation);
 
-function execute(java, operation, directory, args, signal, onDriverLog, tell) {
+function execute(java, operation, directory, args, signal, onDriverLog, tell, options) {
   if (signal?.aborted) return Promise.reject(fail('CANCELLED', 'JDBC operation cancelled.'));
   const allowed = new Set(['SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']);
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.has(name.toUpperCase())));
-  const child = spawn(java.executable, workerOptions, { cwd: directory, windowsHide: true, shell: false,
+  const child = spawn(java.executable, workerOptions(options), { cwd: directory, windowsHide: true, shell: false,
     env, stdio: ['pipe', 'pipe', 'ignore'] });
   const parts = [];
   let bytes = 0, interrupted, grace;
@@ -508,11 +519,16 @@ async function runJdbc({ javaHome, profile, credential, operation, sql = '', obj
       throw fail('JAR', 'The JDBC JAR bytes changed. Review the driver version before launching it.');
     }
     await fs.writeFile(paths.worker, source, { flag: 'wx', mode: 0o600 });
-    const result = await execute(java, operation, paths.folder, [profile.sha256, driver, auth.url, auth.user, auth.password, reportOperation(operation, object),
-      payload, ...names,
-      maxRows, approved.length - 1, ...approved.slice(1).map(item => item.sha256),
-       profile.postgresql?.database || '', profile.postgresql?.schema || '', logLevel,
-       auth.noAuth ? '1' : '0'], signal, onDriverLog, tellerOf(auth));
+    const way = await enterWay(credential?.via, auth.url, { folder: paths.folder, signal });
+    let result;
+    try {
+      result = await execute(java, operation, paths.folder, [profile.sha256, driver, way.url, auth.user, auth.password, reportOperation(operation, object),
+        payload, ...names,
+        maxRows, approved.length - 1, ...approved.slice(1).map(item => item.sha256),
+        profile.postgresql?.database || '', profile.postgresql?.schema || '', logLevel,
+        auth.noAuth ? '1' : '0'], signal, onDriverLog, tellerOf(auth, way.secrets), way.options);
+    } catch (error) { throw way.explain(error); }
+    finally { await way.release(); }
     return request ? normalizePostgreSqlPlan({ ...result, database: profile.postgresql.database, request, measured }) : result;
   });
 }
@@ -524,7 +540,7 @@ async function openJdbcSession({ javaHome, profile, credential, scope, signal })
   if (signal?.aborted) throw fail('CANCELLED', 'JDBC connection cancelled.');
   if (!isHash(profile?.sha256)) throw fail('JAR', 'Review the JDBC driver and its exact SHA-256 before connecting.');
   const driver = driverClass(profile.driverClass);
-  const auth = credentials(credential), tell = tellerOf(auth);
+  const auth = credentials(credential);
   const java = await javaExecutable(javaHome);
   const approved = [profile, ...(Array.isArray(profile.libraries) ? profile.libraries : [])];
   const root = await fs.realpath(os.tmpdir());
@@ -532,8 +548,8 @@ async function openJdbcSession({ javaHome, profile, credential, scope, signal })
   const files = { folder, driver: path.join(folder, 'driver.jar'),
     worker: path.join(folder, 'DriverWorker.java'),
     libraries: Array.from({ length: maxLibraries }, (_, index) => path.join(folder, 'library-' + index + '.jar')) };
-  let child, termination, clean = false;
-  const cleanup = async () => { if (clean) return; clean = true; await removeWorkerFolder(folder); };
+  let child, termination, clean = false, way, wayLost;
+  const cleanup = async () => { if (clean) return; clean = true; await way?.release(); await removeWorkerFolder(folder); };
   try {
     const observed = await inspectClasspath(profile.jar, driver,
       approved.slice(1).map(item => item.jar), files, signal);
@@ -544,7 +560,9 @@ async function openJdbcSession({ javaHome, profile, credential, scope, signal })
     await fs.writeFile(files.worker, sessionSource, { flag: 'wx', mode: 0o600 });
     const allowed = new Set(['SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']);
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.has(name.toUpperCase())));
-    child = spawn(java.executable, workerOptions, { cwd: folder, windowsHide: true, shell: false, env, stdio: ['pipe', 'pipe', 'ignore'] });
+    way = await enterWay(credential?.via, auth.url, { folder, signal, onLost: error => wayLost?.(error) });
+    const tell = tellerOf(auth, way.secrets);
+    child = spawn(java.executable, workerOptions(way.options), { cwd: folder, windowsHide: true, shell: false, env, stdio: ['pipe', 'pipe', 'ignore'] });
     let output = '', active, stopped = false, failure, tail = Promise.resolve();
     termination = new Promise(resolve => {
       child.once('error', () => { failure = fail('JAVA', 'The independent JDBC JVM could not start.');
@@ -559,6 +577,7 @@ async function openJdbcSession({ javaHome, profile, credential, scope, signal })
       if (active) active.reject(reason);
       if (!stopped) child.kill('SIGKILL');
     };
+    wayLost = stop;
     child.stdin.on('error', () => {});
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', chunk => {
@@ -599,7 +618,7 @@ async function openJdbcSession({ javaHome, profile, credential, scope, signal })
       timer.unref();
       child.stdin.write(lines.join('\n') + '\n');
     });
-    const opening = [ 'RBJDBCSESSION1', profile.sha256, driver, auth.url, auth.user, auth.password,
+    const opening = [ 'RBJDBCSESSION1', profile.sha256, driver, way.url, auth.user, auth.password,
       auth.noAuth ? '1' : '0',
       approved.length - 1, ...approved.slice(1).map(item => item.sha256), wireScope(scope) ];
     const catalog = await frame('catalog', [opening[0], ...opening.slice(1).map(wire)], signal);
@@ -646,10 +665,11 @@ async function openJdbcSession({ javaHome, profile, credential, scope, signal })
       child.kill('SIGKILL');
       await awaitSessionExit(child, termination, 1000).catch(() => {});
     }
+    const told = way ? way.explain(cause) : cause;
     await cleanup();
-    throw cause;
+    throw told;
   }
 }
 
-module.exports = { listedName, examineChosenDriver, examineJdbcDriver, runJdbc, openJdbcSession, namesFrom, readReport, reportQuery, inspectClasspath, credentials, classpathFingerprint, maxLibraries, javaExecutable,
+module.exports = { listedName, examineChosenDriver, examineJdbcDriver, runJdbc, openJdbcSession, namesFrom, readReport, reportQuery, inspectClasspath, credentials, enterWay, classpathFingerprint, maxLibraries, javaExecutable,
   jvmLanguage, removeWorkerFolder, reportOperation, copyJdbcDriverArtifact: driverCopy };

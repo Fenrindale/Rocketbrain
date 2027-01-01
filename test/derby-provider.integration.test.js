@@ -48,7 +48,7 @@ test('central dialog and persistent Embedded Derby session', { skip: !enabled, t
   assert.ok(path.basename(directory).startsWith('rocketbrain-derby-owned-'));
   t.after(async () => {
     dialog?.dispose();
-    if (adapter) await adapter.closeSaved().catch(() => {});
+    try { await adapter?.closeSaved(); } catch { /* It was closed before. */ }
     adapter?.dispose();
     await sources.dispose();
     const actual = await fs.realpath(directory).catch(() => directory);

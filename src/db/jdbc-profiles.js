@@ -93,8 +93,11 @@ function normalizeStoredProfiles(value) {
 /**
  * `read` answers what Database Explorer asks about the open connection: runJdbc, or the process of its consoles.
  * `isShared(credential, profile)` says that a process of consoles answers, which reads several tables at a time.
+ * `routed(sourceId, credential)` adds the way of a source to its server (source-network.js), and `approveServer(source)` asks once whether a connection to
+ * another computer may be one that others can read, or that does not check who answers.
  */
-function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isShared = () => false, scopeOf = () => undefined }) {
+function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isShared = () => false, scopeOf = () => undefined, routed = (_id, credential) => credential,
+  approveServer = async () => true }) {
   const approvals = new Map();
   // Two saved sources may use the same approved driver. The source, not the
   // driver or the catalog name, owns its credentials and reviewed operations.
@@ -114,6 +117,7 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
     if (sourceId === undefined) return;
     operations.get(sourceId)?.abort();
     for (const controller of describing) if (controller.sourceId === sourceId) controller.abort();
+    void sessions.get(sourceId)?.leave?.().catch(() => {});
     const removed = sessions.delete(sourceId);
     if (latest === sourceId) {
       latest = undefined;
@@ -128,6 +132,10 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
   function invalidate(driverId) {
     for (const [id, session] of sessions) if (session.profile.id === driverId) close(id);
     for (const attempt of opening.values()) if (attempt.driverId === driverId) attempt.controller.abort();
+  }
+  async function allowed(id, { name, postgresql }) {
+    if (postgresql && !await approveServer({ id, name, ...postgresql })) throw fail('The connection to the PostgreSQL server was not allowed. Change its settings on the SSH/SSL page.');
+    trusted();
   }
   async function run(action, signal, sourceId) {
     trusted();
@@ -235,8 +243,11 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
     testPrepared(id, input, approved, { signal } = {}) {
       return run(async cancellation => {
         const { proposal, route, target } = approval(id, approved, Boolean(approvals.get(id)?.target));
-        const credential = credentials({ user: input?.user, password: input?.password,
-          url: route ? postgresJdbcUrl(route) : input?.url });
+        // `sourceId`: the data source the window shows, which may not be saved yet.
+        const sourceId = input?.sourceId ?? id;
+        await allowed(sourceId, { name: proposal.name, postgresql: route });
+        const credential = routed(sourceId, credentials({ user: input?.user, password: input?.password,
+          url: route ? postgresJdbcUrl(route) : input?.url }));
         return runJdbc({ javaHome: getJavaHome(), profile: { ...proposal, ...(route && { postgresql: route }) },
           credential, operation: 'catalog', signal: cancellation });
       }, signal);
@@ -373,11 +384,11 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
         invalidate(id);
       });
     },
-    testSaved(id, input, { signal } = {}) {
+    testSaved(id, input, { signal, sourceId } = {}) {
       return run(async cancellation => {
         const item = profiles().find(entry => entry.id === id && !entry.postgresql);
         if (!item) throw fail('Select a current approved custom JDBC driver.');
-        const credential = credentials(input);
+        const credential = routed(sourceId, credentials(input));
         return read({ javaHome: getJavaHome(), profile: view(item), credential,
           operation: 'catalog', signal: cancellation, own: true });
       }, signal);
@@ -404,13 +415,17 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
       if (expectedProfile && (expectedProfile.id !== id || !matches(item, expectedProfile)))
         throw fail('The JDBC profile changed while connecting. Reopen the saved profile.');
       const profile = view(item);
-      const credential = credentials(profile.postgresql ? { ...input, url: postgresJdbcUrl(profile.postgresql) } : input);
+      const credential = routed(sourceId, credentials(profile.postgresql ? { ...input, url: postgresJdbcUrl(profile.postgresql) } : input));
       if (opening.has(sourceId)) throw fail('Finish the current JDBC operation first.');
       const turn = ++nextTurn;
       const controller = new AbortController(), cancellation = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
       opening.set(sourceId, { driverId: id, controller });
+      let leave;
       try {
+        await allowed(sourceId, profile);
         cancellation.throwIfAborted();
+        // The tunnel stays open for as long as the source is connected.
+        if (credential.via?.isTunnel) leave = await credential.via.hold({ signal: cancellation });
         // Only a process of its own can write a driver log.
         const catalog = await (logLevel ? runJdbc : read)({ javaHome: getJavaHome(), profile, credential, operation: 'catalog',
           scope: scopeOf(sourceId), signal: cancellation, logLevel, onDriverLog });
@@ -419,10 +434,11 @@ function createJdbcProfiles({ state, isTrusted, getJavaHome, read = runJdbc, isS
         if (!matches(profiles().find(row => row.id === id), profile)) throw fail('The approved JDBC version changed. Reopen the saved profile.');
         endSession(sourceId);
         sessions.set(sourceId, { sourceId, turn, profile, credential, catalog, connectionId: randomUUID(), loadedAt: new Date().toISOString(),
-          captures: new Map(), planReviews: new Map(), grids: new Map(), edits: new Map() });
+          captures: new Map(), planReviews: new Map(), grids: new Map(), edits: new Map(), ...(leave && { leave }) });
+        leave = undefined;
         if (!latest || turn > sessions.get(latest).turn) latest = sourceId;
         return structuredClone(catalog);
-      } finally { opening.delete(sourceId); }
+      } finally { opening.delete(sourceId); await leave?.(); }
     },
     active(sourceId = latest) {
       const active = sessions.get(sourceId);

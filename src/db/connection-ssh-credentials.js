@@ -10,8 +10,11 @@ const maxKeyBytes = 64 * 1024;
 const maxChannels = 24;
 const timeoutMs = 10000;
 const userAuthModes = new Set(['password', 'encrypted-key']);
+// Those of the SSH configurations (src/remote/ssh-configurations.js) have a key file as it is, with a passphrase or without one.
+const tunnelAuthModes = new Set([...userAuthModes, 'key']);
 const hostAlgorithms = ['ssh-ed25519', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521', 'rsa-sha2-512', 'rsa-sha2-256'];
-const fail = message => Object.assign(new Error(message), { code: 'ROCKETBRAIN_SSH' });
+// `reason` says to the SSH configurations what failed: a code of the network, or 'auth', 'host-key', 'timeout', 'passphrase' and 'key'.
+const fail = (message, reason) => Object.assign(new Error(message), { code: 'ROCKETBRAIN_SSH' }, reason && { reason });
 const cancelled = signal => signal?.aborted || signal?.isCancellationRequested;
 const keyProblem = () => fail('Select one passphrase-protected OpenSSH private key with a supported cipher and bcrypt work factor.');
 
@@ -35,6 +38,22 @@ function credentialFor(mode, value) {
     throw fail(mode === 'password' ? 'Enter the SSH password for this attempt.' : 'Enter the SSH key passphrase for this attempt.');
   }
   return value;
+}
+
+/** The passphrase of a key file, which may have none. */
+function passphraseFor(value) {
+  if (value === undefined || value === '') return '';
+  if (typeof value !== 'string' || value.includes('\0') || Buffer.byteLength(value) > 4096) throw fail('Enter the SSH key passphrase.', 'passphrase');
+  return value;
+}
+
+/** Whether a key file is an OpenSSH one with a passphrase, whose work factor is looked at before it is opened. */
+function isEncryptedOpenSsh(bytes) {
+  const text = bytes.toString('ascii');
+  if (!text.includes('BEGIN OPENSSH PRIVATE KEY')) return false;
+  const binary = Buffer.from(text.replace(/-----[^-]+-----/gu, '').replace(/\s/gu, ''), 'base64');
+  try { return binary.length > 23 && binary.toString('ascii', 19, 23) !== 'none'; }
+  finally { binary.fill(0); }
 }
 
 function validateEncryptedKey(bytes) {
@@ -67,29 +86,37 @@ function validateEncryptedKey(bytes) {
   } finally { binary.fill(0); }
 }
 
-async function readEncryptedKey(file, passphrase, parseKey) {
+async function readKeyFile(file, passphrase, parseKey, isStrict) {
+  const problem = isStrict ? keyProblem : () => fail('Choose a private key file of this computer that OpenSSH or PuTTY wrote.', 'key');
   let handle, bytes;
   try {
     if (typeof file !== 'string' || !path.isAbsolute(file) || /[\0\r\n]/u.test(file) ||
-        process.platform === 'win32' && !/^[A-Za-z]:[\\/]/u.test(file)) throw keyProblem();
+        process.platform === 'win32' && !/^[A-Za-z]:[\\/]/u.test(file)) throw problem();
     const target = await fs.realpath(file);
-    if (!path.isAbsolute(target) || process.platform === 'win32' && !/^[A-Za-z]:[\\/]/u.test(target)) throw keyProblem();
-    if (!(await fs.stat(target)).isFile()) throw keyProblem();
+    if (!path.isAbsolute(target) || process.platform === 'win32' && !/^[A-Za-z]:[\\/]/u.test(target)) throw problem();
+    if (!(await fs.stat(target)).isFile()) throw problem();
     handle = await fs.open(target, constants.O_RDONLY | constants.O_NONBLOCK);
     const stat = await handle.stat();
-    if (!stat.isFile() || !stat.size || stat.size > maxKeyBytes) throw keyProblem();
+    if (!stat.isFile() || !stat.size || stat.size > maxKeyBytes) throw problem();
     bytes = Buffer.alloc(stat.size + 1);
     const { bytesRead } = await handle.read(bytes);
-    if (bytesRead !== stat.size) throw keyProblem();
+    if (bytesRead !== stat.size) throw problem();
     const key = bytes.subarray(0, bytesRead);
-    validateEncryptedKey(key);
-    const parsed = parseKey(key, passphrase);
+    if (isStrict || isEncryptedOpenSsh(key)) validateEncryptedKey(key);
+    const parsed = parseKey(key, passphrase?.length ? passphrase : undefined);
     const single = Array.isArray(parsed) && parsed.length === 1 ? parsed[0] : parsed;
-    if (!single?.isPrivateKey?.()) throw fail('The encrypted SSH key could not be unlocked with this passphrase.');
+    if (isStrict && !single?.isPrivateKey?.()) throw fail('The encrypted SSH key could not be unlocked with this passphrase.');
+    if (!single?.isPrivateKey?.()) {
+      if (!(single instanceof Error)) throw problem();
+      if (/no passphrase given/iu.test(single.message)) throw fail('The private key file has a passphrase. Enter it.', 'passphrase');
+      // A key without a passphrase that is broken and one with a wrong passphrase cannot be told apart for each format.
+      if (passphrase?.length) throw fail('The private key file could not be opened with this passphrase.', 'passphrase');
+      throw problem();
+    }
     return single;
   } catch (error) {
     if (error?.code === 'ROCKETBRAIN_SSH') throw error;
-    throw keyProblem();
+    throw problem();
   } finally {
     bytes?.fill(0);
     await handle?.close();
@@ -109,13 +136,14 @@ function waitForReady(client, options, signal, verify) {
       client.removeListener('change password', onPasswordChange);
       error ? reject(error) : resolve();
     }
-    const onAbort = () => done(fail('SSH connection cancelled.'));
-    const onReady = () => done(verify() ? null : fail('SSH host-key verification failed. Review the pinned host key.'));
+    const onAbort = () => done(fail('SSH connection cancelled.', 'cancelled'));
+    const onReady = () => done(verify() ? null : fail('SSH host-key verification failed. Review the pinned host key.', 'host-key'));
     const onError = error => done(error?.level === 'client-authentication'
-      ? fail('The SSH server rejected the selected authentication method or credential.')
-      : fail(verify() === false ? 'SSH host-key verification failed. Review the pinned host key.' : 'The owned SSH connection could not be established.'));
+      ? fail('The SSH server rejected the selected authentication method or credential.', 'auth')
+      : verify() === false ? fail('SSH host-key verification failed. Review the pinned host key.', 'host-key')
+        : fail('The owned SSH connection could not be established.', error?.code || (/host key format/iu.test(error?.message) ? 'host-key' : 'closed')));
     const onPasswordChange = () => done(fail('The SSH server requires a password change. Change it separately before connecting.'));
-    const deadline = setTimeout(() => done(fail('SSH authentication timed out.')), timeoutMs);
+    const deadline = setTimeout(() => done(fail('SSH authentication timed out.', 'timeout')), timeoutMs);
     client.once('ready', onReady);
     client.once('error', onError);
     client.once('close', onError);
@@ -128,16 +156,39 @@ function waitForReady(client, options, signal, verify) {
   });
 }
 
+const fingerprintOf = key => 'SHA256:' + createHash('sha256').update(key).digest('base64').replace(/=+$/u, '');
+/** The type a host key says of itself, in front of its numbers. */
+const typeOfHostKey = key => key.length > 4 && key.readUInt32BE(0) <= 64 ? key.toString('ascii', 4, 4 + key.readUInt32BE(0)) : '';
+/** A server has a key of each type. The one that was accepted is asked for again, as another one says nothing about it. */
+const algorithmsFor = type => type === 'ssh-rsa' ? ['rsa-sha2-512', 'rsa-sha2-256'] : hostAlgorithms.includes(type) ? [type] : hostAlgorithms;
+
+/** The host key of an SSH server: { type, key, fingerprint }. The connection ends before anybody signs in. */
+async function readHostKey({ host, port }, { cancellation } = {}) {
+  if (cancelled(cancellation)) throw fail('SSH connection cancelled.', 'cancelled');
+  const { Client } = require('ssh2'), client = new Client(), transport = new net.Socket();
+  let found;
+  transport.on('error', () => {}); client.on('error', () => {});
+  try {
+    transport.connect({ host, port });
+    await waitForReady(client, { host, port, sock: transport, username: 'host-key', readyTimeout: timeoutMs, algorithms: { serverHostKey: hostAlgorithms },
+      authHandler: (_methods, _partial, done) => done(false),
+      hostVerifier(key) { found = { type: typeOfHostKey(key), key: key.toString('base64'), fingerprint: fingerprintOf(key) }; return false; } }, cancellation, () => found ? false : undefined);
+  } catch (error) {
+    if (!found) throw ['cancelled', 'timeout'].includes(error.reason) ? error : fail('The SSH server could not be reached.', error.reason);
+  } finally { client.destroy(); transport.destroy(); }
+  return found;
+}
+
 async function openPinnedSsh(ssh, { credential, cancellation, onExit } = {}) {
   const expected = Buffer.from(hostFingerprint(ssh.hostFingerprint).slice(7), 'base64');
-  credential = credentialFor(ssh.authentication, credential);
+  credential = ssh.authentication === 'key' ? passphraseFor(credential) : credentialFor(ssh.authentication, credential);
   if (cancelled(cancellation)) throw fail('SSH connection cancelled.');
   const { Client, utils } = require('ssh2');
   let authentication = Buffer.from(credential, 'utf8');
   credential = undefined;
   let privateKey;
-  if (ssh.authentication === 'encrypted-key') {
-    try { privateKey = await readEncryptedKey(ssh.privateKeyPath, authentication, utils.parseKey); }
+  if (ssh.authentication !== 'password') {
+    try { privateKey = await readKeyFile(ssh.privateKeyPath, authentication, utils.parseKey, ssh.authentication === 'encrypted-key'); }
     finally { authentication.fill(0); }
   }
   let acceptedPin, attempted = false, established = false, closed;
@@ -163,7 +214,7 @@ async function openPinnedSsh(ssh, { credential, cancellation, onExit } = {}) {
     transport.connect({ host: ssh.host, port: ssh.port });
     await waitForReady(client, {
       host: ssh.host, port: ssh.port, sock: transport, username: ssh.user, readyTimeout: timeoutMs,
-      keepaliveInterval: 15000, keepaliveCountMax: 2, algorithms: { serverHostKey: hostAlgorithms },
+      keepaliveInterval: 15000, keepaliveCountMax: 2, algorithms: { serverHostKey: algorithmsFor(ssh.hostKeyType) },
       hostVerifier(key) {
         acceptedPin = timingSafeEqual(createHash('sha256').update(key).digest(), expected);
         return acceptedPin;
@@ -192,7 +243,8 @@ async function openPinnedSsh(ssh, { credential, cancellation, onExit } = {}) {
   } finally { authentication.fill(0); privateKey = undefined; }
 }
 
-async function openPinnedTunnel(ssh, destination, { credential, cancellation, onExit } = {}) {
+/** `onRefused()` is called when the SSH server could not reach the destination. The program on this side only sees that its connection ends. */
+async function openPinnedTunnel(ssh, destination, { credential, cancellation, onExit, onRefused, localPort = 0 } = {}) {
   const sockets = new Set();
   let established = false, closed;
   const connection = await openPinnedSsh(ssh, { credential, cancellation, onExit: lost });
@@ -206,6 +258,7 @@ async function openPinnedTunnel(ssh, destination, { credential, cancellation, on
     try {
       connection.client.forwardOut('127.0.0.1', local.remotePort, destination.host, destination.port, (error, stream) => {
         clearTimeout(timer);
+        if (error && !closed && !local.destroyed) onRefused?.();
         if (error || closed || local.destroyed) { stream?.destroy(); local.destroy(); return; }
         channel = stream;
         channel.on('error', () => local.destroy());
@@ -234,9 +287,9 @@ async function openPinnedTunnel(ssh, destination, { credential, cancellation, on
   server.on('error', lost);
   try {
     await new Promise((resolve, reject) => {
-      function onError() { reject(fail('The owned SSH loopback listener could not start.')); }
+      function onError() { reject(fail('The owned SSH loopback listener could not start.', localPort ? 'local-port' : 'closed')); }
       server.once('error', onError);
-      server.listen({ host: '127.0.0.1', port: 0, exclusive: true }, () => { server.removeListener('error', onError); resolve(); });
+      server.listen({ host: '127.0.0.1', port: localPort, exclusive: true }, () => { server.removeListener('error', onError); resolve(); });
     });
     if (cancelled(cancellation) || !connection.open()) throw fail('The owned SSH connection closed before forwarding was ready.');
     established = true;
@@ -248,4 +301,4 @@ async function openPinnedTunnel(ssh, destination, { credential, cancellation, on
   }
 }
 
-module.exports = { openPinnedSsh, openPinnedTunnel, userAuthModes, hostFingerprint, credentialFor };
+module.exports = { openPinnedSsh, openPinnedTunnel, readHostKey, userAuthModes, tunnelAuthModes, hostFingerprint, credentialFor };
