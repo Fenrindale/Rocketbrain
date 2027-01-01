@@ -21,6 +21,6 @@ test('a file that opens with its caret at the start has no selection for the key
 });
 
 test('the patch takes the pinned file alone and is one of those that the build knows', () => {
-  assert.throws(() => patchSource(file, 'changed'), /Unexpected original/); assert.equal(patchText(file, file.edits[0][0]), file.edits[0][1]); assert.throws(() => patchText(file, ''), /missing or repeated/);
+  assert.throws(() => patchSource(file, 'changed'), /Unexpected original/); const source = file.edits.map(([before]) => before).join('\n// next\n'); assert.equal(patchText(file, source), file.edits.map(([, after]) => after).join('\n// next\n')); assert.throws(() => patchText(file, ''), /missing or repeated/);
   assert.ok(textOf('scripts/source-patch-manifest.cjs').includes(`'${file.sourcePath}'`)); assert.match(textOf('desktop/patch-workbench.cjs'), /\.\.\.editorContextKeyFiles\]\.map/);
 });

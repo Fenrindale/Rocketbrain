@@ -203,7 +203,9 @@ function createRefactoringTools(vscode, { java, request: send, state, describe }
     vscode.commands.registerCommand(CHECK, (token, values) => checks.get(String(token))?.(values)),
     vscode.commands.registerCommand(APPLY, command('apply', async (token, left) => { const apply = waiting.get(String(token)); waiting.delete(String(token)); if (!apply) throw new Hint('This preview is out of date. Start the refactoring again.'); await apply(Array.isArray(left) ? left : []); }))
   ];
-  return { vscode, java, request, execute, place, context, engine, planOf, textAfter, write, ask, preview, offer, pointOf, choose, hint, settings, keep, symbol, references, baseOf, methodLabel, command, read,
+  /** A row of Editor > Code Editing > Refactorings (desktop/workbench/rocketbrainEditorSettings.ts). */
+  const wanted = key => vscode.workspace.getConfiguration?.('rocketbrain.editor')?.get?.(key);
+  return { vscode, java, request, execute, place, context, inWindows: () => wanted('refactoringOptions') === 'dialog', selectsName: () => wanted('preselectRename') !== false, asksForLocals: () => wanted('inlineDialogForLocals') !== false, engine, planOf, textAfter, write, ask, preview, offer, pointOf, choose, hint, settings, keep, symbol, references, baseOf, methodLabel, command, read,
     /** The next refactoring starts in this document, which needn't be open in an editor. */
     from(document, offset) { const point = document.positionAt(offset); given = { document, options: {}, selection: { start: point, end: point, active: point } }; },
     /** Lets a name be written in the editor. Its places are those of the text that was read, so they mean nothing in another one. */

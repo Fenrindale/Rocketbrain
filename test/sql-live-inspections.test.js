@@ -213,3 +213,9 @@ test('only the desktop app with its profile has the inspections', async t => {
   const desk = await sqlDesk(t, { mode: 'datagrip', consoles: { 'console.sql': { catalog: shop('mysql') } }, desktop: false }), document = desk.open('/project/console.sql', 'delete from invoice;'); desk.sql.analyzeDocument(document); await wait(600); assert.deepEqual(desk.marks(document).map(mark => mark.split(' ')[1]), ['sql.dml.noWhere']);
   assert.throws(() => createSqlLive({ languages: {} }), TypeError);
 });
+
+test('Autoreparse delay is how long a console rests, also after it was changed', async t => {
+  const settings = { 'rocketbrain.editor.autoreparseDelay': 1500 }, desk = await sqlDesk(t, { mode: 'datagrip', settings, consoles: { 'console.sql': { dialect: 'postgresql', catalog: shop('postgresql') } } }), document = desk.open('/project/console.sql', 'select id from customer;'); await desk.settled(document);
+  const rests = async text => { const start = Date.now(); document.set(text); await until(() => desk.marks(document).some(mark => mark.includes('SqlWithoutWhere')) === text.startsWith('delete')); return Date.now() - start; };
+  const long = await rests('delete from customer;'); assert.ok(long >= 1450, String(long)); settings['rocketbrain.editor.autoreparseDelay'] = 0; const short = await rests('select id from customer; '); assert.ok(short < 1450, String(short));
+});

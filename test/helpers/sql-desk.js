@@ -28,9 +28,9 @@ class Kind { constructor(value) { this.value = value; } contains(other) { return
 
 /**
  * consoles: { name: { dialect, catalog } }, dialect undefined for the consoles of MySQL; files: what stands in the project; dialects: the text of .idea/sqldialects.xml; metadata: the
- * catalog of the connection of the Java mode; inScopes: { file: [names of scopes] }; root: a folder on the disk that is the project instead.
+ * catalog of the connection of the Java mode; inScopes: { file: [names of scopes] }; root: a folder on the disk that is the project instead; settings: { 'section.name': value }.
  */
-async function sqlDesk(t, { mode = 'intellij', consoles = {}, files = {}, dialects, metadata, inScopes = {}, root = '/project', ...options } = {}) {
+async function sqlDesk(t, { mode = 'intellij', consoles = {}, files = {}, dialects, metadata, inScopes = {}, root = '/project', settings = {}, ...options } = {}) {
   const host = await inspectionsHost(t, { mode, files }), { vscode, disk, commands, told, at } = host, events = {}, made = [], ran = [], said = [], answers = new Map(), documents = new Map(), state = { catalogs: new Map() };
   const event = name => (events[name] ??= new EventEmitter()).event, raw = new Map(), owners = [], markers = { read: () => [], changeOne: (owner, resource, data) => { raw.set(`${owner}\n${resource}`, data); }, changeAll() {} };
   const problems = workbenchProblems()(markers, { line: () => undefined, scopes: async uris => commands.get('rocketbrain.inspections.scopes')(uris) }), severity = value => ({ 0: 8, 1: 4, 2: 2, 3: 1 })[value];
@@ -56,7 +56,7 @@ async function sqlDesk(t, { mode = 'intellij', consoles = {}, files = {}, dialec
   } }, { get: (target, name) => target[name] ?? (() => ({ dispose() {} })) });
   Object.assign(vscode.window, { visibleTextEditors: [], onDidChangeVisibleTextEditors: event('visible'), onDidChangeActiveTextEditor: event('active'), showErrorMessage: async text => { said.push(text); }, showTextDocument: async document => { state.editor = { document }; return state.editor; } });
   Object.assign(vscode.workspace, { onDidChangeTextDocument: event('change'), onDidCloseTextDocument: event('close'), onDidOpenTextDocument: event('open'), onDidSaveTextDocument: event('save'), onDidChangeConfiguration: event('configuration'), onDidGrantWorkspaceTrust: event('trust'),
-    getConfiguration: () => ({ get: (name, usual) => usual }), openTextDocument: async uri => open(uri.path), findFiles: async () => [], applyEdit: async edit => {
+    getConfiguration: section => ({ get: (name, usual) => settings[`${section}.${name}`] ?? usual }), openTextDocument: async uri => open(uri.path), findFiles: async () => [], applyEdit: async edit => {
       const document = open(edit.parts[0].uri.path), text = document.getText(), parts = edit.parts.map(item => [document.offsetAt(item.range.start), document.offsetAt(item.range.end), item.text]).sort((a, b) => b[0] - a[0] || b[1] - a[1]);
       document.set(parts.reduce((now, [from, to, words]) => now.slice(0, from) + words + now.slice(to), text), parts.map(([from, to, words]) => ({ rangeOffset: from, rangeLength: to - from, text: words }))); return true;
     }, getWorkspaceFolder: uri => /^[\\/]/u.test(uri.path.slice(root.length)) && uri.path.startsWith(root) ? { uri: uriOf(root) } : undefined, saveAll: async () => {} });

@@ -891,8 +891,6 @@ test('word navigation overrides the pinned native binding only in its product ed
   const cases = [
     ['ctrl+left', 'cursorWordStartLeft', 'cursorWordLeft', 'intellij'],
     ['ctrl+shift+left', 'cursorWordStartLeftSelect', 'cursorWordLeftSelect', 'intellij'],
-    ['ctrl+right', 'cursorWordRight', 'cursorWordEndRight', 'datagrip'],
-    ['ctrl+shift+right', 'cursorWordRightSelect', 'cursorWordEndRightSelect', 'datagrip'],
   ];
   for (const compiled of [false, true]) {
     const defaults = evaluateProfile(compiled, true);
@@ -922,7 +920,8 @@ test('Desktop source and bundled resolvers select the same familiar defaults', (
   const keys = command => source.filter(row => row[1] === command && !inTerminal(row)).map(row => row[0]);
   assert.deepEqual(keys('rocketbrain.desktop.settingsDialog'), ['ctrl+alt+s']);
   assert.deepEqual(keys('editor.action.clipboardCopyAction'), ['ctrl+c']);
-  assert.deepEqual(keys('cursorWordRight'), ['ctrl+right']);
+  // One default for both modes, as in the originals (docs/desktop-05820-editor-settings.md).
+  assert.deepEqual(keys('cursorWordEndRight'), ['ctrl+right']); assert.deepEqual(keys('cursorWordRight'), []);
   assert.deepEqual(keys('list.focusDown'), ['down']);
   assert.deepEqual(keys('quickInput.accept'), ['enter']);
   assert.deepEqual(keys('closeFindWidget'), ['escape']);

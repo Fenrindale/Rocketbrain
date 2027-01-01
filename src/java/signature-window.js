@@ -150,7 +150,7 @@ function createSignatureWindows(tools, shown, changeClass) {
     const own = calls.filter(item => item.uri.toString() === at.uri.toString()).map(item => rangeIn(at.text, item.range)), here = own.find(([start, end]) => start <= at.caret && at.caret <= end);
     if (!calls.length) throw new Hint(`'${target.name}' is never used.`);
     if (kind === 'symbol' || kind === 'local') {
-      const index = here && own.length > 1 ? await choose('Inline Variable', [{ label: 'This reference only', keep: [here] }, { label: `All ${own.length} references and remove the variable`, keep: own }]) : 1;
+      const index = here && own.length > 1 && tools.asksForLocals() ? await choose('Inline Variable', [{ label: 'This reference only', keep: [here] }, { label: `All ${own.length} references and remove the variable`, keep: own }]) : 1;
       if (index === undefined) return;
       const once = index === 0 && inlineOnce(at.text, found.offset, here);
       if (index === 0 && !once) throw new Hint(`'${target.name}' gets its value later, so a single use can't be replaced.`);

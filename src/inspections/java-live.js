@@ -8,7 +8,7 @@ const { changed, smallChange } = require('../java/introduce');
 const { contained } = require('../project-files');
 const { problemTable } = require('./checks');
 const { chosenOptions, engineOptions } = require('./inspections-vscode');
-const { InspectedFile, fixEdits, stateIn, suppressEdit, suppressPlaces, suppressStatement, waysOf } = require('./inspection-run');
+const { InspectedFile, fixEdits, stateIn, suppressEdit, suppressPlaces, suppressStatement, suppressTag, waysOf } = require('./inspection-run');
 const { LiveInspector, Superseded, compiledWith, inspectorEngine } = require('./java-inspector');
 const { inspections: catalog } = require('./profile');
 const { FACTS: IMPORT_FACTS } = require('../java/optimize-imports-vscode');
@@ -179,7 +179,9 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     }).finally(() => { if (running.get(name) === turn) running.delete(name); });
     return turn.done;
   }
-  function later(document, time = delay) { if (!isWanted(document)) return; const name = address(document); clearTimeout(timers.get(name)); timers.set(name, setTimeout(() => { timers.delete(name); if (!disposed && isWanted(document)) void inspect(document); }, time)); }
+  /** Editor > Code Editing > Autoreparse delay (desktop/workbench/rocketbrainEditorSettings.ts). */
+  const rest = () => { const chosen = vscode.workspace.getConfiguration?.('rocketbrain.editor')?.get?.('autoreparseDelay'); return typeof chosen === 'number' && chosen >= 0 ? chosen : delay; };
+  function later(document, time = rest()) { if (!isWanted(document)) return; const name = address(document); clearTimeout(timers.get(name)); timers.set(name, setTimeout(() => { timers.delete(name); if (!disposed && isWanted(document)) void inspect(document); }, time)); }
   const again = () => { for (const document of [...taken].map(name => (vscode.workspace.textDocuments ?? []).find(item => address(item) === name)).filter(Boolean)) if (!isWanted(document)) forget(document); for (const document of shown()) later(document, 0); };
   /** The state of exactly this text, waiting for it a moment. */
   async function stateNow(document, wait = PATIENCE) {
@@ -298,11 +300,13 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
   subscriptions.push(vscode.commands.registerCommand(TYPE, async () => { try { return await typeInfo(); } catch (error) { note(error); void vscode.window.showErrorMessage(error.message); return undefined; } }));
 
   const documentAt = async uri => vscode.workspace.openTextDocument(vscode.Uri.parse(uri));
+  /** Editor > Code Editing > Suppress with @SuppressWarnings. Without it a comment or the documentation names the inspection, where one can stand. */
+  const annotates = () => vscode.workspace.getConfiguration?.('rocketbrain.java')?.get?.('suppressWithAnnotation') !== false;
   /** The places a problem can be kept quiet at, in the order of the original's submenu. */
   function places(state, item) {
     const { member, type } = suppressPlaces(state.file, item), isImport = /^\s*import\b/u.test(state.file.text.slice(state.file.text.lastIndexOf('\n', item.start - 1) + 1, item.end)); if (isImport) return [];
     const statement = item.statement && (!member || item.statement.start > member.start);
-    return [...statement ? [['statement', 'Suppress for statement'], ...item.statement.declares ? [['comment', 'Suppress for statement with comment']] : []] : [], ...item.parameter !== undefined ? [['parameter', 'Suppress for parameter']] : [], ...member ? [['member', `Suppress for ${member.kind === 'constructor' ? 'method' : member.kind === 'constant' ? 'field' : member.kind}`]] : [],
+    return [...statement ? [['statement', 'Suppress for statement'], ...item.statement.declares && annotates() ? [['comment', 'Suppress for statement with comment']] : []] : [], ...item.parameter !== undefined && annotates() ? [['parameter', 'Suppress for parameter']] : [], ...member ? [['member', `Suppress for ${member.kind === 'constructor' ? 'method' : member.kind === 'constant' ? 'field' : member.kind}`]] : [],
       ...type ? [['class', 'Suppress for class'], ['all', 'Suppress all inspections for class']] : []];
   }
   const itemAt = (state, { id, start }) => problemsAt(state, start, start).find(item => item.id === id);
@@ -341,7 +345,7 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     },
     async suppress({ uri, id, start, where }) {
       const document = await documentAt(uri), state = await stateNow(document, 20_000), item = state && itemAt(state, { id, start }); if (!item) return; const { member, type } = suppressPlaces(state.file, item);
-      const edit = where === 'parameter' ? (at => [at, at, `@SuppressWarnings(${JSON.stringify(id)}) `])(item.parameter) : where === 'statement' || where === 'comment' ? item.statement && suppressStatement(state.file, item.statement, id, where === 'comment') : suppressEdit(state.file, where === 'member' ? member : type, where === 'all' ? 'ALL' : id);
+      const edit = where === 'parameter' ? (at => [at, at, `@SuppressWarnings(${JSON.stringify(id)}) `])(item.parameter) : where === 'statement' || where === 'comment' ? item.statement && suppressStatement(state.file, item.statement, id, where === 'comment' || !annotates()) : annotates() ? suppressEdit(state.file, where === 'member' ? member : type, where === 'all' ? 'ALL' : id) : suppressTag(state.file, where === 'member' ? member : type, where === 'all' ? 'ALL' : id, Number((await modulesFor(document))[0].level) || 0);
       if (edit && state.version === document.version) await vscode.workspace.applyEdit(editOf(document, [edit]));
     },
     async delete({ uri, start }) {

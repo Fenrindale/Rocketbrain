@@ -39,7 +39,7 @@ const shop = `class Shop {
 `;
 
 /** A small editor with two files. engine: what the requests of the language server answer, a whole text standing for the edit. typing: what is typed as soon as a change is there. */
-function app({ files = { [TILL]: till, [SHOP]: shop }, language = 'java', getState, engine = {}, answers = {}, places = {}, typing } = {}) {
+function app({ files = { [TILL]: till, [SHOP]: shop }, language = 'java', getState, engine = {}, answers = {}, places = {}, typing, settings = {} } = {}) {
   const log = [], seen = { [WINDOW]: [], [INPLACE]: [], [HINT]: [], [POPUP]: [], [TAB]: [] }, handlers = new Map(), texts = { ...files }, store = new Map();
   const documents = Object.keys(files).map(id => ({ uri: new Uri(id), languageId: language, isClosed: false, isDirty: false, getText: () => texts[id], offsetAt: point => offsetAt(texts[id], point), positionAt: offset => { const { line, character } = pointAt(texts[id], offset); return new Position(line, character); } }));
   const editor = { document: documents[0], options: { tabSize: 4, insertSpaces: true }, selection: undefined };
@@ -47,7 +47,7 @@ function app({ files = { [TILL]: till, [SHOP]: shop }, language = 'java', getSta
     : { textDocument: { uri }, edits: [{ range: { start: { line: 0, character: 0 }, end: pointAt(texts[uri], texts[uri].length) }, newText: after }] }) });
   const vscode = { Uri, Position, Range, WorkspaceEdit, Selection: Range, languages: { registerCodeActionsProvider: () => ({ dispose() {} }) }, CodeActionKind: {}, window: { activeTextEditor: editor, showErrorMessage: async message => { log.push(message); }, showInformationMessage: async message => { log.push(message); }, withProgress: async (options, work) => { const listeners = []; log.push(['progress', options.title, () => listeners.forEach(run => run())]); return work({}, { onCancellationRequested: run => listeners.push(run) }); } },
     ProgressLocation: { Notification: 15 }, CancellationTokenSource: class { token = { isCancellationRequested: false }; cancel() { this.token.isCancellationRequested = true; } dispose() {} },
-    workspace: { isTrusted: true, textDocuments: documents, getWorkspaceFolder: uri => /^file:/u.test(String(uri)) ? {} : undefined, asRelativePath: uri => uri.path.replace(/^\/p\//u, ''), openTextDocument: async uri => documents.find(item => String(item.uri) === String(uri)), findFiles: async () => documents.map(item => item.uri), applyEdit: async change => {
+    workspace: { isTrusted: true, getConfiguration: section => ({ get: key => settings[`${section}.${key}`] }), textDocuments: documents, getWorkspaceFolder: uri => /^file:/u.test(String(uri)) ? {} : undefined, asRelativePath: uri => uri.path.replace(/^\/p\//u, ''), openTextDocument: async uri => documents.find(item => String(item.uri) === String(uri)), findFiles: async () => documents.map(item => item.uri), applyEdit: async change => {
       const all = new Map();
       for (const item of change.items) all.set(item.uri, [...all.get(item.uri) ?? [], { start: offsetAt(texts[item.uri], item.range.start), end: offsetAt(texts[item.uri], item.range.end), text: item.text }]);
       for (const [uri, edits] of all) texts[uri] = changed(texts[uri], edits); if (typing) texts[TILL] = typing(texts[TILL]);
@@ -468,4 +468,32 @@ test('Change Signature on the row of a class changes the class, as with the care
   const COLOR = 'file:///p/Color.java', NOTE = 'file:///p/Note.java', none = app({ files: { [COLOR]: 'enum Color {\n    RED\n}\n', [NOTE]: '// later\n' } }); await none.tools.runAt('signature', new Uri(COLOR)); await none.tools.runAt('signature', new Uri(NOTE));
   assert.deepEqual(none.seen[WINDOW], []); assert.match(none.seen[HINT][0].message, /enum can't have/u); assert.match(none.seen[HINT][1].message, /no class in this file/u);
   const library = app({ places: { declaration: () => ({ uri: new Uri('jdt://contents/rt.jar/java.util/List.class'), text: 'package java.util;\npublic interface List<E> {}\n', offset: 37 }) } }); library.caret('Till {', 1); await library.run('signature'); assert.match(library.seen[HINT][0].message, /class belongs to a library/u); assert.deepEqual(library.seen[WINDOW], []);
+});
+
+const IN_WINDOWS = { 'rocketbrain.editor.refactoringOptions': 'dialog' };
+test('In modal dialogs asks in windows at once, and writes the same', async () => {
+  // The name of a variable, with the two options that stand beside it in the editor.
+  for (const [change, want] of [[{ name: 'twice' }, 'int twice = first * 2;'], [{ name: 'twice', final: true }, 'final int twice = first * 2;'], [{ name: 'twice', final: true, isVar: true }, 'final var twice = first * 2;']]) {
+    const one = app({ engine: introducing, settings: IN_WINDOWS, answers: { [POPUP]: 1, [WINDOW]: pressing('refactor', change) } }); one.select('first * 2'); await one.run('variable');
+    assert.equal(one.seen[INPLACE].length, 0); assert.equal(one.seen[WINDOW][0].title, 'Introduce Variable'); assert.ok(one.texts[TILL].includes(want), one.texts[TILL]); assert.ok(one.texts[TILL].includes('int sum = twice;'));
+    assert.deepEqual(one.store.get('rocketbrain.java.refactoring').variable, { final: change.final === true, isVar: change.isVar === true });
+  }
+  const away = app({ engine: introducing, settings: IN_WINDOWS, answers: { [POPUP]: 1, [WINDOW]: undefined } }); away.select('first * 2'); await away.run('variable'); assert.equal(away.texts[TILL], till);
+  const files = { [TILL]: 'class Till {\n    int seats;\n    int two() { return seats; }\n}\n' }, rename = app({ files, settings: IN_WINDOWS, engine: { 'textDocument/rename': params => ({ changes: { [TILL]: files[TILL].replaceAll('seats', params.newName) } }) }, answers: { 'vscode.prepareRename': { placeholder: 'seats' }, [WINDOW]: pressing('refactor', { name: 'places' }) } });
+  rename.caret('int seats', 6); await rename.run('rename'); assert.equal(rename.seen[INPLACE].length, 0); assert.equal(rename.seen[WINDOW][0].title, 'Rename'); assert.equal(rename.texts[TILL], files[TILL].replaceAll('seats', 'places'));
+});
+
+test('Rename in the editor leaves the caret where it is when the name is not to be selected', async () => {
+  const files = { [TILL]: 'class Till {\n    int seats;\n    int two() { return seats; }\n}\n' };
+  for (const [settings, wanted] of [[{}, undefined], [{ 'rocketbrain.editor.preselectRename': false }, true]]) {
+    const one = app({ files, settings, engine: { 'textDocument/rename': params => ({ changes: { [TILL]: files[TILL].replaceAll('seats', params.newName) } }) }, answers: { 'vscode.prepareRename': { placeholder: 'seats' }, [INPLACE]: { action: 'cancel' } } });
+    one.caret('int seats', 6); await one.run('rename'); assert.equal(one.seen[INPLACE][0].keepsCaret, wanted);
+  }
+});
+
+test('without its dialog Inline Variable takes every usage', async () => {
+  const whole = till.replace('        int sum = first * 2;\n', '').replace('return sum + first * 2 + sum;', 'return first * 2 + first * 2 + first * 2;');
+  const engine = { 'textDocument/codeAction': [{ kind: 'refactor.inline', title: 'Inline local variable', data: 1 }], 'codeAction/resolve': () => ({ edit: { documentChanges: [{ textDocument: { uri: TILL }, edits: [{ range: { start: { line: 0, character: 0 }, end: pointAt(till, till.length) }, newText: whole }] }] } }) };
+  const one = app({ engine, settings: { 'rocketbrain.editor.inlineDialogForLocals': false }, places: { references: () => uses(TILL, till, 'sum'), declaration: text => ({ uri: new Uri(TILL), text, offset: text.indexOf('sum =') }) } });
+  one.caret('return sum', 8); await one.run('inline'); assert.equal(one.seen[POPUP].length, 0); assert.equal(one.texts[TILL], whole);
 });

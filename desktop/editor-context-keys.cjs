@@ -8,5 +8,8 @@ module.exports = { files: [{
   edits: [
     ['\t\tthis._register(this._editor.onDidChangeModel(() => this._updateFromModel()));\n',
       '\t\tthis._register(this._editor.onDidChangeModel(() => { this._updateFromModel(); this._updateFromSelection(); }));\n'],
+    // Only an editor of its own has signs where a line wraps (desktop/editor-settings.cjs), a field for a value or a message has none.
+    ['\t\t\tMonospaceLineBreaksComputerFactory.create(this._configuration.options),\n',
+      '\t\t\tMonospaceLineBreaksComputerFactory.create(this._configuration.options, !this.isSimpleWidget),\n'],
   ],
 }] };

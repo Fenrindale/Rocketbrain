@@ -32,6 +32,8 @@ export interface InplaceRequest {
 	isJoined?: boolean;
 	// Which refactoring it is. window: the same key once more asks for its window; without one it opens the options.
 	kind?: string; window?: boolean;
+	// The caret stays where it stands in the name, and nothing is selected.
+	keepsCaret?: boolean;
 	// What is done to the text first, then the places of the name in the changed text. primary: the one that is written in.
 	edits: InplaceEdit[]; names: [number, number][]; primary: number;
 	// Where the caret stands afterwards: the place of the name with this number, or none to stay at the end of the name.
@@ -115,7 +117,7 @@ export function startInplace(editor: ICodeEditor, request: InplaceRequest, root:
 		...request.balloon ? [{ range: range(...request.balloon), options: mark('rocketbrain-inplace-declaration', '', 1) }] : []] as Parameters<ICodeEditor['createDecorationsCollection']>[0]);
 	drops.push({ dispose: () => { places.clear(); others.clear(); } });
 	const at = (index: number) => places.getRange(index), primary = () => at(request.primary), name = () => { const place = primary(); return place ? model.getValueInRange(place) : ''; };
-	const place = primary(); if (place) { editor.setSelection(place); editor.revealRangeInCenterIfOutsideViewport?.(place); }
+	const place = primary(), caret = editor.getPosition(); if (place) { if (!request.keepsCaret || !caret) editor.setSelection(place); else editor.setPosition(caret); editor.revealRangeInCenterIfOutsideViewport?.(place); }
 
 	// ----- Options that are words in the text
 	const options = (request.options ?? []).map(option => ({ ...option, on: false, was: '', marks: undefined as ReturnType<ICodeEditor['createDecorationsCollection']> | undefined }));

@@ -179,6 +179,8 @@ function createIntroduce(tools, shown) {
     if (await choose('Choose Method to Add Parameter', [{ label: methodLabel(at.text, method.name[0]).label, keep: [method.name] }], { label: 'Refactor super method', on: true, off: true }) === undefined) return false;
     Object.assign(state, { base, delegate: false }); return true;
   }
+  /** Whether a value says too little for 'var'. */
+  const needsType = value => /^(?:null|\{|\(?[^()]*\)?\s*->)|::/u.test(value) || /^new\b[^(]*<\s*>/u.test(value);
   function request(kind, at, state, made) {
     const { edits, names, choices, declared, used, declaration } = made, primary = kind === 'variable' ? declared : used ?? declared;
     const base = { uri: at.uri.toString(), kind, edits, names, primary, choices: [made.name, ...choices.filter(name => name !== made.name)], ...used === undefined ? {} : { caret: used } };
@@ -186,7 +188,7 @@ function createIntroduce(tools, shown) {
     if (kind === 'variable') {
       const { typeStart: start, typeEnd: end } = declaration, value = made.selected;
       return { ...base, sign: 'gear', hint: 'Alt+Shift+O opens the options', options: [{ id: 'final', label: 'Declare final', on: state.final, start, end: start, text: 'final ' },
-        { id: 'isVar', label: 'Declare var type', on: state.isVar, off: /^(?:null|\{|\(?[^()]*\)?\s*->)|::/u.test(value) || /^new\b[^(]*<\s*>/u.test(value), start, end, text: 'var' }] };
+        { id: 'isVar', label: 'Declare var type', on: state.isVar, off: needsType(value), start, end, text: 'var' }] };
     }
     if (kind === 'constant') return { ...base, window: true, balloon: [declaration.start, declaration.end], hint: 'Ctrl+Alt+C opens the window with more choices', options: [{ id: 'move', label: 'Move to another class', off: true }] };
     if (kind === 'field') return { ...base, window: true, balloon: [declaration.start, declaration.end], hint: 'Ctrl+Alt+F opens the window with more choices' };
@@ -234,7 +236,18 @@ function createIntroduce(tools, shown) {
     });
     return answer && { name: answer.values.name, visibility: answer.values.visibility, isStatic: answer.values.static && !isStatic, parameters: (first, fields) => [...answer.values.slots.map(item => ({ from: item.from, name: item.name, type: item.type, on: item.on })), ...fields.map(item => ({ from: -1, on: true, value: item.name, ...item }))] };
   }
-  const WINDOWS = { constant: constantWindow, field: fieldWindow, parameter: parameterWindow, method: methodWindow };
+  /** For those who specify the options of a refactoring in windows: in the editor the options stand beside the name. */
+  async function variableWindow(at, range, state, made) {
+    const answer = await ask({ title: TITLES.variable, width: 314, ok: 'OK', focus: 'name', items: [{ kind: 'label', text: `Variable of type: ${made.type}` }, nameField(made), { kind: 'check', id: 'final', label: 'Declare final', on: state.final },
+      { kind: 'check', id: 'isVar', label: 'Declare \'var\' type', on: state.isVar && !needsType(made.selected), off: needsType(made.selected) }] }, ({ name }) => ({ error: badName(name), block: !!badName(name) }));
+    return answer && { name: answer.values.name, final: answer.values.final, isVar: answer.values.isVar };
+  }
+  /** What the editor writes for the options of a variable, once the name is there. */
+  function withOptions(at, made, state) {
+    const { typeStart: start, typeEnd: end } = made.declaration, text = `${state.final ? 'final ' : ''}${state.isVar && !needsType(made.selected) ? 'var' : made.after.slice(start, end)}`, edit = { start, end, text }, after = changed(made.after, [edit]);
+    return { ...made, after, names: movedPlaces(made.names, made.after.slice(...made.names[0]), [edit]), ...smallChange(at.text, after) };
+  }
+  const WINDOWS = { variable: variableWindow, constant: constantWindow, field: fieldWindow, parameter: parameterWindow, method: methodWindow };
 
   async function review(at, made, name, written) {
     if (!made.duplicates?.length || !isName(name)) return;
@@ -252,7 +265,7 @@ function createIntroduce(tools, shown) {
   }
 
   async function finish(kind, at, range, state) {
-    const made = await make(kind, at, range, state), plan = planWith(at, made);
+    const plain = await make(kind, at, range, state), made = kind === 'variable' && !state.functional ? withOptions(at, plain, state) : plain, plan = planWith(at, made);
     if (state.preview) {
       const method = methodAround(javaFile(at.text).parts, range[0]), label = `${at.text.slice(...method.name)}(${method.parameters.map(item => item.type).join(', ')})`, usages = state.delegate ? [] : state.base ? await tools.references(state.base.uri, state.base.text, state.base.offset) : await tools.references(at.uri, at.text, method.name[0]);
       return tools.preview({ caption: 'Method that gets the parameter', name: label, icon: 'symbol-method', heading: 'Calls to be changed', places: shown ? await shown(usages, 'method') : usages.map(item => tools.pointOf(item)) }, left => tools.write(plan, { left, calls: usages, label: TITLES[kind] }));
@@ -281,7 +294,7 @@ function createIntroduce(tools, shown) {
   /** Lets the name be written in the editor, with the choices beside it, until it is done. */
   async function named(kind, at, range, state) {
     for (;;) {
-      const made = await make(kind, at, range, state), answer = await tools.inplace(at, { ...request(kind, at, state, made), ...at.isJoined ? { isJoined: true } : {} });
+      const made = await make(kind, at, range, state), answer = tools.inWindows?.() && !state.functional ? { action: 'more', name: state.name ?? made.name, options: ['final', 'isVar'].filter(id => state[id]) } : await tools.inplace(at, { ...request(kind, at, state, made), ...at.isJoined ? { isJoined: true } : {} });
       if (!answer) throw new Hint('Click into the code and try again.');
       if (answer.action === 'cancel') return;
       if (isName(answer.name)) state.name = answer.name;

@@ -141,7 +141,7 @@ import { connectStatusWidgets } from './rocketbrainStatusWidgets.js';
 import { backgroundJobs, connectMenuCommands } from './rocketbrainMenuCommands.js';
 import { asksPrograms, connectExitQuestion, exitProgramsKey, keepAsksPrograms } from './rocketbrainExitQuestion.js';
 import { connectDocumentation } from './rocketbrainDocumentation.js';
-import { connectInspectionWidget } from './rocketbrainInspectionWidget.js';
+import { connectInspectionWidget, nextProblemKey } from './rocketbrainInspectionWidget.js';
 import { connectReaderMode } from './rocketbrainReaderMode.js';
 import { connectRenderedComments } from './rocketbrainRenderedComments.js';
 import { connectSyncChanges, syncChangesKey } from './rocketbrainSyncChanges.js';
@@ -14227,6 +14227,7 @@ class RocketbrainWorkbench {
 			if (key === 'rocketbrain.workbench.toolWindowBarsVisible') return this.layout.isVisible(Parts.ACTIVITYBAR_PART);
 			if (key === 'rocketbrain.workbench.toolWindowNames') return this.showToolWindowNames;
 			if (key === exitProgramsKey) return asksPrograms(this.layoutStorage?.getItem(key) ?? null) ? 'ask' : 'terminate';
+			if (key === nextProblemKey) return this.layoutStorage?.getItem(key) === 'all' ? 'all' : 'highest';
 			throw new Error(`Unknown layout setting: ${key}`);
 		};
 		const applyLayoutValue = (key: string, value: boolean): void => {
@@ -16808,6 +16809,7 @@ class RocketbrainWorkbench {
 				} else if (draft.field.source === 'layout') {
 						if (draft.field.key === mainMenuPlacementStorageKey) await this.saveMainMenuPlacement(String(value));
 						else if (draft.field.key === exitProgramsKey) this.layoutStorage?.setItem(exitProgramsKey, keepAsksPrograms(this.layoutStorage.getItem(exitProgramsKey), value !== 'terminate'));
+						else if (draft.field.key === nextProblemKey) this.layoutStorage?.setItem(nextProblemKey, String(value));
 						else applyLayoutValue(draft.field.key, Boolean(value));
 					}
 					else {

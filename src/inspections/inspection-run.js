@@ -116,6 +116,24 @@ function suppressEdit(file, owner, id) {
   return [owner.from, owner.from, `@SuppressWarnings(${name})${isAlone ? `${file.text.includes('\r\n') ? '\r\n' : '\n'}${indent}` : ' '}`];
 }
 
+/**
+ * The edit that names an inspection in the documentation of a declaration, for those who want no annotation: "@noinspection" is read there
+ * like @SuppressWarnings. level: the language level of the module; since 23 a line may begin with "///".
+ */
+function suppressTag(file, owner, id, level = 0) {
+  const name = id === 'ALL' ? 'ALL' : SUPPRESSED_AS[id] ?? id, end = file.text.includes('\r\n') ? '\r\n' : '\n', line = file.text.lastIndexOf('\n', owner.from - 1) + 1, indent = /^[ \t]*/u.exec(file.text.slice(line))[0];
+  const above = file.text.slice(0, owner.from).trimEnd(), isLines = level >= 23 && /(?:^|\n)[ \t]*\/\/\/[^\n]*$/u.test(above), from = above.endsWith('*/') ? above.lastIndexOf('/*') : isLines ? above.length - /(?:(?:^|\n)[ \t]*\/\/\/[^\n]*)+$/u.exec(above.slice(-20_000))[0].length : -1;
+  if (from >= 0 && (isLines || above.startsWith('/**', from) && above.length > from + 4)) {
+    const text = above.slice(from), found = /@noinspection\s+([\w \t,]*\w)/u.exec(text);
+    if (found) return found[1].split(/[\s,]+/u).includes(name) ? undefined : (at => [at, at, `,${name}`])(from + found.index + found[0].length);
+    if (isLines) return [above.length, above.length, `${end}${indent}/// @noinspection ${name}`];
+    const last = above.lastIndexOf('\n') + 1; if (last > from && isBlank(above.slice(last, -2))) return [last, last, `${indent} * @noinspection ${name}${end}`];
+    const place = above.slice(0, -2).trimEnd().length; return [place, place, `${end}${indent} * @noinspection ${name}`];
+  }
+  if (!isBlank(file.text.slice(line, owner.from))) return [owner.from, owner.from, `/** @noinspection ${name} */ `];
+  return [line, line, `${indent}${level >= 23 ? `/// @noinspection ${name}` : `/** @noinspection ${name} */`}${end}`];
+}
+
 /** The edit that keeps an inspection quiet for a statement: a comment above it, or an annotation when it declares a variable. */
 function suppressStatement(file, statement, id, comment = false) {
   const line = file.text.lastIndexOf('\n', statement.start - 1) + 1, indent = /^[ \t]*/u.exec(file.text.slice(line))[0], end = file.text.includes('\r\n') ? '\r\n' : '\n', isAlone = isBlank(file.text.slice(line, statement.start));
@@ -125,4 +143,4 @@ function suppressStatement(file, statement, id, comment = false) {
   return isAlone ? [line, line, `${indent}//noinspection ${name}${end}`] : [statement.start, statement.start, `${end}${indent}//noinspection ${name}${end}${indent}`];
 }
 
-module.exports = { ANNOTATOR, InspectedFile, LEVEL_WORDS, ORDER, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, suppressStatement, wantedTools, waysIn, waysOf };
+module.exports = { ANNOTATOR, InspectedFile, LEVEL_WORDS, ORDER, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, suppressStatement, suppressTag, wantedTools, waysIn, waysOf };

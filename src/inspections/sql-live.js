@@ -86,9 +86,11 @@ function createSqlLive(vscode, { inspections = inspectionsOf(vscode), analyze = 
     const key = address(document), text = given && document.getText(); if (disposed || !given || document.isClosed || !isRead(given.dialect, text)) { forget(document); return false; }
     let state = states.get(key); const isSame = state && ['dialect', 'catalog', 'isCached', 'isUnread', 'isPart', 'readOnly'].every(name => state.given[name] === given[name]) && Boolean(state.given.ansiQuotes) === Boolean(given.ansiQuotes);
     if (isSame && state.version === document.version && state.round === round) return true; const isTyped = state && state.version !== document.version;
-    if (!state) states.set(key, state = { turn: 0, known: [] }); if (!isSame) state.known = []; Object.assign(state, { document, given, version: document.version, round }); wait(state, isTyped ? delay : 0); return true;
+    if (!state) states.set(key, state = { turn: 0, known: [] }); if (!isSame) state.known = []; Object.assign(state, { document, given, version: document.version, round }); wait(state, isTyped ? rest() : 0); return true;
   }
   // A host that stood still finds the time over before it hears of the keys that waited meanwhile: they are let in first.
+  /** Editor > Code Editing > Autoreparse delay (desktop/workbench/rocketbrainEditorSettings.ts). */
+  function rest() { const chosen = vscode.workspace.getConfiguration?.('rocketbrain.editor')?.get?.('autoreparseDelay'); return typeof chosen === 'number' && chosen >= 0 ? chosen : delay; }
   function wait(state, time) { stop(state); const turn = ++state.turn; state.timer = setTimeout(() => setImmediate(() => { if (state.turn === turn) start(state); }), time); state.timer.unref?.(); }
   function stop(state) { clearTimeout(state.timer); state.timer = undefined; state.turn++; state.running = undefined; }
   function start(state) {

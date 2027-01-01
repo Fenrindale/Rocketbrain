@@ -6,7 +6,7 @@ const { createSourceScopes, key, local, unique, written } = require('../java/sou
 const { CHECKS, problemTable } = require('./checks');
 const { exportHtml, exportSarif, exportXml, readOffline } = require('./inspection-export');
 const { engineOptions } = require('./inspections-vscode');
-const { ANNOTATOR, InspectedFile, LEVEL_WORDS, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, wantedTools, waysIn, waysOf } = require('./inspection-run');
+const { ANNOTATOR, InspectedFile, LEVEL_WORDS, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, suppressTag, wantedTools, waysIn, waysOf } = require('./inspection-run');
 const { compiledWith, inspectJava, inspectorEngine } = require('./java-inspector');
 const { PANELS, changedOptions, chosenOptions, usableOptions, withOptions } = require('./options');
 const { shownInspections: catalog } = require('./profile');
@@ -434,7 +434,8 @@ function registerInspectCode(context, vscode, { java, inspections, live, output,
     for (const { file, problem } of problemsOf(report, numbers)) {
       if (problem.isGone || !await fresh(file)) continue; if (problem.quiet) { const quiet = await suppressSql(file, problem, where, dialects); if (quiet) done.push(...quiet); else left++; continue; }
       const { member, type } = suppressPlaces(file, problem), owner = where === 'member' ? member ?? type : type ?? member; if (!owner) continue;
-      const edit = suppressEdit(file, owner, where === 'all' ? 'ALL' : problem.id); if (edit) await change([{ file, edits: [edit] }]);
+      // The level of the file isn't known here, so the comment is one that every level reads.
+      const isTag = vscode.workspace.getConfiguration?.('rocketbrain.java')?.get?.('suppressWithAnnotation') === false, edit = (isTag ? suppressTag : suppressEdit)(file, owner, where === 'all' ? 'ALL' : problem.id); if (edit) await change([{ file, edits: [edit] }]);
       const isInside = item => { for (let up = file.owners[item.owner]; up; up = file.owners[up.up]) if (up === owner) return true; return item === problem; };
       for (const item of file.problems) if (!item.isGone && (where === 'all' ? item.id !== ANNOTATOR : item.id === problem.id) && isInside(item)) { item.isGone = true; done.push(item.number); }
     }

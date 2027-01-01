@@ -137,9 +137,9 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
       names = placesOf(at.text, own, name, next);
     }
     const primary = names.findIndex(isHere);
-    let value = name, isWindow = primary < 0;
+    let value = name, isWindow = primary < 0 || tools.inWindows();
     if (!isWindow) {
-      const answer = await tools.inplace(at, { uri: at.uri.toString(), kind: 'rename', edits: [], names, primary, sign: 'rename', back: true, window: true });
+      const answer = await tools.inplace(at, { uri: at.uri.toString(), kind: 'rename', edits: [], names, primary, sign: 'rename', back: true, window: true, ...tools.selectsName() ? {} : { keepsCaret: true } });
       if (!answer || answer.action === 'cancel') return;
       value = answer.name || name; isWindow = answer.action === 'more';
     }

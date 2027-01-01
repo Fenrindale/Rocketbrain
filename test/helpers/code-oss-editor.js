@@ -46,8 +46,8 @@ export const textModel = (text, language, address) => instantiation.createInstan
 export const editorIn = (node, options = {}) => instantiation.createInstance(CodeEditorWidget, node, { automaticLayout: false, minimap: { enabled: false }, scrollBeyondLastLine: false, smoothScrolling: false, fontFamily: 'monospace', fontSize: 13, lineHeight: 22, glyphMargin: true, editContext: false, ...options }, { contributions: [] });
 `;
 
-/** The script of a page: code.textModel, code.editorIn, code.languageOf, code.EditorOption, code.TokenizationRegistry and code.URI. */
-const editorScript = () => codeOssBundle(SCRIPT, { own: /^(?:editor|platform|nls|amdX)/u });
+/** The script of a page: code.textModel, code.editorIn, code.languageOf, code.EditorOption, code.TokenizationRegistry and code.URI. `more` stands behind it and sees the services. */
+const editorScript = ({ more = '', ...options } = {}) => codeOssBundle(SCRIPT + more, { own: /^(?:editor|platform|nls|amdX)/u, ...options });
 /** Where the parts of the editor stand. The checkout has no style sheets. */
 const editorStyles = `
 .monaco-editor { position: relative; overflow: visible; background: #191a1c; color: #bcbec4; font-family: "Segoe UI", sans-serif; }

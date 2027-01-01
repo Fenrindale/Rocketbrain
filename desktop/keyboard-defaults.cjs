@@ -330,8 +330,6 @@ const newBindings = [
   ['ctrl+shift+pagedown', 'cursorMove', editor, { to: 'viewPortBottom', select: true }],
   ['ctrl+left', 'cursorWordStartLeft', wordNavigationEditor + ' && rocketbrain.workspaceMode == intellij'],
   ['ctrl+shift+left', 'cursorWordStartLeftSelect', wordNavigationEditor + ' && rocketbrain.workspaceMode == intellij'],
-  ['ctrl+right', 'cursorWordRight', wordNavigationEditor + ' && rocketbrain.workspaceMode == datagrip'],
-  ['ctrl+shift+right', 'cursorWordRightSelect', wordNavigationEditor + ' && rocketbrain.workspaceMode == datagrip'],
   ['ctrl+numpad_add', 'editor.unfold', editor],
   ['ctrl+numpad_subtract', 'editor.fold', editor],
   ['ctrl+alt+numpad_add', 'editor.unfoldRecursively', editor],
@@ -902,8 +900,7 @@ function expression(registry, parser, conditions) {
     const nativeCommands = new Set(${JSON.stringify(sharedNativeCommands)});
     const nativeInputPatterns = ${JSON.stringify(sharedInputCommandPatterns)}.map(pattern => new RegExp(pattern));
     const extensionCommands = new Set(${JSON.stringify(sharedExtensionCommands)});
-    const wordNavigationOverrides = new Set(['cursorWordStartLeft', 'cursorWordStartLeftSelect',
-      'cursorWordRight', 'cursorWordRightSelect']);
+    const wordNavigationOverrides = new Set(['cursorWordStartLeft', 'cursorWordStartLeftSelect']);
     // These editor-only routes must outrank the native key at the same chord.
     // The Java completion cycle also outranks the native suggestion-widget route (190).
     // So does Ctrl+Insert for a selection in the terminal, a key the copy of the editor has everywhere.

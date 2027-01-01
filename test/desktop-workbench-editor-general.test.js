@@ -6,12 +6,13 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
+const { editorSettingDefaults } = require('./helpers/editor-setting-defaults');
 
 const defaults = () => new Map([['editor.mouseWheelZoom', false], ['editor.dragAndDrop', true], ['editor.wrappingIndent', 'same'],
   ['editor.scrollBeyondLastLine', false], ['editor.cursorSurroundingLines', 1], ['editor.smoothScrolling', true],
   ['editor.copyWithSyntaxHighlighting', true], ['files.trimTrailingWhitespace', true], ['files.trimFinalNewlines', false],
   ['rocketbrain.editor.trailingSpacesLines', 'changed'], ['rocketbrain.editor.keepTrailingSpacesOnCaretLine', true],
-  ['files.insertFinalNewline', false], ['editor.fontSize', 14], ['editor.wordWrap', 'off']]);
+  ['files.insertFinalNewline', false], ['editor.fontSize', 14], ['editor.wordWrap', 'off'], ...editorSettingDefaults()]);
 const open = async ({ mode = 'datagrip', options = { page: 'editor-general' } } = {}) => {
   const writes = [], values = new Map(), known = defaults();
   const configurationService = {
@@ -60,32 +61,32 @@ test('the rows show the editor settings and keep the recorded value where Rocket
   const { control, row } = await open();
   const state = label => [control(label).checked, control(label).disabled];
   assert.deepEqual(state('Change font size with Ctrl+Mouse Wheel in:'), [false, false]);
-  // Code OSS changes the size in every editor, so All editors is the one choice.
-  assert.deepEqual([state('Active editor'), state('All editors')], [[false, true], [true, true]]);
+  // The choice waits for the check box above it, as in the original.
+  assert.deepEqual([state('Active editor'), state('All editors')], [[true, true], [false, true]]);
   assert.ok(row('Change the font size in').classList.contains('rb-settings-indented-field'));
   assert.deepEqual(state('Move code fragments with drag-and-drop'), [true, false]);
   assert.equal(row('Move code fragments with drag-and-drop').children.find(child => child.className === 'rb-settings-suffix')
     .textContent, 'Hold Ctrl while dragging to copy instead');
-  assert.deepEqual(state('Soft-wrap these files:'), [true, true]);
+  assert.deepEqual(state('Soft-wrap these files:'), [true, false]);
   assert.deepEqual([control('Soft-wrap file patterns').value, control('Soft-wrap file patterns').disabled],
-    ['*.md; *.txt; *.rst; *.adoc', true]);
+    ['*.md; *.txt; *.rst; *.adoc', false]);
   const hint = row('Soft-wrap file patterns').children.find(child => child.className === 'rb-settings-field-description');
   assert.deepEqual([hint.textContent, hint.hidden], ['* and ? match any text and one character; put ; between patterns', false]);
   assert.deepEqual(state("Use the original line's indent for wrapped fragments"), [true, false]);
-  assert.deepEqual([control('Add additional indent:').value, control('Add additional indent:').disabled], ['0', true]);
+  assert.deepEqual([control('Add additional indent:').value, control('Add additional indent:').disabled], ['0', false]);
   assert.ok(row('Add additional indent:').classList.contains('rb-settings-indented-field'));
-  assert.deepEqual(state('Only show soft-wrap indicators for the current line'), [true, true]);
+  assert.deepEqual(state('Only show soft-wrap indicators for the current line'), [true, false]);
   assert.deepEqual([state('After the end of line'), state('Inside tabs')], [[false, true], [false, true]]);
   assert.deepEqual(state('Show virtual space at the bottom of the file'), [false, false]);
   assert.deepEqual(['Vertical scroll offset:', 'Vertical scroll jump:', 'Horizontal scroll offset:', 'Horizontal scroll jump:']
-    .map(label => [control(label).value, control(label).disabled]), [['1', false], ['0', true], ['3', true], ['0', true]]);
+    .map(label => [control(label).value, control(label).disabled]), [['1', false], ['0', false], ['3', false], ['0', false]]);
   assert.deepEqual(['When moving by words:', 'Upon line break:'].map(label => {
     const select = control(label); return [select.children.find(option => option.value === select.value)?.textContent, select.disabled];
-  }), [['Jump to the current word boundaries (DataGrip default)', true],
-    ['Jump to the next/previous line boundaries (DataGrip default)', true]]);
+  }), [['Jump to the current word boundaries (DataGrip default)', false],
+    ['Jump to the next/previous line boundaries (DataGrip default)', false]]);
   assert.deepEqual(state('Enable smooth scrolling'), [true, false]);
   assert.deepEqual([state('Keep the caret in place, scroll editor canvas'), state('Move caret, minimize editor scrolling')],
-    [[true, true], [false, true]]);
+    [[true, false], [false, false]]);
   assert.deepEqual(state('Copy (Ctrl+C) as rich text'), [true, false]);
   assert.equal(control('Color scheme for copied fragment:').disabled, true);
   assert.deepEqual(state('Remove trailing spaces on:'), [true, false]);
@@ -166,4 +167,17 @@ test('Configure Soft Wraps of the gutter opens Editor > General searched for Sof
   const heading = all().find(element => element.className === 'rb-settings-section-heading' && element.textContent === 'Soft Wraps');
   assert.deepEqual(heading.children.map(child => [child.className, child.textContent]), [['rb-settings-found', 'Soft Wraps']]);
   assert.equal(all().find(element => element.className === 'rb-settings-section-heading' && element.textContent === 'Mouse Control').children.length, 0);
+});
+
+test('the rows for wraps, scrolling and the caret write settings of their own', async () => {
+  const { control, button, writes, flush } = await open({ mode: 'intellij' }), type = (label, value) => { const box = control(label); box.value = value; (box.listeners.get('input') ?? box.listeners.get('change'))(); };
+  // The names of the lists are those of the original, in its order.
+  assert.deepEqual(['When moving by words:', 'Upon line break:'].map(label => control(label).children.map(option => option.textContent)), [
+    ['Jump to the current word boundaries (IDE default)', 'Always jump to the word start (Windows default)', 'Always jump to the word end', 'Jump to the next/previous word boundaries', 'Stop at both word boundaries'],
+    ['Jump to the next/previous line boundaries (IDE default)', 'Ignore line breaks (Unix default)', 'Stop at both line boundaries (Windows default)', 'Jump to the current line boundaries', 'Always jump to the line start', 'Always jump to the line end']]);
+  check(control('Change font size with Ctrl+Mouse Wheel in:'), true); assert.equal(control('All editors').disabled, false); check(control('All editors'), true);
+  type('Soft-wrap file patterns', '*.log'); type('Add additional indent:', '4'); check(control('Only show soft-wrap indicators for the current line'), false); type('Vertical scroll jump:', '5'); type('Horizontal scroll offset:', '8');
+  const list = control('When moving by words:'); list.value = 'both'; list.listeners.get('change')(); check(control('Move caret, minimize editor scrolling'), true); button('Apply').click(); await flush();
+  assert.deepEqual(writes.sort(), [['editor.mouseWheelZoom', true, 2], ['rocketbrain.editor.caretBehavior', 'move', 2], ['rocketbrain.editor.caretStopWords', 'both', 2], ['rocketbrain.editor.horizontalScrollOffset', 8, 2], ['rocketbrain.editor.softWrapAdditionalIndent', 4, 2],
+    ['rocketbrain.editor.softWrapFilePatterns', '*.log', 2], ['rocketbrain.editor.softWrapSignsOnCaretLineOnly', false, 2], ['rocketbrain.editor.verticalScrollJump', 5, 2], ['rocketbrain.editor.wheelZoomEditors', 'all', 2]]);
 });

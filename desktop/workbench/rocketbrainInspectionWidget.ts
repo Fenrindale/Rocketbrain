@@ -42,7 +42,8 @@ interface Place { readonly lineNumber: number; readonly column: number }
 // MarkerSeverity: 8 error, 4 warning, 2 information, which the profile calls a weak warning. A hint is not a problem.
 const kinds = [[8, 'error', 'error'], [4, 'warning', 'warning'], [2, 'weak warning', 'info']] as const;
 const levels: readonly (readonly [HighlightLevel, string])[] = [['none', 'None'], ['syntax', 'Syntax'], ['all', 'All Problems']];
-const goesKey = 'rocketbrain.workbench.nextProblem', levelsKey = 'rocketbrain.workbench.highlightingLevels', powerKey = 'rocketbrain.powerSave';
+export const nextProblemKey = 'rocketbrain.workbench.nextProblem';
+const levelsKey = 'rocketbrain.workbench.highlightingLevels', powerKey = 'rocketbrain.powerSave';
 
 export function problemCounts(problems: readonly Pick<Problem, 'severity'>[]): { kind: string; icon: string; count: number }[] {
 	return kinds.map(([severity, kind, icon]) => ({ kind, icon, count: problems.filter(problem => problem.severity === severity).length })).filter(item => item.count > 0);
@@ -104,9 +105,9 @@ export function connectInspectionWidget(host: InspectionWidgetHost) {
 			const file = URI.parse(address), row = treeRowPlace(host.root), name = `Highlighting Level for ${file.path.split('/').at(-1)}`; if (row) host.list({ x: row.left, y: row.bottom + 2 }, name, [{ caption: name }, ...levelRows(file), '-', configure]);
 		};
 		const through = (): RecordedMenuEntry => {
-			const all = host.read(goesKey) === 'all', key = keys.lookupKeybinding('rocketbrain.desktop.nextProblem')?.getLabel();
+			const all = host.read(nextProblemKey) === 'all', key = keys.lookupKeybinding('rocketbrain.desktop.nextProblem')?.getLabel();
 			return { title: `'Next Error' Action${key ? ` (${key})` : ''} Goes Through`, rows: [
-				{ title: 'Problems with Highest Priority', checked: !all, run: () => host.write(goesKey, 'highest') }, { title: 'All Problems', checked: all, run: () => host.write(goesKey, 'all') }] };
+				{ title: 'Problems with Highest Priority', checked: !all, run: () => host.write(nextProblemKey, 'highest') }, { title: 'All Problems', checked: all, run: () => host.write(nextProblemKey, 'all') }] };
 		};
 
 		// ----- F2 and the arrows
@@ -115,7 +116,7 @@ export function connectInspectionWidget(host: InspectionWidgetHost) {
 		const go = (editor: ICodeEditor | undefined, backward: boolean) => {
 			const caret = editor?.getPosition(); if (!editor || !caret) return;
 			editor.focus();
-			const problem = nextProblem(problemsOf(editor), caret, backward, host.read(goesKey) === 'all');
+			const problem = nextProblem(problemsOf(editor), caret, backward, host.read(nextProblemKey) === 'all');
 			if (!problem) { MessageController.get(editor)?.showMessage('No errors found in this file', caret); return; }
 			const place = { lineNumber: problem.startLineNumber, column: problem.startColumn };
 			editor.setPosition(place); editor.revealPositionInCenterIfOutsideViewport(place);

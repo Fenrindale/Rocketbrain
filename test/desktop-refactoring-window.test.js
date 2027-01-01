@@ -687,3 +687,10 @@ test('Change Class Signature: a table whose third column comes with a new row, w
   await see(() => { state = undefined; }); await page.locator('.rb-rf-tools [aria-label="Remove"]').click(); await settle(r); assert.deepEqual(await table(), ['Name | Extends', 'K | T', '* T | java.lang.Number & java.lang.Runnable']); await key('Enter');
   assert.deepEqual(await see(() => answer), { action: 'refactor', values: { parameters: [{ from: 1, name: 'K', bound: 'T' }, { from: 0, name: 'T', bound: 'java.lang.Number & java.lang.Runnable' }] } });
 });
+
+test('Rename leaves the caret in the name when it is not to be selected', options, async t => {
+  const text = 'class A { int seats; int two() { return seats; } }', r = await open(t, text), names = [...text.matchAll(/\bseats\b/gu)].map(({ index }) => [index, index + 5]), request = { uri: 'file:///p/A.java', kind: 'rename', window: true, edits: [], names, primary: 0, sign: 'rename', back: true };
+  const now = () => r.see(() => { const { startColumn, endColumn } = editor.getSelection(); return [startColumn, endColumn]; });
+  await r.see(() => editor.setPosition({ lineNumber: 1, column: 17 })); await r.begin({ ...request, keepsCaret: true }); assert.deepEqual(await now(), [17, 17]); await r.key('Escape'); assert.equal((await r.done()).action, 'cancel');
+  await r.see(() => editor.setPosition({ lineNumber: 1, column: 17 })); await r.begin(request); assert.deepEqual(await now(), [15, 20]); await r.key('Escape');
+});

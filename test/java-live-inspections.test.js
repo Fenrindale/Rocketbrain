@@ -11,7 +11,7 @@ const test = require('node:test');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 const { readBundledEngine } = require('../src/java/bundled-engine');
 const { problemTable } = require('../src/inspections/checks');
-const { InspectedFile, suppressStatement } = require('../src/inspections/inspection-run');
+const { InspectedFile, suppressStatement, suppressTag } = require('../src/inspections/inspection-run');
 const { ACT, OFFERS, TAKE, checksOf, registerLiveInspections } = require('../src/inspections/java-live');
 const { Superseded, readInspection } = require('../src/inspections/java-inspector');
 const { PROJECT_DEFAULT, inspections: catalog, newProfile, toolState } = require('../src/inspections/profile');
@@ -24,7 +24,7 @@ class Position { constructor(line, character) { this.line = line; this.character
 class Range { constructor(start, end) { this.start = start; this.end = end; } }
 class Kind { constructor(value) { this.value = value; } contains(other) { return other.value === this.value || other.value.startsWith(`${this.value}.`); } }
 /** The parts of VS Code, of the Java engine and of the profile that the live inspections use. */
-function world(t, files, { profile = newProfile(PROJECT_DEFAULT), create, delay = 10 } = {}) {
+function world(t, files, { profile = newProfile(PROJECT_DEFAULT), create, delay = 10, settings = {}, compliance = '21' } = {}) {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-live-'))), at = name => path.join(root, ...name.split('/'));
   for (const [name, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(at(name)), { recursive: true }); fs.writeFileSync(at(name), text); }
   const events = {}, on = name => run => { (events[name] ??= []).push(run); return { dispose() {} }; }, fire = (name, value) => { for (const run of events[name] ?? []) run(value); };
@@ -41,11 +41,11 @@ function world(t, files, { profile = newProfile(PROJECT_DEFAULT), create, delay 
     WorkspaceEdit: class { constructor() { this.parts = []; } replace(file, range, text) { this.parts.push({ file: file.fsPath, range, text }); } }, RelativePattern: class { constructor(base, pattern) { this.base = base.fsPath; this.pattern = pattern; } },
     languages: { createDiagnosticCollection: () => ({ set: (file, list) => found.set(file.toString(), list), delete: file => found.delete(file.toString()), dispose() {} }), registerCodeActionsProvider: () => ({ dispose() {} }) },
     window: { get visibleTextEditors() { return visible; }, onDidChangeVisibleTextEditors: on('visible'), showTextDocument: async document => { const editor = { document }; state.editor = editor; return editor; }, showErrorMessage: text => { said.push(text); } },
-    workspace: { isTrusted: true, name: 'shop', workspaceFolders: [{ name: 'shop', uri: uri(root) }], get textDocuments() { return [...documents.values()]; }, openTextDocument: async file => open(file.fsPath), findFiles: async () => [],
+    workspace: { isTrusted: true, name: 'shop', getConfiguration: section => ({ get: key => settings[`${section}.${key}`] }), workspaceFolders: [{ name: 'shop', uri: uri(root) }], get textDocuments() { return [...documents.values()]; }, openTextDocument: async file => open(file.fsPath), findFiles: async () => [],
       onDidChangeTextDocument: on('change'), onDidCloseTextDocument: on('close'), onDidSaveTextDocument: on('save'),
       applyEdit: async edit => { const document = open(edit.parts[0].file); let text = document.getText(); for (const part of edit.parts.map(item => ({ start: document.offsetAt(item.range.start), end: document.offsetAt(item.range.end), text: item.text })).sort((a, b) => b.start - a.start || b.end - a.end)) text = text.slice(0, part.start) + part.text + text.slice(part.end); document.set(text); return true; } },
     commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose() {} }; }, executeCommand: async (id, ...args) => { ran.push([id, ...args]); return id === 'rocketbrain.project.findModules' ? [{ name: 'shop', folder: root }] : id === 'rocketbrain.desktop.refactoring.choose' ? state.chosen : undefined; } } };
-  const java = { start: async () => {}, projectSdks: { list: () => [] }, requestWorkspaceCommand: async () => ({ classpaths: [] }), workbench: { onDidChange: on('build'), refresh: async () => ({ projects: [{ id: 'p', root, name: 'shop', uri: 'x', compliance: '21', jdk: engine?.javaHome, outputRoots: [], libraries: [], sourceRoots: [{ path: at('src'), scope: 'main' }] }] }) } };
+  const java = { start: async () => {}, projectSdks: { list: () => [] }, requestWorkspaceCommand: async () => ({ classpaths: [] }), workbench: { onDidChange: on('build'), refresh: async () => ({ projects: [{ id: 'p', root, name: 'shop', uri: 'x', compliance, jdk: engine?.javaHome, outputRoots: [], libraries: [], sourceRoots: [{ path: at('src'), scope: 'main' }] }] }) } };
   const active = () => ({ order: [], tools: Object.fromEntries(catalog('java').filter(row => problemTable()[`own:${row.id}`]).map(row => [row.id, toolState(profile, row)])) });
   const inspections = { mode: () => state.mode, active, ready: Promise.resolve(), onDidChange: on('profile'), filesInScopes: async () => ({}), takeOver() {}, turnOff: async id => { changed.push([id, 'off']); }, setLevel: async (id, level) => { changed.push([id, level]); } };
   const part = registerLiveInspections({ subscriptions: [], globalStorageUri: uri(path.join(os.tmpdir(), 'rb-inspector-of-tests')) }, vscode, { java, inspections, delay, engine: () => engine, output: { appendLine: text => said.push(text) }, ...create ? { create } : {} });
@@ -226,4 +226,33 @@ test('a comment for a statement joins the one that stands there', () => {
   const b = file.text.indexOf('int b'), c = file.text.indexOf('c();');
   assert.equal(done(b, true, 'Other', true), file.text.replace('unused', 'unused,Other')); assert.equal(suppressStatement(file, { start: b, declares: true }, 'unused', true), undefined);
   assert.equal(done(b, true, 'Other'), file.text.replace('    int b', '    @SuppressWarnings("Other")\r\n    int b')); assert.equal(done(c, false, 'Other'), file.text.replace('c();', '\r\n    //noinspection Other\r\n    c();'));
+});
+
+test('without the annotation a comment keeps a problem quiet, and the engine reads it', withEngine, async t => {
+  for (const [compliance, tag] of [['21', String.raw`/\*\* @noinspection NAME \*/`], ['25', '/// @noinspection NAME']]) {
+    const view = world(t, { 'src/shop/Shop.java': SHOP }, { compliance, settings: { 'rocketbrain.java.suppressWithAnnotation': false } }), shop = view.show('src/shop/Shop.java'), address = shop.uri.toString(); await until(() => view.problems(shop)?.includes('20 unused'));
+    const about = async (id, text, by) => { const { line, character: column } = view.place(shop, text, by); return view.act({ do: 'about', uri: address, id, line, column }); }, rows = value => value.places.map(([where]) => where);
+    // The rows that only an annotation can do are gone.
+    assert.deepEqual(rows(await about('unused', 'unused =', 1)), ['statement', 'member', 'class', 'all']); assert.deepEqual(rows(await about('unused', 'int by', 5)), ['member', 'class', 'all']);
+    const lines = (indent, name, next) => new RegExp(`^ {${indent}}${tag.replace('NAME', name)}\\n {${indent}}${next}`, 'mu');
+    for (const [id, text, by, where, wanted] of [['unused', 'unused =', 1, 'statement', /^ {8}\/\/noinspection unused\n {8}int unused = 3;$/mu], ['unused', 'lost()', 1, 'member', lines(4, 'unused', 'public void lost')], ['FieldMayBeFinal', 'kept = 2', 1, 'class', new RegExp(`^${tag.replace('NAME', 'FieldMayBeFinal')}\\npublic class`, 'mu')], ['unused', 'lost()', 1, 'all', new RegExp(`^${tag.replace('NAME', 'ALL')}\\npublic class`, 'mu')]]) {
+      const { start } = await about(id, text, by), count = () => view.problems(shop).filter(item => item.endsWith(` ${id}`)).length, before = count(); await view.act({ do: 'suppress', uri: address, id, start, where }); assert.match(shop.getText(), wanted, where);
+      await view.part.inspect(shop); await until(() => count() < before, 30_000).catch(() => assert.fail(`${compliance} ${where}: the engine does not read it`)); shop.set(SHOP); await view.part.inspect(shop); await until(() => count() === before);
+    }
+  }
+});
+
+test('the comment joins the documentation that is there', () => {
+  const put = (text, level, id = 'New', end = '\n') => { const at = text.indexOf('void a'), file = new InspectedFile('A.java', text.replaceAll('\n', end)), from = file.text.indexOf('void a'), edit = suppressTag(file, { from, start: from + 5 }, id, level); assert.ok(at >= 0); return edit && file.text.slice(0, edit[0]) + edit[2] + file.text.slice(edit[1]); };
+  assert.equal(put('class A {\n    void a() {}\n}', 25), 'class A {\n    /// @noinspection New\n    void a() {}\n}'); assert.equal(put('class A {\n    void a() {}\n}', 17, 'New', '\r\n'), 'class A {\r\n    /** @noinspection New */\r\n    void a() {}\r\n}');
+  assert.equal(put('    /**\n     * Text.\n     */\n    void a() {}', 25), '    /**\n     * Text.\n     * @noinspection New\n     */\n    void a() {}'); assert.equal(put('    /** Text. */\n    void a() {}', 25), '    /** Text.\n     * @noinspection New */\n    void a() {}');
+  assert.equal(put('    /** @noinspection Old */\n    void a() {}', 25), '    /** @noinspection Old,New */\n    void a() {}'); assert.equal(put('    /** @noinspection Old, New */\n    void a() {}', 25), undefined); assert.equal(put('    /// Text\n    /// more\n    void a() {}', 25), '    /// Text\n    /// more\n    /// @noinspection New\n    void a() {}');
+  // A comment that documents nothing, and three slashes before Java 23, are left alone. A name that has another one for this keeps it.
+  assert.equal(put('    /* no */\n    void a() {}', 25), '    /* no */\n    /// @noinspection New\n    void a() {}'); assert.equal(put('    /// Text\n    void a() {}', 21), '    /// Text\n    /** @noinspection New */\n    void a() {}'); assert.equal(put('int b; void a() {}', 25, 'UNCHECKED_WARNING'), 'int b; /** @noinspection unchecked */ void a() {}');
+});
+
+test('Autoreparse delay is how long the text rests, also after it was changed', async t => {
+  const inspector = standIn([{ part: first }]), settings = { 'rocketbrain.editor.autoreparseDelay': 0 }, view = world(t, { 'src/A.java': CODE }, { create: inspector.create, delay: 60_000, settings }), file = view.show('src/A.java'); await until(() => view.problems(file));
+  file.set(`${CODE} `); await until(() => inspector.asked.length === 2, 5000); inspector.asked.hold?.resolve({ isBroken: false, isLater: false, files: new Map(), owners: new Map() });
+  settings['rocketbrain.editor.autoreparseDelay'] = 700; const start = Date.now(); file.set(`${CODE}  `); await until(() => inspector.asked.length === 3, 5000); assert.ok(Date.now() - start >= 650, String(Date.now() - start)); inspector.asked.hold?.reject(new Superseded());
 });
