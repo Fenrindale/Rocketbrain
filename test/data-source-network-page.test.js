@@ -81,7 +81,8 @@ test('a data source gets a tunnel whose configuration is made in the window behi
   own.vscode.answer = false; await button('Test Connection').click(); await dialog.getByText(/was not accepted\. Nobody signed in/u).waitFor();
   assert.ok(own.vscode.asked[0].includes(server.fingerprint)); assert.deepEqual([server.signedIn, server.failures], [[], []]);
   own.vscode.answer = true; await button('Test Connection').click(); await dialog.getByText(/did not accept the user name or the authentication\. Check the user name and the password\./u).waitFor(); await page.shot('ssh-window-wrong');
-  await field('Password').fill(password); await button('Test Connection').click(); await dialog.getByText(`Signed in to 127.0.0.1:${server.port} as ${USER}.`).waitFor();
+  const focused = () => page.evaluate(() => document.activeElement.textContent); assert.equal(await focused(), 'Test Connection', 'the keys stay with the window');
+  await field('Password').fill(password); await button('Test Connection').click(); await dialog.getByText(`Signed in to 127.0.0.1:${server.port} as ${USER}.`).waitFor(); await page.evaluate(() => window.flush()); assert.equal(await focused(), 'Test Connection');
   assert.equal(own.vscode.asked.length, 2, 'an accepted key is not asked about again'); await page.shot('ssh-window');
   assert.ok(await dialog.evaluate(item => item.scrollWidth <= item.clientWidth && item.querySelector('.rb-sshc-form').scrollWidth <= item.querySelector('.rb-sshc-form').clientWidth), 'nothing is wider than the window');
   assert.deepEqual(own.network.ssh.rows(), [], 'a test keeps nothing');

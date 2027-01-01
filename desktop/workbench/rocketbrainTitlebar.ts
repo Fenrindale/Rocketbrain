@@ -159,6 +159,7 @@ import './rocketbrainConsoleMarks.js';
 import './rocketbrainTreeUndo.js';
 import './rocketbrainCodeFolds.js';
 import './rocketbrainFonts.js';
+import './rocketbrainEditorSettings.js';
 import { connectIntentions } from './rocketbrainIntentionPopup.js';
 import { connectImportHint, createExcludedNames, excludedNamesKey, importPopupsKey, type ImportHintEditor } from './rocketbrainImportHint.js';
 import { createInspectionsPage } from './rocketbrainInspectionsPage.js';
@@ -3841,6 +3842,8 @@ class RocketbrainWorkbench {
 		const previousInert = this.root.inert;
 		this.root.append(mainBlocker);
 		this.root.inert = true;
+		// The main window takes no input meanwhile: what Code OSS asks stands in this one, also while another program has the focus.
+		Object.defineProperty(this.layout, 'activeContainer', { configurable: true, get: () => auxiliary.container });
 		auxiliary.container.classList.add('monaco-workbench', 'rb-workbench');
 		const auxiliaryStyle = this.element('style', 'rb-workbench-style');
 		auxiliaryStyle.textContent = shellStyles;
@@ -3908,7 +3911,7 @@ class RocketbrainWorkbench {
 			driverTestUrl = ''; driverTestUser = ''; driverTestPassword = '';
 			templateOverlay?.remove(); templateOverlay = undefined;
 			this.closeDialog = undefined; auxiliaryListeners.dispose(); backdrop.remove();
-			this.root.inert = previousInert; mainBlocker.remove();
+			this.root.inert = previousInert; mainBlocker.remove(); delete (this.layout as unknown as { activeContainer?: HTMLElement }).activeContainer;
 			if (!auxiliaryUnloaded) auxiliary.dispose();
 			previous?.focus?.();
 			if (!this.disposed) for (const profileId of consoleIds)

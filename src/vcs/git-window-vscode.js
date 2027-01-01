@@ -555,7 +555,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
   listeners.push(followGitProgram(vscode, () => notify('repository')));
   if (vscode.workspace.onDidChangeConfiguration) listeners.push(vscode.workspace.onDidChangeConfiguration(event => {
     if (event.affectsConfiguration('rocketbrain.git.executablePath')) void tellGitExtension().catch(error => console.error('Path of Git:', error));
-    if (['rocketbrain.git', 'rocketbrain.vcs.confirm', 'rocketbrain.vcs.history'].some(key => event.affectsConfiguration(key))) notify('repository');
+    if (['rocketbrain.git', 'rocketbrain.vcs.confirm', 'rocketbrain.vcs.history'].some(key => event.affectsConfiguration(key))) notify('repository', { settings: settings() });
   }), vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('rocketbrain.vcs.issueNavigation')) notify('repository'); if (['git.inputValidation', 'git.inputValidationLength', 'git.inputValidationSubjectLength', 'rocketbrain.vcs.commit'].some(key => event.affectsConfiguration(key))) notify('changes'); }));
 
   // Commits, checkouts and fetches from elsewhere reach the window through the Git extension.

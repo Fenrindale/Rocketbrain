@@ -126,7 +126,7 @@ export function createSshConfigurationsEditor(document: Document, context: SshEd
 		const place = form.querySelector('.rb-sshc-test'), row = current(); if (!place || !row) return;
 		const isRunning = testing?.id === row.id, button = gitPart(document, 'button', 'rb-dialog-button', isRunning ? 'Cancel Test' : 'Test Connection'), text = gitPart(document, 'span', `rb-sshc-said${told?.isWrong ? ' rb-sshc-wrong' : ''}`, isRunning ? 'Connecting…' : told?.id === row.id ? told.text : '');
 		button.type = 'button'; button.disabled = isRestricted || !!testing && !isRunning; text.setAttribute('role', 'status'); button.addEventListener('click', () => { if (isRunning) void context.run({ action: 'cancelTest', testId: testing!.testId }); else void test(row); });
-		place.replaceChildren(button, text);
+		const had = place.contains(document.activeElement); place.replaceChildren(button, text); if (had) button.focus();
 	}
 	const say = (id: string, text: string, isWrong: boolean) => { told = { id, text, isWrong }; if (chosen === id) drawTest(); };
 	async function ask(request: Record<string, unknown>) {
@@ -141,7 +141,8 @@ export function createSshConfigurationsEditor(document: Document, context: SshEd
 			// The key of the server may have been accepted just now.
 			const now = await ask({ action: 'list' }); for (const item of rows) item.hostKey = now.rows?.find(other => other.id === item.id)?.hostKey ?? item.hostKey;
 			// What is typed meanwhile keeps its field.
-			if (chosen === row.id && !form.contains(document.activeElement)) drawForm();
+			const isTest = !!document.activeElement?.closest('.rb-sshc-test'); if (chosen !== row.id || form.contains(document.activeElement) && !isTest) return;
+			drawForm(); if (isTest) form.querySelector<HTMLElement>('.rb-sshc-test button')?.focus();
 		} catch (error) { testing = undefined; say(row.id, (error as Error).message, true); }
 	}
 	const draw = () => { drawList(); drawForm(); };

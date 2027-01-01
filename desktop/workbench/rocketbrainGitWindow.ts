@@ -756,7 +756,8 @@ export function createGitWindow(host: GitWindowHost) {
 			if (!strip) { strip = gitPart(document, 'div', 'rb-terminal-tabs rb-gitw-tabs'); strip.setAttribute('role', 'tablist'); strip.setAttribute('aria-label', 'Git'); }
 			options = button; title.parentElement?.classList.add('rb-terminal-header'); if (strip.parentElement !== title) { title.insertBefore(strip, title.querySelector(':scope > .title-label')?.nextSibling ?? title.firstChild); drawTabs(); }
 		},
-		changed(event?: { what?: string }) { if (event?.what === 'console') { if (!tabs.includes(console_)) { tabs.splice(1, 0, console_); drawTabs(); } console_.refresh(); return; } if (!repo && !node.isConnected) return; document.defaultView!.clearTimeout(waiting); waiting = document.defaultView!.setTimeout(() => void reload(), 250); },
+		// Changed settings come with the event; the repository is read a moment later.
+		changed(event?: { what?: string; settings?: GitRepo['settings'] }) { if (event?.settings && repo) repo.settings = event.settings; if (event?.what === 'console') { if (!tabs.includes(console_)) { tabs.splice(1, 0, console_); drawTabs(); } console_.refresh(); return; } if (!repo && !node.isConnected) return; document.defaultView!.clearTimeout(waiting); waiting = document.defaultView!.setTimeout(() => void reload(), 250); },
 		// Git > Worktrees…: the Worktrees tab, made once and chosen again.
 		worktrees() { if (!repo) return; const found = tabs.find(item => item.id === 'worktrees'); if (found) { select(found); found.focus(); } else open(createGitWorktreesTab(shared)); },
 		showCommit, showHistory, tab(name: 'next' | 'previous' | 'list' | 'close' | 'closeAll' | 'closeOthers' | 'new') {

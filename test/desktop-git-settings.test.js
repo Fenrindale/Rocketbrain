@@ -100,13 +100,16 @@ test('a new patch file is told of as Confirmation says, and a stashed file stand
 
 test('the answers that the Git window kept go into the settings once', { skip: runtime.skip, timeout: 240000 }, async t => {
   const item = await repository(t); await item.commit('Start', { 'a.txt': 'a\n' }); const far = remote(item); far.theirs('Theirs', 'theirs.txt');
-  const { page, errors, settings, noted, notes, follow, until, dialog, press, change } = await open(t, { root: item.root, state: JSON.stringify({ update: { how: 'rebase', quiet: true }, dropQuietly: true }) });
+  const { page, errors, settings, vscode, noted, notes, follow, until, dialog, press, change } = await open(t, { root: item.root, state: JSON.stringify({ update: { how: 'rebase', quiet: true }, dropQuietly: true }) });
   assert.deepEqual(settings, { 'rocketbrain.git.updateMethod': 'rebase', 'rocketbrain.vcs.confirm.update': false, 'rocketbrain.vcs.confirm.dropCommits': false });
   const kept = await page.evaluate(() => JSON.parse(window.stored)); assert.equal(kept.update, undefined); assert.equal(kept.dropQuietly, undefined);
   // Update Project does not ask then, and its commits have a tab.
   await page.evaluate(() => { void window.shown.actions.updateProject(); }); await noted('1 files updated in 1 commits'); assert.deepEqual((await notes()).at(-1)[3], ['View Commits']); await follow('View Commits'); await until(() => /^Update Info: /.test(document.querySelector('.rb-gitw-tabs [aria-selected="true"]')?.textContent ?? ''));
   await change({ 'rocketbrain.vcs.confirm.update': true }); await page.evaluate(() => { void window.shown.actions.updateProject(); }); await dialog('Update Project'); assert.deepEqual(await page.$$eval('.rb-gitd input[type=radio]', list => list.map(node => node.checked)), [false, true]);
-  await page.click('.rb-gitd input[type=radio] >> nth=0'); await page.click('.rb-gitd input[type=checkbox]'); await press('OK'); await noted('All files are up-to-date'); assert.equal(settings['rocketbrain.git.updateMethod'], 'merge'); assert.equal(settings['rocketbrain.vcs.confirm.update'], false); assert.deepEqual(errors, []);
+  await page.click('.rb-gitd input[type=radio] >> nth=0'); await page.click('.rb-gitd input[type=checkbox]'); await press('OK'); await noted('All files are up-to-date'); assert.equal(settings['rocketbrain.git.updateMethod'], 'merge'); assert.equal(settings['rocketbrain.vcs.confirm.update'], false);
+  // A changed setting counts at once, before the repository is read again.
+  settings['rocketbrain.vcs.confirm.update'] = true; vscode.configurationChanged('rocketbrain.vcs.confirm'); await page.evaluate(() => { void window.shown.actions.updateProject(); }); await dialog('Update Project'); await press('Cancel'); await until(() => !document.querySelector('.rb-gitd'));
+  settings['rocketbrain.vcs.confirm.update'] = false; vscode.configurationChanged('rocketbrain.vcs.confirm'); await page.evaluate(() => { window.notes = []; void window.shown.actions.updateProject(); }); await noted('All files are up-to-date'); assert.deepEqual(errors, []);
 });
 
 test('the History of a file shows as many commits as Confirmation says, and a chosen Git runs', { skip: runtime.skip, timeout: 240000 }, async t => {

@@ -65,6 +65,16 @@ test('the question does not stand in the main window that Data Sources and Drive
   const has = element => element.children.some(child => child.attributes?.get('aria-label') === 'Confirm Exit' || has(child)); assert.deepEqual([has(body), has(made.root)], [true, false]);
 });
 
+test('what Code OSS asks stands in the window of Data Sources and Drivers while the main window takes no input', async () => {
+  let session; const configurationService = { keys: () => ({ default: [] }), inspect: () => ({}), getValue: () => undefined, async updateValue() {} };
+  const made = createWorkbench('datagrip', false, 0, [], { configurationService, externalCommands: { 'rocketbrain.connections.dialogAction': request => session.dispatch(request),
+    'rocketbrain.connections.dialogOpen'(asked) { session = createDataSourceDialogSession({ list: () => [], async test() {}, async save() {}, async remove() {} }, { engine: asked?.engine }); return { sessionId: 's', ...session.snapshot() }; } } });
+  const { layout } = made.instance; class Layout { get activeContainer() { return made.root; } } Object.setPrototypeOf(layout, Layout.prototype); made.root.ownerDocument.defaultView.HTMLInputElement = class {};
+  // The window of the question is the one with the focus, and the main window while another program has it.
+  await made.commands.executeCommand('rocketbrain.desktop.dataSourcesDialog', { engine: 'MySQL' }); assert.equal(made.root.inert, true); assert.ok(layout.activeContainer === made.auxiliaryWindows.at(-1).container);
+  made.instance.closeDialog(); for (let left = 5; left--;) await new Promise(resolve => setImmediate(resolve)); assert.ok(!made.root.inert); assert.ok(layout.activeContainer === made.root);
+});
+
 test('the question can be answered on the first start, over Import Settings', options, async t => {
   const exit = await open(t), { page } = exit; await page.evaluate(() => { const element = (tag, classes) => { const own = document.createElement(tag); own.className = classes; return own; }, skip = element('button', ''); skip.textContent = 'Skip Import'; made.mountFirstRun(root, element, () => [skip], () => log.push('the page')).panel.append(skip); skip.focus(); });
   await exit.end(); assert.deepEqual(await exit.look(), ANSWERABLE); await exit.press('Escape'); assert.deepEqual([await exit.log(), await page.evaluate(() => document.activeElement.textContent)], [['stays'], 'Skip Import']);
