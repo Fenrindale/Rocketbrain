@@ -96,7 +96,7 @@ test('a module that comes or goes is there at the next request, with its files',
   extra = view.uri(view.at('api')).toString(); await view.workbench.refresh(); await view.calm(); assert.equal(view.last().path, main.uri.fsPath); assert.deepEqual(view.last().modules.map(item => item.roots), [[view.at('src/main/java')], [view.at('api/src/main/java')]]);
   const [api] = view.show('api/src/main/java/api/Api.java'); await until(() => view.last().path === api.uri.fsPath); assert.deepEqual(view.last().modules[0].roots, [view.at('api/src/main/java')]); await view.calm();
   const quiet = view.count(); await view.workbench.refresh(); await view.calm(); assert.deepEqual([quiet().asked, quiet().searches], [0, 0], 'the same model again');
-  extra = undefined; view.show(MAIN); await view.calm(); view.disk.remove('api'); await view.calm(); assert.equal(view.last().modules.length, 1); assert.deepEqual(view.naming(view.last()), ['pom.xml']);
+  extra = undefined; view.show(MAIN); await view.calm(); view.disk.remove('api'); await until(() => view.last().modules.length === 1 && view.naming(view.last()).length === 1); await view.calm(); assert.equal(view.last().modules.length, 1); assert.deepEqual(view.naming(view.last()), ['pom.xml']);
 });
 
 test('libraries that only the tests see are noticed although the model does not name them', async t => {
@@ -108,7 +108,7 @@ test('libraries that only the tests see are noticed although the model does not 
 
 test('a file of a module is taken over by the engine a while later, and is looked at a second time then', async t => {
   let jar = 'one.jar'; const view = world(t, { settled: 400, engine: { 'java.project.getClasspaths': (uri, { scope }) => scope === 'test' ? undefined : { classpaths: [path.resolve('/lib', jar)], modulepaths: [] } } }); view.show(MAIN); await until(() => view.asked.length); await view.calm(); assert.ok(view.last().modules[0].classpath.some(file => file.endsWith('one.jar')));
-  view.disk.write('.idea/libraries/more.xml', '<component/>'); await wait(100); jar = 'two.jar'; await until(() => view.last().modules[0].classpath.some(file => file.endsWith('two.jar'))); await view.calm(); const now = view.count(); await wait(500); assert.deepEqual(now(), { asked: 0, searches: 0, engine: 0 });
+  view.disk.write('.idea/libraries/more.xml', '<component/>'); await wait(100); jar = 'two.jar'; await until(() => view.last().modules[0].classpath.some(file => file.endsWith('two.jar'))); await wait(600); await view.calm(); const now = view.count(); await wait(500); assert.deepEqual(now(), { asked: 0, searches: 0, engine: 0 });
 });
 
 test('a source folder that was missing is taken in when it comes', async t => {

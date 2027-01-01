@@ -38,5 +38,6 @@ test('the usages the engine names are those the texts tell', options, async t =>
     const named = await find(real, name, true), told = await find(texts, name, false); t.diagnostic(`${name}\n${named.join('\n')}`);
     assert.deepEqual(named, told, name); assert.equal(named.length, count, name);
   }
-  assert.deepEqual(asked, ['Money.java', 'Shape.java', 'Shape.java', 'Money.java', 'Shape.java', 'Till.java']);
+  // The files of a package are asked for at the same time.
+  assert.deepEqual(asked.sort(), ['Money.java', 'Money.java', 'Shape.java', 'Shape.java', 'Shape.java', 'Till.java']);
 });
