@@ -6153,6 +6153,14 @@
 	opacity: .5;
 }
 
+.monaco-workbench.rb-workbench .rb-problems-toolbar-button[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-problems-toolbar-button[aria-pressed="true"] { background: var(--vscode-toolbar-activeBackground, var(--rb-hover)); }
+/* The editor beside the tree takes half of the window at first. */
+.monaco-workbench.rb-workbench .rb-problems-preview { position: relative; flex: 0 0 50%; min-width: 0; overflow: hidden; background: var(--vscode-editor-background); }
+.monaco-workbench.rb-workbench .rb-problems-none { color: var(--vscode-descriptionForeground); line-height: 20px; text-align: center; }
+.monaco-workbench.rb-workbench .rb-problems-link { padding: 0; border: 0; background: none; color: var(--vscode-textLink-foreground) !important; font: inherit; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-problems-link:hover { text-decoration: underline; }
+
 /* Problems Speed Search: a search box over the top left of the tree, the matches marked in the rows. */
 .monaco-workbench.rb-workbench .rb-problems-speed-search {
 	position: fixed;

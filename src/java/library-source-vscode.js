@@ -3,6 +3,7 @@
 const path=require('node:path');
 const {libraryClass,archiveFile,inspectSourceArchive,attachment,contentMode,normalized,sameFile}=require('./library-source');
 const {askEditor,missingEngine}=require('./engine-client');
+const {showInTab}=require('../preview-tab');
 
 const COMMAND='rocketbrain.java.manageLibrarySources';
 const PROJECT_COMMAND='rocketbrain.java.openProjectLibraryClass';
@@ -176,8 +177,7 @@ function registerLibrarySources(vscode,{java,readContent,output}) {
     if (document.isClosed || document.uri.toString() !== uri.toString()) {
       throw Error('JDT did not open the selected library class.');
     }
-    return vscode.window.showTextDocument(document,{preview:false,
-      ...(request.right && vscode.ViewColumn?.Beside ? {viewColumn:vscode.ViewColumn.Beside} : {})});
+    return showInTab(vscode,document,{preview:request.preview===true,preserveFocus:request.preserveFocus===true,right:request.right===true});
   }
   const subscription=vscode.commands.registerCommand(COMMAND,()=>manage().catch(error=>{
     output.appendLine(`Java library source: ${error.message}`);

@@ -277,3 +277,31 @@ test('the dialog gets every configuration, checks its drafts and stores them tog
   await act('close');
   await assert.rejects(act('check', { rows: [] }), /Open Run\/Debug Configurations again/u);
 });
+
+test('each mode has configurations of its own, and a choice of its own', async t => {
+  const f = fixture(t), commands = new Map(); let mode = 'intellij';
+  const selection = createRunSelection(f.state, { getMode: () => mode }), vscode = { workspace: { isTrusted: true }, window: {}, commands: { registerCommand(name, run) { commands.set(name, run); return { dispose() {} }; } } };
+  const dialog = registerRunConfigurationDialog(vscode, { store: f.store, workbench: f.workbench, selection, getMode: () => mode }); t.after(() => dialog.dispose());
+  const script = (name, more) => row('database-script', name, { scriptText: 'select 1', targets: [{ id: 'shop' }] }, more);
+  const web = await f.store.save(row('application', 'Web', { mainClass: 'demo.Web', projectUri: f.project.uri })), nightly = await f.store.save(script('Nightly'));
+  const [java, sql, mixed, empty] = [await f.store.save(row('compound', 'Programs', { configurations: [web] })), await f.store.save(row('compound', 'Scripts', { configurations: [nightly] })), await f.store.save(row('compound', 'Mixed', { configurations: [web, nightly] })), await f.store.save(row('compound', 'Empty'))];
+  // A compound that starts itself through another one ends the search.
+  const round = await f.store.save(row('compound', 'Round')); await f.store.save({ ...f.store.get(round), values: { ...f.store.get(round).values, configurations: [round, sql] } });
+  const open = async options => { const state = await commands.get(COMMANDS.open)(options); return { ...state, names: state.configurations.map(item => item.name), act: (action, request) => commands.get(COMMANDS.action)({ sessionId: state.sessionId, action, ...request }) }; };
+  await selection.used(web);
+  let now = await open(); assert.deepEqual([now.names, now.selectedId, now.others.map(item => [item.type, item.name])], [['Web', 'Empty', 'Mixed', 'Programs'], web, [['compound', 'Round'], ['compound', 'Scripts'], ['database-script', 'Nightly']]]);
+  mode = 'datagrip'; assert.equal(selection.get().selected, null); await selection.used(nightly);
+  now = await open(); assert.deepEqual([now.names, now.selectedId], [['Empty', 'Mixed', 'Round', 'Scripts', 'Nightly'], nightly]);
+  // The part of a compound that this mode does not show still counts for it.
+  assert.deepEqual(await now.act('check', { rows: [{ key: 'x', type: 'compound', name: 'Mixed', values: { ...Model.defaults('compound'), configurations: [web] } }] }), {});
+  // The order told here leaves that of the other mode alone.
+  mode = 'intellij'; await (await open()).act('apply', { rows: [], removed: [], order: [web, java, mixed, empty] }); mode = 'datagrip'; now = await open();
+  const done = await now.act('apply', { rows: [script('Hourly', { key: 'new' })], removed: [], order: ['new', nightly, sql], selected: 'new' });
+  assert.deepEqual([done.configurations.map(item => item.name).filter(name => /ly$/.test(name)), done.others.map(item => item.name)], [['Hourly', 'Nightly'], ['Web', 'Programs']]);
+  mode = 'intellij'; assert.deepEqual([selection.get().selected, (await open()).names], [web, ['Web', 'Programs', 'Mixed', 'Empty']]);
+  // Both may use a name; one mode may not use it twice.
+  mode = 'datagrip'; await (await open()).act('apply', { rows: [row('compound', 'Programs', { configurations: [nightly] }, { key: 'same' })] });
+  await assert.rejects((await open()).act('apply', { rows: [row('compound', 'Mixed', { configurations: [nightly] }, { key: 'again' })] }), /two configurations named Mixed/u);
+  // One that is opened by name is there, whatever the mode.
+  now = await open({ selectedId: web }); assert.deepEqual([now.names.includes('Web'), now.selectedId, now.others.some(item => item.name === 'Web')], [true, web, false]);
+});

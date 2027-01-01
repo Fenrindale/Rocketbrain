@@ -17,7 +17,7 @@ function registerRunWidget(vscode, { store, runner, workbench, selection, launch
   const trusted = () => { if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using run configurations.'); };
 
   // As in the dialog, with the ones made by running a source last.
-  const rows = () => store.list().map(({ id, name, type, folder, temporary, values }) => ({ id, name, type, ...(folder && { folder }), ...(temporary && { temporary }),
+  const rows = (list = store.list()) => list.map(({ id, name, type, folder, temporary, values }) => ({ id, name, type, ...(folder && { folder }), ...(temporary && { temporary }),
     ...(values.mainClass && { mainClass: values.mainClass }) })).sort((a, b) => Number(a.temporary === true) - Number(b.temporary === true));
 
   // The file in front, also while the focus is in a tool window.
@@ -28,7 +28,7 @@ function registerRunWidget(vscode, { store, runner, workbench, selection, launch
   };
 
   function state() {
-    const list = rows(), known = new Set(list.map(row => row.id)), kept = selection.get(), front = document();
+    const list = rows(store.listFor(getMode())), known = new Set(list.map(row => row.id)), kept = selection.get(), front = document();
     const tests = front && launch()?.tests?.(front), main = front && !tests && launch()?.main(front), own = main && list.find(row => row.mainClass === main.mainClass);
     return {
       configurations: list.map(({ mainClass, ...row }) => row),

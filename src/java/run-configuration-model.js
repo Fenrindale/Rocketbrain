@@ -141,6 +141,15 @@ function problem(type, name, values, { projects = [], configurations = [], exist
   return '';
 }
 
+// IntelliJ IDEA and DataGrip each have configurations of their own. A compound is there where something is that it starts, and an empty one in both.
+const DATABASE = new Set(['database-script']);
+function inMode(row, mode, get, seen = new Set()) {
+  if (row.type !== 'compound') return DATABASE.has(row.type) === (mode !== 'intellij');
+  seen.add(row.id);
+  const members = (row.values?.configurations ?? []).filter(id => !seen.has(id)).map(get).filter(Boolean);
+  return !members.length || members.some(member => inMode(member, mode, get, seen));
+}
+
 // The text of an .env file.
 function envFile(source) {
   const env = {};
@@ -156,4 +165,4 @@ function envFile(source) {
 
 const inside = (root, file) => { const relative = path.relative(root, file); return relative === '' || relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative); };
 
-module.exports = { TYPES, STEPS, JAVA_NAME, known, defaults, shape, validName, split, join, problem, environment, envFile, inside };
+module.exports = { TYPES, STEPS, JAVA_NAME, known, defaults, shape, validName, split, join, problem, environment, envFile, inMode, inside };

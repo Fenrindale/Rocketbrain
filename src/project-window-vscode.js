@@ -9,6 +9,7 @@ const { createProjectCompare } = require('./project-compare-vscode');
 const { createProjectReformat } = require('./project-reformat-vscode');
 const { createProjectFileTypes } = require('./project-file-types-vscode');
 const { registerNewModule } = require('./java/new-module-vscode');
+const { showInTab } = require('./preview-tab');
 
 const STORAGE_KEY = 'rocketbrain.project.window.v1';
 const COMMANDS = Object.freeze({
@@ -137,6 +138,12 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   try { project.setScopes(startScopes()); }
   catch { project.setScopes([]); }
   project.setActivateCommand(COMMANDS.activate);
+  // Enable Preview Tab is one choice with that of Settings › Editor › General › Editor Tabs and of Problems. One click opens a file while it is on.
+  const tabSettings = () => vscode.workspace.getConfiguration?.('workbench.editor');
+  const readPreviewTab = () => { const on = tabSettings()?.get?.('enablePreview'); if (typeof on === 'boolean') project.setOption('previewTab', on); };
+  const opensByClick = () => project.options.openSingleClick || project.options.previewTab;
+  const change = async (name, value) => { if (name === 'previewTab') await tabSettings()?.update?.('enablePreview', value, true); project.setOption(name, value); };
+  readPreviewTab();
   const persist = () => context.workspaceState?.update(STORAGE_KEY,
     legacyScopes.length ? { ...project.getState(), scopes: legacyScopes } : project.getState());
   // TreeView.selection is the public API. A row click may update selection
@@ -177,7 +184,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     void vscode.commands.executeCommand('setContext', key, value);
   };
   const publishClick = () => publishContext('rocketbrain.project.openSingleClick',
-    Boolean(projectView.visible && project.options.openSingleClick));
+    Boolean(projectView.visible && opensByClick()));
   let goneTimer;
   const publishSelection = () => {
     clearTimeout(goneTimer);
@@ -259,7 +266,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
       ], { title });
       if (!selected || disposed) return;
       project.setOption('sortBy', selected.id);
-    } else project.setOption(picked.name, !project.options[picked.name]);
+    } else await change(picked.name, !project.options[picked.name]);
     try { await persist(); }
     catch (error) { project.restoreState(before); throw error; }
     return project.getState();
@@ -275,7 +282,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
       (name !== 'abbreviateQualifiedNames' || project.options.flattenPackages);
     const groupItems = group => OPTION_CHOICES
       .filter(([name]) => OPTION_GROUPS[group].includes(name) && !['foldersOnTop', 'fileNesting'].includes(name) && visible([name]))
-      .map(([id, label]) => ({ id, label, kind: 'checkbox', checked: Boolean(project.options[id]),
+      .map(([id, label]) => ({ id, label, kind: 'checkbox', checked: Boolean(id === 'openSingleClick' ? opensByClick() : project.options[id]),
         enabled: id !== 'openSingleClick' || !project.options.previewTab }));
     return { viewMode: project.viewMode, groups: {
       behavior: groupItems('behavior'),
@@ -294,7 +301,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
         typeof request.expectedChecked !== 'boolean') throw Error('The Project option changed. Reopen Options.');
     if (choice.kind === 'radio' && choice.checked) return optionState();
     const before = project.getState();
-    project.setOption(choice.kind === 'radio' ? 'sortBy' : choice.id,
+    await change(choice.kind === 'radio' ? 'sortBy' : choice.id,
       choice.kind === 'radio' ? choice.id : !choice.checked);
     try { await persist(); }
     catch (error) { project.restoreState(before); throw error; }
@@ -358,10 +365,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     if (disposed || mode !== project.viewMode || !project.containingFolder(uri) || document.isClosed) {
       throw Error('The Project file changed before opening.');
     }
-    return vscode.window.showTextDocument(document, {
-      preview: options.preview === true, preserveFocus: options.preserveFocus === true,
-      ...(options.right && vscode.ViewColumn?.Beside ? { viewColumn: vscode.ViewColumn.Beside } : {})
-    });
+    return showInTab(vscode, document, options);
   }
   async function selectedSpecial(item, kinds = ['file', 'console']) {
     const candidate = item?.nodeKind === 'specialFiles' ? item : projectView.activeItem;
@@ -386,10 +390,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     if (!stat.isFile() || stat.isSymbolicLink()) throw Error('Choose a plain scratch file.');
     const document = await vscode.workspace.openTextDocument(selected.resourceUri);
     if (disposed || !project.specialFilesShown() || document.isClosed) throw Error('The scratch file changed before opening.');
-    return vscode.window.showTextDocument(document, {
-      preview: options.preview === true, preserveFocus: options.preserveFocus === true,
-      ...(options.right && vscode.ViewColumn?.Beside ? { viewColumn: vscode.ViewColumn.Beside } : {})
-    });
+    return showInTab(vscode, document, options);
   }
   // Code OSS opens a tree row on a double-click here (workbench.list.openMode), so one call is one opening. A user who sets that
   // back to singleClick gets a call for each click, and only the second click within 600 ms opens the file.
@@ -403,11 +404,11 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     if (!opensNow(selected.resourceUri.toString())) return;
     return openSpecial(selected);
   }
-  // Open Files with Single Click: the row under the click or the arrow keys opens, and the tree keeps the focus
+  // Open Files with Single Click or Enable Preview Tab: the row under the click or the arrow keys opens, and the tree keeps the focus
   // (orig-idea/project-single-click-on-0287.png).
   async function followRow() {
     const item = projectView.activeItem || selectedItem();
-    if (disposed || !projectView.visible || !project.options.openSingleClick || !item) return;
+    if (disposed || !projectView.visible || !opensByClick() || !item) return;
     const options = { preview: project.options.previewTab, preserveFocus: true };
     if (item.nodeKind === 'specialFiles') return ['file', 'console'].includes(item.kind) ? openSpecial(item, options) : undefined;
     if (item.contextValue === 'rocketbrain.project.file' || item.nodeKind === 'libraryEntry' && item.command) return open(item, options);
@@ -445,7 +446,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
       return vscode.commands.executeCommand('rocketbrain.java.openProjectLibraryClass', {
         libraryPath: item.libraryPath, classPath: item.archiveParts.join('/'),
         expectedIdentity: item.libraryIdentity,
-        ...(options.right ? { right: true } : {})
+        ...(options.right ? { right: true } : {}), ...(options.preview ? { preview: true } : {}), ...(options.preserveFocus ? { preserveFocus: true } : {})
       });
     }
     if (!localUri(item.resourceUri) || !inside(item.libraryPath, item.resourceUri.fsPath) ||
@@ -465,10 +466,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
         !project.externalLibraries().some(library => path.relative(library.path, item.libraryPath) === '')) {
       throw Error('The library source changed before opening.');
     }
-    return vscode.window.showTextDocument(document, {
-      preview: false, preserveFocus: options.preserveFocus === true,
-      ...(options.right && vscode.ViewColumn?.Beside ? { viewColumn: vscode.ViewColumn.Beside } : {})
-    });
+    return showInTab(vscode, document, options);
   }
   async function activate(uri) {
     if (!localUri(uri)) throw Error('Select a local Project file.');
@@ -694,6 +692,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   command(COMMANDS.fileTypesState, async () => ({ entries: fileTypes.entries(),
     languages: await vscode.languages.getLanguages() }));
   command(COMMANDS.fileTypesReplace, request => fileTypes.replaceAll(request));
+  if (vscode.workspace.onDidChangeConfiguration) subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('workbench.editor.enablePreview')) { readPreviewTab(); publishClick(); } }));
   if (projectView.onDidChangeActiveItem) subscriptions.push(projectView.onDidChangeActiveItem(publishSelection));
   if (projectView.onDidChangeSelection) subscriptions.push(projectView.onDidChangeSelection(publishSelection));
   if (projectView.onDidChangeVisibility) subscriptions.push(projectView.onDidChangeVisibility(publishSelection));

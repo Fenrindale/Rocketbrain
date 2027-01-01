@@ -30,7 +30,7 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
   const temporaryRuns = desktop && register('Temporary Java run configurations', () =>
     require('./temporary-run-configurations').createTemporaryRunConfigurations(context.workspaceState), false);
   const runSelection = desktop && register('Chosen Java run configuration', () =>
-    require('./run-selection').createRunSelection(context.workspaceState), false);
+    require('./run-selection').createRunSelection(context.workspaceState, { getMode }), false);
   runs = desktop && register('Run configurations', () => require('./run-configurations-vscode')
     .registerRunConfigurations(vscode, { context, java, temporary: temporaryRuns, launch: () => contextLaunch, testing: () => testing, coverage: () => coverage }));
   // Work of other tools that shows in the Run tool window like a program.
@@ -41,7 +41,7 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
   if (runs) register('Javadoc reference', () => require('./javadoc-reference').registerJavadocReference(vscode, { context, java }));
   if (runs) java.requestRuns = () => ({ temporary: temporaryRuns, selection: runSelection, run: id => runs.runner.run(id) });
   if (runs) register('Run configuration dialog', () => require('./run-configuration-dialog-vscode')
-    .registerRunConfigurationDialog(vscode, { store: runs.store, runner: () => runs.runner, workbench: java.workbench, selection: runSelection, coverage: () => coverage,
+    .registerRunConfigurationDialog(vscode, { store: runs.store, runner: () => runs.runner, workbench: java.workbench, selection: runSelection, getMode, coverage: () => coverage,
       sdks: () => java.projectSdks?.list() ?? [], testing: () => testing, changed: () => runWidget?.refresh(), databaseScripts: () => java.databaseScripts, requests: () => java.httpRequests,
       failed: error => vscode.window.showErrorMessage(error.message) }));
   if (desktop) register('Spring Boot services', () => require('./spring-services-vscode')

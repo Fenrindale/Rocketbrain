@@ -494,3 +494,10 @@ test('the older forms: Remote JVM Debug, JAR Application, Shell Script and Compo
   assert.deepEqual(applied.rows[1].values.steps, [{ kind: 'buildProject' }]);
   assert.equal(applied.rows[0].values.jdk, '1.4');
 });
+
+test('a compound names what it starts in the other mode, whose configurations are not in the tree', { skip }, async t => {
+  const { page, tree } = await open(t, { options: { database: true, selectedId: 'mixed' }, change: value => ({ ...value, others: [{ id: 'web', type: 'application', name: 'Web' }],
+    configurations: [{ id: 'mixed', type: 'compound', name: 'Mixed', folder: '', values: { steps: [{ kind: 'configuration', id: 'web' }], configurations: ['web'] } }] }) });
+  assert.deepEqual(await tree(), ['Compound', 'Mixed']);
+  assert.deepEqual(await page.locator('.rb-runc-members [role=option]').allInnerTexts(), ['Web']);
+});

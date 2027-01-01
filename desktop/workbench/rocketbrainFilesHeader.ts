@@ -229,18 +229,22 @@ function renderTerminalTabs(options: HTMLButtonElement): void {
 }
 // IntelliJ IDEA and DataGrip draw the Problems header as the title, then the File tab with the number of problems in the open file and
 // Project Errors. The Code OSS Problems view shows them through its own filters: File is the open file, Project Errors every
-// file with errors only. A vertical toolbar left of the tree holds View Options, Show Quick-Fixes and Open Editor Preview.
+// file with errors only, with their number. A vertical toolbar left of the tree holds View Options, Show Quick-Fixes (Project Errors: Expand All
+// and Collapse All) and Open Editor Preview.
 type ProblemsFilters = { activeFile: boolean; showErrors: boolean; showWarnings: boolean; showInfos: boolean; onDidChange: TerminalListener };
 export interface ProblemsViewLike {
 	readonly filters?: ProblemsFilters;
-	readonly markerService?: { read(filter?: { resource?: unknown }): readonly unknown[]; onMarkerChanged: TerminalListener };
-	readonly editorService?: { readonly activeEditor?: { readonly resource?: unknown }; onDidActiveEditorChange: TerminalListener };
+	readonly markerService?: { read(filter?: { resource?: unknown; severities?: number }): readonly unknown[]; onMarkerChanged: TerminalListener };
+	readonly editorService?: { readonly activeEditor?: { readonly resource?: unknown; getName?(): string }; onDidActiveEditorChange: TerminalListener };
 	readonly configurationService?: { getValue(key: string): unknown; updateValue(key: string, value: unknown): unknown };
 	readonly element?: HTMLElement;
 	readonly widget?: ProblemsTreeLike;
 	onDidChangeVisibility?(listener: (visible: boolean) => void): { dispose(): void };
 	setCurrentActiveEditor?(): void;
 	refreshPanel?(): void;
+	collapseAll?(): void;
+	/** Ours: the errors of all files. */
+	countErrors?(): number;
 }
 interface ProblemsTreeNode { readonly element: unknown; readonly visible?: boolean; readonly collapsed?: boolean; readonly children: readonly ProblemsTreeNode[] }
 interface ProblemsTreeLike {
@@ -252,17 +256,27 @@ interface ProblemsTreeLike {
 	reveal(element: unknown): void;
 	onDidScroll?: TerminalListener;
 	onDidChangeFocus?: TerminalListener;
+	expandAll?(): void;
+}
+// What the chosen row shows and opens (rocketbrainProblemsPreview.ts). The names: single, tab, preview, and for the menu plain and any.
+export interface ProblemsFollow {
+	option(name: string): boolean; toggle(name: string): void; onDidChange(listener: () => void): { dispose(): void };
+	attach(view: ProblemsViewLike, body: HTMLElement): { dispose(): void };
 }
 // The tabs that other parts put after Project Errors, with what they show in place of the tree.
 export interface ProblemsExtra {
 	list(): readonly { id: string; title: string }[]; active(): string | undefined; select(id?: string): void; close(id: string): void;
 	onDidChange(listener: () => void): { dispose(): void }; attach(element: HTMLElement | undefined): void;
 }
-type ProblemsActions = { run(id: string): unknown; mode?: 'java' | 'database'; extra?: ProblemsExtra };
+type ProblemsActions = { run(id: string): unknown; mode?: 'java' | 'database'; extra?: ProblemsExtra; follow?: ProblemsFollow };
 interface ProblemsHeaderState { view: ProblemsViewLike; extra?: ProblemsExtra; tabs: HTMLElement; toolbar: HTMLElement; search?: { dispose(): void }; dispose(): void }
 const problemsHeaderState = new WeakMap<HTMLButtonElement, ProblemsHeaderState>();
 // The File tab's Warning and Weak Warning marks, kept while Project Errors shows errors alone.
 const problemsFileSeverities = new WeakMap<object, { warnings: boolean; infos: boolean }>();
+
+// Code OSS lists no problems of these (unsupportedSchemas of its marker service).
+const problemsUnseen = new Set(['inmemory', 'vscode-scm', 'walkThrough', 'walkThroughSnippet', 'vscode-chat-code-block', 'vscode-terminal']);
+const problemsErrors = (view: ProblemsViewLike): number => (view.markerService?.read({ severities: 8 /* Error */ }) ?? []).filter(marker => !problemsUnseen.has((marker as { resource?: { scheme?: string } }).resource?.scheme ?? '')).length;
 
 export function updateProblemsHeader(options: HTMLButtonElement, view: ProblemsViewLike | undefined,
 	actions?: ProblemsActions): void {
@@ -317,12 +331,18 @@ export function updateProblemsHeader(options: HTMLButtonElement, view: ProblemsV
 		body.insertBefore(state.toolbar, body.firstChild);
 		state.search?.dispose();
 		const search = installProblemsSpeedSearch(view, body);
-		// Show Quick-Fixes works on the selected problem, so it is disabled while no problem is selected, as in the originals.
-		const quickFixes = state.toolbar.querySelector<HTMLButtonElement>('[aria-label="Show Quick-Fixes"]')!;
-		const selected = () => { quickFixes.disabled = !(view.widget?.getFocus()[0] as { marker?: unknown } | undefined)?.marker; };
-		const focus = view.widget?.onDidChangeFocus?.(selected);
+		// Show Quick-Fixes works on the selected problem, so it is disabled while no problem is selected, as in the originals. The preview
+		// needs a row as well, but can always be closed.
+		const follow = actions?.follow, button = (label: string) => state!.toolbar.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+		const quickFixes = button('Show Quick-Fixes'), preview = button('Open Editor Preview');
+		const selected = () => {
+			quickFixes.disabled = !(view.widget?.getFocus()[0] as { marker?: unknown } | undefined)?.marker;
+			preview.disabled = !follow?.option('any'); preview.setAttribute('aria-pressed', String(follow?.option('preview') === true));
+		};
+		const follows = follow?.attach(problemsParts(view), body);
+		const heard = [view.widget?.onDidChangeFocus?.(selected), follow?.onDidChange(selected)];
 		selected();
-		state.search = { dispose: () => { search.dispose(); focus?.dispose(); } };
+		state.search = { dispose: () => { search.dispose(); follows?.dispose(); for (const item of heard) item?.dispose(); } };
 	}
 	state.extra?.attach(view.element);
 	renderProblemsTabs(options);
@@ -379,7 +399,7 @@ function renderProblemsTabs(options: HTMLButtonElement): void {
 	if (!state || !filters) return;
 	const { tabs, view, extra } = state, open = extra?.active();
 	const resource = view.editorService?.activeEditor?.resource;
-	const count = resource ? view.markerService?.read({ resource }).length ?? 0 : 0;
+	const counts = { file: resource ? view.markerService?.read({ resource }).length ?? 0 : 0, errors: problemsErrors(view) };
 	const selected: ProblemsTab | undefined = open !== undefined ? undefined : filters.activeFile ? 'file' : 'errors';
 	tabs.replaceChildren(...([['file', 'File'], ['errors', 'Project Errors']] as const).map(([tab, text]) => {
 		const element = tabs.ownerDocument.createElement('div');
@@ -389,12 +409,13 @@ function renderProblemsTabs(options: HTMLButtonElement): void {
 		const name = tabs.ownerDocument.createElement('span');
 		name.className = 'rb-problems-tab-label'; name.textContent = text;
 		element.append(name);
-		if (tab === 'file' && count) {
+		const count = counts[tab];
+		if (count) {
 			const number = tabs.ownerDocument.createElement('span');
 			number.className = 'rb-problems-tab-count'; number.textContent = String(count);
 			element.append(number);
 		}
-		element.setAttribute('aria-label', tab === 'file' && count ? `${text} ${count}` : text);
+		element.setAttribute('aria-label', count ? `${text} ${count}` : text);
 		element.addEventListener('click', () => { if (open !== undefined) extra?.select(); if (selected !== tab) showProblems(view, tab); renderProblemsTabs(options); });
 		return element;
 	}), ...(extra?.list() ?? []).map(({ id, title }) => {
@@ -404,7 +425,13 @@ function renderProblemsTabs(options: HTMLButtonElement): void {
 		close.addEventListener('click', event => { event.stopPropagation(); extra?.close(id); }); element.addEventListener('mousedown', event => { if (event.button === 1) { event.preventDefault(); extra?.close(id); } });
 		element.addEventListener('click', () => { if (open !== id) extra?.select(id); }); return element;
 	}));
+	// Show Quick-Fixes is a button of the File tab, Expand All and Collapse All are those of Project Errors.
+	for (const button of state.toolbar.querySelectorAll?.<HTMLButtonElement>('[data-tab]') ?? []) button.hidden = button.getAttribute('data-tab') !== (filters.activeFile ? 'file' : 'errors');
 }
+/** The parts of the view, read when they are asked for: Code OSS makes some of them anew. */
+const problemsParts = (view: ProblemsViewLike): ProblemsViewLike => ({
+	get filters() { return view.filters; }, get markerService() { return view.markerService; }, get editorService() { return view.editorService; }, get widget() { return view.widget; }, countErrors: () => problemsErrors(view),
+});
 
 // View Options as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/problems-options-0221.png). Warning and Weak Warning show
 // or hide the Code OSS warnings and infos of the File tab, and Severity sorts by severity instead of position. Rocketbrain
@@ -433,12 +460,13 @@ function problemsToolbar(view: ProblemsViewLike, options: HTMLButtonElement, act
 	toolbar.setAttribute('role', 'toolbar');
 	toolbar.setAttribute('aria-orientation', 'vertical');
 	toolbar.setAttribute('aria-label', 'Problems Toolbar');
-	const button = (label: string, icon: string) => {
+	const button = (label: string, icon: string, tab?: ProblemsTab) => {
 		const element = document.createElement('button');
 		element.type = 'button';
 		element.className = `rb-problems-toolbar-button codicon codicon-${icon}`;
 		element.setAttribute('aria-label', label);
 		element.title = label;
+		if (tab) element.setAttribute('data-tab', tab);
 		toolbar.append(element);
 		return element;
 	};
@@ -450,9 +478,11 @@ function problemsToolbar(view: ProblemsViewLike, options: HTMLButtonElement, act
 		const box = viewOptions.getBoundingClientRect();
 		showRecordedMenu(root ?? document.body, { x: box.left, y: box.bottom + 2 }, 'View Options', problemsViewOptions(view, actions?.mode));
 	});
-	button('Show Quick-Fixes', 'lightbulb').addEventListener('click', () => { void actions?.run('problems.action.showQuickFixes'); });
-	// The original shows the selected problem's file beside the tree. Rocketbrain has no such preview, so it is disabled.
-	button('Open Editor Preview', 'open-preview').disabled = true;
+	button('Show Quick-Fixes', 'lightbulb', 'file').addEventListener('click', () => { void actions?.run('problems.action.showQuickFixes'); });
+	const preview = button('Open Editor Preview', 'open-preview'); preview.disabled = true;
+	preview.addEventListener('click', () => actions?.follow?.toggle('preview'));
+	button('Expand All', 'expand-all', 'errors').addEventListener('click', () => view.widget?.expandAll?.());
+	button('Collapse All', 'collapse-all', 'errors').addEventListener('click', () => view.collapseAll?.());
 	return toolbar;
 }
 // Speed Search in the Problems tree, as in IntelliJ IDEA 2026.3 (orig-idea/problems-speed-0221.png): a letter or Ctrl+F opens a

@@ -31,6 +31,8 @@ export interface RunConfigurationModel {
 	sessionId: string; restricted: boolean; selectedId: string | null; configurations: RunConfigurationRow[]; templates: Record<string, RunConfigurationValues>;
 	projects: RunConfigurationProject[]; jdks: { path: string; version: string; name: string }[]; root: string;
 	covers?: boolean; modes?: Record<string, 'run' | 'debug' | 'coverage'>;
+	/** Those of the other mode, which are not shown here. A compound may start one of them. */
+	others?: { id: string; type: string; name: string }[];
 }
 export interface RunConfigurationStep { kind: string; id?: string; url?: string; command?: string; workingDirectory?: string; packageJson?: string; script?: string; scriptArgs?: string; name?: string; tool?: string }
 // `database`: the Add list of DataGrip, as the Database mode shows it.
@@ -60,9 +62,9 @@ export const runcKinds: readonly RuncKind[] = [
 export const runcDatabaseKinds: readonly RuncKind[] = [
 	{ id: 'compound', label: 'Compound', icon: 'layers', live: true }, { id: 'database-script', label: 'Database Script', icon: 'database', live: true },
 	{ id: 'tsqlt', label: 'tSQLt Test', icon: 'beaker' }, { id: 'utplsql', label: 'utPLSQL Test', icon: 'beaker' }, { id: 'xslt', label: 'XSLT', icon: 'code' }];
-// The kinds of the tree: those of the list shown first, then the others, so that every stored configuration has its group.
-export const runcKindsFor = (database: boolean): RuncKind[] => { const first = database ? runcDatabaseKinds : runcKinds, rest = database ? runcKinds : runcDatabaseKinds;
-	return [...first, ...rest.filter(kind => !first.some(item => item.id === kind.id))]; };
+// The kinds of the tree: those of the Add list, and the kind of a configuration that was opened by its name from the other mode.
+export const runcKindsFor = (database: boolean, used: readonly string[] = []): RuncKind[] => { const first = database ? runcDatabaseKinds : runcKinds, rest = database ? runcKinds : runcDatabaseKinds;
+	return [...first, ...rest.filter(kind => used.includes(kind.id) && !first.some(item => item.id === kind.id))]; };
 export const runcKindOf = (type: string) => runcKinds.find(kind => kind.id === type) ?? runcDatabaseKinds.find(kind => kind.id === type);
 interface RuncSource { id: string; name: string; namespace: string }
 interface RuncTarget { id: string; namespace?: string }
@@ -521,8 +523,9 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 	let selected = '', checkTimer: number | undefined, closeOptions: (() => void) | undefined;
 	// The row chosen in each list of a form and the tab of each older form, by configuration; the Alt shortcuts of the form in front.
 	const picks = new Map<string, number>(), tabState = new Map<string, string>();
-	// The kinds of the mode: its Add list, and the groups of the tree with the other mode's kinds after them.
-	const addKinds = options.database ? runcDatabaseKinds : runcKinds, treeKinds = runcKindsFor(options.database === true);
+	// The kinds of the mode. The configurations of the other mode are not here, as two products have it.
+	const addKinds = options.database ? runcDatabaseKinds : runcKinds, treeKinds = runcKindsFor(options.database === true, drafts.map(draft => draft.type));
+	let others = model.others ?? [];
 	// The data sources a Database Script may run on, read once when such a form is shown first.
 	let sources: RuncSource[] | undefined, sourcesRead: Promise<void> | undefined;
 	let shortcut: ((letter: string) => boolean) | undefined;
@@ -568,7 +571,7 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 	};
 	const current = () => nodes().find(node => node.key === selected);
 	const currentDraft = () => drafts.find(draft => draft.key === selected);
-	const nameOf = (id: string) => { const draft = drafts.find(item => item.key === id || item.id === id); return draft ? `${runcLabel(draft.type)} '${draft.name}'` : id; };
+	const nameOf = (id: string) => { const draft = drafts.find(item => item.key === id || item.id === id) ?? others.find(item => item.id === id); return draft ? `${runcLabel(draft.type)} '${draft.name}'` : id; };
 	const dirty = () => removed.length > 0 || orderChanged || drafts.some(draft => draft.changed);
 	const order = () => treeKinds.flatMap(kind => { const rows = drafts.filter(draft => draft.type === kind.id); return [...foldersOf(kind.id).flatMap(name => rows.filter(row => row.folder === name)), ...rows.filter(row => !row.folder)]; }).map(draft => draft.key);
 	const open = (draft: RuncDraft) => { opened.add(`group:${draft.type}`); if (draft.folder) opened.add(folderKey(draft.type, draft.folder)); };
@@ -1124,7 +1127,7 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 			bar.append(plus, minus, edit);
 			if (!members.length) list.append(el('div', 'rb-runc-list-empty', 'Nothing to show'));
 			members.forEach((id, index) => {
-				const target = drafts.find(item => item.id === id || item.key === id), item = el('div', 'rb-runc-list-row');
+				const target = drafts.find(item => item.id === id || item.key === id) ?? others.find(item => item.id === id), item = el('div', 'rb-runc-list-row');
 				item.setAttribute('role', 'option'); item.setAttribute('aria-selected', String(index === chosen));
 				item.append(icon(runcKindOf(target?.type ?? '')?.icon ?? 'question'), el('span', '', target ? target.name : id));
 				item.addEventListener('mousedown', () => choosePick('member', index));
@@ -1498,8 +1501,9 @@ export async function openRunConfigurationsDialog(host: RunConfigurationsHost, a
 		const was = currentDraft();
 		busy = true; failure = ''; renderFooter();
 		try {
-			const answer = await call<{ ids: Record<string, string>; configurations: RunConfigurationRow[] }>('apply', { rows, removed, order: order(), selected: currentDraft()?.id ?? currentDraft()?.key });
+			const answer = await call<{ ids: Record<string, string>; configurations: RunConfigurationRow[]; others?: { id: string; type: string; name: string }[] }>('apply', { rows, removed, order: order(), selected: currentDraft()?.id ?? currentDraft()?.key });
 			if (closed) return true;
+			others = answer.others ?? others;
 			const before = new Map(drafts.map(draft => [answer.ids[draft.key] ?? draft.id ?? draft.key, draft]));
 			drafts = answer.configurations.map(row => { const old = before.get(row.id), next = runcDraft(row); if (old) { next.shown = old.shown; next.before = old.before; next.chips = old.chips; } return next; });
 			if (was) selected = answer.ids[was.key] ?? was.id ?? selected;

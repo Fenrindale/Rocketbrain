@@ -92,6 +92,13 @@ test('running a configuration chooses it and puts it first among the recent ones
   await assert.rejects(f.call('run', { id: 'echo' }), /Trust this workspace/);
 });
 
+test('the run widget lists nothing of the Database mode, and an older choice of it is Current File', async t => {
+  const f = fixture(); t.after(() => f.dispose());
+  add(f, 'Waiting'); const nightly = await f.store.save({ name: 'Nightly', type: 'database-script', values: {} });
+  await f.selection.select(nightly);
+  const state = await f.call('state'); assert.deepEqual([state.configurations.map(row => row.name), state.selected], [['Waiting'], null]);
+});
+
 test('the file in the editor runs without a configuration, a run from its source makes a temporary one', async t => {
   const f = fixture(); t.after(() => f.dispose());
   f.open(withMain('Main'));

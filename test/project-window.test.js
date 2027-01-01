@@ -127,6 +127,7 @@ async function host(t, projectWindowOptions = {}, setup = {}) {
         return commands.get(id)?.(...args);
       } }
   };
+  setup.vscode?.(vscode);
   const project = new ProjectTree(vscode);
   const activeItems = new EventEmitter(), treeSelection = new EventEmitter(), visibility = new EventEmitter();
   const projectView = { visible: true, activeItem: undefined, reveals: [],
@@ -319,7 +320,7 @@ test('Project option submenu commands expose live scoped values and reject stale
   assert.equal(h.quickPicks.length, quickPicksBefore, 'the header action must stay in its menu');
   assert.equal(await apply({ group: 'behavior', id: 'openSingleClick', expectedViewMode: 'project',
     expectedChecked: true }), null);
-  assert.equal(h.project.options.openSingleClick, true);
+  assert.equal(h.project.options.openSingleClick, false, 'the row is marked while the other one is on, and is what it was after that');
   assert.match(h.errors.at(-1), /Project option changed/);
   h.project.setViewMode('packages');
   assert.equal(await apply({ group: 'appearance', id: 'excludedFiles', expectedViewMode: 'project',
@@ -723,7 +724,6 @@ test('Preview Open in Editor and preview-tab double click have separate results'
   assert.equal(h.opened.length, 1, h.errors.join('; '));
   assert.deepEqual(h.opened[0].options, { preview: false, preserveFocus: false });
   h.project.setOption('previewTab', true);
-  assert.throws(() => h.project.setOption('openSingleClick', false), /Disable Preview Tab/);
   h.projectView.activeItem = file;
   await h.commands.get(COMMANDS.followRow)();
   assert.deepEqual(h.opened.at(-1).options, { preview: true, preserveFocus: true });
@@ -778,7 +778,7 @@ test('Preview passes exact text to the native popup and never creates a Webview'
   assert.equal(h.opened.length, 0);
 });
 
-test('Always Select Opened File reveals only the current editor and preview requires single click', async t => {
+test('Always Select Opened File reveals only the current editor', async t => {
   const h = await host(t);
   h.project.setOption('alwaysSelectOpenedFile', true);
   const document = { uri: uri(h.file), isClosed: false };
@@ -787,8 +787,6 @@ test('Always Select Opened File reveals only the current editor and preview requ
   await h.activeEditors.fire(editor);
   assert.equal(h.projectView.reveals.at(-1).item.resourceUri.fsPath, h.file);
   assert.deepEqual(h.projectView.reveals.at(-1).options, { select: true, focus: false });
-  h.project.restoreState({ viewMode: 'project', options: { previewTab: true, openSingleClick: false } });
-  assert.equal(h.project.options.openSingleClick, true);
 });
 
 test('Module… of the New list opens the New Module window at the chosen folder', async t => {
@@ -1424,4 +1422,24 @@ test('a tab that is only chosen, pinned or changed leaves Open Files as it is, a
   h.projectView.visible = false; h.visibility.fire();
   assert.equal(h.contextKeys.get('rocketbrain.project.fileSelected'), false);
   assert.deepEqual(h.errors, []);
+});
+
+test('Enable Preview Tab is the setting of the Editor Tabs page: one click opens a file in the preview tab', async t => {
+  const settings = { enablePreview: true }, updates = [], heard = new Set(), h = await host(t, {}, { vscode: vscode => {
+    vscode.workspace.getConfiguration = section => section === 'workbench.editor' ? { get: key => settings[key], update: async (key, value, target) => { updates.push([key, value, target]); settings[key] = value; } } : { get: () => undefined };
+    vscode.workspace.onDidChangeConfiguration = listener => { heard.add(listener); return { dispose: () => heard.delete(listener) }; };
+  } });
+  const changed = () => { for (const listener of heard) listener({ affectsConfiguration: key => key === 'workbench.editor.enablePreview' }); }, clicks = () => h.contextKeys.get('rocketbrain.project.openSingleClick');
+  const tabs = []; h.commands.set('rocketbrain.desktop.openPreviewTab', request => { tabs.push(request); return true; });
+  assert.deepEqual([h.project.options.previewTab, h.project.options.openSingleClick, clicks()], [true, false, true]);
+  h.projectView.activeItem = await h.project.findFile(uri(h.file)); await h.commands.get(COMMANDS.followRow)();
+  assert.deepEqual([tabs, h.opened.length], [[{ uri: uri(h.file).toString(), preserveFocus: true }], 0]);
+  // A double-click and Enter open an ordinary tab, as Go to File does.
+  await h.commands.get(COMMANDS.activate)(uri(h.file)); assert.deepEqual([tabs.length, h.opened.at(-1).options], [1, { preview: false, preserveFocus: false }]);
+  // Without the command of the desktop app the editor itself is asked for a preview.
+  h.commands.set('rocketbrain.desktop.openPreviewTab', () => { throw Error('gone'); }); await h.commands.get(COMMANDS.followRow)();
+  assert.deepEqual(h.opened.at(-1).options, { preview: true, preserveFocus: true });
+  settings.enablePreview = false; changed(); assert.deepEqual([h.project.options.previewTab, clicks()], [false, false]);
+  const state = await h.commands.get(COMMANDS.applyOption)({ group: 'behavior', id: 'previewTab', expectedViewMode: 'project', expectedChecked: false });
+  assert.deepEqual([updates, state.groups.behavior.map(row => [row.id, row.checked, row.enabled]).slice(0, 2)], [[['enablePreview', true, true]], [['previewTab', true, true], ['openSingleClick', true, false]]]);
 });

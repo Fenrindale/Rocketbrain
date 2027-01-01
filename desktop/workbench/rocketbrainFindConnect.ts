@@ -226,9 +226,9 @@ export function connectFind(workbench: FindWorkbench) {
 				const folder = folders().filter(item => { const at = item.uri.toString().replace(/\/$/u, ''), text = own.toString(); return text === at || text.startsWith(at + '/'); }).sort((a, b) => b.uri.path.length - a.uri.path.length)[0]; // A file outside the project, as a console of a data source, is under its whole folder.
 				return { name, path: own.fsPath, folder: !folder && own.scheme === 'file' ? own.fsPath.slice(0, own.fsPath.length - name.length - 1) : parts.slice(0, -1).join('/').slice(folder ? folder.uri.path.replace(/\/$/u, '').length + 1 : 0) }; },
 			search, fill, replace,
-			preview: box => {
+			preview: (box, plain) => {
 				let services: IInstantiationService | undefined, editor: CodeEditorWidget | undefined, held: { uri: string; dispose(): void } | undefined, turn = 0, gone = false;
-				const marks = (place: FindPreviewPlace, all: readonly FindPreviewPlace[], around?: number) => { const range = (item: FindPreviewPlace) => ({ startLineNumber: item.line, startColumn: item.column, endLineNumber: item.endLine, endColumn: item.endColumn }); decorations?.clear(); decorations = editor!.createDecorationsCollection(all.map(item => ({ range: range(item), options: { description: 'rocketbrain-find', className: item === place || item.line === place.line && item.column === place.column ? 'rb-fd-here' : 'rb-fd-there' } }))); editor!.setPosition({ lineNumber: place.line, column: place.column }); apart(all, around); editor!.revealRangeInCenter(range(place)); tell(place); };
+				const marks = (place: FindPreviewPlace, all: readonly FindPreviewPlace[], around?: number) => { const range = (item: FindPreviewPlace) => ({ startLineNumber: item.line, startColumn: item.column, endLineNumber: item.endLine, endColumn: item.endColumn }); decorations?.clear(); if (!plain) decorations = editor!.createDecorationsCollection(all.map(item => ({ range: range(item), options: { description: 'rocketbrain-find', className: item === place || item.line === place.line && item.column === place.column ? 'rb-fd-here' : 'rb-fd-there' } }))); editor!.setPosition({ lineNumber: place.line, column: place.column }); apart(all, around); editor!.revealRangeInCenter(range(place)); tell(place); };
 				// The lines between the places are left out, with a wave where they were.
 				let waves: string[] = []; const apart = (all: readonly FindPreviewPlace[], around?: number) => {
 					const last = editor!.getModel()?.getLineCount() ?? 0, hidden: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number }[] = []; let next = 1;
@@ -245,7 +245,7 @@ export function connectFind(workbench: FindWorkbench) {
 						if (held?.uri === place.uri) { marks(place, all, around); return; }
 						void texts.createModelReference(URI.parse(place.uri)).then(found => {
 							if (gone || own !== turn) { found.dispose(); return; }
-							editor ??= (services ??= previewServices(make)).createInstance(CodeEditorWidget, box, { minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, lineNumbersMinChars: 4, folding: false, codeLens: false, inlayHints: { enabled: 'off' }, overviewRulerLanes: 0, stickyScroll: { enabled: false }, fixedOverflowWidgets: true }, {});
+							editor ??= (services ??= previewServices(make)).createInstance(CodeEditorWidget, box, { minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, lineNumbersMinChars: 4, folding: plain === true, codeLens: false, inlayHints: { enabled: 'off' }, overviewRulerLanes: 0, stickyScroll: { enabled: false }, fixedOverflowWidgets: true }, {});
 							quiet(); decorations?.clear(); editor.setModel(found.object.textEditorModel); held?.dispose(); held = { uri: place.uri, dispose: () => found.dispose() }; waves = []; marks(place, all, around);
 						}).catch(() => { if (!gone && own === turn) { editor?.setModel(null); held?.dispose(); held = undefined; } });
 					},
@@ -319,7 +319,7 @@ export function connectFind(workbench: FindWorkbench) {
 		// The usages that the Dependency Viewer shows below its trees.
 		part: (usages: FindUsages) => window?.part(usages),
 		// The same preview beside the results of an inspection.
-		preview: (box: HTMLElement) => previewOf?.(box) ?? { show: () => undefined, dispose: () => undefined },
+		preview: (box: HTMLElement, plain?: boolean) => previewOf?.(box, plain) ?? { show: () => undefined, dispose: () => undefined },
 		// Runs whenever the tool window headers are drawn.
 		update(button: HTMLButtonElement, shown: boolean) { if (!window) return; window.header(button, shown); if (shown) window.attach(workbench.pane()?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined); },
 		dispose() { closePopup?.close(); for (const drop of drops.splice(0)) drop(); window?.dispose(); window = undefined; },

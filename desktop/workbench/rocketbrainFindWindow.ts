@@ -57,7 +57,8 @@ export interface FindHost {
 	// tell: what is found so far, where the rest takes longer.
 	search(query: FindQuery, limit: number, stop: AbortSignal, tell?: (answer: FindAnswer) => void): Promise<FindAnswer>;
 	fill(places: readonly FindRange[]): Promise<FindPlace[]>;
-	preview(box: HTMLElement): FindPreview;
+	/** plain: an editor to work in, with its folds and without marks. */
+	preview(box: HTMLElement, plain?: boolean): FindPreview;
 	open(place: FindPlace, how?: { split?: boolean; keep?: boolean }): Promise<unknown>;
 	modules(): Promise<string[]>;
 	scopes(): Promise<FindScope[]>;

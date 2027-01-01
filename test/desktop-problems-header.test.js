@@ -66,6 +66,8 @@ test('Problems opens on the File tab with its count and switches to Project Erro
     await page.getByRole('tab', { name: 'Project Errors' }).click();
     assert.deepEqual(await header(), ['Problems', 'File 10', '*Project Errors', 'Options', 'Hide']);
     assert.equal(await filters(), 'showErrors', 'every file, errors only');
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.rb-problems-toolbar > button:not([hidden])')].map(button => button.getAttribute('aria-label'))),
+      ['View Options', 'Open Editor Preview', 'Expand All', 'Collapse All']);
     await page.evaluate(() => { window.editor.activeEditor = { resource: 'pom.xml' }; window.editor.onDidActiveEditorChange.fire(); });
     assert.deepEqual(await header(), ['Problems', 'File', '*Project Errors', 'Options', 'Hide'], 'a file without problems has no count');
     await page.getByRole('tab', { name: 'File' }).click();
@@ -82,7 +84,7 @@ test('Problems opens on the File tab with its count and switches to Project Erro
       return out.map(value => value + 0);
     }), [0, 0]);
     // The toolbar left of the tree: View Options, Show Quick-Fixes and Open Editor Preview (orig-idea/tree-problems-0220.json).
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.rb-problems-toolbar > button')].map(button => {
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.rb-problems-toolbar > button:not([hidden])')].map(button => {
       const box = button.getBoundingClientRect();
       return `${button.getAttribute('aria-label')}${button.disabled ? '(off)' : ''}@${Math.round(box.x)},${Math.round(box.y)} ${box.width}x${box.height}`;
     }).concat(Math.round(document.querySelector('.markers-panel-container').getBoundingClientRect().x))),

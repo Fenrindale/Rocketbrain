@@ -114,7 +114,7 @@ export function connectDebug(workbench: DebugWorkbench) {
 			history: text => { if (text) { options.history = [text, ...options.history.filter(item => item !== text)].slice(0, 20); host.write(JSON.stringify(options)); } return options.history; },
 			softWrap: value => { if (value !== undefined) workbench.change(debugSoftWrapSetting, wrapped = value); return wrapped ?? workbench.setting(debugSoftWrapSetting) === true; },
 			text: frame => models.getModel(frame.source.uri)?.getValue(), inline: (frame, lines) => { if (frame) mark(frame.source.uri, lines); else unmark(); },
-			reveal: (frame: IStackFrame, line: number) => fail(editors.openEditor({ resource: frame.source.uri, options: { selection: { startLineNumber: line, startColumn: 1 }, pinned: !options.preview } })),
+			reveal: (frame: IStackFrame, line: number) => fail(editors.openEditor({ resource: frame.source.uri, options: { selection: { startLineNumber: line, startColumn: 1 }, pinned: !options.preview, ...options.preview ? { rocketbrainPreview: true } : {} } })),
 			evaluate: expression => showDebugEvaluate(host, expression), ask: title => showDebugAsk(host, title), inspect: (name, value, known) => showDebugInspect(host, name, value, known), setting: workbench.setting, change: workbench.change, filter: type => showDebugFilter(host, type),
 			hide: kind => { if (kind === 'debug') { views.closeViewContainer('workbench.view.extension.rocketbrain-java-debug'); workbench.changed(); } }, viewText: text => showDebugText(host, text),
 			terminate: async name => { if (!asks('terminate')) return 'terminate'; const answer = await showDebugTerminate(host, name); if (answer && !answer.again) asks('terminate', false); return answer?.how; },

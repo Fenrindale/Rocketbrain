@@ -349,7 +349,6 @@ class ProjectTree {
       if (typeof original === 'boolean' && typeof next === 'boolean') options[key] = next;
       else if (key === 'sortBy' && ['name', 'type', 'modifiedNewest', 'modifiedOldest'].includes(next)) options[key] = next;
     }
-    if (options.previewTab) options.openSingleClick = true;
     this.viewMode = viewMode;
     this.options = options;
     try { this.fileNesting = normalizeFileNesting(value.fileNesting); }
@@ -461,12 +460,8 @@ class ProjectTree {
     if (name === 'sortBy' ? !['name', 'type', 'modifiedNewest', 'modifiedOldest'].includes(value) : typeof value !== 'boolean') {
       throw Error('Choose a valid Project view option value.');
     }
-    if (name === 'openSingleClick' && !value && this.options.previewTab) {
-      throw Error('Disable Preview Tab before turning off single-click opening.');
-    }
     if (this.options[name] === value) return false;
     this.options[name] = value;
-    if (name === 'previewTab' && value) this.options.openSingleClick = true;
     this.refresh();
     return true;
   }

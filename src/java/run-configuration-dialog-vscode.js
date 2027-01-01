@@ -12,8 +12,13 @@ const FILE_LIMIT = 1024 * 1024;
 
 // What the Run/Debug Configurations dialog works with. The dialog keeps its drafts itself; here they are checked and stored, and
 // here is what can be chosen in its fields.
-function registerRunConfigurationDialog(vscode, { store, runner = () => null, workbench, sdks = () => [], selection = null, testing = () => null, changed = () => {}, failed = () => {}, databaseScripts = () => null, coverage = () => null, requests = () => null }) {
-  let session;
+function registerRunConfigurationDialog(vscode, { store, runner = () => null, workbench, sdks = () => [], selection = null, testing = () => null, changed = () => {}, failed = () => {}, databaseScripts = () => null, coverage = () => null, requests = () => null, getMode = () => 'intellij' }) {
+  let session, asked;
+  // The rows of the mode, and the one that was asked for by name. The others are only told by kind and name, for a compound that starts one of them.
+  async function shown() {
+    const own = new Set(store.listFor(getMode()).map(row => row.id)), all = await store.all(), isShown = row => own.has(row.id) || row.id === asked;
+    return { configurations: all.filter(isShown), others: all.filter(row => !isShown(row)).map(({ id, type, name }) => ({ id, type, name })) };
+  }
   const folder = uri => { try { return fileURLToPath(uri); } catch { return ''; } };
   const projects = () => store.projects().map(({ uri, name, tool, jdk, root, buildOnly }) => ({ uri, name, tool, jdk: jdk || null, root: root || folder(uri), buildOnly: buildOnly === true }));
   // A JDK that has gone, or the table itself, must not keep the dialog from opening.
@@ -23,7 +28,7 @@ function registerRunConfigurationDialog(vscode, { store, runner = () => null, wo
   const ACTIONS = {
     // The message of every draft that cannot run, by its key.
     check({ rows = [] }) {
-      const all = rows.map(({ key, type, name }) => ({ id: key, type, name })), known = store.projects(), found = {};
+      const mine = new Set(store.listFor(getMode()).map(row => row.id)), all = [...rows.map(({ key, type, name }) => ({ id: key, type, name })), ...store.list().filter(row => !mine.has(row.id))], known = store.projects(), found = {};
       for (const { key, type, name, values } of rows) {
         const message = Model.problem(type, name, Model.shape(type, values), { projects: known, configurations: all, exists: fs.existsSync });
         if (message) found[key] = message;
@@ -72,7 +77,8 @@ function registerRunConfigurationDialog(vscode, { store, runner = () => null, wo
       const front = ids[selected] ?? selected;
       if (front && store.get(front)) await selection?.select(front);
       changed();
-      return { ids, configurations: await store.all() };
+      if (ids[asked]) asked = ids[asked];
+      return { ids, ...await shown() };
     },
     // File > New Projects Setup > Run Configuration Templates…: kept for all projects, not for this one.
     async newProjectTemplates({ templates }) { await store.applyNewProjects(templates); return true; },
@@ -90,8 +96,9 @@ function registerRunConfigurationDialog(vscode, { store, runner = () => null, wo
     vscode.commands.registerCommand(COMMANDS.open, async (options = {}) => {
       await store.sync();
       session = crypto.randomUUID();
-      const configurations = await store.all(), wanted = options?.selectedId ?? selection?.get().selected;
-      return { sessionId: session, restricted: !vscode.workspace.isTrusted, selectedId: configurations.some(row => row.id === wanted) ? wanted : null, configurations,
+      asked = typeof options?.selectedId === 'string' ? options.selectedId : undefined;
+      const { configurations, others } = await shown(), wanted = options?.selectedId ?? selection?.get().selected;
+      return { others, sessionId: session, restricted: !vscode.workspace.isTrusted, selectedId: configurations.some(row => row.id === wanted) ? wanted : null, configurations,
         templates: options?.newProjects ? store.newProjectTemplates() : store.templates(), projects: projects(), jdks: jdks(), root: store.root() ?? '', covers: Boolean(coverage()),
         modes: Object.fromEntries(configurations.map(row => [row.id, runner()?.lastMode?.(row.id)]).filter(([, mode]) => mode)) };
     }),

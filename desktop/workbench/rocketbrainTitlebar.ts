@@ -92,7 +92,7 @@ import { connectTreeKeys, databaseRowHasData } from './rocketbrainTreeKeys.js';
 import { connectTreeSearch } from './rocketbrainTreeSearch.js';
 import { navigationName, navigationOnlyType, navigationRowCommand, navigationRowName, navigationSymbolName, navigationTreeNames, navigationTreePath, showNavigationList } from './rocketbrainNavigationList.js';
 import type { NavigationList, NavigationNeighbour } from './rocketbrainNavigationList.js';
-import { keepToolWindowFocus, readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, findTabPrefix, buildTabPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
+import { keepToolWindowFocus, readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, findTabPrefix, buildTabPrefix, problemsPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
 	arrangeToolWindowMenu, arrangeToolWindowRows, moveSavedDocumentationRight, passTreeFocus, endWithFocus, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepFocusAfterPopups, keepMenuInWindow, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, treeRowPlace, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
@@ -132,6 +132,7 @@ import { connectHttp } from './rocketbrainHttpConnect.js';
 import { connectMarkup } from './rocketbrainMarkupConnect.js';
 import { connectDependencies } from './rocketbrainDependencyConnect.js';
 import { connectInspections } from './rocketbrainInspectionConnect.js';
+import { connectProblems } from './rocketbrainProblemsPreview.js';
 import { connectCodeTools } from './rocketbrainCodeTools.js';
 import { connectProjectWizard } from './rocketbrainProjectWizard.js';
 import { connectFullTextSearch } from './rocketbrainFullTextSearch.js';
@@ -3225,6 +3226,10 @@ class RocketbrainWorkbench {
 			show: async () => { const tool = this.javaToolActions.find(action => action.label === 'Problems'); if (!tool?.pressed?.()) await tool?.open?.(); this.updateToolButtons(); this.updateToolWindowHeaders(); setTimeout(() => this.updateToolWindowHeaders(), 300); },
 			open: (place, stay) => this.editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column }, preserveFocus: stay, pinned: true } }) });
 		this.disposables.add(this.inspecting);
+		this.problems = connectProblems({ ...shared, project: this.workspace.getWorkspace().id, preview: box => this.finding.preview(box, true),
+			previewTab: value => { if (value !== undefined) void this.configuration.updateValue('workbench.editor.enablePreview', value).then(undefined, shared.say); return value ?? this.configuration.getValue('workbench.editor.enablePreview') === true; },
+			open: ({ uri, line, column = 1, endLine = line, endColumn = column }, isPreview, keep) => this.editors.openEditor({ resource: URI.parse(uri), options: { ...line ? { selection: { startLineNumber: line, startColumn: column, endLineNumber: endLine!, endColumn } } : {}, preserveFocus: keep, pinned: !isPreview, ...isPreview ? { rocketbrainPreview: true } : {} } }) });
+		this.disposables.add(this.problems);
 		this.disposables.add(connectIntentions({ ...shared, widgets: this.actionWidgets, isOpen: () => this.context.getContextKeyValue('codeActionMenuVisible') === true, hasProject: () => Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0, value: key => this.configuration.getValue(key), update: (key, value) => this.configuration.updateValue(key, value),
 			caret: () => { const at = (this.editors.activeTextEditorControl as ICodeEditor | undefined)?.getSelection?.(); return at?.isEmpty() ? at.getPosition() : undefined; },
 			model: () => { const control = this.editors.activeTextEditorControl as ICodeEditor | undefined, model = typeof control?.getModel === 'function' ? control.getModel() : undefined; return model && typeof model.getLanguageId === 'function' ? model : undefined; } }));
@@ -7049,6 +7054,7 @@ class RocketbrainWorkbench {
 	private endpoints?: ReturnType<typeof createEndpointsWindow>; // The Endpoints tool window (rocketbrainEndpointsWindow.ts).
 	private databaseChanges?: ReturnType<typeof createDatabaseChangesWindow>; // DataGrip's Database Changes (rocketbrainDatabaseChangesWindow.ts).
 	private hierarchies!: ReturnType<typeof connectHierarchy>; // The Hierarchy tool window (rocketbrainHierarchyWindow.ts).
+	private problems!: ReturnType<typeof connectProblems>;
 	private inspecting!: ReturnType<typeof connectInspections>; // The results of Inspect Code… in Problems (rocketbrainInspectionConnect.ts).
 	private depending!: ReturnType<typeof connectDependencies>; // Dependency Viewer and Module Dependencies (rocketbrainDependencyConnect.ts).
 	private marking!: ReturnType<typeof connectMarkup>; // Messages, Evaluate JSONPath and the windows for XML (rocketbrainMarkupConnect.ts).
@@ -17532,7 +17538,7 @@ class RocketbrainWorkbench {
 			menu: (anchor, items) => { const box = anchor.getBoundingClientRect(); this.showHomeRecentMenu({ x: box.left, y: box.bottom + 2 }, items, anchor); } });
 		updateProblemsHeader(button, part === Parts.PANEL_PART && target?.label === 'Problems'
 			? this.views.getActiveViewWithId?.('workbench.panel.markers.view') as unknown as ProblemsViewLike | null ?? undefined : undefined,
-			{ run: id => this.commands.executeCommand(id), mode: this.currentMode(), ...this.inspecting ? { extra: this.inspecting.extra } : {} });
+			{ run: id => this.commands.executeCommand(id), mode: this.currentMode(), ...this.inspecting ? { extra: this.inspecting.extra } : {}, ...this.problems ? { follow: this.problems } : {} });
 		updateTodoHeader(button, part === Parts.PANEL_PART && target?.id === todoContainer, this.context.getContextKeyValue('rocketbrain.todo.tab'),
 			(id, ...args) => this.commands.executeCommand(id, ...args), this.context.getContextKeyValue('rocketbrain.todo.changes'));
 		updateDatabaseHeader(button, this.currentMode() === 'database' && target?.id === databaseContainer, { tree: () => (this.descriptors.getViewDescriptorById('rocketbrain.databases') as ITreeViewDescriptor | null)?.treeView,
@@ -18205,7 +18211,7 @@ class RocketbrainWorkbench {
 				{ outlineViewState?: { followCursor?: boolean } } | null)?.outlineViewState?.followCursor === true
 				: key === structureSingleClickKey ? this.structureSingleClick() : key.startsWith(servicesOptionPrefix) ? (this.currentMode() === 'database' ? this.dbServices : this.services)?.option(key.slice(servicesOptionPrefix.length)) === true
 					: key.startsWith(gitCommitOptionPrefix) ? this.git?.commitOption(key.slice(gitCommitOptionPrefix.length)) === true : key.startsWith(findTabPrefix) ? this.finding?.option(key.slice(findTabPrefix.length))
-						: key.startsWith(buildTabPrefix) ? this.building?.option(key.slice(buildTabPrefix.length)) : this.context.getContextKeyValue(key));
+						: key.startsWith(buildTabPrefix) ? this.building?.option(key.slice(buildTabPrefix.length)) : key.startsWith(problemsPrefix) ? this.problems?.option(key.slice(problemsPrefix.length)) === true : this.context.getContextKeyValue(key));
 		const rect = button.getBoundingClientRect();
 		const x = Math.max(8, Math.min(point?.x ?? rect.left, window.innerWidth - 188));
 		const y = Math.max(8, Math.min(point?.y ?? rect.bottom, window.innerHeight - 180));

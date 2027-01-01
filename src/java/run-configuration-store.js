@@ -91,6 +91,8 @@ function createRunConfigurationStore({ workspaceState, globalState, secrets, wor
     return rows.sort((a, b) => label(a).localeCompare(label(b)) || last(a) - last(b) || (at(a) === at(b) ? a.name.localeCompare(b.name) : at(a) - at(b)));
   }
   const get = id => list().find(row => row.id === id);
+  // Those of one mode (run-configuration-model.js).
+  function listFor(mode) { const rows = list(), byId = new Map(rows.map(row => [row.id, row])); return rows.filter(row => Model.inMode(row, mode, id => byId.get(id))); }
   async function read(id) {
     const row = get(id);
     if (!row || row.temporary && !temporary.get(id).values?.secret) return row;
@@ -191,8 +193,10 @@ function createRunConfigurationStore({ workspaceState, globalState, secrets, wor
     ensureTrusted();
     const ids = Object.fromEntries(rows.map(row => { const before = row.id && get(row.id); return [row.key ?? row.id, before && (!before.temporary || row.temporary) ? before.id : crypto.randomUUID()]; })), seen = new Set();
     for (const row of rows) if (!Model.validName(row.name)) throw fail('Give the configuration a name.');
-    for (const row of [...list().filter(item => !removed.includes(item.id) && !rows.some(next => next.id === item.id)), ...rows]) {
-      const key = `${row.type}\n${row.name.trim()}`;
+    const next = [...list().filter(item => !removed.includes(item.id) && !rows.some(row => row.id === item.id)), ...rows], byId = new Map(next.map(row => [row.id ?? row.key, row]));
+    // The two modes may use a name each.
+    for (const mode of ['intellij', 'datagrip']) for (const row of next.filter(item => Model.inMode(item, mode, id => byId.get(id)))) {
+      const key = `${mode}\n${row.type}\n${row.name.trim()}`;
       if (seen.has(key)) throw fail(`There are two configurations named ${row.name.trim()}.`);
       seen.add(key);
     }
@@ -202,7 +206,8 @@ function createRunConfigurationStore({ workspaceState, globalState, secrets, wor
       const values = { ...row.values, ...(row.values?.configurations && { configurations: row.values.configurations.map(named) }), ...(row.values?.steps && { steps: row.values.steps.map(step => step.kind === 'configuration' ? { ...step, id: named(step.id) } : step) }) };
       await saveRow({ ...row, values }, ids[row.key ?? row.id]);
     }
-    if (order.length) await workspaceState.update(ORDER_KEY, order.map(named).slice(0, LIMIT * 2));
+    // The dialog tells the order of the rows it shows. Those of the other mode keep theirs.
+    if (order.length) { const told = order.map(named), old = workspaceState.get(ORDER_KEY); await workspaceState.update(ORDER_KEY, [...told, ...(Array.isArray(old) ? old : []).filter(id => !told.includes(id) && get(id))].slice(0, LIMIT * 2)); }
     if (templates) await workspaceState.update(TEMPLATES_KEY, shaped(templates));
     changed();
     return ids;
@@ -268,7 +273,7 @@ function createRunConfigurationStore({ workspaceState, globalState, secrets, wor
     return any;
   });
 
-  return { list, get, read, all, save, remove, apply, template, sync, begin, applyNewProjects, projects, root,
+  return { list, listFor, get, read, all, save, remove, apply, template, sync, begin, applyNewProjects, projects, root,
     newProjectTemplates: () => Object.fromEntries(Object.keys(Model.TYPES).map(type => [type, Model.shape(type, newTemplates()[type])])),
     templates: () => Object.fromEntries(Object.keys(Model.TYPES).map(type => [type, template(type)])),
     onDidChange(listener) { listeners.add(listener); return { dispose: () => listeners.delete(listener) }; } };

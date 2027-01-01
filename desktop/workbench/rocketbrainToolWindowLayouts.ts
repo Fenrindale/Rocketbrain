@@ -175,9 +175,13 @@ const todoMenus = ((): RecordedMenus => {
 	const own: ToolWindowMenuRow[] = [['View Options', ['Navigate with Single Click', '-', '#Group By', 'Modules', 'Packages', '>Flatten View']], '-', 'Speed Search', '-', 'Group Tabs'], made = recorded(own, undefined, true);
 	return { header: withRowKeys(made.header, keys), options: withRowKeys(made.options, keys), fixedTab: withRowKeys(recorded([...tabRows('Show List of Tabs'), ...own], undefined, true).header, keys) };
 })();
-// The header of Problems is its tab menu; the tabs of an inspection can be closed.
-const problemsMenus = recorded([...tabRows('Show List of Tabs'), 'Speed Search', '-', 'Group Tabs'],
-	['Open Files with Single Click', 'Enable Preview Tab', 'Open Editor Preview', '-', 'Speed Search', '-', 'Group Tabs']);
+// The header of Problems is its tab menu; the tabs of an inspection can be closed. While the preview is there, a click opens nothing above.
+export const problemsPrefix = 'rocketbrain.desktop.problems.';
+const problemsMenus = ((): RecordedMenus => {
+	const made = recorded([...tabRows('Show List of Tabs'), 'Speed Search', '-', 'Group Tabs'], ['Open Files with Single Click', 'Enable Preview Tab', 'Open Editor Preview', '-', 'Speed Search', '-', 'Group Tabs']);
+	const choices = { 'Open Files with Single Click': problemsPrefix + 'single', 'Enable Preview Tab': problemsPrefix + 'tab', 'Open Editor Preview': problemsPrefix + 'preview' }, plain = problemsPrefix + 'plain';
+	return { ...made, options: withRowKeys(made.options, { commands: choices, checks: choices, enables: { 'Open Editor Preview': problemsPrefix + 'any' }, shows: { 'Open Files with Single Click': plain, 'Enable Preview Tab': plain }, stays: ['Open Files with Single Click', 'Enable Preview Tab'] }) };
+})();
 const notificationsMenus = recorded(['Find…', '-', 'Clear All Notifications', 'Mark All Notifications as Read', '-']);
 // The Commit tool window has the same menus in IntelliJ IDEA and DataGrip (_local/qa-0351/observed.md). A row that starts with #
 // is the caption of the rows below it.
