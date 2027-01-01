@@ -1251,6 +1251,7 @@ class ResultsView {
       const opened = await this.openResultsWindow({ focus: !automatic || this.moveFocusToWindowAfterQuery() });
       if (opened) return;
     }
+    if (this.onReveal && !automatic) await this.revealInServices(this.history.find(record => record.id === resultId)?.clientId);
     // What a query opens by itself leaves the focus where it is.
     await this.vscode.commands.executeCommand('rocketbrain.results.focus', ...(automatic ? [{ preserveFocus: true }] : []));
     this.panelView?.show(true);
@@ -1318,6 +1319,7 @@ class ResultsView {
     if (type === 'focusDatabaseOutput' || this.resultsLocation() !== 'editor' ||
         !await this.openInline(this.queryEditors.get(this.activeResult()), this.activeResult()?.id)) {
       this.selectDefaultResultsView();
+      if (this.onReveal) await this.revealInServices();
       await this.vscode.commands.executeCommand('rocketbrain.results.focus');
       this.panelView?.show(false);
     } else this.inlineView?.show(false);
@@ -1352,7 +1354,31 @@ class ResultsView {
     return this.vscode.workspace?.getConfiguration?.('rocketbrain.database', null)
       ?.get?.('activateOutputOnlyForSelectedFile', true) !== false;
   }
+  /** Services has the results view beside its tree: the Output and the tabs of one client, and no others (db/services-window-vscode.js). */
+  showClient({ uri, sessionId, clientId: known, label, sourceLabel }) {
+    // A console that lost its connection still has the results it got over it.
+    const record = this.history.findLast(item => !item.closing && item.surface !== 'table' && (known ? item.clientId === known : this.queryEditors.get(item)?.uri === uri));
+    const clientId = known ?? record?.clientId ?? sqlClientId(uri, sessionId);
+    this.serviceClientId = this.activeClientId = clientId;
+    this.outputClient = { id: clientId, label: String(label).slice(0, 100), sourceLabel: String(sourceLabel || 'Data source').slice(0, 100) };
+    this.forceOutputClient = true;
+    const hasRows = Boolean(record?.result?.columns?.length);
+    if (hasRows) this.selectedResultId = record.id;
+    this.sendDatabaseOutput(!hasRows);
+    this.sendQueryPlans();
+    this.send(hasRows);
+  }
+  /** With the results in Services the row of the client has to be the chosen one. */
+  async revealInServices(clientId = this.activeClientId) {
+    if (this.onReveal && clientId && this.globalResultsLocation() === 'services') await this.onReveal(clientId);
+  }
+  /** Whoever shows the log of Output beside the results view: Services (db/services-window-vscode.js). */
+  onOutput(listener) {
+    (this.outputListeners ??= new Set()).add(listener);
+    return { dispose: () => this.outputListeners.delete(listener) };
+  }
   sendDatabaseOutput(selectOutput = false, followEditor = false, selectCompletedClient = false) {
+    for (const listener of this.outputListeners ?? []) listener();
     if (this.viewReady || this.panelViewReady) {
       const showTimestamp = this.vscode.workspace?.getConfiguration?.('rocketbrain.database', null)
         ?.get?.('showTimestampForQueryOutput', true) !== false;
@@ -2311,8 +2337,10 @@ class ResultsView {
     const history = this.history.filter(record => record.surface !== 'table').map(record => this.webviewRecord(record));
     const dataEditorPreferences = this.dataEditorPreferences();
     const workspaceTrusted = this.vscode.workspace?.isTrusted === true;
-    const panelVisibleResultIds = this.inlineViews.size || this.queryPanels.size ? this.history.filter(record => {
-      if (record.surface === 'table' || record.closing) return false;
+    // In Services only the tabs of the chosen client stand beside the tree.
+    const ofClient = this.globalResultsLocation() === 'services' ? this.serviceClientId : undefined;
+    const panelVisibleResultIds = this.inlineViews.size || this.queryPanels.size || ofClient ? this.history.filter(record => {
+      if (record.surface === 'table' || record.closing || ofClient && record.clientId !== ofClient) return false;
       if (this.queryPanels.has(record.id)) return false;
       const owner = this.queryEditors.get(record);
       return !(owner?.uri && this.resultsLocation(owner.uri) === 'editor' && this.inlineViews.has(record.id));
@@ -2328,7 +2356,7 @@ class ResultsView {
     if (this.panelView) this.postHistory(this.panelView.webview, { type: 'results', history,
       selectedResultId: this.activeResult()?.id, activeClientId: this.activeClientId,
       dataEditorPreferences, workspaceTrusted, groupTabs,
-      ...(panelVisibleResultIds && { visibleResultIds: panelVisibleResultIds }),
+      ...(panelVisibleResultIds && { visibleResultIds: panelVisibleResultIds }), ...(ofClient && { besideServices: true }),
       outputOnly: this.resultsLocation() === 'editor' && this.inlineViews.size > 0 ||
         this.view === this.windowView,
       ...(showResults && this.panelView === this.view && { showResults: true }) });
@@ -2342,4 +2370,4 @@ class ResultsView {
     for (const look of this.idleWaiters.splice(0)) look();
   }
 }
-module.exports = { ResultsView };
+module.exports = { ResultsView, sqlClientId };

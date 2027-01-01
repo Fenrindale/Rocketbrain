@@ -107,6 +107,8 @@ class LiveConsoleService {
   get dialect() { return this._source.dialect; }
   /** How the last connection takes names (quoteName in src/db/grid-statements.js). */
   get naming() { return this._naming; }
+  /** What the server and the driver said of themselves at the last connect: { product, version, driver, driverVersion, names }. */
+  get server() { return this._server; }
   get consoleQueryLimits() { return { maxRows: 500, timeoutMs: 0 }; }
   /** The most rows a query answers with, however many are asked for. Its results tell it as well. */
   get mostRows() { return this._mostRows; }
@@ -245,7 +247,7 @@ class LiveConsoleService {
       // The source counts its connections, and one that the server ended is still there.
       void Promise.resolve(previous?.close()).catch(() => {});
       session.isOpenedReadOnly = session.readOnly;
-      this._naming = connection.server?.names;
+      this._server = connection.server; this._naming = connection.server?.names;
       const defaultIsolation = connection.state().isolation;
       try { await this._start(session, connection, signal); } catch (error) { await Promise.resolve(connection.close()).catch(() => {}); throw error; }
       if (this._disposed || !this._sessions.has(session.id)) { await connection.close(); throw fail('ROCKETBRAIN_DATABASE', 'The console was closed while connecting.'); }

@@ -3,7 +3,7 @@
 const { DatabaseService } = require('./db/service');
 const { createExplorerViewOptions } = require('./db/explorer-view-options');
 const { MysqlService } = require('./db/mysql');
-const { ResultsView } = require('./results');
+const { ResultsView, sqlClientId } = require('./results');
 const { statementAt, statementRangeAt } = require('./sql');
 const { inspectDmlScope } = require('./db/sql-dml-scope');
 const { completeSql } = require('./db/completion');
@@ -2848,6 +2848,40 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (document) noteConsole(document, `${text}: @${consoleName(document) ?? 'console'}`, session);
     return session;
   }
+  // What the Services window does with a session as a whole (db/services-window-vscode.js). Its lines go to the Output of a console that uses it.
+  const documentsOf = id => linkedEditors(id).flatMap(({ uri }) => vscode.workspace.textDocuments.find(item => !item.isClosed && item.uri.toString() === uri.toString()) ?? []);
+  const boundTo = id => [...profileBindings.values(), ...bindings.values()].find(binding => binding.id === id);
+  async function endSessionTransaction(id, action, expectedConnectionId) {
+    const session = await api.controlConsoleSession(id, action, expectedConnectionId), [document] = documentsOf(id);
+    if (action === 'rollback') for (const item of documentsOf(id)) runMarks.undone(item);
+    if (document) noteConsole(document, `transaction ${action === 'commit' ? 'committed' : 'rolled back'}: @${consoleName(document) ?? 'console'}`, session);
+    return session;
+  }
+  async function setSessionMode(id, isAuto) {
+    if (pendingTableDraft({ db: consoleDatabase(id) })) throw Error('Apply or discard pending table drafts before changing transaction mode.');
+    const session = await withSession(id, (own, db) => db.setAutocommit(isAuto, { sessionId: own })), [document] = documentsOf(id);
+    if (document) noteConsole(document, `${isAuto ? 'Auto' : 'Manual'} transaction mode ON`, session);
+    return session;
+  }
+  /** Switch Session: a console goes on in another session of its data source, or without `sessionId` in a new one. A session that only it used ends. */
+  async function moveConsole(uri, sessionId) {
+    const document = vscode.workspace.textDocuments.find(item => !item.isClosed && item.uri.toString() === uri);
+    const binding = profileBindings.get(uri), from = binding && profileSessions.get(binding.id), to = sessionId === undefined ? undefined : profileSessions.get(sessionId);
+    if (!vscode.workspace.isTrusted || state.disposed || state.switching || !document || !from) throw Error('Open the console before switching its session.');
+    if (sessionId !== undefined && (!to || to.profile.id !== from.profile.id)) throw Error('Choose a session of the same data source.');
+    if (to === from) return { sessionId };
+    if (consoleBusy(binding.id) || state.connecting.has(binding.id)) throw Error('Cancel or finish the query in this console first.');
+    const session = from.db.getSessionState(binding.id), isAlone = linkedEditors(binding.id).length === 1;
+    if (isAlone && (session.inTransaction || session.outcomeUnknown)) throw Error('Commit or roll back the transaction of this console first.');
+    // The new place is there before the old session ends, so that the console is never without one.
+    if (to) profileBindings.set(uri, { id: sessionId, uri: document.uri, epoch: to.epoch, documentClosed: false });
+    else profileBindings.delete(uri);
+    try {
+      if (isAlone) await closeConsoleBindings(binding.id);
+      if (!to) await connectConsole(document);
+    } finally { updateStatus(); }
+    return { sessionId: profileBindings.get(uri)?.id };
+  }
   command('rocketbrain.commit', resource => endTransaction(resource, 'commit', 'transaction committed'));
   command('rocketbrain.rollback', resource => endTransaction(resource, 'rollback', 'transaction rolled back'));
   command('rocketbrain.cancelQuery', async resource => {
@@ -3133,6 +3167,26 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     sources,
     /** The rows of Database Explorer for actions (db/live-row.js): address, ready, adapt and command. */
     liveRows,
+    /** Close Session of a data tab: { state: 'closed' }, or 'retained' where its changes are kept. */
+    async closeServiceTable(key, isAgreed = false) {
+      const table = liveTables.sessions().find(item => item.key === key);
+      if (table?.hasDraft || table?.state?.inTransaction && !isAgreed) {
+        const lost = [table.state?.inTransaction && 'Uncommitted work will be rolled back.', table.hasDraft && 'Changes that are not submitted will be lost.'].filter(Boolean).join(' ');
+        if (await vscode.window.showWarningMessage(lost, { modal: true }, 'Close Session') !== 'Close Session') return { state: 'retained' };
+      }
+      return liveTables.closeTable(key);
+    },
+    /** What the Services window has beside the sessions and their clients (db/services-window-vscode.js). */
+    servicePort: {
+      clientId: sqlClientId, log: () => results.databaseOutput.snapshot(), onDidChangeLog: listener => results.onOutput(listener),
+      serverOf: sourceId => [...profileSessions.values()].find(own => own.profile?.id === sourceId && own.db?.server)?.db.server,
+      clearLog(sessionIds) { results.databaseOutput.clear(sessionIds); results.sendDatabaseOutput(); },
+      tables: () => liveTables.sessions().map(item => ({ ...item, resultId: results.tableRecord(item.key)?.id })), tableTransaction: (clientId, action) => liveTables.transaction(clientId, action),
+      nameOf: document => consoleName(document), sourceOf: document => isQueryFile(document) ? consoleSourceId(document) : undefined, isBound: document => Boolean(existingBinding(document)),
+      /** The consoles whose editor was closed. Their sessions live on, and an editor that is opened again goes on in them. */
+      closedConsoles: () => [...bindings.values(), ...profileBindings.values()].filter(binding => binding.documentClosed && binding.uri).map(({ id, uri }) => ({ sessionId: id, uri })),
+      showClient: target => results.showClient(target), onReveal(listener) { results.onReveal = listener; }, setMode: setSessionMode, endTransaction: endSessionTransaction, moveConsole, cancel: id => cancelBoundQuery(boundTo(id)),
+    },
     /** The consoles and data tabs of a source, also of another engine: [{ id, db, kind, name, connected, connectionId, inTransaction, outcomeUnknown, needsReconnect, busy, editors }]. */
     sourceSessions: sessionsOf, onDidChangeSourceSessions: sourceSessionEvents.event,
     /** `read(id)` is the tooltip of a data source row: how many connections it has (connection-profiles-vscode.js). */

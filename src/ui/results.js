@@ -8582,6 +8582,7 @@
     history = event.data.history;
     outputOnly = event.data.outputOnly === true;
     document.body.dataset.resultOutputOnly = String(outputOnly);
+    document.body.dataset.besideServices = String(event.data.besideServices === true);
     updateTabCombo();
     visibleResultIds = Array.isArray(event.data.visibleResultIds) ? new Set(event.data.visibleResultIds) : null;
     const visible = visibleHistory();

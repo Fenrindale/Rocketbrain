@@ -189,6 +189,9 @@ const runTabRows: ToolWindowMenuRow[] = ['Close Tab', 'Close All Tabs', 'Close O
 const debugRows: ToolWindowMenuRow[] = ['Customize Toolbar…', 'Add Actions…', '-', 'Speed Search', '-'];
 const runMenus: RecordedMenus = { ...recorded(['Close All'], undefined, true), tab: recorded(runTabRows, undefined, true).header };
 const debugMenus: RecordedMenus = { ...recorded([...debugRows, 'Close All'], undefined, true), tab: recorded([...runTabRows, ...debugRows], undefined, true).header };
+// Services has the same options in both (docs/desktop-05880-services.md).
+const servicesMenus = recorded(treeRows('Navigate with Single Click', 'Always Select Opened Element', 'Always Select Active Service',
+	'Show Services Tree', 'Configure Services Tool Window', 'Double Click to Run Configuration'), undefined, true);
 const stripeMenus: Record<'java' | 'database', ToolWindowMenuRow[]> = {
 	java: ['Hide', '-', moveTo, '-', 'Show Tool Window Names'],
 	database: ['Unpin', '-', moveTo],
@@ -206,8 +209,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 		},
 		'Version Control': versionControl, Commit: commitMenus, Changes: changesMenus,
 		Run: runMenus, Debug: debugMenus, Cover: runMenus,
-		Services: recorded(treeRows('Navigate with Single Click', 'Always Select Opened Element', 'Always Select Active Service',
-			'Show Services Tree', 'Configure Services Tool Window', 'Double Click to Run Configuration'), undefined, true),
+		Services: servicesMenus,
 		Notifications: notificationsMenus,
 		Bookmarks: bookmarks,
 		Hierarchy: recorded(['Speed Search', '-', 'Close All'], undefined, true),
@@ -229,7 +231,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 		Structure: structure,
 		Problems: problemsMenus, Find: findMenus, TODO: todoMenus, Notifications: notificationsMenus,
 		'Version Control': versionControl, Commit: commitMenus,
-		Debug: debugMenus,
+		Debug: debugMenus, Services: servicesMenus,
 		// The header of Database Output has no menu; its Options button ends with Hide and Help.
 		Changes: changesMenus,
 		'Database Output': { header: [], options: ['Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help'] },
@@ -546,7 +548,7 @@ export const statusBarWidgetEntries: Record<string, string> = {
 // A row that stays turns its mark and leaves the menu open, as the toggles of a list popup in the originals do.
 // A list opens on the row with start, such as the chosen tab.
 // number: what stands before the name and chooses the row, as in the Quick Actions popup of IntelliJ IDEA.
-export interface RecordedMenuRow { title: string; key?: string; checked?: boolean; run?: () => void; rows?: RecordedMenuEntry[]; stay?: boolean; start?: boolean; number?: string }
+export interface RecordedMenuRow { title: string; key?: string; checked?: boolean; run?: () => void; rows?: RecordedMenuEntry[]; stay?: boolean; start?: boolean; number?: string; why?: string }
 // A caption names the section of a list popup below it, as Sort, Show and Group in Structure's View Options.
 export type RecordedMenuEntry = '-' | RecordedMenuRow | { caption: string };
 /** Where the focused row of the tree with the focus stands in the window, for a popup that opens below it. back gives the tree the focus. */
@@ -704,7 +706,7 @@ export function showRecordedMenu(root: HTMLElement, point: { x: number; y: numbe
 				container.append(row);
 				continue;
 			}
-			item.disabled = !entry.run;
+			item.disabled = !entry.run; if (!entry.run && entry.why) item.title = entry.why;
 			if (entry.start) first = item;
 			item.addEventListener('mouseenter', () => showSubmenu(container === menu ? undefined : container));
 			item.addEventListener('click', () => {
@@ -1079,7 +1081,7 @@ export function speedSearchRanges(text: string, typed: string): [number, number]
 // bars all end in the focus() of the tree, and a hidden element takes no focus, so the tree hands it to the drawn window.
 const drawnToolViews: readonly string[] = ['rocketbrain.java.findResults', 'rocketbrain.java.runTool', 'rocketbrain.java.debugTool', 'rocketbrain.java.coverTool', 'rocketbrain.java.servicesTool',
 	'rocketbrain.java.buildOutput', 'rocketbrain.java.hierarchy', 'rocketbrain.java.coverage', 'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.gitChanges', 'rocketbrain.endpoints',
-	'rocketbrain.databaseChanges', 'rocketbrain.messages', 'rocketbrain.jsonPath', 'rocketbrain.dependencies', 'rocketbrain.moduleDependencies'];
+	'rocketbrain.databaseChanges', 'rocketbrain.dbServices', 'rocketbrain.messages', 'rocketbrain.jsonPath', 'rocketbrain.dependencies', 'rocketbrain.moduleDependencies'];
 /** Puts the focus into the window drawn in this pane: where the window itself wants it, else into its first list or field, else on the
  *  window, so that an empty one has the focus too. False when nothing is drawn there. */
 export function focusDrawnWindow(pane: HTMLElement | undefined, own?: () => unknown): boolean {

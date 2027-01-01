@@ -997,6 +997,8 @@ body[data-result-surface="output"] #database-output-client-button { flex: 0 1 au
 body:not([data-group-tabs="true"]) #database-output-tab-combo,
 body[data-group-tabs="true"] #database-output-tabs > :is(#database-output-show-output, #tabs) { display: none !important; }
 /* The other tool window headers are 35px high. */
+/* Beside the tree of Services the header of that window has the title and the buttons, and its tree chooses the client. */
+body[data-beside-services="true"] :is(#database-output-title, #database-output-options, #database-output-hide, #database-output-client-button, #focus-query-editor) { display: none; }
 body[data-tool-window-header="true"] #database-output-tabs { min-height: 35px; padding-inline-end: 4px; }
 
 /* 0.185: groups a result cannot use leave the toolbar, and query results get DataGrip's floating paging bar. */

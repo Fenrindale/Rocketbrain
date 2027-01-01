@@ -199,6 +199,18 @@ test('Services routes selected session actions and rejects a stale connection id
   await api.dispose();
 });
 
+test('the Services window calls a source MariaDB before its server has told so, and believes the server', async () => {
+  const h = host(), heads = new Map(), nothing = { dispose() {} }; h.vscode.Uri ??= { parse: text => ({ toString: () => text, scheme: 'file' }) };
+  h.data.profiles[0].profile = { ...h.data.profiles[0].profile, provider: 'mariadb' };
+  h.database.servicePort = { clientId: (uri, id) => `${id}|${uri}`, log: () => [], onDidChangeLog: () => nothing, tables: () => [], nameOf: () => 'console', sourceOf: () => 'one', isBound: () => true, serverOf: () => undefined };
+  h.database.sources = { has: () => true, peekHead: id => heads.get(id) };
+  const api = registerDatabaseServices({ subscriptions: [] }, h.vscode, { database: h.database, dbConnections: h.dbConnections, getMode: () => 'datagrip', desktop: true });
+  try {
+    const told = () => api.window.state().sources[0].info.filter(line => ['Dialect', 'DBMS'].includes(line.name)).map(line => line.value);
+    assert.deepEqual(told(), ['MariaDB']); heads.set('one', { dialect: 'mysql', serverVersion: '8.4.13' }); assert.deepEqual(told(), ['MySQL', 'MySQL (ver. 8.4.13)']);
+  } finally { await api.dispose(); }
+});
+
 test('Services opens Database Output for the exact SQL client and rejects stale source nodes', async () => {
   const h = host();
   h.vscode.workspace.textDocuments = [{ languageId: 'sql', isClosed: false,

@@ -661,7 +661,7 @@ test('Output and Results has the Output, Results and Sessions groups of the orig
     ['rocketbrain.database.showResultsIn', 'databaseOutput'], ['rocketbrain.database.openToolWindowAfterQueryExecution', 'allOutput'],
     ['rocketbrain.database.moveFocusToToolWindowInWindowMode', false],
     ['rocketbrain.database.activateOutputOnlyForSelectedFile', false],
-    ['rocketbrain.database.showInternalSessionsInServices', false]]);
+    ['rocketbrain.database.newServicesTabPerSession', false], ['rocketbrain.database.showInternalSessionsInServices', false]]);
   const configurationService = {
     keys: () => ({ default: [...defaults.keys()] }),
     inspect: key => ({ defaultValue: defaults.get(key) }),

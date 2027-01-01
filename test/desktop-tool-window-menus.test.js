@@ -95,3 +95,13 @@ test('a right click anywhere in a header opens the menu of its tool window, not 
   const structure = workbench.part('workbench.parts.sidebar').querySelectorAll('.monaco-pane-view .pane-header')[1], free = add(structure, 'actions');
   for (const place of [structure, free]) assert.deepEqual(await press(structure, place), [true, 'Structure tool window'], place.className);
 });
+
+test('Services has the options of its window in both modes, and each window keeps its own', async () => {
+  for (const [mode, id, own, other] of [['datagrip', 'workbench.view.extension.rocketbrain-db-services-panel', 'dbServices', 'services'], ['intellij', 'rocketbrain.java.servicesTool', 'services', 'dbServices']]) {
+    const { workbench, show, rows, find, last } = await open(mode, id, 'Services');
+    show(); assert.deepEqual(rows(), ['Navigate with Single Click', `Always Select Opened Element${mode === 'datagrip' ? ' ✓' : ''}`, 'Always Select Active Service ✓', 'Show Services Tree ✓', 'Configure Services Tool Window', 'Double Click to Run Configuration ✓', '-',
+      'Speed Search', '-', ...shared, '-', 'Help (disabled)'], mode);
+    find('Navigate with Single Click').click(); await flush(); assert.deepEqual(last(), ['command', 'rocketbrain.desktop.services.single']);
+    assert.deepEqual([workbench.instance[own].option('single'), workbench.instance[other].option('single')], [true, false], mode);
+  }
+});

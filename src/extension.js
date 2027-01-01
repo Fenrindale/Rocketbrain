@@ -203,7 +203,7 @@ async function activate(context) {
     }).catch(() => {});
   }
   require('./db/services-vscode').registerDatabaseServices(context, vscode,
-    { database, dbConnections, getMode: () => workspaceMode });
+    { database, dbConnections, getMode: () => workspaceMode, desktop });
   const defaultDataGripProject = require('./db/datagrip-default-project').createDefaultProject(
     applicationStorage ?? require('./db/local-storage-uri').localGlobalStorageUri(context, vscode).fsPath);
   const dataGripProjects = require('./db/datagrip-projects-vscode').registerDataGripProjects(context, vscode,

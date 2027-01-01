@@ -1,8 +1,9 @@
 'use strict';
 
 const { servicesSnapshot } = require('./services-model');
+const { registerServicesWindow } = require('./services-window-vscode');
 
-function registerDatabaseServices(context, vscode, { database, dbConnections, getMode = () => 'all' }) {
+function registerDatabaseServices(context, vscode, { database, dbConnections, getMode = () => 'all', desktop = false }) {
   const subscriptions = [];
   const changed = new vscode.EventEmitter();
   let closed = false;
@@ -139,7 +140,9 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
     }
   };
 
-  function refresh() { if (!closed) changed.fire(); }
+  // The window of the desktop workbench, drawn over this view (docs/desktop-05880-services.md).
+  let desktopWindow;
+  function refresh() { if (!closed) { changed.fire(); desktopWindow?.later(); } }
   function requireTrust() {
     if (closed || !vscode.workspace.isTrusted) throw Error('Trust this workspace before managing database sessions.');
   }
@@ -208,12 +211,14 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
     }
     return editor;
   }
-  async function closeSession(node) {
+  // `isAgreed`: the window has asked already, and said that open work is rolled back.
+  async function closeSession(node, { isAgreed = false } = {}) {
     const session = currentSession(activeNode(node));
     if (!session.dedicated) throw Error('Close this active-catalog console through Manage Console Sessions.');
     const result = await database.closeProfileSession(
       { profileId: session.sourceId, sessionId: session.id, expectedConnectionId: session.connectionId },
       async risk => {
+        if (isAgreed && !risk.outcomeUnknown) return true;
         const impact = [];
         if (risk.inTransaction) impact.push('Uncommitted work will be rolled back.');
         if (risk.outcomeUnknown) impact.push('An interrupted write may already have committed. Closing cannot resolve its outcome.');
@@ -297,6 +302,7 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
     vscode.workspace.onDidOpenTextDocument(refresh), vscode.workspace.onDidCloseTextDocument(refresh),
     vscode.workspace.onDidChangeConfiguration(event => {
       if (event.affectsConfiguration('rocketbrain.database.showInternalSessionsInServices')) refresh();
+      else if (['rocketbrain.database.showResultsIn', 'rocketbrain.database.newServicesTabPerSession', 'rocketbrain.database.showTimestampForQueryOutput', 'rocketbrain.editor.consoleSoftWraps'].some(name => event.affectsConfiguration(name))) desktopWindow?.later();
     }));
   if (vscode.window.tabGroups?.onDidChangeTabs) subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(refresh));
   if (vscode.workspace.onDidGrantWorkspaceTrust) subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(refresh));
@@ -309,10 +315,18 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
   };
   subscriptions.push(view.onDidChangeVisibility(updatePolling));
   updatePolling();
-  const api = { tree, observe, refresh, async dispose() {
+  if (desktop && database.servicePort) desktopWindow = registerServicesWindow(vscode, { database, observe, closeSession, disconnectSource, clientId: database.servicePort.clientId, getMode, aboutSource: id => {
+    const own = dbConnections.list().find(item => item.id === id), row = own ? undefined : dbConnections.liveConsoles?.find(id);
+    // A MySQL or MariaDB source keeps what it was told. The other engines tell it with each connection, a console as well as Database Explorer.
+    const head = own && database.sources?.has(id) ? database.sources.peekHead(id) : undefined, engine = head?.dialect ?? own?.profile?.provider ?? 'mysql', dialect = engine === 'mariadb' ? 'MariaDB' : 'MySQL';
+    return own ? { engine, label: dialect, told: head?.serverVersion && { product: dialect, version: head.serverVersion } }
+      : row && { engine: row.engine, label: row.label, told: database.servicePort.serverOf(id) ?? (row.told && row.active() ? row.told() : undefined) };
+  } });
+  const api = { tree, observe, refresh, window: desktopWindow, async dispose() {
     if (closed) return;
     closed = true;
     clearInterval(timer);
+    desktopWindow?.dispose();
     for (const subscription of subscriptions) subscription.dispose();
     changed.dispose();
   } };

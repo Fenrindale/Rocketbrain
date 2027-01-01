@@ -113,6 +113,7 @@ import { consoleSettingKeys } from './rocketbrainConsoleFolds.js';
 import { connectDebug, debugSoftWrapSetting } from './rocketbrainDebugConnect.js';
 import type { DebugProgram } from './rocketbrainDebugConnect.js';
 import { connectServices, servicesStorageKey } from './rocketbrainServicesWindow.js';
+import { connectDatabaseServices, databaseServicesKey } from './rocketbrainDatabaseServices.js';
 import { createRunWidget } from './rocketbrainRunWidget.js';
 import type { RunWidgetHost, RunWidgetState } from './rocketbrainRunWidget.js';
 import { connectGit } from './rocketbrainGitBranches.js';
@@ -2265,7 +2266,7 @@ class RocketbrainWorkbench {
 			}
 			if (this.configuredQueryResultsLocation() !== 'services') { await outputRun?.(); return; }
 			if (databaseOutputTool.pressed?.()) this.layout.setPartHidden(true, Parts.PANEL_PART);
-			else await this.views.openView('rocketbrain.results', true);
+			else { this.dbServices?.client(); await this.views.openView('rocketbrain.results', true); }
 			this.updateToolButtons();
 		};
 		const databaseToolIds = [databaseContainer, resultsContainer, filesContainer];
@@ -3259,14 +3260,29 @@ class RocketbrainWorkbench {
 			changed: () => { this.updateActions(); this.updateToolButtons(); this.services?.refresh(); }, rows: () => notifyMainMenuChanged([mainMenuId(MenuId.MenubarDebugMenu)]), setting: key => this.configuration.getValue?.(key), change: (key, value) => void this.configuration.updateValue(key, value) });
 		this.disposables.add(this.debugging);
 		const servicesPanes = this.fileActionsHost();
-		this.services = connectServices({ ...shared, get closeDialog() { return servicesPanes.closeDialog; }, set closeDialog(value) { servicesPanes.closeDialog = value; }, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined), state: () => this.runWidget.state, windows: () => this.debugging?.windows, workspace: () => this.workspace.getWorkspace().id,
+		this.services = connectServices({ ...shared,
+			// The options in the header menu have the same commands in both modes, and each window keeps its own.
+			command: (id, run) => shared.command(id, (...args) => this.currentMode() === 'database' && this.dbServices ? this.dbServices.choose(id.slice(servicesOptionPrefix.length)) : run(...args)), get closeDialog() { return servicesPanes.closeDialog; }, set closeDialog(value) { servicesPanes.closeDialog = value; }, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined), state: () => this.runWidget.state, windows: () => this.debugging?.windows, workspace: () => this.workspace.getWorkspace().id,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(servicesContainer)?.getView?.(servicesView) as unknown as { element?: HTMLElement } | undefined)?.element,
 			show: async focus => { if (this.layoutPreferences.get(this.currentMode()) !== 'custom') this.dockPanelAtBottom(); await this.views.openView(servicesView, focus); this.updateToolButtons(); },
 			read: () => this.layoutStorage?.getItem(servicesStorageKey) ?? null, write: value => { try { this.layoutStorage?.setItem(servicesStorageKey, value); } catch { /* Keep the current window choice. */ } } });
 		this.disposables.add(this.services);
+		const dbServicesView = 'rocketbrain.dbServices', dbServicesPanes = () => this.views.getActiveViewPaneContainerWithId?.(this.descriptors.getViewContainerByViewId(dbServicesView)?.id ?? dbServicesContainer) as unknown as { panes?: readonly { id: string; element?: HTMLElement; headerVisible?: boolean }[]; paneview?: { splitview?: { isViewVisible(index: number): boolean; setViewVisible(index: number, visible: boolean): void } } } | null;
+		this.dbServices = connectDatabaseServices({ ...shared, get closeDialog() { return servicesPanes.closeDialog; }, set closeDialog(value) { servicesPanes.closeDialog = value; }, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined),
+			workspace: () => this.workspace.getWorkspace().id, pane: () => dbServicesPanes()?.panes?.find(pane => pane.id === dbServicesView)?.element,
+			// The results view stays open while another row is chosen, so that no table edit in it is lost; it only takes no room.
+			results: shown => {
+				const container = dbServicesPanes(), index = container?.panes?.findIndex(pane => pane.id === 'rocketbrain.results') ?? -1, split = container?.paneview?.splitview; if (index < 0 || !split) return false;
+				// Tree and results are one window: only that has a header.
+				for (const pane of container!.panes!) if (pane.headerVisible && container!.panes!.length === 2) pane.headerVisible = false;
+				if (split.isViewVisible(index) !== shown) split.setViewVisible(index, shown); return shown;
+			},
+			hide: () => { if (this.views.isViewVisible(dbServicesView)) this.hideToolWindow(dbServicesView, 'view'); },
+			read: () => this.layoutStorage?.getItem(databaseServicesKey) ?? null, write: value => { try { this.layoutStorage?.setItem(databaseServicesKey, value); } catch { /* Keep the current window choice. */ } } });
+		this.disposables.add(this.dbServices);
 		this.disposables.add(passTreeFocus(Registry.as<IViewsRegistry>('workbench.registry.view'), () => this.updateToolWindowHeaders(), {
 			'rocketbrain.java.runTool': () => this.debugging?.focus('run'), 'rocketbrain.java.debugTool': () => this.debugging?.focus('debug'), 'rocketbrain.java.coverTool': () => this.debugging?.focus('cover'),
-			[servicesView]: () => this.services?.focus(), 'rocketbrain.gitLog': () => void this.commands.executeCommand('rocketbrain.desktop.git', 'show') }));
+			[servicesView]: () => this.services?.focus(), 'rocketbrain.dbServices': () => this.dbServices?.focus(), 'rocketbrain.gitLog': () => void this.commands.executeCommand('rocketbrain.desktop.git', 'show') }));
 		this.updateToolWindowHeaders();
 		this.disposables.add(this.context.onDidChangeContext(event => {
 			if (event.affectsSome(modeStateKeys)) { this.codeVision.refresh(); this.requests?.refresh(); }
@@ -7005,6 +7021,7 @@ class RocketbrainWorkbench {
 		if (mode) this.disposables.add(mode);
 	}
 	private services?: ReturnType<typeof connectServices>; // The Services tool window (rocketbrainServicesWindow.ts).
+	private dbServices?: ReturnType<typeof connectDatabaseServices>; // The one of the Database mode (rocketbrainDatabaseServices.ts).
 	private debugging?: ReturnType<typeof connectDebug>; // The Run and Debug tool windows (rocketbrainDebugConnect.ts).
 	private menuCommands: ReturnType<typeof connectMenuCommands> | undefined; // rocketbrainMenuCommands.ts
 	private statusWidgets: ReturnType<typeof connectStatusWidgets> | undefined;
@@ -17513,7 +17530,7 @@ class RocketbrainWorkbench {
 		this.git?.update(button, target?.id === gitLogContainer); this.git?.updateCommit(button, target?.id === gitCommitContainer); this.git?.updateChanges(button, target?.id === gitChangesContainer);
 		this.finding?.update(button, part === Parts.PANEL_PART && target?.label === 'Find');
 		this.building?.update(button, part === Parts.PANEL_PART && target?.label === 'Build');
-		this.services?.update(button, target?.id === servicesView);
+		this.services?.update(button, target?.id === servicesView); this.dbServices?.update(button, target?.id === 'rocketbrain.dbServices');
 		this.hierarchies?.update(button, target?.id === hierarchyContainer);
 		if (!this.runDetachedHost) this.debugging?.update('run', button, target?.id === javaRunContainer);
 		this.covering?.update(button, target?.id === coverageContainer);
@@ -18176,7 +18193,7 @@ class RocketbrainWorkbench {
 			.catch(error => this.notifications.error(error)).then(() => { if (!command.startsWith('workbench.action.terminal.') || !this.views.isViewContainerVisible(id)) giveFocus(); }); }, label,
 			key => key === structureFollowsCursorKey ? (this.views.getActiveViewWithId?.('outline') as unknown as
 				{ outlineViewState?: { followCursor?: boolean } } | null)?.outlineViewState?.followCursor === true
-				: key === structureSingleClickKey ? this.structureSingleClick() : key.startsWith(servicesOptionPrefix) ? this.services?.option(key.slice(servicesOptionPrefix.length)) === true
+				: key === structureSingleClickKey ? this.structureSingleClick() : key.startsWith(servicesOptionPrefix) ? (this.currentMode() === 'database' ? this.dbServices : this.services)?.option(key.slice(servicesOptionPrefix.length)) === true
 					: key.startsWith(gitCommitOptionPrefix) ? this.git?.commitOption(key.slice(gitCommitOptionPrefix.length)) === true : key.startsWith(findTabPrefix) ? this.finding?.option(key.slice(findTabPrefix.length))
 						: key.startsWith(buildTabPrefix) ? this.building?.option(key.slice(buildTabPrefix.length)) : this.context.getContextKeyValue(key));
 		const rect = button.getBoundingClientRect();

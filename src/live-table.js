@@ -371,6 +371,14 @@ class LiveTables {
     await Promise.allSettled(closing.map(item => item.service.dispose()));
     if (closing.length) this.sessionsChanged();
   }
+  /** Close Session of a data tab in Services: its tab goes, and an open transaction is rolled back with the connection. */
+  async closeTable(key) {
+    const item = [...this.tables.values(), ...[...this.kept.values()].map(entry => entry.item)].find(entry => entry.key === key);
+    if (!item) return { state: 'closed' };
+    this._drop(item);
+    try { await item.service.dispose(); } finally { this.sessionsChanged(); }
+    return { state: 'closed' };
+  }
   async dispose() { this.disposed = true; await this.closeSource(); }
 }
 

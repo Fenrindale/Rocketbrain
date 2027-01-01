@@ -11433,6 +11433,31 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .part:is(.rb-terminal-header) > .composite.title > .rb-svc-aim ~ .rb-tool-header-options,
 .monaco-workbench.rb-workbench .monaco-pane-view .pane:is(.rb-terminal-header, .rb-problems-header) > .pane-header.rb-left-bottom-header > .rb-svc-aim ~ .rb-left-bottom-options { margin-left: 2px; }
 .monaco-workbench.rb-workbench :is(.composite.title, .pane-header) > .rb-svc-aim:disabled { color: var(--vscode-disabledForeground); }
+/* Services of the Database mode (rocketbrainDatabaseServices.ts). */
+.monaco-workbench.rb-workbench .rb-dbs > .rb-dbs-left { flex-direction: row; }
+.monaco-workbench.rb-workbench .rb-dbs-strip { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 34px; padding: 5px 0; border-right: 1px solid var(--vscode-panel-border, var(--rb-border)); overflow: hidden; }
+.monaco-workbench.rb-workbench .rb-dbs-strip[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-dbs-strip > .rb-dbg-line-between { width: 20px; height: 1px; margin: 3px 0; }
+.monaco-workbench.rb-workbench .rb-dbs-column { flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; }
+.monaco-workbench.rb-workbench .rb-dbs-column > .rb-gitw-tree { flex: 1 1 0; min-height: 0; padding: 5px 8px; }
+.monaco-workbench.rb-workbench .rb-dbs-column > .rb-gitw-tree[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-dbs.rb-dbs-beside > .rb-dbs-left { flex: 1 1 0; max-width: none; }
+.monaco-workbench.rb-workbench .rb-dbs.rb-dbs-beside > :is(.rb-gitw-sash, .rb-dbs-right) { display: none; }
+.monaco-workbench.rb-workbench .rb-dbs > .rb-dbs-right { flex: 1 1 0; min-width: 0; outline: none; }
+.monaco-workbench.rb-workbench .rb-dbs > .rb-dbs-right[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-dbs-tab { flex: none; align-self: flex-start; margin: 0 12px; padding: 8px 2px 6px; border-bottom: 2px solid var(--vscode-focusBorder); }
+.monaco-workbench.rb-workbench .rb-dbs-info { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; margin: 12px 14px; overflow: auto; }
+.monaco-workbench.rb-workbench .rb-dbs-info > dt { font-weight: 600; }
+.monaco-workbench.rb-workbench .rb-dbs-info > dd { margin: 0; min-width: 0; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.monaco-workbench.rb-workbench .rb-dbs-output { flex: 1 1 0; position: relative; display: flex; min-height: 0; }
+.monaco-workbench.rb-workbench .rb-dbs-log { flex: 1 1 0; min-width: 0; margin: 0; padding: 4px 10px; list-style: none; overflow: auto; outline: none; white-space: pre; font-family: var(--monaco-monospace-font, monospace); font-size: 13px; line-height: 1.45; user-select: text; -webkit-user-select: text; }
+.monaco-workbench.rb-workbench .rb-dbs-log.rb-dbs-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.monaco-workbench.rb-workbench .rb-dbs-time { color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-dbs-failed > .rb-dbs-message { color: var(--vscode-errorForeground); }
+.monaco-workbench.rb-workbench .rb-dbs-output > .rb-dbg-empty { position: absolute; inset: 0; pointer-events: none; }
+.monaco-workbench.rb-workbench .rb-dbs-output > .rb-dbg-empty[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-dbs-tools { flex: none; display: flex; flex-direction: column; gap: 2px; padding: 5px 4px; border-left: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-dbs-tools[hidden] { display: none; }
 /* The Actuator tab of a Spring Boot program. */
 .monaco-workbench.rb-workbench .rb-dbg-actuator { display: flex; flex-direction: column; }
 .monaco-workbench.rb-workbench .rb-dbg-actuator-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--vscode-panel-border, var(--rb-border)); }

@@ -66,11 +66,13 @@ function createDatabaseOutput() {
       const connected = joins(entry.clientId ?? entry.sessionId, state);
       entries.set(id, { ...entry, sql, status: error ? 'error' : 'done', finishedAt: new Date().toISOString(),
         ...(connected && { connected: true }),
+        ...(Number.isFinite(result?.durationMs) && result.durationMs >= 0 && { elapsedMs: result.durationMs }),
         message: error ? String(error).slice(0, MAX_MESSAGE) : databaseOutputSummary(result, sql) });
       return true;
     },
     snapshot: () => [...entries.values()],
-    clear: () => entries.clear(),
+    /** All of it, or what the sessions with these ids wrote. */
+    clear(sessionIds) { if (!sessionIds) entries.clear(); else for (const [id, entry] of entries) if (sessionIds.includes(entry.sessionId) && entry.status !== 'running') entries.delete(id); },
   };
 }
 
