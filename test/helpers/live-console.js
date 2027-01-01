@@ -53,7 +53,8 @@ async function consoleOf(t, answers = [], options) {
 /** The page with the results of a host, as the panel shows them. */
 async function pageOf(t, host) {
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
-  t.after(() => browser.close());
+  // What the app still says to the page while the browser closes has nobody to hear it.
+  let isClosed = false; t.after(() => { isClosed = true; return browser.close(); });
   const page = await browser.newPage({ viewport: { width: 1100, height: 520 } }), errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => {
@@ -63,7 +64,7 @@ async function pageOf(t, host) {
   let receive, posted = Promise.resolve();
   host.resolveWebviewView({ visible: true, show() {}, onDidDispose() {}, webview: { set html(value) { this.text = value; }, get html() { return this.text; }, cspSource: 'https://rocketbrain.test',
     asWebviewUri: uri => `https://rocketbrain.test/assets/${path.posix.basename(uri)}`, onDidReceiveMessage: handler => { receive = handler; return { dispose() {} }; },
-    postMessage: data => (posted = posted.then(() => page.evaluate(payload => { window.dispatchEvent(new MessageEvent('message', { data: payload })); }, data))) } });
+    postMessage: data => (posted = posted.then(() => page.evaluate(payload => { window.dispatchEvent(new MessageEvent('message', { data: payload })); }, data)).catch(error => { if (!isClosed) throw error; })) } });
   await page.exposeFunction('__post', message => receive(message));
   await page.evaluate(() => { window.acquireVsCodeApi = () => ({ postMessage: message => { void window.__post(message); } }); });
   await page.setContent(host.panelView.webview.html, { waitUntil: 'networkidle' });

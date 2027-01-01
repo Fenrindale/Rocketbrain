@@ -60,11 +60,13 @@ async function tablePage(t, options) {
   const all = await tablesOf(t, { answers: [false], ...options }), { panels, host, open, services } = all, record = await open(options?.table), panel = panels[0], service = services[0], query = service.query.bind(service);
   let rows, messages; service.query = async (...values) => { await rows; return query(...values); };
   const hold = () => { let release; rows = new Promise(resolve => { release = resolve; }); return release; }, holdMessages = () => { let release; messages = new Promise(resolve => { release = resolve; }); return release; };
-  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
+  // What the app still says to the page while the browser closes has nobody to hear it.
+  let isClosed = false; t.after(() => { isClosed = true; return browser.close(); });
   const page = await browser.newPage({ viewport: { width: 1200, height: 520 } }), errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => { const name = path.posix.basename(route.request().url());
     return /^results\.(?:js|css)$/u.test(name) ? route.fulfill({ status: 200, contentType: name.endsWith('.js') ? 'application/javascript' : 'text/css', body: fs.readFileSync(path.join(__dirname, '../../src/ui', name)) }) : route.abort(); });
-  let posted = Promise.resolve(); panel.post = data => (posted = posted.then(() => page.evaluate(payload => { window.dispatchEvent(new MessageEvent('message', { data: payload })); }, data)));
+  let posted = Promise.resolve(); panel.post = data => (posted = posted.then(() => page.evaluate(payload => { window.dispatchEvent(new MessageEvent('message', { data: payload })); }, data)).catch(error => { if (!isClosed) throw error; }));
   await page.exposeFunction('__post', async message => { await messages; return panel.receive(message); });
   await page.evaluate(() => { window.acquireVsCodeApi = () => ({ postMessage: message => { void window.__post(message); }, getState() {}, setState() {} }); });
   await page.setContent(panel.webview.html, { waitUntil: 'networkidle' });
