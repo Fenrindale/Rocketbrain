@@ -7,7 +7,7 @@ const { KINDS } = require('./source-tree');
 // it did not show comes after them.
 const NAMES = [['schema', 'schema', 'schemas'], ['table', 'table', 'tables'], ['view', 'view', 'views'], ['module', 'module', 'modules'],
   ['routine', 'routine', 'routines'], ['sequence', 'sequence', 'sequences'], ['object type', 'object type', 'object types'],
-  ['virtual table', 'virtual table', 'virtual tables'], ['collation', 'collation', 'collations'],
+  ['package', 'package', 'packages'], ['synonym', 'synonym', 'synonyms'], ['constant', 'constant', 'constants'], ['virtual table', 'virtual table', 'virtual tables'], ['collation', 'collation', 'collations'],
   ...KINDS.filter(([kind]) => !['table', 'view', 'virtual table'].includes(kind)).map(([kind, plural]) => [kind, kind, plural])];
 
 /** `outline` is what the tree shows below the data source: { schemas: [{ objects: [{ kind }] }], server: { collations, modules, routines } }. */

@@ -10,8 +10,8 @@ const defaults = Object.freeze({
   commentsInsteadOfDetails: false, schemaRefreshTime: false, levelIcons: false, boldSources: false, hiddenKinds: Object.freeze([])
 });
 /** The kinds of the Filter row in its order. */
-const KINDS = Object.freeze([['check', 'Check'], ['collation', 'Collation'], ['column', 'Column'], ['foreign key', 'Foreign Key'], ['index', 'Index'], ['key', 'Key'], ['materialized view', 'Materialized View'],
-  ['module', 'Module'], ['routine', 'Routine'], ['sequence', 'Sequence'], ['table', 'Table'], ['trigger', 'Trigger'], ['type', 'Type'], ['view', 'View'], ['virtual table', 'Virtual Table']]);
+const KINDS = Object.freeze([['check', 'Check'], ['collation', 'Collation'], ['column', 'Column'], ['constant', 'Constant'], ['foreign key', 'Foreign Key'], ['index', 'Index'], ['key', 'Key'], ['materialized view', 'Materialized View'],
+  ['module', 'Module'], ['package', 'Package'], ['routine', 'Routine'], ['rule', 'Rule'], ['sequence', 'Sequence'], ['synonym', 'Synonym'], ['table', 'Table'], ['trigger', 'Trigger'], ['type', 'Type'], ['view', 'View'], ['virtual table', 'Virtual Table']]);
 const known = new Set(KINDS.map(([kind]) => kind));
 
 function createExplorerViewOptions({ state, changed = () => {} }) {

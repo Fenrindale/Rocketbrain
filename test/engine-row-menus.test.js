@@ -8,7 +8,7 @@ const { buildSync } = require('esbuild');
 const templates = 'Select all rows from a table; Select first N rows from a table; Insert rows into a table; Update values in a table; Delete rows from a table; New view definition';
 const made = 'Data Source>; Data Source from Cloud Provider>; Data Source Templates; Workspace Data Source; Data Source from File/Folder; Data Source from URL; DDL Data Source; |; Driver';
 const recorded = JSON.parse(JSON.stringify(require('./fixtures/engine-row-menus.json')).replaceAll('{sources}', made).replaceAll('{templates}', templates));
-const { treePlace, placeValue, namePlace, guardMark } = require('../src/db/tree-place');
+const { treePlace, placeValue, namePlace, nameValue, guardMark } = require('../src/db/tree-place');
 const { namesOf, refreshSql, renamer } = require('../src/db/tree-objects');
 const { ROW_COMMANDS } = require('../src/db/live-row');
 const { registerNameRows } = require('../src/db/name-rows-vscode');
@@ -27,8 +27,12 @@ const line = (items, off, value) => items.filter(item => item.w !== 'rocketbrain
   .map(item => item === '-' ? '|' : (off.has(item.t) ? '~' : '') + item.t + (item.s ? '>' : '') + (item.k ? ` [${item.k}]` : ''));
 const offIn = text => new Set([...text.matchAll(/(?:^|; )~([^;[>]+?)(?= \[|>|;|$)/gu)].map(found => found[1]));
 const itemsAt = (menu, title) => title ? menu.items.find(item => item.t === title)?.s : menu.items;
+/** Whether a row can be used in the menu of a row with this value. */
+const isOnAt = (item, value) => Boolean(item?.c) && (!item.e || item.e.split(' && ').every(one => one.startsWith('!') !== new RegExp(/\/(.+)\//u.exec(one)[1], 'u').test(value)));
 const engineOf = name => ({ pg: 'postgresql' })[name] ?? name;
 
+// H2 has a statement for another name of a domain, which DataGrip does not offer (docs/desktop-05830-engine-definitions.md).
+const MORE = new Set(['live.h2.type › Rename…']);
 test('the rows below PostgreSQL and H2 have the menus DataGrip showed over a connection, item for item', () => {
   let count = 0;
   for (const [key, lists] of Object.entries(recorded)) {
@@ -37,7 +41,7 @@ test('the rows below PostgreSQL and H2 have the menus DataGrip showed over a con
     for (const [title, text] of Object.entries(lists)) {
       const items = itemsAt(menu, title), off = offIn(text); assert.ok(items, `${key} › ${title}`);
       assert.equal(line(items, off, value).join('; '), text, `${key} › ${title}`); count++;
-      for (const item of items) if (off.has(item.t)) assert.ok(!item.c && !item.s?.length, `${key} › ${title} › ${item.t} is off in the original`);
+      for (const item of items) if (off.has(item.t) && !MORE.has(`${key} › ${item.t}`)) assert.ok(!item.c && !item.s?.length, `${key} › ${title} › ${item.t} is off in the original`);
     }
   }
   assert.ok(count > 250, String(count));
@@ -69,6 +73,7 @@ test('a row of a recorded engine has one menu, and the other engines keep the on
     for (const place of namePlaces) assert.deepEqual(at(`rocketbrain.names.${place}.${engine}`), [`${engine}.${place}`]);
   }
   for (const engine of ['postgresql', 'oracle']) assert.deepEqual(['views', 'view'].map(place => at(`rocketbrain.tree.jdbc.${place}.${engine}.materialized`)), [[`${engine}.materializedViews`], [`${engine}.materializedView`]]);
+  for (const engine of ['hsqldb', 'derby', 'firebird', 'duckdb']) for (const place of namePlaces) assert.deepEqual(at(`rocketbrain.names.${place}.${engine}.noRename`), [`sqlite.name-${place}`]);
   assert.deepEqual([at('rocketbrain.tree.jdbc.table'), at('rocketbrain.tree.jdbc.view.fixed'), at('rocketbrain.tree.sqlite.table')], [['sqlite.table'], ['sqlite.view'], ['sqlite.table']]);
 });
 
@@ -85,6 +90,26 @@ test('every command of these menus is known for its rows, and a row the driver o
   assert.equal(has('postgresql.table', 'Object Actions', 'Disable triggers/constraints'), undefined);
   assert.deepEqual([has('postgresql.index', 'Rename…'), has('oracle.view', 'Rename…'), has('h2.trigger', 'Rename…'), has('postgresql.schema', 'Drop…'), has('h2.key', 'Drop…')], ['rocketbrain.db.tree.rename', undefined, undefined, undefined, 'rocketbrain.db.tree.drop']);
   assert.deepEqual(['Copy/Paste', 'Refresh'].map(title => has('h2.sequence', ...title === 'Refresh' ? [title] : [title, 'Copy Reference'])), ['rocketbrain.db.names.copyReference', 'rocketbrain.db.explorer.refresh']);
+});
+
+test('Go to DDL, Generate DDL, Drop and Rename are on for what a driver only names, and Rename only where the engine has a statement', () => {
+  const row = (place, ...way) => way.reduce((items, title) => { const found = items.find(item => item.t === title); return found?.s ?? found; }, menus.get(place).items);
+  for (const [place, value] of [['postgresql.rule', 'rocketbrain.names.rule.postgresql'], ['oracle.package', 'rocketbrain.names.package.oracle'], ['sqlserver.synonym', 'rocketbrain.names.synonym.sqlserver'], ['h2.routine', 'rocketbrain.names.routine.h2.function'], ['sqlite.name-sequence', 'rocketbrain.names.sequence.derby']]) {
+    assert.deepEqual([['Navigation', 'Go to DDL'], ['SQL Scripts', 'Generate DDL to Clipboard'], ['Drop…'], ['Rename…']].map(way => row(place, ...way).c), ['goToDdl', 'copyDdl', 'drop', 'rename'].map(name => `rocketbrain.db.names.${name}`), place);
+    assert.deepEqual(['Drop…', 'Rename…'].map(title => ['', '.noRename', '.fixed', '.guarded'].map(mark => isOnAt(row(place, title), value + mark))), [[true, true, false, false], [true, false, false, true]], place);
+  }
+  // H2 changes the name of neither, as in the original.
+  assert.deepEqual(['h2.sequence', 'h2.constant'].map(place => row(place, 'Rename…').c), [undefined, undefined]);
+  // A rule stands in its table: like a trigger it has no Generate DDL to Query Console.
+  assert.equal(row('postgresql.rule', 'SQL Scripts').some(item => item.t === 'Generate DDL to Query Console'), false);
+});
+test('the text of a trigger can be read below every engine whose catalog has it', () => {
+  const way = (place, title, inside) => menus.get(place).items.find(item => item.t === title).s.find(item => item.t === inside), at = (place, value) => [way(place, 'Navigation', 'Go to DDL'), way(place, 'SQL Scripts', 'Generate DDL to Clipboard')].map(item => isOnAt(item, value));
+  for (const engine of treeEngines) assert.deepEqual(at(`${engine}.trigger`, `rocketbrain.tree.jdbc.trigger.${engine}`), [true, true], engine);
+  assert.deepEqual([at('sqlite.trigger', 'rocketbrain.tree.jdbc.trigger.defined'), at('sqlite.trigger', 'rocketbrain.tree.jdbc.trigger'), at('sqlite.trigger', 'rocketbrain.tree.sqlite.trigger')], [[true, true], [false, false], [true, true]]);
+  const table = root => ({ kind: 'x-object', objectTarget: { object: { name: 'crate', kind: 'TABLE' } }, parent: schema(root) }), trigger = root => placeValue(treePlace({ kind: 'source-element', elementKind: 'trigger', element: { name: 't' }, parent: table(root) }));
+  assert.deepEqual(['hsqldb', 'derby', 'firebird'].map(engine => trigger(source(`${engine}-profile`)).includes('.defined')), [true, true, true]);
+  assert.deepEqual([trigger(source('h2-profile')).includes('.defined'), trigger(source('cockroach-profile'))], [false, 'rocketbrain.tree.jdbc.trigger']);
 });
 
 const source = (kind, more = {}) => ({ kind, profileId: 'p', ...more }), schema = parent => ({ kind: 'source-schema', label: 'public', isCurrent: () => true, parent });
@@ -122,11 +147,20 @@ test('the rows below a read-only source say so, the row of the source itself doe
   assert.deepEqual([guardMark(table, isReadOnly), guardMark(root, isReadOnly), guardMark(table, () => false), guardMark(table), guardMark(undefined, isReadOnly)], ['.guarded', '', '', '', '']);
   assert.equal(guardMark({ kind: 'table', parent: { kind: 'schema', parent: { kind: 'profile', profileId: 's' } } }, isReadOnly), '.guarded');
 });
-test('routines, sequences and types and their folders are named below a recorded engine only', () => {
+test('routines, sequences, types and the like and their folders are named below the engines whose catalogs are read', () => {
   const at = (root, more) => namePlace({ parent: schema(root), ...more }), pg = source('jdbc-profile', { dialect: 'postgresql' }), routine = { kind: 'source-name', elementKind: 'routine', element: { name: 'f', type: 'FUNCTION' } };
   assert.deepEqual(at(pg, routine), { place: 'routine', engine: 'postgresql', type: 'function' });
   assert.deepEqual(['routines', 'procedures', 'functions', 'sequences', 'types'].map(label => at(pg, { kind: 'source-folder', label })?.place), ['routines', 'routines', 'routines', 'sequences', 'types']);
-  assert.deepEqual([at(source('duckdb-profile'), routine), at(pg, { kind: 'source-folder', label: 'tables', objectKind: 'table' }), at(pg, { kind: 'source-folder', label: 'routines', prefixFolder: true }), namePlace({ ...routine, parent: { ...schema(pg), lastKnown: true } })], [undefined, undefined, undefined, undefined]);
+  // The DuckDB program behind a source without a driver answers no questions about these.
+  assert.deepEqual([at(source('jdbc-profile', { dialect: 'duckdb' }), routine), at(source('duckdb-profile'), routine)], [{ place: 'routine', engine: 'duckdb', type: 'function' }, undefined]);
+  // The label of the folder of types is another one than up to 0.582.
+  const h2 = source('h2-profile'); assert.deepEqual(['object types', 'synonyms', 'constants', 'packages'].map(label => at(h2, { kind: 'source-folder', label })?.place), ['types', 'synonyms', 'constants', undefined]);
+  assert.equal(at(source('firebird-profile'), { kind: 'source-folder', label: 'packages', description: '1' }).place, 'packages');
+  // H2 has no statement for another name of a sequence, PostgreSQL has one.
+  const sequence = { kind: 'source-name', elementKind: 'sequence', element: { name: 's' } }; assert.deepEqual([at(h2, sequence), at(pg, sequence)].map(nameValue), ['rocketbrain.names.sequence.h2.noRename', 'rocketbrain.names.sequence.postgresql']);
+  const rule = { kind: 'source-element', elementKind: 'rule', element: { name: 'keep' } }; assert.equal(nameValue(at(pg, rule)), 'rocketbrain.names.rule.postgresql'); assert.equal(at(h2, rule), undefined);
+  const closed = source('jdbc-profile', { dialect: 'postgresql', contextValue: 'rocketbrain.jdbcProfileReadOnly' }); assert.equal(nameValue(at(closed, sequence)), 'rocketbrain.names.sequence.postgresql.fixed');
+  assert.deepEqual([at(source('cockroach-profile'), routine), at(pg, { kind: 'source-folder', label: 'tables', objectKind: 'table' }), at(pg, { kind: 'source-folder', label: 'routines', prefixFolder: true }), namePlace({ ...routine, parent: { ...schema(pg), lastKnown: true } })], [undefined, undefined, undefined, undefined]);
 });
 
 test('Refresh Materialized View writes the statement of DataGrip', () => {

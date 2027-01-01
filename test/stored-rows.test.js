@@ -1,7 +1,7 @@
 'use strict';
 
-// Go to DDL and Generate DDL for the routines, sequences, types and triggers of PostgreSQL in Database Explorer (docs/desktop-05690-stored-definitions.md). The stand-in is the server, which answers what
-// its catalog holds; test/postgresql-definitions.integration.test.js asks a real one.
+// Go to DDL, Generate DDL, Drop and Rename for the routines, sequences, types and triggers of PostgreSQL in Database Explorer (docs/desktop-05690-stored-definitions.md, docs/desktop-05830-engine-definitions.md).
+// The stand-in is the server, which answers what its catalog holds; test/postgresql-definitions.integration.test.js and test/engine-rows.integration.test.js ask real ones.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { namesOf } = require('../src/db/tree-objects');
@@ -31,26 +31,27 @@ function setup({ version = '160004', catalog = CATALOG } = {}) {
   const rows = { twice: named('routine', { name: 'twice', type: 'FUNCTION', specific: 'twice_20' }), other: named('routine', { name: 'twice', type: 'FUNCTION', specific: 'twice_21' }), odd: named('sequence', { name: 'odd' }), size: named('type', { name: 'size_kind' }), gone: named('type', { name: 'gone' }) };
   const table = { kind: 'jdbc-object', objectTarget: { object: { name: 'crate', kind: 'TABLE', schema: 'public' } }, parent: folders.tables, details: async () => ({ columns: [{ name: 'id', type: 'serial', nullable: false, autoIncrement: true, defaultValue: "nextval('crate_id_seq'::regclass)" }, { name: 'step_no', type: 'bigserial', nullable: false, autoIncrement: true, defaultValue: "nextval('odd'::regclass)" }] }) };
   const kids = new Map([[schema, Object.values(folders)], [folders.tables, [table]], [folders.routines, [rows.twice, rows.other]], [folders.sequences, [rows.odd]], [folders.types, [rows.size]]]);
-  const said = [], asked = [], opened = [], consoles = [], copied = [], commands = new Map(); let chosen = [], open = 0;
+  const said = [], asked = [], opened = [], consoles = [], copied = [], ran = [], commands = new Map(); let chosen = [], open = 0, answer;
   const service = { consoleQueryLimits: {}, openSession: async (_id, options) => { assert.deepEqual(options, { readOnly: true }); open++; }, closeSession: async () => { open--; }, query: async sql => {
     asked.push(sql); if (/server_version_num/u.test(sql)) return { rows: [[version]] }; if (/aclexplode\(p\.proacl\)/u.test(sql)) return { rows: [['{"rights" : null}']] };
     const from = /\nfrom pg_catalog\.(pg_\w+) \w+ [^]*$/u.exec(sql), kind = /relkind = 'v'/u.test(from[0]) ? 'pg_view' : from[1] === 'pg_class' ? 'pg_sequence' : from[1], [, name] = /(?:proname|relname|typname|tgname)::text = '(\w+)'/u.exec(from[0]) ?? [], [, oid] = /\boid(?:::text)? = '?(\d+)/u.exec(from[0]) ?? [];
     return { rows: (catalog[kind] ?? []).filter(item => (!name || item.name === name) && (!oid || item.oid === oid)).map(item => [JSON.stringify(item)]) };
   } };
-  const item = { id: 'p', name: 'books', engine: 'jdbc', dialect: 'postgresql', database: 'public', revision: 1 }, live = { ofNode: () => item, find: () => item, lend: (_item, work) => work(service) };
+  const item = { id: 'p', name: 'books', engine: 'jdbc', dialect: 'postgresql', database: 'public', revision: 1 }, live = { ofNode: () => item, find: () => item, lend: (_item, work) => work(service), workingSchema: () => 'public', run: async (_item, statements) => { ran.push(statements); return { state: 'applied', completed: statements.length }; } };
   const vscode = { workspace: { isTrusted: true, getConfiguration: () => ({ get: (_key, usual) => usual }) }, ProgressLocation: { Notification: 15 }, env: { clipboard: { writeText: async text => { copied.push(text); } } },
     window: { showErrorMessage: async text => { said.push(text); }, showWarningMessage: async text => { said.push(text); }, showInformationMessage: async text => { said.push(text); }, setStatusBarMessage: () => ({ dispose() {} }), withProgress: async (_options, task) => task({ report() {} }, { onCancellationRequested: () => ({ dispose() {} }) }) },
-    commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose: () => commands.delete(id) }; }, executeCommand: async (...request) => { consoles.push(request); } } };
+    commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose: () => commands.delete(id) }; }, executeCommand: async (...request) => { consoles.push(request); return answer?.(...request); } } };
   const database = { databaseExplorerChildren: async row => kids.get(row) ?? [], selectedDatabaseExplorerItem: () => chosen[0], selectedDatabaseExplorerItems: () => chosen };
   const treeObjects = createTreeObjects(vscode, { database, dbConnections: { liveConsoles: live }, objectSources: { openSourceDefinition: async request => { opened.push(request); return request.read(); } }, subscriptions: [] });
   registerNameRows(vscode, { database, treeObjects, namesOf: () => namesOf({ family: 'jdbc', dialect: 'postgresql', current: 'public' }) });
   const run = (name, ...args) => commands.get(`rocketbrain.db.names.${name}`)(...args);
-  return { ...rows, folders, schema, table, treeObjects, run, said, asked, opened, consoles, copied, item, choose: rows => { chosen = rows; }, left: () => open };
+  return { ...rows, folders, schema, table, treeObjects, run, said, asked, opened, consoles, copied, ran, item, answerWith: given => { answer = given; }, choose: rows => { chosen = rows; }, left: () => open };
 }
 
-test('the definitions of the named rows of PostgreSQL are written here, and those of other engines are not', () => {
+test('the definitions of the named rows are written here for every engine whose catalog is read', () => {
   const place = (label, dialect) => ({ kind: 'source-folder', label, parent: { kind: 'source-schema', label: 'S', isCurrent: () => true, parent: { kind: 'jdbc-profile', profileId: 'p', dialect } } });
-  for (const label of ['routines', 'sequences', 'types']) { assert.equal(isStored(place(label, 'postgresql')), true); assert.equal(isStored(place(label, 'h2')), false); }
+  for (const label of ['routines', 'sequences', 'types']) for (const [dialect, isKnown] of [['postgresql', true], ['h2', true], ['duckdb', true], ['cockroach', false], ['clickhouse', false], [undefined, false]]) assert.equal(isStored(place(label, dialect)), isKnown, `${dialect} ${label}`);
+  assert.deepEqual(['h2', 'oracle', 'postgresql'].map(dialect => ['synonyms', 'constants', 'packages'].map(label => isStored(place(label, dialect)))), [[true, true, false], [true, false, true], [false, false, false]]);
   const { table, schema, folders } = setup(); for (const row of [table, schema, folders.tables]) assert.equal(isStored(row), false);
 });
 
@@ -94,13 +95,34 @@ test('a trigger is written with the function that it calls, and what turns it of
   assert.match(text, /^-- auto-generated definition\ncreate trigger stamp\n    before insert\n    on crate\n    for each row\nexecute (?:function|procedure) twice\(\);\n/u); assert.match(text, /alter table crate\n? *disable trigger stamp;/u); assert.equal(text.slice(at, at + 5), 'stamp');
 });
 
-test('the keys of DDL stand at the named rows of PostgreSQL and at no others', () => {
+test('Drop asks with the statements of all chosen rows: routines before the tables, sequences and types behind them', async () => {
+  const at = setup(), texts = []; let key = 'auto.0.0'; at.answerWith((command, request) => { if (command !== 'rocketbrain.desktop.statements') return undefined; texts.push(request); return key && { key, text: request.texts[key], console: false }; });
+  await at.run('drop', at.odd, [at.odd, at.size, at.table, at.twice]); assert.deepEqual(at.said, []); assert.deepEqual([texts[0].title, texts[0].boxes], ['Confirm Drop', ['Use IF EXISTS syntax', 'Use DROP CASCADE syntax']]);
+  assert.deepEqual(at.ran, [['drop function twice(integer);', 'drop table crate;', 'drop type size_kind;', 'drop sequence odd;']]);
+  assert.equal(texts[0].texts['always.1.1'], 'drop function if exists public.twice(integer) cascade;\n\ndrop table if exists public.crate cascade;\n\ndrop type if exists public.size_kind cascade;\n\ndrop sequence if exists public.odd cascade;');
+  // The same from the row of the table. A folder stands for what is in it, the last one first, and nothing of an extension or of a column is dropped.
+  await at.treeObjects.drop(at.table, [at.table, at.odd]); await at.run('drop', at.folders.types); await at.run('drop', at.folders.sequences, [at.folders.sequences, at.odd]);
+  assert.deepEqual(at.ran.slice(1), [['drop table crate;', 'drop sequence odd;'], ['drop type size_kind;', 'drop type colour;'], ['drop sequence odd;']]);
+  key = undefined; assert.deepEqual(await at.run('drop', at.odd), { state: 'cancelled' }); await at.run('drop', at.gone); at.item.readOnly = true; await at.run('drop', at.odd);
+  assert.equal(at.ran.length, 4); assert.deepEqual(at.said, ['gone is no longer there. Refresh Database Explorer.', 'The selected data source is read only.']); assert.equal(at.left(), 0);
+});
+
+test('Rename asks for the name and gives the server its statement', async () => {
+  const at = setup(), asked = []; at.answerWith(async (command, request) => { if (command !== 'rocketbrain.desktop.renameObject') return undefined; asked.push(request); return { name: 'Odd Two' }; });
+  await at.run('rename', at.odd); await at.run('rename', at.size); await at.run('rename', at.other); assert.deepEqual(at.said, []);
+  assert.deepEqual(asked.map(({ kind, name, preview }) => [kind, name, preview]), [['sequence', 'odd'], ['type', 'size_kind'], ['function', 'twice']].map(own => [...own, 'rocketbrain.db.tree.renamePreview']));
+  assert.deepEqual(at.ran, [['alter sequence odd rename to "Odd Two";'], ['alter type size_kind rename to "Odd Two";'], ['alter function twice(text) rename to "Odd Two";']]);
+  await at.run('rename', at.gone); at.item.readOnly = true; await at.run('rename', at.odd); assert.deepEqual(at.said, ['gone is no longer there. Refresh Database Explorer.', 'The selected data source is read only.']); assert.equal(at.ran.length, 3);
+});
+
+test('the keys of DDL stand at the named rows of every engine', () => {
   const at = setup(), value = row => nameValue(namePlace(row)).replace('rocketbrain.names.', 'names-');
   assert.match(value(at.twice), /^names-routine\.postgresql/u); assert.match(value(at.folders.types), /^names-types\.postgresql/u);
-  const bindings = newBindings.filter(([, command]) => /^rocketbrain\.db\.names\.(?:goToDdl|copyDdl|ddlToConsole)$/u.test(command));
-  assert.deepEqual(bindings.map(([key, command]) => [key, command.split('.').at(-1)]), [['ctrl+b', 'goToDdl'], ['ctrl+shift+c', 'copyDdl'], ['ctrl+alt+shift+g', 'copyDdl'], ['ctrl+alt+shift+b', 'ddlToConsole']]);
-  const holds = (when, text) => { const [, pattern] = /databaseTreePlace =~ \/(.*?)\/(?: |$)/u.exec(when); return new RegExp(pattern, 'u').test(text); };
-  for (const [key, command, when] of bindings) { assert.equal(holds(when, value(at.twice)), true, `${key} ${command}`); assert.equal(holds(when, value(at.folders.types)), !command.endsWith('goToDdl')); assert.equal(holds(when, 'names-routine.oracle.function'), false); }
+  const bindings = newBindings.filter(([, command]) => /^rocketbrain\.db\.names\.(?:goToDdl|copyDdl|ddlToConsole|drop|rename)$/u.test(command));
+  assert.deepEqual(bindings.map(([key, command]) => [key, command.split('.').at(-1)]), [['ctrl+b', 'goToDdl'], ['delete', 'drop'], ['shift+f6', 'rename'], ['ctrl+shift+c', 'copyDdl'], ['ctrl+alt+shift+g', 'copyDdl'], ['ctrl+alt+shift+b', 'ddlToConsole']]);
+  const holds = (when, text) => [...when.matchAll(/(!\()?rocketbrain\.databaseTreePlace =~ \/(.*?)\/(?=\)| |$)/gu)].every(([, not, pattern]) => new RegExp(pattern, 'u').test(text) === !not);
+  for (const [key, command, when] of bindings) { assert.equal(holds(when, value(at.twice)), true, `${key} ${command}`); assert.equal(holds(when, value(at.folders.types)), !/goToDdl|rename/u.test(command)); assert.equal(holds(when, 'names-synonym.oracle'), true); assert.equal(holds(when, 'names-rule.postgresql'), !command.endsWith('ddlToConsole')); }
+  const at2 = command => bindings.find(([, own]) => own.endsWith(command))[2]; assert.deepEqual(['drop', 'rename'].map(command => ['names-sequence.h2.noRename', 'names-type.h2.guarded', 'names-type.h2.fixed'].map(text => holds(at2(command), text))), [[true, false, false], [false, true, false]]);
 });
 
 test('Go to DDL opens the source of a routine and of a view as a text that can be changed, unless the data source is read only', async () => {

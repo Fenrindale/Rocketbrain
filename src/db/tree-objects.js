@@ -15,7 +15,7 @@ const isFolder = place => place.endsWith('s');
 const SCHEMAS = new Set(['schema', 'catalogSchema', 'source-schema']);
 const labelOf = row => typeof row?.label === 'string' ? row.label : row?.label?.label;
 /** The kind of a target as a message says it. */
-const said = ({ kind, type }) => { const word = kind === 'foreignKey' ? 'foreign key' : type ?? kind; return `${/^[aeio]/u.test(word) ? 'an' : 'a'} ${word}`; };
+const said = ({ kind, type, words }) => { const word = words?.word ?? (kind === 'foreignKey' ? 'foreign key' : type ?? kind); return `${/^[aeio]/u.test(word) ? 'an' : 'a'} ${word}`; };
 
 /** The object or the part of an object a row stands for: { kind, schema, name, table, columns, primary, text, unique, number, type }. */
 function targetOf(node) {
@@ -137,6 +137,11 @@ function dropSql(target, names, { qualify = 'auto', ifExists = false, cascade = 
       if (engine === 'mysql' || engine === 'sqlserver') return `drop index ${exists}${name === 'PRIMARY' ? '`PRIMARY`' : label(name)} on ${table()};`;
       return `drop index ${exists}${before}${label(name)}${others(kind)};`;
     case 'schema': return `drop schema ${exists}${label(name)};`;
+    // A routine, a sequence, a type and the like: src/db/engine-definitions.js says what its DROP is made of.
+    case 'named': {
+      const { word, exists: takesExists, cascade: also, given = '', behind, on, name: own = name } = target.words, title = on ? `${label(own)} on ${before}${label(on)}` : `${before}${label(own)}${given}`;
+      return `drop ${word} ${ifExists && takesExists ? 'if exists ' : ''}${title}${cascade && also ? ` ${also}` : ''}${behind ? ` ${behind}` : ''};`;
+    }
     // Derby would drop the views and constraints that need the column with it and not say so.
     case 'column': return alter(table(), (engine === 'firebird' ? `drop ${label(name)}` : `drop column ${label(name)}`) + (engine === 'derby' && !cascade ? ' restrict' : others(kind)));
     case 'key': case 'foreignKey': case 'check': {

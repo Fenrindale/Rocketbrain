@@ -2,14 +2,16 @@
 
 // Find Usages and Show Usages of SQL for the desktop app: from the caret of a SQL editor and from the tables, views and columns of
 // Database Explorer (docs/desktop-04580-sql-find-usages.md), and of routines, triggers, indexes, foreign keys and schemas
-// (docs/desktop-05480-object-usages.md), also inside what a PostgreSQL database keeps (docs/desktop-05690-stored-definitions.md). The names are looked up in what the data source holds; no statement runs.
+// (docs/desktop-05480-object-usages.md), also inside what a PostgreSQL database keeps (docs/desktop-05690-stored-definitions.md) and the other engines behind a driver
+// (docs/desktop-05830-engine-definitions.md). The names are looked up in what the data source holds; no statement runs.
 
 const fs = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
 const { createDocumentCatalogs } = require('./document-catalog');
 const { catalogLookup, sqlReferences, usageTarget, usagesIn, isLocal } = require('./sql-usages');
 const { KINDS, objectLookup } = require('./sql-object-usages');
-const { mysqlDefinitions, postgresqlDefinitions, sqliteDefinitions } = require('./stored-definitions');
+const { engineDefinitions, mysqlDefinitions, postgresqlDefinitions, sqliteDefinitions } = require('./stored-definitions');
+const { isDefined, readsTexts } = require('./engine-definitions');
 const { readOutline } = require('./sqlite-profile-tree');
 const { targetOf } = require('./tree-objects');
 const { parseSql, LIMITS } = require('./sql-tree');
@@ -22,14 +24,14 @@ const { findSqlFiles } = require('../inspections/sql-files');
 const SAVED = 'rocketbrain.sql.findUsagesOptions', PROJECT = Object.freeze({ id: 'project', label: 'Project Files' }), ALL = 'All Places';
 const EXCLUDE = '**/{.git,.idea,.gradle,node_modules,target,build,out,dist,.vscode-test}/**', MAX_FILES = 2000, KEPT = 20;
 const CAPTIONS = { table: 'Table', view: 'View', column: 'Column', alias: 'Alias', output: 'Alias', query: 'Common Table Expression', new: 'View', schema: 'Schema', procedure: 'Routine', function: 'Routine', trigger: 'Trigger', index: 'Index', source: 'Data source' };
-const ICONS = { table: 'table', view: 'eye', column: 'symbol-field', alias: 'symbol-variable', output: 'symbol-variable', query: 'symbol-variable', new: 'eye', schema: 'symbol-namespace', procedure: 'symbol-function', function: 'symbol-function', trigger: 'zap', index: 'list-ordered', source: 'database' };
+const ICONS = { table: 'table', view: 'eye', column: 'symbol-field', alias: 'symbol-variable', output: 'symbol-variable', query: 'symbol-variable', new: 'eye', schema: 'symbol-namespace', procedure: 'symbol-function', function: 'symbol-function', trigger: 'zap', index: 'list-ordered', package: 'package', source: 'database' };
 // What the data source itself keeps, by the kind of the object that names the target.
-const SCHEME = 'rocketbrain-usage-source', STORED = { view: 'Usage in Views', procedure: 'Usage in Routines', function: 'Usage in Routines', trigger: 'Usage in Triggers', table: 'Usage in Database Schema' }, MOST_TEXTS = 1000, ROWS = 5000;
+const SCHEME = 'rocketbrain-usage-source', STORED = { view: 'Usage in Views', procedure: 'Usage in Routines', function: 'Usage in Routines', package: 'Usage in Routines', trigger: 'Usage in Triggers', table: 'Usage in Database Schema' }, MOST_TEXTS = 1000, ROWS = 5000;
 const CONSOLE_USE = 'Usage in Database Consoles', NOWHERE = ['Cannot search for usages from this location.', 'Place the caret on the element to find usages for and try again.'];
 const lower = value => String(value).toLowerCase();
 const tableTarget = table => ({ key: lower(`table:${table.schema}\0${table.name}`), kind: table.kind, schema: table.schema, name: table.name });
-/** The routines of PostgreSQL that the driver only names: the texts that call them can be read. */
-const routinePlace = row => { const own = namePlace(row); return own?.place === 'routine' && own.engine === 'postgresql' ? { ...own, family: 'jdbc' } : undefined; };
+/** The routines that the driver only names, where the texts that call them can be read. */
+const routinePlace = row => { const own = namePlace(row); return own?.place === 'routine' && isDefined(own.engine, 'routines') ? { ...own, family: 'jdbc' } : undefined; };
 const labelOf = row => typeof row?.label === 'string' ? row.label : row?.label?.label;
 
 /** The line and the column of places of a text, counted from 1. */
@@ -239,12 +241,14 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
     try {
       const item = live()?.find?.(source.id); if (item?.engine === 'sqlite') return await sqliteDefinitions(item.route().file, mentions);
       if (item) {
-        if (item.dialect !== 'postgresql') return { ...nothing, notes: [`The views, routines and triggers of ${source.name} were not searched. Rocketbrain reads them of MySQL, MariaDB, PostgreSQL and SQLite only.`] };
+        const isPostgresql = item.dialect === 'postgresql';
+        if (!isPostgresql && !readsTexts(item.dialect)) return { ...nothing, notes: [`The views, routines and triggers of ${source.name} were not searched. Rocketbrain does not read them of this engine.`] };
         if (!item.active?.()) return { ...nothing, notes: [`${source.name} is not connected, so its views, routines and triggers were not searched.`] };
         return await live().lend(item, async service => {
           const sessionId = 'usages-' + randomUUID(); await service.openSession(sessionId, { readOnly: true });
           const query = async sql => { const answer = await service.query(sql, { ...service.consoleQueryLimits, sessionId, maxRows: ROWS }); if (answer.truncated || answer.cut?.length) throw Error('the server told more than can be read at once'); return answer; };
-          try { return await postgresqlDefinitions(query, { target, home: source.catalog?.database ?? item.database, naming: live().namingOf?.(item) }); } finally { await Promise.resolve(service.closeSession(sessionId)).catch(() => {}); }
+          const home = source.catalog?.database ?? item.database, naming = live().namingOf?.(item);
+          try { return isPostgresql ? await postgresqlDefinitions(query, { target, home, naming }) : await ofEngine(query, { item, source, target, home, naming, mentions }); } finally { await Promise.resolve(service.closeSession(sessionId)).catch(() => {}); }
         });
       }
       if (!sources?.has(source.id) || !source.schemas?.length) return nothing;
@@ -255,6 +259,13 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
       const unread = own === undefined ? [] : source.catalogs.filter(({ level }) => level === 1).map(({ database }) => database);
       return unread.length ? { ...defined, notes: [...defined.notes ?? [], `Only names were read of ${unread.join(', ')} (Introspection Level), so foreign keys there were not searched.`] } : defined;
     } catch (error) { return { ...nothing, notes: [`The views, routines and triggers of ${source.name} could not be read: ${error.message}`] }; }
+  }
+  /** The views, routines and triggers of the schema that a console begins in, and of the one that has the target. */
+  async function ofEngine(query, { item, source, target, home, naming, mentions }) {
+    const schemas = [...new Set([home || undefined, target.schema || undefined])], known = schemas.length > 1 ? schemas.filter(Boolean) : schemas;
+    const { found, notes } = await engineDefinitions(query, { dialect: item.dialect, schemas: known, home: home || undefined, mentions, naming });
+    // The drivers tell the foreign keys of one table after the other.
+    return { found, notes: [...notes, ...['table', 'column'].includes(target.kind) ? [`Foreign keys in ${source.name} were not searched.`] : []] };
   }
   /** Keeps a definition for the results and gives its address. Its path shows where the object is. */
   function keepText(source, { kind, schema, name, text }) {
@@ -270,7 +281,7 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
     const read = (file, text, isConsole, stored) => {
       if (typeof text !== 'string') return;
       if (!isLocal(target) && target.kind !== 'column' && !text.toLowerCase().includes(target.name.toLowerCase())) return;
-      // The names of a PostgreSQL database are read as its session does, whatever schema the definition is in.
+      // The names of a PostgreSQL database are read as its session does, whatever schema the definition is in. The other engines read them in the schema of the definition.
       const options = optionsOf(source, vscode.Uri.parse(file), stored?.home ?? stored?.schema);
       const parsed = parseSql(text, options), at = placeReader(text), type = access => stored ? STORED[stored.kind] : isConsole ? CONSOLE_USE : isLocal(target) || isObject ? 'Unclassified' : access === 'write' ? 'Value write' : 'Value read';
       const put = (start, end, rest) => { const from = at(start), to = at(end); places.push({ uri: file, line: from.line, column: from.column, endLine: to.line, endColumn: to.column, ...rest }); };

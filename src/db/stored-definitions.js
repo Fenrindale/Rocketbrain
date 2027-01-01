@@ -7,6 +7,7 @@ const { contextOf, loadSource } = require('./object-source');
 const { createSqliteSource } = require('./live/sqlite-source');
 const { quoteText } = require('./engine-values');
 const { definitionOf, readWhere, writerOf } = require('./postgresql-definitions');
+const engines = require('./engine-definitions');
 
 // So many definitions are read whole. The names of all objects are compared before.
 const MOST = 200, ROWS = 5000;
@@ -82,4 +83,29 @@ async function postgresqlDefinitions(query, { target, home, naming }) {
   return { found: found.slice(0, MOST).map(item => ({ home, ...item })), notes: found.length > MOST ? [`Only the first ${MOST} of ${found.length} definitions were searched.`] : [] };
 }
 
-module.exports = { mysqlDefinitions, postgresqlDefinitions, sqliteDefinitions };
+const LISTS = { views: 'view', routines: 'routine', packages: 'package', triggers: 'trigger' };
+/**
+ * Those of the other engines behind a driver, in these schemas. Their catalogs keep the texts in different ways, so all of them are read and compared here. `query(sql)` answers { rows }, `home` is the schema that
+ * a name alone belongs to in the session, and `mentions(text)` tells whether a text may name the target. { found: [{ kind, schema, name, text, home, table }], notes } as above.
+ */
+async function engineDefinitions(query, { dialect, schemas, home, mentions, naming }) {
+  const found = [], notes = []; let untold = 0;
+  for (const schema of schemas) for (const [list, kind] of Object.entries(LISTS)) {
+    if (list !== 'views' && !engines.isDefined(dialect, list)) continue;
+    const isAway = schema !== home; let items;
+    // One list that a user may not read, or that an older server does not have, is no reason to leave out the others.
+    try { items = list === 'views' ? await engines.readViews(dialect, query, schema, { naming, qualified: isAway }) : await engines.readObjects(dialect, query, list, schema); }
+    catch (error) { if (/_CANCELLED$/u.test(error.code ?? '')) throw error; notes.push(`The ${list}${schema ? ` of ${schema}` : ''} could not be read: ${error.message}`); continue; }
+    for (const item of items) {
+      if (item.untold) { untold++; continue; }
+      const text = item.text !== undefined && list === 'views' ? item.text : engines.definitionOf(dialect, list, item, { naming, qualified: isAway }).text; if (!mentions(text)) continue;
+      const isProcedure = kind === 'routine' && /procedure/iu.test(engines.dropTarget(dialect, list, item).words.word);
+      found.push({ kind: kind === 'routine' ? isProcedure ? 'procedure' : 'function' : kind, schema: schema ?? '', name: item.name, text, home: schema ?? '', ...(item.table && { table: item.table }) });
+    }
+  }
+  if (untold) notes.push(`${untold === 1 ? 'One definition' : `${untold} definitions`} could not be read with this account.`);
+  if (found.length > MOST) notes.push(`Only the first ${MOST} of ${found.length} definitions were searched.`);
+  return { found: found.slice(0, MOST), notes };
+}
+
+module.exports = { engineDefinitions, mysqlDefinitions, postgresqlDefinitions, sqliteDefinitions };

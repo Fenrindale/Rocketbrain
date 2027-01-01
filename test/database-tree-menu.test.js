@@ -46,12 +46,15 @@ test('Introspection Level is changed at a schema and only shown below it', () =>
 test('each menu stands at its own rows of the tree', () => {
   const places = [...menus.keys()];
   const pattern = menu => { const [, one, exact] = /viewItem (?:=~ \/(.+)\/|== (\S+))$/u.exec(menu.scope); return new RegExp(one ?? `^${exact.replaceAll('.', '\\.')}$`, 'u'); };
-  for (const [family, name] of [['mysql', 'mysql'], ['sqlite', 'sqlite'], ['sqlite', 'jdbc']]) for (const place of places.filter(item => item.startsWith(family + '.')).map(item => item.split('.')[1])) {
+  for (const [family, name] of [['mysql', 'mysql'], ['sqlite', 'sqlite'], ['sqlite', 'jdbc']]) for (const place of places.filter(item => item.startsWith(family + '.') && !item.startsWith('sqlite.name-')).map(item => item.split('.')[1])) {
     for (const more of ['', '.other', '.fixed', ...name === 'jdbc' ? ['.importData', '.fixed.importData'] : []]) {
       const value = `rocketbrain.tree.${name}.${place}${more}`;
       assert.deepEqual(places.filter(item => pattern(menus.get(item)).test(value)), [`${family}.${place}`], value);
     }
   }
+  // What a driver only names has the rows of SQLite too where the menus of its engine were not recorded.
+  for (const place of places.filter(item => item.startsWith('sqlite.name-')).map(item => item.slice(12))) for (const more of ['', '.function', '.one', '.noRename', '.fixed']) for (const [engine, own] of [['hsqldb', `sqlite.name-${place}`], ['duckdb', `sqlite.name-${place}`], ['postgresql', `postgresql.${place}`]])
+    assert.deepEqual(places.filter(item => pattern(menus.get(item)).test(`rocketbrain.names.${place}.${engine}${more}`)), [own], `${place}.${engine}${more}`);
 });
 
 test('the rows of Server Objects have menus of their own, with what DataGrip had off left off', () => {
@@ -125,7 +128,7 @@ test('JDBC view DDL actions use the capability of the schema; original text and 
   }
 });
 test('Add Bookmark of a menu is the F11 of its row, and a folder has none', () => {
-  const places = [...menus.keys()].filter(place => /^(?:mysql|sqlite)\./u.test(place)), folders = places.filter(place => /s$/u.test(place));
+  const places = [...menus.keys()].filter(place => /^(?:mysql|sqlite)\.(?!name-)/u.test(place)), folders = places.filter(place => /s$/u.test(place));
   assert.ok(folders.length > 10);
   for (const place of places) assert.deepEqual([rowOf(place, 'Tools', 'Add Bookmark')].map(item => item && [item.k, item.c, item.e]), [folders.includes(place) ? undefined : ['F11', 'rocketbrain.db.tree.key.bookmark', undefined]], place);
 });
@@ -134,7 +137,7 @@ test('Quick Documentation of a menu is on where Ctrl+Q shows something, and what
   const at = Object.fromEntries([...menus.keys()].filter(place => /^(?:mysql|sqlite)\./u.test(place)).map(place => [place, rowOf(place, 'Quick Documentation')]).filter(([, item]) => item.c).map(([place, item]) => [place, [item.c, item.e]]));
   // The SQLite menus also serve the rows of JDBC drivers.
   const popup = 'rocketbrain.desktop.sourceDocumentation', places = ['schema', 'table', 'view', 'column', 'key', 'foreignKey', 'index', 'check', 'trigger'];
-  assert.deepEqual(at, Object.fromEntries([...places, 'routine'].map(place => `mysql.${place}`).concat(places.map(place => `sqlite.${place}`))
+  assert.deepEqual(at, Object.fromEntries([...places, 'routine'].map(place => `mysql.${place}`).concat([...places, ...['routine', 'sequence', 'type', 'synonym', 'constant', 'package', 'rule'].map(place => `name-${place}`)].map(place => `sqlite.${place}`))
     .map(place => [place, [popup, place.startsWith('mysql.') ? undefined : '!(viewItem =~ /\\.noDocumentation/)']])));
   assert.deepEqual(menus.get('jdbcDocumentation').items, [{ t: 'Quick Documentation', k: 'Ctrl+Q', c: popup }]);
   for (const place of ['mysql.tables', 'sqlite.columns']) assert.equal(rowOf(place, 'Open the List').c, undefined, place);

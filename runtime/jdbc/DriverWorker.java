@@ -363,12 +363,20 @@ class DriverWorker {
             }
         }
         // A routine never goes into the numbered list of tables that Open Data uses.
-        if (routineDriver(metadata)) {
-            emit("V", Boolean.toString(routines(metadata, catalog, schema, isCurrent ? new SchemaNames() : new SchemaNames(room.names))));
-            emit("Y", Boolean.toString(sequences(metadata, catalog, schema, isCurrent ? new SchemaNames() : new SchemaNames(room.names))));
-            emit("TYPES", Boolean.toString(userTypes(metadata, catalog, schema, isCurrent ? new SchemaNames() : new SchemaNames(room.names))));
+        String product = product(metadata);
+        if (routineDriver(metadata) || product.equals("oracle") || product.equals("microsoft sql server")) {
+            emit("V", Boolean.toString(routines(metadata, catalog, schema, SchemaNames.ofTree(isCurrent, room))));
+            emit("Y", Boolean.toString(sequences(metadata, catalog, schema, SchemaNames.ofTree(isCurrent, room))));
+            emit("TYPES", Boolean.toString(userTypes(metadata, catalog, schema, SchemaNames.ofTree(isCurrent, room))));
+            // An older version without a list of these has none of them. Only one that breaks off is told.
+            for (String kind : List.of("SYNONYM", "CONSTANT", "PACKAGE")) if (NAMES.containsKey(product + " " + kind) || product.startsWith("firebird") && kind.equals("PACKAGE")) {
+                var names = SchemaNames.ofTree(isCurrent, room);
+                emit(kind + "S", Boolean.toString(readNames(metadata, catalog, schema, kind, names) && names.rows > 0));
+            }
         }
     }
+
+    static String product(DatabaseMetaData metadata) throws SQLException { return nullText(metadata.getDatabaseProductName()).toLowerCase(Locale.ROOT); }
 
     static boolean routineDriver(DatabaseMetaData metadata) throws SQLException {
         String product = nullText(metadata.getDatabaseProductName()).toLowerCase(Locale.ROOT);
@@ -380,19 +388,32 @@ class DriverWorker {
     static final class SchemaNames {
         int rows;
         final int[] left;
-        boolean partial;
+        boolean partial, isTold;
 
         SchemaNames() { this(new int[]{ 512 * 1024 }); }
         SchemaNames(int[] left) { this.left = left; }
+        /** Those of a tree have what stands behind a name there. A console has no use for that. */
+        static SchemaNames ofTree(boolean isCurrent, Room room) {
+            var names = isCurrent ? new SchemaNames() : new SchemaNames(room.names);
+            names.isTold = true;
+            return names;
+        }
 
-        boolean add(String type, String name, String specific) throws Exception {
+        boolean add(String type, String name, String specific) throws Exception { return add(type, name, specific, null); }
+        boolean add(String type, String name, String specific, String detail) throws Exception {
             if (name == null || name.isEmpty()) return true;
             int size = name.getBytes(StandardCharsets.UTF_8).length;
             if (size > 1024 || name.indexOf('\0') >= 0) { partial = true; return true; }
             if (specific != null && (specific.getBytes(StandardCharsets.UTF_8).length > 1024 || specific.indexOf('\0') >= 0)) specific = null;
             left[0] -= 48 + 2 * (size + nullText(specific).getBytes(StandardCharsets.UTF_8).length);
             if (++rows > 5000 || left[0] < 0) { partial = true; return false; }
-            emit("B", type, name, specific);
+            if (detail == null || detail.isBlank() || detail.indexOf('\0') >= 0) { emit("B", type, name, specific); return true; }
+            if (detail.length() > 200) detail = detail.substring(0, Character.isHighSurrogate(detail.charAt(198)) ? 198 : 199) + '\u2026';
+            // The names go before what stands behind them.
+            int more = 2 * detail.getBytes(StandardCharsets.UTF_8).length;
+            if (left[0] - more < 128 * 1024) { emit("B", type, name, specific); return true; }
+            left[0] -= more;
+            emit("B", type, name, specific, detail);
             return true;
         }
     }
@@ -410,25 +431,30 @@ class DriverWorker {
         if (product.equals("duckdb")) {
             // The driver does not return user macros through getFunctions.
             try (var statement = metadata.getConnection().prepareStatement(
-                "select function_name, function_type from duckdb_functions() where database_name = ? and schema_name = ?" +
-                " and not internal and function_type in ('macro', 'table_macro') order by function_name, function_type limit 5001")) {
+                "select function_name, function_type, string_agg('(' || array_to_string(parameters, ', ') || ')', ', ') from duckdb_functions() where database_name = ? and schema_name = ?" +
+                " and not internal and function_type in ('macro', 'table_macro') group by function_name, function_type order by function_name, function_type limit 5001")) {
                 statement.setString(1, catalog);
                 statement.setString(2, schema);
                 try (ResultSet found = statement.executeQuery()) {
-                    while (found.next() && names.add("table_macro".equals(found.getString(2)) ? "TABLE_FUNCTION" : "FUNCTION", found.getString(1), null)) { }
+                    // A macro with several forms is one object.
+                    while (found.next() && names.add("table_macro".equals(found.getString(2)) ? "TABLE_FUNCTION" : "FUNCTION", found.getString(1), null, names.isTold ? found.getString(3) : null)) { }
                 }
             } catch (Exception | LinkageError unsupported) { names.partial = true; }
             return names.partial;
         }
+        if (NAMES.containsKey(product + " ROUTINE")) return readNames(metadata, catalog, schema, "ROUTINE", names);
         for (String kind : h2 ? List.of("PROCEDURE") : List.of("FUNCTION", "PROCEDURE")) {
             try {
                 String pattern = firebird ? null : exactPattern(metadata, schema);
                 try (ResultSet found = kind.equals("FUNCTION") ? metadata.getFunctions(catalog, pattern, "%") : metadata.getProcedures(catalog, pattern, "%")) {
+                    Signatures told = null;
                     while (found.next()) {
                         if (!firebird && !schema.equals(found.getString(kind + "_SCHEM"))) continue;
                         // H2 lists aliases that return a value as procedures. A procedure of other engines can return rows.
                         String type = h2 && Integer.toString(DatabaseMetaData.procedureReturnsResult).equals(field(found, "PROCEDURE_TYPE")) ? "FUNCTION" : kind;
-                        if (!names.add(type, found.getString(kind + "_NAME"), field(found, "SPECIFIC_NAME"))) return true;
+                        String name = found.getString(kind + "_NAME"), specific = field(found, "SPECIFIC_NAME");
+                        if (told == null) told = names.isTold ? signatures(metadata, catalog, schema, pattern, kind.equals("FUNCTION")) : new Signatures();
+                        if (!names.add(type, name, specific, told.of(specific == null ? name : specific))) return true;
                     }
                 }
             } catch (Exception | LinkageError unsupported) { names.partial = true; }
@@ -436,51 +462,194 @@ class DriverWorker {
         return names.partial;
     }
 
-    // JDBC has no getSequences. Read names without asking for a value (which can advance a sequence).
-    static boolean sequences(DatabaseMetaData metadata, String catalog, String schema, SchemaNames names) throws Exception {
-        String product = nullText(metadata.getDatabaseProductName()).toLowerCase(Locale.ROOT);
-        boolean firebird = product.startsWith("firebird"), duck = product.equals("duckdb");
-        String sql = firebird ? "select trim(trailing from rdb$generator_name) from rdb$generators where coalesce(rdb$system_flag, 0) = 0 order by 1" :
-            duck ? "select sequence_name from duckdb_sequences() where database_name = ? and schema_name = ? order by 1" :
-            product.equals("apache derby") ? "select q.sequencename from sys.syssequences q join sys.sysschemas s on s.schemaid = q.schemaid where s.schemaname = ? order by 1" :
-            "select sequence_name from information_schema.sequences where sequence_schema = ? order by 1";
-        return readNames(metadata, catalog, schema, "SEQUENCE", sql, firebird, duck, names);
+    /** What stands behind the names of routines: (wanted: integer): text. A routine without arguments has no brackets. */
+    static final class Signatures {
+        private final java.util.HashMap<String, java.util.StringJoiner> given = new java.util.HashMap<>();
+        private final java.util.HashMap<String, String> results = new java.util.HashMap<>();
+
+        void argument(String routine, String mode, String name, String type) {
+            given.computeIfAbsent(routine, unused -> new java.util.StringJoiner(", ", "(", ")")).add(mode + (nullText(name).isEmpty() ? "" : name + (nullText(type).isEmpty() ? "" : ": ")) + nullText(type));
+        }
+        void result(String routine, String type) { if (!nullText(type).isEmpty()) results.put(routine, type); }
+        String of(String routine) {
+            var arguments = given.get(routine);
+            String result = results.get(routine);
+            return (arguments == null ? "" : arguments.toString()) + (result == null ? "" : ": " + result);
+        }
     }
 
-    // getUDTs often omits domains and enums. PostgreSQL also has an implicit
-    // row type for every table, and generates array types for user types.
-    static boolean userTypes(DatabaseMetaData metadata, String catalog, String schema, SchemaNames names) throws Exception {
-        String product = nullText(metadata.getDatabaseProductName()).toLowerCase(Locale.ROOT);
-        boolean firebird = product.startsWith("firebird"), duck = product.equals("duckdb");
-        String sql = switch (product) {
-            case "postgresql" -> "select t.typname from pg_catalog.pg_type t join pg_catalog.pg_namespace n on n.oid = t.typnamespace" +
-                " left join pg_catalog.pg_class c on c.oid = t.typrelid where n.nspname = ? and t.typisdefined" +
-                " and (t.typtype in ('d','e','r','m') or (t.typtype = 'c' and c.relkind = 'c')) order by 1";
-            case "duckdb" -> "select type_name from duckdb_types() where database_name = ? and schema_name = ? and not internal order by 1";
-            case "apache derby" -> "select a.alias from sys.sysaliases a join sys.sysschemas s on s.schemaid = a.schemaid" +
-                " where s.schemaname = ? and a.aliastype = 'A' order by 1";
-            case "hsql database engine" -> "select name from (select domain_schema, domain_name from information_schema.domains" +
-                " union select user_defined_type_schema, user_defined_type_name from information_schema.user_defined_types)" +
-                " as kinds(owner_schema, name) where owner_schema = ? order by 1";
-            default -> firebird ? "select trim(trailing from rdb$field_name) from rdb$fields where coalesce(rdb$system_flag, 0) = 0" +
-                " and rdb$field_name not starting with 'RDB$' order by 1" :
-                "select domain_name from information_schema.domains where domain_schema = ? order by 1";
-        };
-        return readNames(metadata, catalog, schema, "TYPE", sql, firebird, duck, names);
-    }
-
-    static boolean readNames(DatabaseMetaData metadata, String catalog, String schema, String type, String sql, boolean firebird, boolean duck, SchemaNames names) {
-        if (!firebird && nullText(schema).isEmpty()) return true;
-        try (var statement = metadata.getConnection().prepareStatement(sql)) {
-            optional(() -> statement.setQueryTimeout(5));
-            optional(() -> statement.setMaxRows(5001));
-            if (duck) statement.setString(1, catalog);
-            if (!firebird) statement.setString(duck ? 2 : 1, schema);
-            try (ResultSet found = statement.executeQuery()) {
-                while (found.next() && names.add(type, found.getString(1), null)) { }
+    /** The arguments of all routines of a schema by their specific names, read once. The names are shown without them where the driver refuses. */
+    static Signatures signatures(DatabaseMetaData metadata, String catalog, String schema, String pattern, boolean functions) {
+        var told = new Signatures();
+        optional(() -> {
+            if (isPostgres(metadata)) {
+                // In the words of PostgreSQL, which also tells what a function without a plain result returns.
+                try (var statement = metadata.getConnection().prepareStatement("select p.proname || '_' || p.oid, a.mode, a.name, pg_catalog.format_type(a.type, null), pg_catalog.pg_get_function_result(p.oid) from pg_catalog.pg_proc p" +
+                    " join pg_catalog.pg_namespace n on n.oid = p.pronamespace left join lateral (select k.type, k.at, coalesce(p.proargmodes[k.at], 'i') as mode, p.proargnames[k.at] as name" +
+                    " from unnest(coalesce(p.proallargtypes, p.proargtypes::pg_catalog.oid[])) with ordinality k(type, at)) a on a.mode <> 't' where n.nspname = ? order by p.oid, a.at limit 20001")) {
+                    statement.setQueryTimeout(5);
+                    statement.setString(1, schema);
+                    try (ResultSet found = statement.executeQuery()) {
+                        while (found.next()) {
+                            String routine = found.getString(1), mode = found.getString(2), result = found.getString(5);
+                            // What a function gives back stands in its result already.
+                            if (mode != null && !(mode.equals("o") && result != null)) told.argument(routine, mode.equals("o") ? "out " : mode.equals("b") ? "inout " : "", found.getString(3), found.getString(4));
+                            told.result(routine, result);
+                        }
+                    }
+                }
+                return;
             }
-        } catch (Exception | LinkageError unsupported) { names.partial = true; }
+            try (ResultSet found = functions ? metadata.getFunctionColumns(catalog, pattern, "%", "%") : metadata.getProcedureColumns(catalog, pattern, "%", "%")) {
+                // Firebird, which has no schemas, tells what a procedure gives back before what it takes.
+                boolean isOne = !metadata.supportsSchemasInTableDefinitions();
+                var later = new ArrayList<String[]>();
+                for (int rows = 0; rows < 20000 && found.next(); rows++) {
+                    if (!isOne && !schema.equals(field(found, functions ? "FUNCTION_SCHEM" : "PROCEDURE_SCHEM"))) continue;
+                    String specific = field(found, "SPECIFIC_NAME"), routine = specific == null ? found.getString(functions ? "FUNCTION_NAME" : "PROCEDURE_NAME") : specific, type = field(found, "TYPE_NAME");
+                    // The numbers of the two calls differ from the third one on.
+                    int mode = found.getInt("COLUMN_TYPE");
+                    if (mode == (functions ? DatabaseMetaData.functionReturn : DatabaseMetaData.procedureColumnReturn)) told.result(routine, type);
+                    else if (mode == (functions ? DatabaseMetaData.functionColumnResult : DatabaseMetaData.procedureColumnResult)) { if (functions) told.result(routine, "table"); }
+                    else {
+                        boolean isOut = mode == (functions ? DatabaseMetaData.functionColumnOut : DatabaseMetaData.procedureColumnOut);
+                        if (isOne && isOut) later.add(new String[]{ routine, field(found, "COLUMN_NAME"), type });
+                        else told.argument(routine, isOut ? "out " : mode == DatabaseMetaData.procedureColumnInOut ? "inout " : "", field(found, "COLUMN_NAME"), type);
+                    }
+                }
+                for (String[] one : later) told.argument(one[0], "out ", one[1], one[2]);
+            }
+            // The driver of HSQLDB leaves out what a function returns.
+            if (functions && product(metadata).equals("hsql database engine")) try (var statement = metadata.getConnection().prepareStatement(
+                "select specific_name, data_type from information_schema.routines where routine_schema = ? and routine_type = 'FUNCTION'")) {
+                statement.setString(1, schema);
+                try (ResultSet found = statement.executeQuery()) { while (found.next()) told.result(found.getString(1), found.getString(2)); }
+            }
+        });
+        return told;
+    }
+    /** The same from a list of the engine: routine, name, type, whether it is what the routine returns, whether it goes out. */
+    static Signatures signatures(DatabaseMetaData metadata, String schema, String sql) {
+        var told = new Signatures();
+        optional(() -> {
+            try (var statement = metadata.getConnection().prepareStatement(sql)) {
+                optional(() -> statement.setQueryTimeout(5));
+                statement.setMaxRows(20000);
+                statement.setString(1, schema);
+                try (ResultSet found = statement.executeQuery()) {
+                    while (found.next()) {
+                        if (found.getInt(4) == 1) told.result(found.getString(1), found.getString(3));
+                        else told.argument(found.getString(1), found.getInt(5) == 1 ? "out " : "", found.getString(2), found.getString(3));
+                    }
+                }
+            }
+        });
+        return told;
+    }
+
+    private static final String IN_SQL_SERVER = " join sys.schemas s on s.schema_id = o.schema_id where s.name = ?";
+    /**
+     * The names of a kind in a schema, and what stands behind each: a text, or for a sequence its start, step, first and last number; the kind of a routine. The second statement is for a version that refuses the first one.
+     * JDBC has no list of these. Nothing here asks a sequence for a value, which would advance it. getUDTs often leaves out domains and enumerations.
+     */
+    static final java.util.Map<String, String[]> NAMES = java.util.Map.ofEntries(
+        names("h2 SEQUENCE", "select sequence_name, start_value, increment, minimum_value, maximum_value from information_schema.sequences where sequence_schema = ? order by 1",
+            "select sequence_name from information_schema.sequences where sequence_schema = ? order by 1"),
+        names("h2 TYPE", "select domain_name from information_schema.domains where domain_schema = ? order by 1"),
+        names("h2 SYNONYM", "select synonym_name, synonym_for_schema || '.' || synonym_for from information_schema.synonyms where synonym_schema = ? order by 1"),
+        names("h2 CONSTANT", "select constant_name, data_type from information_schema.constants where constant_schema = ? and value_definition is not null order by 1",
+            "select constant_name from information_schema.constants where constant_schema = ? order by 1"),
+        names("hsql database engine SEQUENCE", "select sequence_name, start_value, increment, minimum_value, maximum_value from information_schema.sequences where sequence_schema = ? order by 1",
+            "select sequence_name from information_schema.sequences where sequence_schema = ? order by 1"),
+        names("hsql database engine TYPE", "select name from (select domain_schema, domain_name from information_schema.domains" +
+            " union select user_defined_type_schema, user_defined_type_name from information_schema.user_defined_types) as kinds(owner_schema, name) where owner_schema = ? order by 1"),
+        names("hsql database engine SYNONYM", "select synonym_name, object_schema || '.' || object_name from information_schema.system_synonyms where synonym_schema = ? order by 1"),
+        names("apache derby SEQUENCE", "select q.sequencename, q.startvalue, q.increment, q.minimumvalue, q.maximumvalue from sys.syssequences q join sys.sysschemas s on s.schemaid = q.schemaid where s.schemaname = ? order by 1"),
+        names("apache derby TYPE", "select a.alias from sys.sysaliases a join sys.sysschemas s on s.schemaid = a.schemaid where s.schemaname = ? and a.aliastype = 'A' order by 1"),
+        names("apache derby SYNONYM", "select a.alias, cast(a.aliasinfo as varchar(1000)) from sys.sysaliases a join sys.sysschemas s on s.schemaid = a.schemaid where s.schemaname = ? and a.aliastype = 'S' order by 1"),
+        names("duckdb SEQUENCE", "select sequence_name, start_value, increment_by, min_value, max_value from duckdb_sequences() where database_name = ? and schema_name = ? order by 1",
+            "select sequence_name from duckdb_sequences() where database_name = ? and schema_name = ? order by 1"),
+        names("duckdb TYPE", "select type_name from duckdb_types() where database_name = ? and schema_name = ? and not internal order by 1"),
+        names("postgresql SEQUENCE", "select sequence_name, data_type from information_schema.sequences where sequence_schema = ? order by 1"),
+        // PostgreSQL also has an implicit row type for every table, and generates array types for user types.
+        names("postgresql TYPE", "select t.typname from pg_catalog.pg_type t join pg_catalog.pg_namespace n on n.oid = t.typnamespace" +
+            " left join pg_catalog.pg_class c on c.oid = t.typrelid where n.nspname = ? and t.typisdefined" +
+            " and (t.typtype in ('d','e','r','m') or (t.typtype = 'c' and c.relkind = 'c')) order by 1"),
+        names("firebird SEQUENCE", "select trim(trailing from rdb$generator_name), rdb$initial_value, rdb$generator_increment, null, null from rdb$generators where coalesce(rdb$system_flag, 0) = 0 order by 1",
+            "select trim(trailing from rdb$generator_name) from rdb$generators where coalesce(rdb$system_flag, 0) = 0 order by 1"),
+        names("firebird TYPE", "select trim(trailing from rdb$field_name) from rdb$fields where coalesce(rdb$system_flag, 0) = 0 and rdb$field_name not starting with 'RDB$' order by 1"),
+        names("firebird PACKAGE", "select trim(trailing from rdb$package_name) from rdb$packages where coalesce(rdb$system_flag, 0) = 0 order by 1"),
+        // The driver of Oracle would name the members of packages among the routines.
+        names("oracle ROUTINE", "select object_name, object_type from all_objects where owner = ? and object_type in ('FUNCTION', 'PROCEDURE') order by 1"),
+        // Oracle does not tell the start of a sequence, and makes one of its own for an identity column.
+        names("oracle SEQUENCE", "select sequence_name, null, to_char(increment_by), to_char(min_value), to_char(max_value) from all_sequences where sequence_owner = ? and sequence_name not like 'ISEQ$$\\_%' escape '\\' order by 1"),
+        names("oracle TYPE", "select type_name from all_types where owner = ? and type_name not like 'SYS\\_PLSQL\\_%' escape '\\' and type_name not like 'SYSTP%' order by 1"),
+        names("oracle SYNONYM", "select synonym_name, table_owner || nvl2(table_owner, '.', '') || table_name || nvl2(db_link, '@' || db_link, '') from all_synonyms where owner = ? order by 1"),
+        names("oracle PACKAGE", "select object_name from all_objects where owner = ? and object_type = 'PACKAGE' order by 1"),
+        names("microsoft sql server ROUTINE", "select o.name, case when o.type in ('P', 'PC') then 'PROCEDURE' when o.type in ('IF', 'TF', 'FT') then 'TABLE_FUNCTION' else 'FUNCTION' end from sys.objects o" + IN_SQL_SERVER +
+            " and o.type in ('P', 'PC', 'FN', 'FS', 'IF', 'TF', 'FT') and o.is_ms_shipped = 0 order by 1"),
+        names("microsoft sql server SEQUENCE", "select o.name, cast(o.start_value as varchar(40)), cast(o.increment as varchar(40)), cast(o.minimum_value as varchar(40)), cast(o.maximum_value as varchar(40)) from sys.sequences o" + IN_SQL_SERVER + " order by 1"),
+        names("microsoft sql server TYPE", "select o.name from sys.types o" + IN_SQL_SERVER + " and o.is_user_defined = 1 order by 1"),
+        names("microsoft sql server SYNONYM", "select o.name, o.base_object_name from sys.synonyms o" + IN_SQL_SERVER + " order by 1"));
+    private static java.util.Map.Entry<String, String[]> names(String kind, String... statements) { return java.util.Map.entry(kind, statements); }
+    private static final java.util.Map<String, String> ARGUMENTS = java.util.Map.of(
+        "oracle", "select object_name, argument_name, lower(data_type), case when position = 0 then 1 else 0 end, case when in_out = 'OUT' then 1 else 0 end from all_arguments" +
+            " where owner = ? and package_name is null and data_level = 0 and data_type is not null order by object_name, position",
+        "microsoft sql server", "select o.name, p.name, type_name(p.user_type_id), case when p.parameter_id = 0 then 1 else 0 end, cast(p.is_output as int) from sys.parameters p join sys.objects o on o.object_id = p.object_id" + IN_SQL_SERVER + " order by o.name, p.parameter_id");
+
+    static boolean sequences(DatabaseMetaData metadata, String catalog, String schema, SchemaNames names) throws Exception { return readNames(metadata, catalog, schema, "SEQUENCE", names); }
+    static boolean userTypes(DatabaseMetaData metadata, String catalog, String schema, SchemaNames names) throws Exception { return readNames(metadata, catalog, schema, "TYPE", names); }
+
+    static boolean readNames(DatabaseMetaData metadata, String catalog, String schema, String kind, SchemaNames names) throws Exception {
+        String product = product(metadata);
+        boolean firebird = product.startsWith("firebird"), duck = product.equals("duckdb");
+        if (!firebird && nullText(schema).isEmpty()) return true;
+        String[] statements = NAMES.get((firebird ? "firebird" : product) + " " + kind);
+        if (statements == null) return names.partial = true;
+        for (String sql : statements) {
+            names.partial = false;
+            try (var statement = metadata.getConnection().prepareStatement(sql)) {
+                optional(() -> statement.setQueryTimeout(5));
+                optional(() -> statement.setMaxRows(5001));
+                if (duck) statement.setString(1, catalog);
+                if (!firebird) statement.setString(duck ? 2 : 1, schema);
+                try (ResultSet found = statement.executeQuery()) {
+                    int width = names.isTold ? width(found) : 1;
+                    Signatures told = null;
+                    while (found.next()) {
+                        String name = found.getString(1);
+                        if (kind.equals("ROUTINE")) {
+                            if (told == null) told = names.isTold ? signatures(metadata, schema, ARGUMENTS.get(product)) : new Signatures();
+                            if (!names.add(found.getString(2), name, null, told.of(name))) break;
+                        } else if (!names.add(kind, name, null, width == 1 ? null : width == 5 ? steps(found.getString(2), found.getString(3), found.getString(4), found.getString(5)) :
+                            kind.equals("SYNONYM") ? "\u2192 " + target(schema, found.getString(2)) : found.getString(2))) break;
+                    }
+                }
+            } catch (Exception | LinkageError unsupported) { names.partial = true; }
+            if (names.rows > 0 || !names.partial) break;
+        }
         return names.partial;
+    }
+
+    /** The number of columns of an answer. A driver that does not tell it still gives the names. */
+    private static int width(ResultSet found) {
+        try { return found.getMetaData().getColumnCount(); } catch (Exception | LinkageError unsupported) { return 1; }
+    }
+
+    /** A sequence behind its name: its start, or where it goes in other steps than one the first number, the step and the last number: 95-5..5. */
+    static String steps(String start, String step, String min, String max) {
+        if (step == null || step.equals("1")) return start;
+        boolean isDown = step.startsWith("-");
+        String first = isDown ? max : min, last = isDown ? min : max;
+        return (first == null || isLimit(first) ? nullText(start) : first) + (isDown ? "" : "+") + step + (last == null || isLimit(last) ? "" : ".." + last);
+    }
+    private static boolean isLimit(String number) {
+        return number.matches("-?\\d{19,}|-?9{18,}|-?214748364[78]|-?3276[78]|-?12[78]");
+    }
+    /** What a synonym stands for, without quotation marks and without the schema that both are in. */
+    static String target(String schema, String text) {
+        String plain = nullText(text).replaceAll("[\"\\[\\]]", "");
+        return plain.startsWith(schema + ".") ? plain.substring(schema.length() + 1) : plain;
     }
 
     // The driver of PostgreSQL sends the schema of its URL before it learns the encoding of the database, which takes the bytes of letters outside
@@ -556,6 +725,19 @@ class DriverWorker {
     // CHECK expressions and trigger events are not part of JDBC's table metadata. Bind the
     // exact schema and table names; even adjacent schemas can have identically named tables.
     static String tablePartQuery(String product, boolean checks) {
+        if (product.equals("oracle")) {
+            return checks ?
+                "select constraint_name, search_condition from all_constraints where owner = ? and table_name = ? and constraint_type = 'C' order by constraint_name" :
+                "select trigger_name, case when trigger_type like 'BEFORE%' then 'before' when trigger_type like 'AFTER%' then 'after' when trigger_type like 'INSTEAD%' then 'instead of' else 'compound' end," +
+                " lower(trim(triggering_event)) from all_triggers where table_owner = ? and table_name = ? order by 1";
+        }
+        if (product.equals("microsoft sql server")) {
+            String table = " join sys.objects t on t.object_id = c.PARENT join sys.schemas s on s.schema_id = t.schema_id";
+            return checks ?
+                "select c.name, c.definition from sys.check_constraints c" + table.replace("PARENT", "parent_object_id") + " where s.name = ? and t.name = ? order by 1" :
+                "select c.name, case when c.is_instead_of_trigger = 1 then 'instead of' else 'after' end, lower(e.type_desc) from sys.triggers c" + table.replace("PARENT", "parent_id") +
+                " join sys.trigger_events e on e.object_id = c.object_id where s.name = ? and t.name = ? order by 1, 3";
+        }
         if (product.equals("h2") || product.equals("hsql database engine")) {
             return checks ?
                 "select t.constraint_name, c.check_clause from information_schema.table_constraints t" +
@@ -632,6 +814,8 @@ class DriverWorker {
                         value = type % 2 == 1 ? "before" : "after";
                         event = firebirdEvent(type);
                     } else { value = found.getString(2); event = found.getString(3); }
+                    // Oracle keeps NOT NULL as a check. The column says it already.
+                    if (checks && product.equals("oracle") && nullText(value).matches("\"[^\"]+\" IS NOT NULL")) continue;
                     int bytes = nullText(name).getBytes(StandardCharsets.UTF_8).length;
                     int size = nullText(value).getBytes(StandardCharsets.UTF_8).length;
                     if (bytes > 1024 || nullText(name).indexOf('\0') >= 0 || size > CELL_BYTES || nullText(value).isBlank() ||
@@ -644,6 +828,20 @@ class DriverWorker {
             }
         } catch (Exception | LinkageError denied) { partial = true; }
         if (partial) emit("PARTIAL", checks ? "checks" : "triggers");
+    }
+
+    /** The rules of a table or a view of PostgreSQL: name, whether it stands instead of the event, event. The rule that makes a view is none of them. */
+    static void rules(DatabaseMetaData metadata, String schema, String object) throws Exception {
+        if (!isPostgres(metadata)) return;
+        try (var statement = metadata.getConnection().prepareStatement("select r.rulename, r.is_instead, case r.ev_type when '2' then 'update' when '3' then 'insert' when '4' then 'delete' else 'select' end" +
+            " from pg_catalog.pg_rewrite r join pg_catalog.pg_class t on t.oid = r.ev_class join pg_catalog.pg_namespace n on n.oid = t.relnamespace" +
+            " where n.nspname = ? and t.relname = ? and r.rulename <> '_RETURN' order by 1")) {
+            optional(() -> statement.setQueryTimeout(5));
+            optional(() -> statement.setMaxRows(500));
+            statement.setString(1, schema);
+            statement.setString(2, object);
+            try (ResultSet found = statement.executeQuery()) { while (found.next()) emit("RULE", found.getString(1), found.getBoolean(2) ? "instead of" : "also", found.getString(3)); }
+        } catch (Exception | LinkageError denied) { emit("PARTIAL", "rules"); }
     }
 
     // The keys, foreign keys and indexes of one table: K place, name, column; X place, name, schema, table, column, its column, what happens to it when the
@@ -674,6 +872,7 @@ class DriverWorker {
         optional(() -> untold(metadata, catalog, schema, object));
         tableParts(metadata, catalog, schema, object, true);
         tableParts(metadata, catalog, schema, object, false);
+        rules(metadata, schema, object);
     }
 
     // Query only the selected view. Never execute its body or send a fragment as a definition.

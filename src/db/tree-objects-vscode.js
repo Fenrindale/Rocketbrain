@@ -17,11 +17,11 @@ const { createDataTransfer } = require('./data-transfer-vscode');
 const { textOf } = require('./explorer-drag-vscode');
 const jdbcTransfer = require('./jdbc-transfer');
 const { mysqlView, sqliteView } = require('./view-model');
-const { jdbcTable, jdbcView, jdbcScriptText } = require('./jdbc-ddl');
+const { jdbcTable, jdbcView, jdbcScriptText, scriptOrder } = require('./jdbc-ddl');
 const { switchOf } = require('./live/jdbc-source');
 const { placeOf } = require('./table-ddl');
 const { createStoredRows, isStored } = require('./stored-rows-vscode');
-const { readSchemaParts } = require('./postgresql-definitions');
+const { kindsOf, readSchemaParts, readsTexts } = require('./engine-definitions');
 const { registerSqlGeneratorWindow } = require('./sql-generator-window-vscode');
 const { createRenamePreview } = require('./rename-preview-vscode');
 const { sqliteRename } = require('./sqlite-rename-vscode');
@@ -321,7 +321,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   }
   /** A column of a view has no statement of its own: the view's is shown. */
   const ofView = target => target.kind === 'column' && target.tableKind === 'view' ? { ...target, kind: 'view', name: target.table, table: undefined } : target;
-  /** Routines, sequences, types and triggers of PostgreSQL, whose definitions its catalog gives. */
+  /** Routines, sequences, types, triggers and the like, whose definitions the catalog of their engine gives. */
   const stored = createStoredRows({ live, sourceOf: item => liveSource(item, 'jdbc'), targetOf, children, objectSources, changesOf: (...values) => postgresqlChanges(...values) });
   // The tabs of MySQL and MariaDB definitions are opened from more places than this tree.
   objectSources.attachChanges?.((id, schema) => { const source = inSchema(mysqlSource(id), schema); return Object.create(source, { toConsole: { value: text => newConsole(source, text) } }); });
@@ -342,11 +342,11 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     for (const target of targets) texts.push(await source.script(ofView(target), options));
     return texts.join('');
   }
-  const ofExtensions = names => `What the extension${names.size > 1 ? 's' : ''} ${[...names].join(', ')} made is not in the script.`;
+  const ofExtensions = names => `What the extension${names.size > 1 ? 's' : ''} ${[...names].join(', ')} made is not in the script.`, ofUntold = names => `The server does not tell enough of ${[...names].join(', ')}, so the script omits ${names.size > 1 ? 'them' : 'it'}.`;
   /** The definitions of rows that only the catalog of the server has. */
   async function storedText(rows) {
-    const extensions = new Set(), text = await stored.textOf(rows, extensions);
-    if (extensions.size) void vscode.window.showWarningMessage(ofExtensions(extensions));
+    const extensions = new Set(), left = new Set(), text = await stored.textOf(rows, { extensions, left }), notes = [...extensions.size ? [ofExtensions(extensions)] : [], ...left.size ? [ofUntold(left)] : []];
+    if (notes.length) void vscode.window.showWarningMessage(notes.join(' '));
     return text;
   }
   /**
@@ -382,26 +382,31 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (!['schema', 'tables', 'views'].includes(place)) return [];
     return (await Promise.all((await children(row)).map(jdbcObjects))).flat();
   }
-  function skippedKinds(schemas, details, isWhole = false) {
+  function skippedKinds(schemas, details, isWhole = false, hasTriggers = false) {
     const kinds = new Set(isWhole ? [] : schemas.flatMap(row => row.namesOnly ?? []));
-    if (details.some(detail => detail.triggers?.length || detail.triggersTruncated)) kinds.add('triggers');
+    if (!hasTriggers) for (const kind of ['triggers', 'rules']) if (details.some(detail => detail[kind]?.length || detail[`${kind}Truncated`])) kinds.add(kind);
     return [...kinds];
   }
   async function jdbcScript(source, row, qualified, warn = true) {
     const { place, mixed } = treePlace(row), every = place === 'schema', objects = await jdbcObjects(row);
-    // The catalog of PostgreSQL has the rest of a schema: its sequences and types come before the tables, its routines after the views.
-    const extensions = new Set(), rest = every && isPostgresql(source.item) ? await source.ask(query => readSchemaParts(query, schemaOf(row, source), { naming: source.names.naming, qualified: qualified ?? false, extensions })) : undefined;
-    if (!objects.length && !rest?.before && !rest?.after) throw Error('The JDBC driver gives no definition of these objects.');
+    // The catalog of the engine has the rest of a schema: its sequences and types come before the tables, its triggers after them.
+    const extensions = new Set(), untold = new Set(), { dialect, naming } = source.names; let refused;
+    const parts = () => source.ask(query => readSchemaParts(source.item.dialect, query, schemaOf(row, source), { naming, qualified: qualified ?? false, extensions, left: untold }));
+    // The tables come from the driver, so they can be written where an older server has another catalog.
+    const rest = !every || !kindsOf(source.item.dialect).length ? undefined : isPostgresql(source.item) ? await parts() : await parts().catch(error => { if (/_CANCELLED$/u.test(error.code ?? '')) throw error; refused = error; return undefined; });
+    if (!objects.length && !rest?.before && !rest?.among?.length && !rest?.after) throw Error('The JDBC driver gives no definition of these objects.');
     let left = 0;
     const details = await detailsOf(source, objects);
-    const tables = jdbcScriptText(objects, details, { dialect: source.names.dialect, naming: source.names.naming, behind: rest?.behind,
+    const tables = jdbcScriptText(objects, details, { dialect, naming, behind: rest?.behind, among: rest?.among,
       qualified: qualified ?? !every, omit: (every || mixed) && (() => { left++; }) });
     const text = (rest?.before ?? '') + tables + (rest?.after ?? ''); if (!text) throw Error('The JDBC driver gives no definition of these objects.');
     if (warn) {
-      const skipped = skippedKinds(every ? [row] : [], details, rest !== undefined), notes = [];
+      const skipped = skippedKinds(every ? [row] : [], details, rest !== undefined, rest !== undefined && !isPostgresql(source.item)), notes = [];
       if (left) notes.push(`Database Explorer could not read ${left === 1 ? 'one view definition' : `${left} view definitions`}. The script omits ${left === 1 ? 'that view' : 'those views'}.`);
       if (skipped.length) notes.push(`The script does not include definitions for: ${skipped.join(', ')}.`);
+      if (refused) notes.push(`The catalog of the server could not be read: ${refused.message}`);
       if (extensions.size) notes.push(ofExtensions(extensions));
+      if (untold.size) notes.push(ofUntold(untold));
       if (notes.length) void vscode.window.showWarningMessage(notes.join(' '));
     }
     return text;
@@ -480,11 +485,33 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   }
 
   async function drop(item, items) {
-    const chosen = outermost(several(item, items)), source = sameSource(chosen);
+    const chosen = outermost(several(item, items)); if (chosen.some(row => namePlace(row))) return dropStored(chosen);
+    const source = sameSource(chosen);
     assertWritable(chosen, source);
     const rows = await withNewest(source, chosen, isFolder), targets = await inTurn(source, ownOnes(source, (await Promise.all(rows.map(row => targetsOf(row, children)))).flat()));
     tellCut(rows);
     return confirmDrop(source, targets);
+  }
+  /** Drop… of rows that the driver only names, among which tables and views can be. They go the other way round than a script makes them: a view that calls a function goes before it. */
+  async function dropStored(chosen) {
+    const rows = outermost(chosen), named = rows.filter(row => namePlace(row)), others = rows.filter(row => treePlace(row)), source = sourceOfNames(named[0]);
+    if (others.length && sameSource(others).id !== source.id || named.some(row => live().ofNode(row)?.id !== source.id)) throw Error('Select objects of one data source.');
+    if (source.isReadOnly || others.some(row => treePlace(row).fixed)) throw Error(READ_ONLY);
+    const between = (await inTurn(source, (await Promise.all(others.map(row => targetsOf(row, children)))).flat())).reverse(), isView = target => target.kind === 'view';
+    const { targets, views } = await stored.dropsOf(named, { views: [...new Set(between.filter(isView).map(target => target.schema))] });
+    const listed = (list, textOf = () => '') => list.map(target => ({ name: target.name, text: textOf(target), target })), queryOf = target => views.find(({ schema, name }) => schema === target.schema && name === target.name)?.text ?? '';
+    // A trigger that nobody chose needs its function: it goes with its table, and the function behind that.
+    const routines = targets.filter(target => target.place > 0).reverse(), isOfTriggers = target => /\breturns trigger\b/iu.test(target.text);
+    const made = scriptOrder(listed([...routines.filter(isOfTriggers), ...between.filter(target => !isView(target))]), listed(routines.filter(target => !isOfTriggers(target)), target => target.text), listed(between.filter(isView), queryOf)).map(({ target }) => target);
+    tellCut(others);
+    return confirmDrop(source, [...made.reverse(), ...targets.filter(target => target.place < 0)]);
+  }
+  /** The data source of a row that has no place among the objects of a schema. */
+  function sourceOfNames(row) { trusted(); const item = live()?.ofNode(row); if (!item) throw Error('This data source was removed or changed. Refresh Database Explorer.'); return liveSource(item, 'jdbc'); }
+  async function renameStored(row) {
+    const source = sourceOfNames(row); if (source.isReadOnly && !isGuarded(source.id)) throw Error(READ_ONLY);
+    if (!await mayRename(source)) return { state: 'cancelled' };
+    const { target, writer } = await stored.renameOf(row); return renameTarget(source, target, row, undefined, writer);
   }
   async function confirmDrop(source, found) {
     if (!found.length) throw Error('There is nothing to drop here.');
@@ -751,11 +778,12 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       : { family: source.family, kind: view ? 'view' : 'table', schema: own, name: table };
     return renameTarget(source, target, undefined, file);
   }
-  async function renameTarget(whole, target, row, file = vscode.window.activeTextEditor?.document.uri) {
-    const source = inSchema(whole, target.schema), writer = await renamer(target, source.names, source.script);
+  /** `given(name)`: the statements for a new name, for what `renamer` does not know. */
+  async function renameTarget(whole, target, row, file = vscode.window.activeTextEditor?.document.uri, given = undefined) {
+    const source = inSchema(whole, target.schema), writer = given ?? await renamer(target, source.names, source.script);
     const physical = target.kind === 'table' || target.kind === 'column' && target.tableKind === 'table';
     const current = file?.scheme === 'file' && database.describeEditorFile?.(file)?.profileId === source.id ? file : undefined;
-    const isLite = source.family === 'sqlite' && physical && target.schema === 'main', isServer = !source.ofConsole && (source.family === 'mysql' || source.family === 'jdbc' && isPostgresql(source.item));
+    const isLite = source.family === 'sqlite' && physical && target.schema === 'main', isServer = !source.ofConsole && (source.family === 'mysql' || source.family === 'jdbc' && (isPostgresql(source.item) || readsTexts(source.item.dialect)));
     // Without what was read of its schema nobody knows which names mean the object: it only gets its new name then.
     const subject = isServer && ['table', 'view', 'column', 'procedure', 'function'].includes(target.kind) ? await usages()?.subjectOf(source.id, target).catch(() => undefined) : undefined;
     const scopes = isLite || subject ? renamePreviews.renameScopes(current, places.runnable()) : undefined;
@@ -1009,7 +1037,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   // Not commands: the data sources, for the other windows that work on them, and the Export Data window of a grid.
   return Object.defineProperties(actions, { places: { value: places }, dumpOf: { value: dumpOf }, definitionText: { value: row => ddlOf(row) },
     // What src/db/name-rows-vscode.js needs for the rows that the driver only names.
-    stored: { value: { goTo: stored.goTo, openNamed: stored.openNamed, textNamed: stored.textNamed, textOf: storedText, copy, toConsole: async (row, text) => newConsole(liveSource(live().ofNode(row), 'jdbc'), text) } },
+    stored: { value: { goTo: stored.goTo, openNamed: stored.openNamed, textNamed: stored.textNamed, textOf: storedText, drop: dropStored, rename: renameStored, copy, toConsole: async (row, text) => newConsole(liveSource(live().ofNode(row), 'jdbc'), text) } },
     // The console of Generate DDL to Query Console for a row that has no place in a schema (db/server-objects-vscode.js).
     openConsole: { value: (id, text) => newConsole(places.ofId(id), text) },
     // The same by name, for a word of a console: { kind, schema, name, table } as Find Usages names it.

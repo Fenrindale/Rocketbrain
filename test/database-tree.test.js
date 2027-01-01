@@ -129,7 +129,7 @@ test('a type-only schema is kept when the driver also lists other schemas', asyn
   const options = { ...defaults }, rows = createTreeRows(vscode, () => options);
   const schemas = schemasOf([{ schema: 'B', name: 'ITEM', kind: 'TABLE' }], { schema: 'A' }, () => ({}), { types: [{ name: 'CURRENCY' }], typesTruncated: true });
   const [a] = rows.outlineRows(new TreeItem('source'), { schemas });
-  assert.deepEqual(await lines(a), ['types | 1+', '  CURRENCY']);
+  assert.deepEqual(await lines(a), ['object types | 1+', '  CURRENCY']);
   options.hiddenKinds = ['type'];
   assert.deepEqual(await lines(a), []);
 });

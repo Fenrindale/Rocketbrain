@@ -8,14 +8,15 @@ const { jdbcTable, jdbcView } = require('./jdbc-ddl');
 const { createJdbcOutlines, identity, same, changed, canOpen } = require('./jdbc-outlines');
 
 const { isAsked } = require('./jdbc-schema-names');
+const { isDefined } = require('./engine-definitions');
 const { nameMatcher } = require('./name-match');
 const noText = '-- The JDBC driver gives no definition of this object.';
-/** What only PostgreSQL tells the definitions of (stored-rows-vscode.js): the lists of a catalog, and the kinds of their names. */
+/** What the catalogs of the engines tell the definitions of (stored-rows-vscode.js): the lists of names, and the kinds of the names in them. */
 const STORED = [['routines', ({ type }) => /^procedure$/iu.test(type) ? 'procedure' : 'function'], ['sequences', () => 'sequence'], ['types', () => 'type']];
 const KINDS = ['table', 'view', 'schema', 'procedure', 'function', 'sequence', 'type'];
 const schemaOf = (object, connection) => object.schema || object.catalog || connection?.schema || connection?.catalog || '';
 
-/** `stored()` opens and reads what stands beside the tables of PostgreSQL. */
+/** `stored()` opens and reads what stands beside the tables. */
 function createJdbcSearch({ live, jdbc, execute, trusted, contents, stored = () => undefined }) {
   // PostgreSQL and user drivers use one catalog per source. Adapters that
   // still hold a single connection only need one snapshot per provider.
@@ -80,7 +81,7 @@ function createJdbcSearch({ live, jdbc, execute, trusted, contents, stored = () 
         found.push({ name: object.name, kind, schema, source: row.name, ...hit,
           target: { ...target, objectIndex, object: identity(object) } });
       }
-      if (row.dialect === 'postgresql') for (const [schema, lists] of [[current, session], ...(session.others ?? []).map(one => [one.name, one])]) for (const [list, kindOfItem] of STORED) for (const item of lists[list] ?? []) {
+      for (const [schema, lists] of [[current, session], ...(session.others ?? []).map(one => [one.name, one])]) for (const [list, kindOfItem] of STORED) if (isDefined(row.dialect, list)) for (const item of lists[list] ?? []) {
         const kind = kindOfItem(item), hit = wanted.has(kind) && typeof item?.name === 'string' && match(item.name, [...outer, schema]);
         if (hit) found.push({ name: item.name, kind, schema, source: row.name, ...hit, target: { jdbc: true, profileId: row.id, stored: { kind: list, schema, name: item.name, ...(item.specific && { specific: item.specific }), own: kind } } });
       }

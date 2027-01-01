@@ -63,7 +63,7 @@ test('what is written for a schema makes the same objects in an empty one', { sk
   const one = await connect('one'), two = await connect('two'); await one.run(SCHEMA);
   const tables = [['shelf', 'table'], ['book', 'table'], ['cheap', 'view']].map(([name, kind]) => ({ kind, name, schema: 'one' })), details = [];
   for (const { name, kind } of tables) details.push(driverDetail(await one.service.describe({ catalog: route.database, schema: 'one', name, kind: kind.toUpperCase() }), 'postgresql'));
-  const parts = await readSchemaParts(one.query, 'one'), script = parts.before + jdbcScriptText(tables, details, { dialect: 'postgresql', behind: parts.behind }) + parts.after;
+  const parts = await readSchemaParts(one.query, 'one'), script = parts.before + jdbcScriptText(tables, details, { dialect: 'postgresql', behind: parts.behind, among: parts.among }) + parts.after;
   assert.match(script, /id +integer +default nextval\('(?:one\.)?tickets'::regclass\)/u, 'a sequence that somebody made'); assert.match(script, /count +serial/u); assert.doesNotMatch(script, /shelf_count_seq|book_id_seq|_multirange/u, 'what a column or a type makes');
   // The names of the first schema stand in what the server keeps as text.
   await two.run(script.replaceAll('one.', 'two.')); const triggers = await readObjects(one.query, 'triggers', 'one'); assert.equal(triggers.length, 5); for (const item of triggers) await two.run(definitionOf('triggers', item).text);

@@ -181,7 +181,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const resource = options.activeResource();
 		return options.mode() === 'database' && (resource?.scheme === 'rocketbrain-object-source' || resource?.scheme === 'rocketbrain-object-edit') &&
 			resource.query?.startsWith('rbDdlProfile=') &&
-			/^\/Database\/[^/]+\/[^/]+\/(?:tables|views|triggers|routines|sequences|types|users)\/[^/]+$/.test(resource.path ?? '');
+			/^\/Database\/[^/]+\/[^/]+\/(?:tables|views|triggers|routines|sequences|types|synonyms|constants|packages|rules|users)\/[^/]+$/.test(resource.path ?? '');
 	};
 	// The extension names the open SQL files of the project that have no data source, by the path of their URI in lower case, with
 	// the name of their dialect (src/db/sql-dialects-vscode.js).
@@ -365,8 +365,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	};
 	const refresh = () => {
 		const ddlRow = managedDdlActive() ? activeBreadcrumbRow() : undefined;
-		const definition = options.activeResource(), folder = /\/(views|triggers|routines|sequences|types|users)\/[^/]+$/.exec(definition?.path ?? '')?.[1];
-		// PostgreSQL keeps no text of a trigger, a sequence or a type, and so there is nothing to submit. The triggers of the other engines have one.
+		const definition = options.activeResource(), folder = /\/(views|triggers|routines|sequences|types|synonyms|constants|packages|rules|users)\/[^/]+$/.exec(definition?.path ?? '')?.[1];
+		// PostgreSQL keeps no text of a trigger, a sequence or a type, and the others none of a synonym or a constant, and so there is nothing to submit. The triggers of the other engines have one.
 		const view = folder === 'views' || folder === 'routines' || folder === 'triggers' && definition?.scheme === 'rocketbrain-object-edit', hasRows = folder === undefined || view, kind = folder && `${folder}${view}`;
 		if (ddlHost !== ddlRow || ddlView !== kind) {
 			ddlView = kind;

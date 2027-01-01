@@ -1,18 +1,20 @@
 'use strict';
 
 const { defaults } = require('./explorer-view-options');
-const { nameGroups } = require('./jdbc-schema-names');
+const { NAME_KEYS, nameGroups } = require('./jdbc-schema-names');
+const { isDefined } = require('./engine-definitions');
+const { dialectOf } = require('./tree-place');
 
 // The rows Database Explorer shows below a data source, the same for every engine: schemas, folders of their objects, and the
 // folders inside a table. A row knows its own children, so a provider only hands over what it read.
 
 const KINDS = [['table', 'tables', 'table'], ['virtual table', 'virtual tables', 'table'], ['view', 'views', 'eye'], ['materialized view', 'materialized views', 'eye'], ['dictionary', 'dictionaries', 'book']];
-const ELEMENTS = [['column', 'columns'], ['key', 'keys'], ['foreign key', 'foreign keys'], ['index', 'indexes'], ['check', 'checks'], ['trigger', 'triggers'], ['projection', 'projections']];
-const FIELDS = { column: 'columns', key: 'keys', 'foreign key': 'foreignKeys', index: 'indexes', check: 'checks', trigger: 'triggers', projection: 'projections' };
+const ELEMENTS = [['column', 'columns'], ['key', 'keys'], ['foreign key', 'foreign keys'], ['index', 'indexes'], ['check', 'checks'], ['trigger', 'triggers'], ['rule', 'rules'], ['projection', 'projections']];
+const FIELDS = { column: 'columns', key: 'keys', 'foreign key': 'foreignKeys', index: 'indexes', check: 'checks', trigger: 'triggers', rule: 'rules', projection: 'projections' };
 const SERVER = [['collation', 'collations'], ['module', 'modules'], ['routine', 'routines']];
-const ICONS = { column: 'symbol-field', key: 'key', 'foreign key': 'references', index: 'list-ordered', check: 'checklist', trigger: 'zap', projection: 'symbol-structure', collation: 'sort-precedence', module: 'package', routine: 'symbol-function' };
+const ICONS = { column: 'symbol-field', key: 'key', 'foreign key': 'references', index: 'list-ordered', check: 'checklist', trigger: 'zap', rule: 'law', projection: 'symbol-structure', collation: 'sort-precedence', module: 'package', routine: 'symbol-function' };
 /** These are there only for the engines that have them, so an empty one has no folder of its own. */
-const RARE = new Set(['virtual table', 'materialized view', 'dictionary', 'projection']);
+const RARE = new Set(['virtual table', 'materialized view', 'dictionary', 'rule', 'projection']);
 
 /** What a JDBC driver calls an object, as the kind of its folder. */
 function kindOf(type) {
@@ -20,6 +22,9 @@ function kindOf(type) {
   if (name === 'DICTIONARY') return 'dictionary';
   return /MATERIALIZED/u.test(name) ? 'materialized view' : /VIEW/u.test(name) ? 'view' : /VIRTUAL/u.test(name) ? 'virtual table' : 'table';
 }
+
+/** The rows of what a driver only names. A routine has its own icon. */
+const NAME_ICONS = { sequence: 'symbol-numeric', type: 'symbol-class', package: 'package', synonym: 'references', constant: 'symbol-constant' };
 
 const natural = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 const plain = (one, other) => one < other ? -1 : one > other ? 1 : 0;
@@ -35,6 +40,7 @@ function detailOf(kind, item) {
     case 'index': return [list(item.columns), item.unique ? 'UNIQUE' : '', item.where ? `where ${item.where}` : ''].filter(Boolean).join(' ');
     case 'check': return item.text;
     case 'trigger': return [item.event, item.when].filter(Boolean).join('  ');
+    case 'rule': return [item.when, item.event].join(' ');
     case 'projection': return item.type;
     case 'routine': return (item.arguments > 0 ? `${list(Array(item.arguments).fill(': any'))}` : '') + ': any';
     default: return undefined;
@@ -104,7 +110,7 @@ function createTreeRows(vscode, options = () => defaults, { partsByName = false,
     if (object.entry) {
       const { kind, entry } = object;
       return row(parent, entry.name, { id: `${kind}:${at}:${entry.name}`, kind: 'source-name', elementKind: kind, element: entry,
-        icon: kind === 'sequence' ? 'symbol-numeric' : kind === 'type' ? 'symbol-class' : 'symbol-function', tooltip: entry.specific, description: entry.type?.toLowerCase() });
+        icon: NAME_ICONS[kind] ?? 'symbol-function', tooltip: entry.specific, description: !options().commentsInsteadOfDetails && entry.detail || entry.type?.toLowerCase() });
     }
     const icon = KINDS.find(([kind]) => kind === object.kind)?.[2] ?? 'table';
     return row(parent, object.name, { id: `${object.kind}:${at}:${object.name}`, kind: 'source-object', icon, tooltip: object.tooltip, description: options().commentsInsteadOfDetails ? object.comment : object.note, ...object.row, details: object.details,
@@ -136,8 +142,8 @@ function createTreeRows(vscode, options = () => defaults, { partsByName = false,
       const objects = sorted(shown.filter(object => object.kind === kind));
       if (objects.length || showEmptyGroups && visible(kind) && !RARE.has(kind)) found.push(folder(parent, label, objects.length, { objectKind: kind, children: self => prefixed(self, objects, objectRow) }));
     }
-    for (const { label, entries, partial } of groups) {
-      if (groupSchemaObjects) found.push(folder(parent, label, entries.length, { children: self => prefixed(self, sorted(entries), objectRow),
+    for (const { id, label, entries, partial } of groups) {
+      if (groupSchemaObjects) found.push(folder(parent, label, entries.length, { id, children: self => prefixed(self, sorted(entries), objectRow),
         ...(partial && { description: `${entries.length}+`, tooltip: `The list of ${label} may be incomplete.` }) }));
       else if (partial) found.push(incomplete(parent, label));
     }
@@ -145,7 +151,8 @@ function createTreeRows(vscode, options = () => defaults, { partsByName = false,
   }
   /** The elements of all objects of a schema in folders beside them. */
   function schemaElements(parent, objects) {
-    return ELEMENTS.filter(([kind]) => !['column', 'projection'].includes(kind) && visible(kind)).map(([kind, label]) => folder(parent, label, 0, { elementKind: kind, children: async self => {
+    const hasRules = isDefined(dialectOf(parent), 'rules');
+    return ELEMENTS.filter(([kind]) => !['column', 'projection'].includes(kind) && (kind !== 'rule' || hasRules) && visible(kind)).map(([kind, label]) => folder(parent, label, 0, { elementKind: kind, children: async self => {
       const all = [];
       let partial = false;
       for (const object of sorted(objects)) {
@@ -163,7 +170,7 @@ function createTreeRows(vscode, options = () => defaults, { partsByName = false,
   /** The time a schema was read, as the original writes it behind the name. */
   const readAt = loadedAt => options().schemaRefreshTime && loadedAt ? `refreshed ${new Date(loadedAt).toLocaleString()}` : undefined;
   function schemaRow(parent, schema, loadedAt) {
-    const namesOnly = ['routines', 'sequences', 'types'].filter(key => schema[key]?.length || schema[`${key}Truncated`]);
+    const namesOnly = NAME_KEYS.filter(key => schema[key]?.length || schema[`${key}Truncated`]);
     return row(parent, schema.name, { id: `schema:${schema.name}`, kind: 'source-schema', icon: 'symbol-namespace',
       ...(namesOnly.length && { namesOnly }), description: readAt(loadedAt), ...(schema.lastKnown && { lastKnown: true, description: 'last known' }),
       children: self => objectRows(self, schema) });

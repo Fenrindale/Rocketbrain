@@ -3,7 +3,7 @@
 const { createTreeRows, kindOf } = require('./source-tree');
 const { typeText } = require('./column-type');
 const { tellingError } = require('./jdbc-safe-error');
-const { schemaNames } = require('./jdbc-schema-names');
+const { NAME_KEYS, schemaNames } = require('./jdbc-schema-names');
 
 /** What the worker of a driver reads of a data source at most (runtime/jdbc/DriverWorker.java, TABLES). */
 const CUT = 'Only the first 5,000 tables and views of this data source are shown.';
@@ -112,7 +112,7 @@ function schemasOf(objects, connection, read, catalog) {
   });
   const others = new Map((catalog?.others ?? []).map(one => [one.name, one]));
   if (!schemas.size && !others.size) { schemas.set(current, []); named.add(connection?.catalog); }
-  if (!schemas.has(current) && !catalog?.withoutCurrent && (others.size || ['routines', 'sequences', 'types'].some(key => catalog?.[key]?.length || catalog?.[`${key}Truncated`]))) schemas.set(current, []);
+  if (!schemas.has(current) && !catalog?.withoutCurrent && (others.size || NAME_KEYS.some(key => catalog?.[key]?.length || catalog?.[`${key}Truncated`]))) schemas.set(current, []);
   for (const name of others.keys()) { named.add(name); if (!schemas.has(name)) schemas.set(name, []); }
   return [...schemas].sort(([one], [other]) => one < other ? -1 : 1).map(([name, found]) => ({ name, objects: found,
     ...(!named.has(name) && { nameless: true }), ...schemaNames(name === current ? catalog : others.get(name)) }));

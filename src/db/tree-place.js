@@ -4,6 +4,8 @@
 // rocketbrain.tree.<mysql|sqlite|jdbc>.<place>, then the engine where its menus are known (docs/desktop-05670-engine-row-menus.md) with .materialized for
 // a materialized view and its folder and .one for a folder of one object, .other for an object outside the schema the connection works in and .fixed for one that cannot be changed.
 
+const { canRename, isDefined } = require('./engine-definitions');
+
 const OBJECTS = { table: 'table', 'virtual table': 'table', dictionary: 'table', view: 'view', 'materialized view': 'view', routine: 'routine', procedure: 'routine', function: 'routine' };
 const ELEMENTS = { column: 'column', key: 'key', 'foreign key': 'foreignKey', index: 'index', check: 'check', trigger: 'trigger', projection: 'index' };
 const folderOf = place => ({ index: 'indexes' })[place] ?? `${place}s`;
@@ -14,14 +16,16 @@ const canImport = row => /^(?:h2|hsqldb|derby|firebird)-profile$/u.test(row.kind
 const RECORDED = new Set(['postgresql', 'oracle', 'sqlserver', 'h2']);
 /** DataGrip offers for a folder that holds one object what it offers for that object. The row of a folder tells the number (src/db/source-tree.js). */
 const isOfOne = node => node.kind === 'source-folder' && node.description === '1';
-/** The recorded engine of a row below a JDBC data source. The row of a source with a driver of its own has a `dialect`, the kinds of the others name it. */
-function engineOf(node) {
+/** The engine of a row below a JDBC data source. The row of a source with a driver of its own has a `dialect`, the kinds of the others name it. */
+function dialectOf(node) {
   for (const at of upwards(node)) {
     const engine = at.kind === 'jdbc-profile' ? at.dialect : /^(\w+)-profile$/u.exec(at.kind ?? '')?.[1];
-    if (engine) return RECORDED.has(engine) ? engine : undefined;
+    if (engine) return engine;
   }
   return undefined;
 }
+/** The same where its menus were recorded. */
+const engineOf = node => { const engine = dialectOf(node); return RECORDED.has(engine) ? engine : undefined; };
 
 /** The rows above this one, the row itself first. */
 function* upwards(node) { for (let at = node; at; at = at.parent) yield at; }
@@ -76,11 +80,13 @@ function treePlace(node) {
       [...upwards(node)].some(canImport) && { importData: true }),
     ...(family === 'jdbc' && [...upwards(node)].some(row => row.kind === 'firebird-profile' || row.kind === 'duckdb-profile') && { noSchemas: true }),
     ...(family === 'jdbc' && /^views?$/u.test(place) && ![...upwards(node)].some(row => row.viewDdl) && { noViewDdl: true }),
+    // The menu of a recorded engine knows by itself that the texts of its triggers can be read.
+    ...(family === 'jdbc' && !engine && /^triggers?$/u.test(place) && isDefined(dialectOf(node), 'triggers') && { defined: true }),
     other: at !== undefined && at.schemaName !== at.catalogDatabase,
     fixed: [...upwards(node)].some(row => /ReadOnly$/u.test(row.contextValue ?? '')) };
 }
 
-const placeValue = found => found && `rocketbrain.tree.${found.family}.${found.place}${found.engine ? `.${found.engine}` : ''}${found.materialized ? '.materialized' : ''}${found.one ? '.one' : ''}${found.other ? '.other' : ''}${found.fixed ? '.fixed' : ''}${found.noViewDdl ? '.noViewDdl' : ''}${found.importData ? '.importData' : ''}${found.noDocumentation ? '.noDocumentation' : ''}${found.noSchemas ? '.noSchemas' : ''}`;
+const placeValue = found => found && `rocketbrain.tree.${found.family}.${found.place}${found.engine ? `.${found.engine}` : ''}${found.materialized ? '.materialized' : ''}${found.one ? '.one' : ''}${found.other ? '.other' : ''}${found.fixed ? '.fixed' : ''}${found.noViewDdl ? '.noViewDdl' : ''}${found.importData ? '.importData' : ''}${found.noDocumentation ? '.noDocumentation' : ''}${found.noSchemas ? '.noSchemas' : ''}${found.defined ? '.defined' : ''}`;
 
 /** The end of the value of a row below a source that is read-only by its options: its changes are off then, and nothing is brought in. `isReadOnly(id)` tells of a source. */
 function guardMark(row, isReadOnly = () => false) {
@@ -95,17 +101,19 @@ function guardMark(row, isReadOnly = () => false) {
 const serverPlace = node => /^server(?:Folder|Object)$/u.test(node?.kind ?? '') ? node.contextValue.replace('rocketbrain.server.', 'server-') : undefined;
 
 /**
- * The routines, sequences and types a driver only names, and their folders, below a recorded engine: 'routine', 'sequences' and so on. They have no place in treePlace either, as
- * nothing but their names is known. src/db/name-rows-vscode.js has their commands.
+ * The routines, sequences, types and the like that a driver only names, the rules of a table, and their folders: 'routine', 'sequences' and so on, where src/db/engine-definitions.js knows
+ * the engine. They have no place in treePlace, as nothing but their names is known. src/db/name-rows-vscode.js has their commands. The DuckDB program answers no such questions.
  */
-const NAMES = { procedures: 'routines', functions: 'routines', routines: 'routines', sequences: 'sequences', types: 'types' };
+const NAMES = { procedures: 'routines', functions: 'routines', routines: 'routines', sequences: 'sequences', types: 'types', 'object types': 'types', synonyms: 'synonyms', constants: 'constants', packages: 'packages' };
 function namePlace(node) {
-  const engine = familyOf(node) === 'jdbc' ? engineOf(node) : undefined; if (!engine || [...upwards(node)].some(row => row.lastKnown)) return undefined;
-  const place = node.kind === 'source-name' ? node.elementKind : node.kind === 'source-folder' && !node.prefixFolder && !node.objectKind && !node.elementKind && node.parent?.kind === 'source-schema' ? NAMES[node.label?.label ?? node.label] : undefined;
-  return place && { place, engine, ...(node.kind === 'source-name' && place === 'routine' && { type: String(node.element?.type ?? '').toLowerCase() }), ...(isOfOne(node) && { one: true }) };
+  const engine = familyOf(node) === 'jdbc' ? dialectOf(node) : undefined; if (!engine || [...upwards(node)].some(row => row.lastKnown || row.kind === 'duckdb-profile')) return undefined;
+  const isRule = node.elementKind === 'rule', isFolder = node.kind === 'source-folder' && !node.prefixFolder;
+  const place = node.kind === 'source-name' ? node.elementKind : isRule && node.kind === 'source-element' ? 'rule' : isRule && isFolder ? 'rules' : isFolder && !node.objectKind && !node.elementKind && node.parent?.kind === 'source-schema' ? NAMES[node.label?.label ?? node.label] : undefined;
+  const kind = place && (place.endsWith('s') ? place : `${place}s`); if (!kind || !isDefined(engine, kind)) return undefined;
+  return { place, engine, ...(node.kind === 'source-name' && place === 'routine' && { type: String(node.element?.type ?? '').toLowerCase() }), ...(isOfOne(node) && { one: true }), ...(!canRename(engine, kind) && { noRename: true }), ...([...upwards(node)].some(row => /ReadOnly$/u.test(row.contextValue ?? '')) && { fixed: true }) };
 }
 
-/** rocketbrain.names.<place>.<engine>, then .function for a routine that is one and .one for a folder of one. */
-const nameValue = found => found && `rocketbrain.names.${found.place}.${found.engine}${found.type === 'function' ? '.function' : ''}${found.one ? '.one' : ''}`;
+/** rocketbrain.names.<place>.<engine>, then .function for a routine that is one, .one for a folder of one, .noRename where the engine has no statement for another name and .fixed as above. */
+const nameValue = found => found && `rocketbrain.names.${found.place}.${found.engine}${found.type === 'function' ? '.function' : ''}${found.one ? '.one' : ''}${found.noRename ? '.noRename' : ''}${found.fixed ? '.fixed' : ''}`;
 
-module.exports = { treePlace, placeValue, guardMark, serverPlace, namePlace, nameValue, upwards };
+module.exports = { treePlace, placeValue, guardMark, serverPlace, namePlace, nameValue, dialectOf, upwards };

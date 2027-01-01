@@ -3,7 +3,7 @@
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { examineJdbcDriver, runJdbc, listedName } = require('./jdbc');
-const { schemaList, plainKind } = require('./jdbc-schema-names');
+const { catalogNames, plainKind } = require('./jdbc-schema-names');
 const { withSourcePasswords } = require('./source-passwords');
 const { createConnectionAttempts } = require('./connection-attempts');
 const { createEngineSessions } = require('./engine-sessions');
@@ -152,7 +152,7 @@ function createSqlServerDialogAdapter({ scopeOf = () => undefined,
       const objects = catalog.objects.filter(object => object.catalog === connection.catalog &&
         ['TABLE', 'BASE TABLE', 'VIEW'].includes(plainKind(object.kind)) &&
         typeof object.schema === 'string' && typeof object.name === 'string');
-      return { connection, objects, truncated: catalog.truncated === true, ...schemaList(catalog) };
+      return { connection, objects, truncated: catalog.truncated === true, ...catalogNames(catalog) };
     } });
   const { current, session } = sessions;
   function readCatalog({ id, profile, credential }, signal) {

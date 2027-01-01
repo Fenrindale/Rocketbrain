@@ -227,12 +227,12 @@ function scriptObjects(kind, objects, extensions) {
     return !(kind === 'routines' && item.made) && !(kind === 'sequences' && item.column && (item.column[3] === 'i' || serialName(item.column[1], item.column[2]) === item.name));
   }).sort((one, other) => isAggregate(one) - isAggregate(other) || before(one, other));
 }
-/** What a script of a schema has around its tables and views: { before, behind(table), after }, or undefined for a server whose catalog is not read here. */
+/** What a script of a schema has beside its tables and views: { before, among: [{ name, text }], behind(table), after }, or undefined for a server whose catalog is not read here. */
 async function readSchemaParts(query, schema, { extensions = new Set(), ...options } = {}) {
   if (!(await versionOf(query) >= OLDEST)) return undefined;
   const lists = {}; for (const kind of ['sequences', 'types', 'routines']) lists[kind] = scriptObjects(kind, await readObjects(query, kind, schema), extensions);
-  const textOf = kind => lists[kind].map(item => definitionOf(kind, item, { ...options, isAlone: false }).text).join(''), names = writerOf(options.naming, options.qualified);
-  return { before: textOf('sequences') + textOf('types'), after: textOf('routines'), behind: table => lists.sequences.filter(item => item.column?.[1] === table).map(item => ownedText(item, names).trimStart() + '\n').join('') };
+  const written = kind => lists[kind].map(item => ({ name: item.name, text: definitionOf(kind, item, { ...options, isAlone: false }).text })), textOf = kind => written(kind).map(({ text }) => text).join(''), names = writerOf(options.naming, options.qualified);
+  return { before: textOf('sequences') + textOf('types'), among: written('routines'), after: '', behind: table => lists.sequences.filter(item => item.column?.[1] === table).map(item => ownedText(item, names).trimStart() + '\n').join('') };
 }
 
 module.exports = { SQL, definitionOf, readObjects, readSchemaParts, readWhere, scriptObjects, serialName, writerOf };

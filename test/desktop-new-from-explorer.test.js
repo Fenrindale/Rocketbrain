@@ -107,7 +107,7 @@ test('below PostgreSQL, Oracle, SQL Server and H2 File > New has the rows of New
     for (const place of bundled.namePlaces) { const value = `names-${place}.${engine}`; assert.deepEqual(shown(tree(value)).replaceAll('~', '').split(', '), own(`database-${engine}-${place}`), value); count++;
       for (const row of rows.filter(row => row !== '-' && /databaseTreePlace/u.test(row.w ?? '') && row.c && holds(row.w, tree(value)))) assert.equal(holds(row.e, tree(value)), false, `${value} ${row.t}`); }
   }
-  assert.equal(count, 4 * 17 + 4 + 4 * 6);
+  assert.equal(count, 4 * 17 + 4 + 4 * bundled.namePlaces.length);
   // Neither has a row of Server Objects a schema to make a table in.
   for (const row of rows.filter(row => row !== '-' && row.t === 'Table' && row.c === 'rocketbrain.db.tree.newTable')) assert.equal(holds(row.e, tree('server-users')), false);
 });

@@ -33,7 +33,7 @@ function objectTabNames(objects, { qualified = false, short = true, sources = 1 
 /** The object of a definition by its address: /Database/<source>/<schema>/<folder>/<name>?rbDdlProfile=<source>. */
 function definitionObject(uri) {
   if (!['rocketbrain-object-source', 'rocketbrain-object-edit'].includes(uri?.scheme) || !uri.query?.startsWith('rbDdlProfile=')) return undefined;
-  const parts = /^\/Database\/[^/]+\/([^/]+)\/(tables|views|triggers|routines|sequences|types|users)\/([^/]+)$/u.exec(uri.path);
+  const parts = /^\/Database\/[^/]+\/([^/]+)\/(tables|views|triggers|routines|sequences|types|synonyms|constants|packages|rules|users)\/([^/]+)$/u.exec(uri.path);
   return parts ? { source: uri.query.slice('rbDdlProfile='.length), schema: parts[2] === 'users' ? '' : parts[1], name: parts[3], mark: ['views', 'routines'].includes(parts[2]) || parts[2] === 'triggers' && uri.scheme === 'rocketbrain-object-edit' ? '' : ' (DDL)' } : undefined;
 }
 

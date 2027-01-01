@@ -14,8 +14,8 @@ const { childrenOf } = require('./syntax');
 const { routineDefinition, canPreview, tablePreview } = require('./postgresql-documentation');
 
 const partLabels = new Map([['column', 'Column'], ['key', 'Key'], ['foreign key', 'Foreign Key'], ['index', 'Index'],
-  ['check', 'Check'], ['trigger', 'Trigger'], ['routine', 'Routine'], ['sequence', 'Sequence'], ['type', 'Type']]);
-const nameLists = new Map([['routine', 'routines'], ['sequence', 'sequences'], ['type', 'types']]);
+  ['check', 'Check'], ['trigger', 'Trigger'], ['routine', 'Routine'], ['sequence', 'Sequence'], ['type', 'Type'], ['synonym', 'Synonym'], ['constant', 'Constant'], ['package', 'Package'], ['rule', 'Rule']]);
+const nameLists = new Map([['routine', 'routines'], ['sequence', 'sequences'], ['type', 'types'], ['synonym', 'synonyms'], ['constant', 'constants'], ['package', 'packages']]);
 const unique = rows => rows?.length === 1 ? rows[0] : undefined;
 const schemaOf = (object, connection) => object.schema || object.catalog || connection.schema || connection.catalog || 'default';
 /** What was read of one schema besides its tables and views, or nothing for one that was not read. */
@@ -28,7 +28,7 @@ function sourcePage({ item, catalog, offline }) {
   const fold = connection.names?.fold;
   const caseSensitivity = ['upper', 'lower'].includes(fold) ? `plain=${fold}, delimited=exact` : undefined;
   const all = key => { const lists = [catalog, ...catalog.others ?? []].map(one => one[key]).filter(Boolean); return lists.length ? lists.flat() : undefined; };
-  const server = { routines: all('routines'), sequences: all('sequences'), 'object types': all('types') };
+  const server = { routines: all('routines'), sequences: all('sequences'), 'object types': all('types'), synonyms: all('synonyms'), constants: all('constants'), packages: all('packages') };
   const page = sourceDocumentation({ title: item.name, dialect: item.label, product, version, caseSensitivity,
     driver: driverVersion && driver ? `${driver} (ver. ${driverVersion})` : driver, outline: { schemas: schemas(catalog), server } });
   const lines = offline ? ['Last known structure.'] : [];

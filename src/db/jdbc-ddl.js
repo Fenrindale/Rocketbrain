@@ -192,10 +192,24 @@ function viewReferences(source, dialect) {
   return names;
 }
 
+/**
+ * Tables, routines and views in one order: each behind what its text names, as a default value or a view can call a function and a function can read both. All are { name, text }, and
+ * `among` has the routines and what else stands with them. Those that need each other stand in the order of the lists. The texts are only searched for words, so one can stand behind more than it needs.
+ */
+function scriptOrder(tables, among, views) {
+  const key = name => String(name).toLowerCase(), byName = list => { const found = new Map(); for (const item of list) found.set(key(item.name), [...found.get(key(item.name)) ?? [], item]); return found; };
+  const rows = byName([...tables, ...views]), routines = byName(among), isRoutine = new Set(among), done = new Set(), found = [];
+  const spaced = [...rows.keys(), ...routines.keys()].filter(name => !/^[\p{L}\p{N}_$#]+$/u.test(name));
+  const wordsOf = text => { const all = key(text); return [...new Set(all.match(/[\p{L}\p{N}_$#]+/gu) ?? []), ...spaced.filter(name => all.includes(name))]; };
+  const needs = item => [...(item.refs ?? []).flatMap(name => rows.get(key(name)) ?? []), ...wordsOf(item.text).flatMap(name => [...routines.get(name) ?? [], ...isRoutine.has(item) ? rows.get(name) ?? [] : []])];
+  const add = item => { if (done.has(item)) return; done.add(item); for (const other of needs(item)) add(other); found.push(item); };
+  [...tables, ...views, ...among].forEach(add); return found;
+}
+
 /** Write tables first, then the views that read them. The caller reports missing
  * definitions for a whole schema; an explicitly requested view must be complete.
- * behind(name): what comes right after a table. */
-function jdbcScriptText(targets, details, { dialect, naming, qualified, omit, behind = () => '' }) {
+ * behind(name): what comes right after a table. among: the routines of the schema. */
+function jdbcScriptText(targets, details, { dialect, naming, qualified, omit, behind = () => '', among = [] }) {
   const tables = [], views = [];
   for (const [at, target] of targets.entries()) {
     const { name, type, schema, kind } = target, detail = details[at];
@@ -204,8 +218,8 @@ function jdbcScriptText(targets, details, { dialect, naming, qualified, omit, be
     else if (omit && !detail.viewDefinition && detail.columns) omit();
     else views.push({ name, text: jdbcView(options), refs: viewReferences(detail.viewDefinition, dialect) });
   }
-  const ordered = list => inOrder(list, object => object.refs).map(object => object.text).join('');
-  return ordered(tables) + ordered(views);
+  const ordered = list => inOrder(list, object => object.refs), textOf = list => list.map(object => object.text).join('');
+  return textOf(among.length ? scriptOrder(ordered(tables), among, ordered(views)) : [...ordered(tables), ...ordered(views)]);
 }
 
-module.exports = { indexesOf, jdbcTable, jdbcView, jdbcScriptText, viewReferences };
+module.exports = { indexesOf, jdbcTable, jdbcView, jdbcScriptText, scriptOrder, viewReferences };

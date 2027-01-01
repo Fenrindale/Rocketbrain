@@ -1,10 +1,14 @@
 'use strict';
 
-// Names besides the numbered table list: these objects are not Open Data or Describe targets. `catalog` is what was read of a
+/** The names besides the numbered list of tables: the list of a catalog, the kind of its rows and the label of their folder, in the order in which the original has these folders. */
+const LISTS = [['routines', 'routine', 'routines'], ['packages', 'package', 'packages'], ['sequences', 'sequence', 'sequences'], ['types', 'type', 'object types'], ['synonyms', 'synonym', 'synonyms'], ['constants', 'constant', 'constants']];
+const NAME_KEYS = LISTS.map(([key]) => key);
+
+// These objects are not Open Data or Describe targets. `catalog` is what was read of a
 // source, which has those of its current schema, or one of its `others`.
 function schemaNames(catalog) {
   const found = {};
-  for (const key of ['routines', 'sequences', 'types']) {
+  for (const key of NAME_KEYS) {
     if (!Array.isArray(catalog?.[key])) continue;
     found[key] = catalog[key].map(item => ({ ...item }));
     found[`${key}Truncated`] = catalog[`${key}Truncated`] === true;
@@ -28,19 +32,18 @@ const plainKind = kind => String(kind ?? '').replace(/^SYSTEM (?=TABLE$|VIEW$)/u
 
 function nameGroups(schema, options) {
   const groups = [];
-  const add = (kind, label, items, partial) => {
+  const add = (kind, label, items, partial, id = label) => {
     if (!items || options.hiddenKinds.includes(kind) || !items.length && !partial && !options.showEmptyGroups) return;
     const entries = items.map(item => ({ name: item.name, kind, entry: item }));
-    groups.push({ label, entries, partial });
+    groups.push({ id, label, entries, partial });
   };
   if (options.separateRoutines) {
     for (const type of ['PROCEDURE', 'FUNCTION']) {
       add('routine', `${type.toLowerCase()}s`, schema.routines?.filter(item => item.type === type), schema.routinesTruncated);
     }
   } else add('routine', 'routines', schema.routines, schema.routinesTruncated);
-  add('sequence', 'sequences', schema.sequences, schema.sequencesTruncated);
-  add('type', 'types', schema.types, schema.typesTruncated);
+  for (const [key, kind, label] of LISTS.slice(1)) add(kind, label, schema[key], schema[`${key}Truncated`], key);
   return groups;
 }
 
-module.exports = { schemaNames, catalogNames, schemaList, isAsked, plainKind, nameGroups };
+module.exports = { LISTS, NAME_KEYS, schemaNames, catalogNames, schemaList, isAsked, plainKind, nameGroups };

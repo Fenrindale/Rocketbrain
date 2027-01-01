@@ -193,6 +193,11 @@ async function enterWay(via, url, { folder, signal, onLost } = {}) {
 }
 
 function wire(value) { return Buffer.from(String(value), 'utf8').toString('base64'); }
+/** The names of a schema besides its tables and views: what a line B says of the kind of one, and the line that ends the list of them. */
+const NAME_LISTS = { routines: { kinds: ['FUNCTION', 'PROCEDURE', 'TABLE_FUNCTION'], end: 'V' }, sequences: { kinds: ['SEQUENCE'], end: 'Y' }, types: { kinds: ['TYPE'], end: 'TYPES' },
+  synonyms: { kinds: ['SYNONYM'], end: 'SYNONYMS' }, constants: { kinds: ['CONSTANT'], end: 'CONSTANTS' }, packages: { kinds: ['PACKAGE'], end: 'PACKAGES' } };
+const LIST_OF = new Map(Object.entries(NAME_LISTS).flatMap(([key, { kinds }]) => kinds.map(kind => [kind, key]))), LIST_ENDS = new Map(Object.entries(NAME_LISTS).map(([key, { end }]) => [end, key]));
+
 const reportOperation = (operation, object) => operation === 'describe' && /^(?:materialized )?view$/iu.test(object?.kind) ? 'describeView' : operation;
 
 function response(output, operation, onDriverLog, tell = () => undefined) {
@@ -200,16 +205,29 @@ function response(output, operation, onDriverLog, tell = () => undefined) {
   const lines = output.trimEnd().split(/\r?\n/);
   const columns = [], rows = [], objects = [], keys = [], links = [], indexes = [], untold = [];
   // The names of the current schema, and then those of each one that was read besides it.
-  let routines = [], sequences = [], types = [], schema;
+  let lists = new Map(), schema;
   const schemas = [], others = [];
-  const checks = [], triggers = new Map(), partial = new Set();
+  const checks = [], triggers = new Map(), rules = [], partial = new Set();
   let triggerEvents = 0, viewDefinition, tableComment;
   const identities = new Map();
   const integer = value => typeof value === 'string' && /^-?\d{1,40}$/u.test(value);
-  let connection, truncated, schemasTruncated, withoutCurrent, routinesTruncated, sequencesTruncated, typesTruncated, plan, relation, updated, gone = false;
-  const names = () => ({ ...(routinesTruncated !== undefined && { routines, routinesTruncated }),
-    ...(sequencesTruncated !== undefined && { sequences, sequencesTruncated }), ...(typesTruncated !== undefined && { types, typesTruncated }) });
-  const isCut = () => routines.length && routinesTruncated === undefined || sequences.length && sequencesTruncated === undefined || types.length && typesTruncated === undefined;
+  let connection, truncated, schemasTruncated, withoutCurrent, plan, relation, updated, gone = false;
+  const listed = key => { if (!lists.has(key)) lists.set(key, { items: [], isPartial: undefined }); return lists.get(key); };
+  const names = () => Object.fromEntries([...lists].filter(([, { isPartial }]) => isPartial !== undefined).flatMap(([key, { items, isPartial }]) => [[key, items], [`${key}Truncated`, isPartial]]));
+  /** A list that has names and no end was cut off on the way. */
+  const isCut = () => [...lists.values()].some(({ items, isPartial }) => items.length && isPartial === undefined);
+  /** Takes the name of a line B: { name, type, table, specific, detail }. `detail` is what stands behind the name in Database Explorer. */
+  function addName([kind, name, specific, detail, ...more]) {
+    const key = LIST_OF.get(kind); if (!key || operation !== 'catalog' && operation !== key || more.length) return false;
+    const { items, isPartial } = listed(key);
+    if (isPartial !== undefined || items.length >= 5000 || !name || !listedName(name) || specific !== null && (key !== 'routines' || !listedName(specific)) || detail !== undefined && (!detail || !listedName(detail))) return false;
+    items.push({ ...(key === 'routines' && (kind === 'TABLE_FUNCTION' ? { type: 'FUNCTION', table: true } : { type: kind })), name, ...(specific && { specific }), ...(detail && { detail }) });
+    return true;
+  }
+  function endNames(key, fields) {
+    if (operation !== 'catalog' || fields.length !== 1 || !['true', 'false'].includes(fields[0]) || listed(key).isPartial !== undefined) return false;
+    listed(key).isPartial = fields[0] === 'true'; return true;
+  }
   let current;
   const ended = () => { if (schema === undefined) current = names(); else others.push({ name: schema, ...names() }); };
   for (const line of lines) {
@@ -281,27 +299,12 @@ function response(output, operation, onDriverLog, tell = () => undefined) {
     } else if (type === 'W' && operation === 'catalog' && fields.length === 1 && schemas.includes(fields[0]) && others.length < 200 && !isCut()) {
       ended();
       [schema] = fields;
-      routines = []; sequences = []; types = [];
-      routinesTruncated = sequencesTruncated = typesTruncated = undefined;
+      lists = new Map();
     } else if (type === 'T' && operation === 'catalog' && (fields.length === 4 || fields.length === 5 && fields[4]?.length <= 1000) && objects.length < 5000) {
       const [catalog, schema, name, kind, comment] = fields;
       objects.push({ catalog, schema, name, kind, ...(comment && { comment }) });
-    } else if (type === 'B' && (operation === 'catalog' || operation === 'routines') && routinesTruncated === undefined && routines.length < 5000 &&
-        fields.length === 3 && ['FUNCTION', 'PROCEDURE', 'TABLE_FUNCTION'].includes(fields[0]) && fields[1] && listedName(fields[1]) && (fields[2] === null || listedName(fields[2]))) {
-      const [kind, name, specific] = fields;
-      routines.push({ ...(kind === 'TABLE_FUNCTION' ? { type: 'FUNCTION', table: true } : { type: kind }), name, ...(specific && { specific }) });
-    } else if (type === 'V' && operation === 'catalog' && fields.length === 1 && ['true', 'false'].includes(fields[0]) && routinesTruncated === undefined) {
-      routinesTruncated = fields[0] === 'true';
-    } else if (type === 'B' && (operation === 'catalog' || operation === 'sequences') && sequencesTruncated === undefined && sequences.length < 5000 &&
-        fields.length === 3 && fields[0] === 'SEQUENCE' && fields[1] && listedName(fields[1]) && fields[2] === null) {
-      sequences.push({ name: fields[1] });
-    } else if (type === 'Y' && operation === 'catalog' && fields.length === 1 && ['true', 'false'].includes(fields[0]) && sequencesTruncated === undefined) {
-      sequencesTruncated = fields[0] === 'true';
-    } else if (type === 'B' && (operation === 'catalog' || operation === 'types') && typesTruncated === undefined && types.length < 5000 &&
-        fields.length === 3 && fields[0] === 'TYPE' && fields[1] && listedName(fields[1]) && fields[2] === null) {
-      types.push({ name: fields[1] });
-    } else if (type === 'TYPES' && operation === 'catalog' && fields.length === 1 && ['true', 'false'].includes(fields[0]) && typesTruncated === undefined) {
-      typesTruncated = fields[0] === 'true';
+    } else if (type === 'B' ? addName(fields) : LIST_ENDS.has(type) && endNames(LIST_ENDS.get(type), fields)) {
+      // The name or the end of its list is kept already.
     } else if (type === 'C' && ['query', 'describe'].includes(operation) && fields.length === 6 && columns.length < (operation === 'query' ? 250 : 5000)) {
       const [name, jdbcType, typeName, nullable, precision, scale] = fields;
       columns.push({ name, jdbcType: Number(jdbcType), typeName, nullable: nullable === '1' || nullable === 'YES' ? true :
@@ -337,7 +340,8 @@ function response(output, operation, onDriverLog, tell = () => undefined) {
       ++triggerEvents;
       if (!triggers.has(name)) triggers.set(name, { name, timing: timing.trim().toLowerCase(), events: new Set() });
       triggers.get(name).events.add(event.trim().toLowerCase());
-    } else if (type === 'PARTIAL' && operation === 'describe' && fields.length === 1 && ['checks', 'triggers', 'comments'].includes(fields[0])) partial.add(fields[0]);
+    } else if (type === 'PARTIAL' && operation === 'describe' && fields.length === 1 && ['checks', 'triggers', 'rules', 'comments'].includes(fields[0])) partial.add(fields[0]);
+    else if (type === 'RULE' && operation === 'describe' && rules.length < 500 && fields.length === 3 && fields[0] && fields.every(listedName)) rules.push({ name: fields[0], when: fields[1], event: fields[2] });
     else if (operation === 'describe' && fields.length === 2 && (['U', 'Q', 'J'].includes(type) ||
       type === 'GENERATION' && ['virtual', 'unknown'].includes(fields[1]))) untold.push([type, ...fields]);
     else if (type === 'G' && operation === 'describe' && fields.length === 1 && !columns.length) gone = true;
@@ -359,9 +363,7 @@ function response(output, operation, onDriverLog, tell = () => undefined) {
     ended();
     return { connection, objects, truncated, ...current, ...(schemasTruncated !== undefined && { schemas, schemasTruncated }), ...(withoutCurrent && { withoutCurrent }), ...(others.length && { others }) };
   }
-  if (operation === 'routines') return { routines, truncated };
-  if (operation === 'sequences') return { sequences, truncated };
-  if (operation === 'types') return { types, truncated };
+  if (Object.hasOwn(NAME_LISTS, operation)) return { [operation]: listed(operation).items, truncated };
   if (operation === 'query') return { columns, rows, truncated };
   const parts = constraints(keys, links, indexes);
   if (tableComment !== undefined && !gone) parts.comment = tableComment;
@@ -376,6 +378,7 @@ function response(output, operation, onDriverLog, tell = () => undefined) {
     if (type === 'U' && index) parts.keys.push({ name: told, primary: false, columns: index.columns.map(column => column.replace(/ desc$/u, '')), index: name });
   }
   if (checks.length) parts.checks = checks;
+  if (rules.length) parts.rules = rules;
   if (triggers.size) parts.triggers = [...triggers.values()].map(({ name, timing, events }) => ({ name, event: `${timing} ${[...events].join(' or ')}` }));
   for (const key of partial) parts[`${key}Truncated`] = true;
   return { columns, ...parts, truncated, ...(gone && { gone }) };

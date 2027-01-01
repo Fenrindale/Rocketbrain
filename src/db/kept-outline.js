@@ -3,6 +3,7 @@
 // Project only the names and structure used by Database Explorer. A saved row
 // cannot supply a command, a query, or the text of an object's definition.
 const { createHash } = require('node:crypto');
+const { NAME_KEYS } = require('./jdbc-schema-names');
 
 function sqliteTarget(id, revision, file) {
   return { id: `sqlite:${id}`, target: createHash('sha256').update(JSON.stringify(['sqlite', revision, file])).digest('hex') };
@@ -39,7 +40,7 @@ function keepJdbc(value, loadedAt) {
     }) };
   const namesIn = from => {
     const found = {};
-    for (const key of ['routines', 'sequences', 'types']) {
+    for (const key of NAME_KEYS) {
       if (from[key] === undefined) continue;
       if (!names(from[key], item => key !== 'routines' || ['FUNCTION', 'PROCEDURE'].includes(item.type))) return;
       found[key] = from[key].map(item => ({ name: item.name, ...(key === 'routines' && { type: item.type, ...(item.table === true && { table: true }) }) }));

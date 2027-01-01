@@ -13,6 +13,7 @@ const { createRenamePreview, renameScopes, scheme } = require('../src/db/rename-
 const { serverRename } = require('../src/db/server-rename-vscode');
 const { catalogLookup } = require('../src/db/sql-usages');
 const { objectLookup } = require('../src/db/sql-object-usages');
+const { namesOf } = require('../src/db/tree-objects');
 
 const ROUTINE = "create function shelf_name(wanted integer) returns setof shelf\n    language sql\nas\n$$ select label from shelf where id = wanted /* the shelf */ $$;\n";
 const VIEW = 'create view shelf_labels as\nSELECT id, label FROM shelf;\n', TRIGGER = 'create trigger added after insert on shelf for each row execute function note();\n';
@@ -43,7 +44,7 @@ async function project(t, { dialect = 'postgresql', target = { kind: 'table', na
   const catalog = { dialect, database: 'inventory', tables: [{ name: 'shelf', columns: ['id', 'label'] }, { name: 'book', columns: ['id', 'shelf_id'] }], views: [{ name: 'shelf_labels', columns: ['id', 'label'] }] };
   const options = { dialect, lookup: catalogLookup(catalog), objects: objectLookup([catalog, { dialect, database: 'inventory', routines: stored.filter(item => item.kind === 'function').map(({ name }) => ({ name, type: 'function' })) }], 'inventory') };
   const whole = { schema: 'inventory', ...target, key: target.kind === 'column' ? `column:inventory\0${target.table}\0${target.name}` : ['function', 'procedure'].includes(target.kind) ? `${target.kind}:inventory\0${target.name}` : `table:inventory\0${target.name}` };
-  const source = { id: 'live', name: 'live.db', assertCurrent() {} }, asked = [];
+  const source = { id: 'live', name: 'live.db', names: namesOf({ family: 'jdbc', dialect, current: 'inventory' }), assertCurrent() {} }, asked = [];
   const usages = { optionsOf: () => options, storedOf: async () => { asked.push('stored'); return { found: stored.map(({ kind, name, text, table }) => ({ kind, schema: 'inventory', name, text, table })), notes }; } };
   const definitions = {
     of: ({ kind, name }) => { const own = stored.find(item => item.kind === kind && item.name === name); return { own, async read() { const text = stateful.isRenamed && own.after !== undefined ? own.after : own.text; return { text, base: own.isFixed ? undefined : { text } }; } }; },
@@ -171,6 +172,25 @@ test('the calls of a routine follow its new name, and its own text is told of', 
   await start('rack_name', { loaded: true }); const [shown] = seen.previews;
   assert.equal(shown.caption, 'Routine to be renamed to rack_name'); assert.ok(shown.places.some(({ note }) => /keeps the old name in its own text/u.test(note ?? '')));
   await refactor([], { run: true }); assert.deepEqual(seen.kept, [['first_name', caller.replace('shelf_name(1)', 'rack_name(1)')]]);
+});
+
+test('PostgreSQL writes the new name around the body of a routine that calls itself, and not into the body', async t => {
+  const own = 'create function shelf_name(n integer) returns integer\n    language sql\nas\n$$ select inventory.shelf_name(n - 1) $$;\n\nalter function shelf_name(integer) owner to keeper;\n';
+  const { seen, start, refactor } = await project(t, { target: { kind: 'function', name: 'shelf_name' }, stored: [{ kind: 'function', name: 'shelf_name', text: own }] });
+  await start('rack_name', { loaded: true, preview: true }); assert.deepEqual(listed(seen.previews[0]), [['Usage in Routines', 'The renamed'], ['Usage in Routines', 'The server']]);
+  await refactor([], { run: true }); assert.deepEqual([seen.ran, seen.kept], [1, []]);
+});
+
+test('the definitions of the other engines are shown before the statement runs, and only the files change', async t => {
+  const stored = [{ kind: 'view', name: 'shelf_labels', text: 'create view shelf_labels as\nselect id, label from shelf;' }, { kind: 'procedure', name: 'fill', text: 'create procedure fill() modifies sql data begin atomic insert into shelf (id) values (1); end;' },
+    { kind: 'trigger', name: 'added', table: 'shelf', text: 'create trigger added after insert on shelf referencing new row as n for each row update shelf set label = n.label where id = n.id;' }, { kind: 'function', name: 'free', text: 'create function free(n int) returns int return n;' }];
+  for (const dialect of ['h2', 'hsqldb', 'derby', 'firebird', 'duckdb', 'oracle', 'sqlserver']) {
+    const { seen, start, refactor, text } = await project(t, { dialect, stored, files: { 'one.sql': ['select shelf.id from shelf;', 'console'] } });
+    assert.equal((await start('rack', { loaded: true })).state, 'preview', dialect); const [shown] = seen.previews;
+    const units = shown.places.filter(({ note }) => note).map(({ unit, note }) => { assert.match(note, /does not change definitions of this engine/u); return unit.title; });
+    assert.deepEqual([...new Set(units)], ['shelf_labels', 'fill', 'added'], dialect); assert.equal(seen.ran, 0);
+    assert.deepEqual(await refactor([], { run: true }), { state: 'applied' }); assert.deepEqual([seen.ran, seen.kept, seen.shown, text('one.sql')], [1, [], 0, dialect === 'duckdb' || dialect === 'sqlserver' ? 'select rack.id from rack;' : 'select "rack".id from "rack";'], dialect);
+  }
 });
 
 test('what could not be searched is told', async t => {

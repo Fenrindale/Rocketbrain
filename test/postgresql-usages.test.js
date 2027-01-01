@@ -66,5 +66,5 @@ test('Find Usages of a table and of a routine reads the views, routines and fore
 
 test('a source that is not connected stays so, and an engine whose definitions are not read says it', async () => {
   const off = start({ active: false }); assert.deepEqual(await off.find(off.table), ['rocketbrain.desktop.findNothing', 'Usages of book', 'books is not connected, so its views, routines and triggers were not searched.']); assert.equal(off.asked.length, 0);
-  const other = start({ dialect: 'h2' }); assert.deepEqual(await other.find(other.table), ['rocketbrain.desktop.findNothing', 'Usages of book', 'The views, routines and triggers of books were not searched. Rocketbrain reads them of MySQL, MariaDB, PostgreSQL and SQLite only.']); assert.equal(other.asked.length, 0);
+  const other = start({ dialect: 'clickhouse' }); assert.deepEqual(await other.find(other.table), ['rocketbrain.desktop.findNothing', 'Usages of book', 'The views, routines and triggers of books were not searched. Rocketbrain does not read them of this engine.']); assert.equal(other.asked.length, 0);
 });

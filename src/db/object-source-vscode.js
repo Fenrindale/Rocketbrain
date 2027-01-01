@@ -29,7 +29,7 @@ function displayPathPart(value) {
 
 function managedTablePath(object, sourceLabel) {
   const label = displayPathPart(sourceLabel);
-  const folder = { view: 'views', trigger: 'triggers', procedure: 'routines', function: 'routines', sequence: 'sequences', type: 'types', user: 'users' }[object.kind] ?? 'tables';
+  const folder = { view: 'views', trigger: 'triggers', procedure: 'routines', function: 'routines', sequence: 'sequences', type: 'types', synonym: 'synonyms', constant: 'constants', package: 'packages', rule: 'rules', user: 'users' }[object.kind] ?? 'tables';
   return '/Database/' + label + '/' + displayPathPart(object.schema) + '/' + folder + '/' + displayPathPart(object.name);
 }
 const maxDocuments = 16, maxDrafts = 256;

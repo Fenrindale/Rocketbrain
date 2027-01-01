@@ -162,7 +162,7 @@ class SchemaTree {
     // The context menu of a row below a source goes by its place. The row itself keeps the value its own actions look for.
     let place = this.state.desktop && placeValue(treePlace(item));
     // The names of routines, sequences and types, and their folders, have menus of their own where these are known.
-    const name = this.state.desktop && !place && ['source-name', 'source-folder'].includes(item?.kind) && [...upwards(item)].find(row => row.kind === 'source-schema')?.isCurrent ? namePlace(item) : undefined;
+    const name = this.state.desktop && !place && ['source-name', 'source-folder', 'source-element'].includes(item?.kind) && [...upwards(item)].find(row => row.kind === 'source-schema')?.isCurrent ? namePlace(item) : undefined;
     if (name) place = nameValue(name);
     // A routine or a saved column has no DDL or data actions of its own.
     if (this.state.desktop && !place && (item?.kind === 'source-name' || item?.kind === 'source-element')) {

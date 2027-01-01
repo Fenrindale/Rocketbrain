@@ -125,7 +125,7 @@ for (const [name, source, at, connect] of [['a driver of the user', 'shop', { ca
     assert.match(schema.lines[0], /Introspected at/);
     assert.equal(await show(await atRow('tables')), undefined);
     const routine = await atRow('routines', 'label_of');
-    assert.equal(app.tree.getTreeItem(routine).contextValue, source === 'reports' ? 'rocketbrain.names.routine.postgresql.function' : 'rocketbrain.jdbcDocumentation');
+    assert.equal(app.tree.getTreeItem(routine).contextValue, `rocketbrain.names.routine.${source === 'reports' ? 'postgresql' : 'duckdb'}.function`);
     assert.deepEqual((await show(routine)).rows.at(-1), ['Routine', 'label_of']);
     const table = await ofTable(), page = await show(table);
     const where = [['Data Source', source], ['Database', at.catalog], ['Schema', at.schema], ['Table', 'crate']];
@@ -452,15 +452,17 @@ test('a list of tables that was cut says so on its folder, and before statements
   assert.equal(whole.tree.getTreeItem(await whole.row('shop', 'main', 'tables')).description, '2');
 });
 
+// The stand-in answers no question about a catalog, as a server that refuses one: the tables are written all the same.
+const UNREAD = 'The catalog of the server could not be read: Syntax error.';
 test('the definition of a schema says how many views it leaves out', async t => {
   const store = engine({ catalog: 'shop', schema: 'main' }, shop()), app = explorer(t, { jdbc: store });
   await app.connect(await app.save('shop', DUCK));
   await app.actions.copyDdl(await app.row('shop', 'main'));
-  assert.deepEqual(app.warnings.splice(0), ['Database Explorer could not read one view definition. The script omits that view.']);
+  assert.deepEqual(app.warnings.splice(0), ['Database Explorer could not read one view definition. The script omits that view. ' + UNREAD]);
   store.known.set('wide', { kind: 'VIEW', columns: columns('id') });
   await app.live.refresh(app.live.rows().find(row => row.active()));
   await app.actions.copyDdl(await app.row('shop', 'main'));
-  assert.deepEqual(app.warnings.splice(0), ['Database Explorer could not read 2 view definitions. The script omits those views.']);
+  assert.deepEqual(app.warnings.splice(0), ['Database Explorer could not read 2 view definitions. The script omits those views. ' + UNREAD]);
   // Whoever asks for the tables gets them all.
   await app.actions.copyDdl(await app.row('shop', 'main', 'tables'));
   assert.deepEqual(app.warnings, []);
@@ -473,7 +475,7 @@ test('a schema reports names without definitions in both a script and a dump, wi
   await app.connect(await app.save('shop', DUCK));
   const schema = await app.row('shop', 'main');
   await app.actions.copyDdl(schema);
-  assert.deepEqual(app.warnings, ['The script does not include definitions for: routines, sequences, types, triggers.']);
+  assert.deepEqual(app.warnings, ['The script does not include definitions for: routines, sequences, types, triggers. ' + UNREAD]);
   const dump = await app.actions.dumpOf(schema);
   assert.equal(dump.objects.length, 1);
   await dump.objects[0].write();
@@ -488,8 +490,8 @@ test('a schema and a folder put views after their dependencies; a dump writes th
   const schema = await app.row('shop', 'main'), folder = await app.row('shop', 'main', 'views');
   await app.actions.copyDdl(schema);
   assert.deepEqual(app.windows.pop().match(/^create \w+ \w+/gmu), ['create table crate', 'create table lamp', 'create view tall', 'create view above']);
-  assert.deepEqual([app.works.started, app.warnings], [0, []]);
-  await app.actions.copyDdl(folder);
+  assert.deepEqual([app.works.started, app.warnings.splice(0)], [0, [UNREAD]]);
+  await app.actions.copyDdl(folder); assert.deepEqual(app.warnings, []);
   assert.deepEqual(app.windows.pop().match(/^create view \S+/gmu), ['create view main.tall', 'create view main.above']);
   store.known.get('above').viewDefinition = undefined;
   await app.actions.copyDdl(schema);

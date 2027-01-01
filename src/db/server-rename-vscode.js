@@ -1,13 +1,14 @@
 'use strict';
 
-// Rename of a table, a view, a column or a routine of a PostgreSQL, MySQL or MariaDB server, for src/db/rename-preview-vscode.js (docs/desktop-05800-rename-usages.md). The server gets the statement of the
-// rename alone. What it keeps under the old name in its routines, triggers and views is changed in the tabs of these definitions, where it waits for Submit.
+// Rename of a table, a view, a column or a routine of a server, for src/db/rename-preview-vscode.js (docs/desktop-05800-rename-usages.md). The server gets the statement of the rename alone. What PostgreSQL,
+// MySQL and MariaDB keep under the old name in their routines, triggers and views is changed in the tabs of these definitions, where it waits for Submit. Those of the other engines are only shown.
 
 const { renameHits, carried, UnreadSql } = require('./rename-texts');
 const { sameName, writeName } = require('./sql-names');
 
-const TITLES = { postgresql: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB' };
-const FOLLOWS = 'The server writes the new name here itself.', FIXED = 'This definition cannot be changed here. Change it by hand after the rename.';
+const TITLES = { postgresql: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', h2: 'H2', hsqldb: 'HSQLDB', derby: 'Apache Derby', firebird: 'Firebird', duckdb: 'DuckDB', oracle: 'Oracle', sqlserver: 'SQL Server' };
+const EDITED = new Set(['postgresql', 'mysql', 'mariadb']);
+const FOLLOWS = 'The server writes the new name here itself.', FIXED = 'This definition cannot be changed here. Change it by hand after the rename.', SHOWN = 'Rocketbrain does not change definitions of this engine. Look at this one after the rename.';
 const UNSENT = 'This definition has changes that were not submitted. Submit or roll them back, or change the name there by hand.', ITSELF = 'The renamed object keeps the old name in its own text. Change it in its tab after the rename.';
 
 /**
@@ -16,7 +17,7 @@ const UNSENT = 'This definition has changes that were not submitted. Submit or r
  * `speaks(uri)`: whether an SQL file of the project that belongs to no data source is read with this one.
  */
 function serverRename(database, { source, subject, usages, definitions, speaks }) {
-  const { target } = subject, { dialect } = subject.source, isPostgresql = dialect === 'postgresql', label = name => writeName(name, dialect);
+  const { target } = subject, { dialect } = subject.source, isPostgresql = dialect === 'postgresql', isEdited = EDITED.has(dialect), label = isEdited ? name => writeName(name, dialect) : source.names.label;
   let name;
   const same = (one, other) => String(one ?? '').toLowerCase() === String(other ?? '').toLowerCase();
   const optionsOf = item => usages.optionsOf(subject.source, undefined, item.home ?? item.schema);
@@ -32,7 +33,10 @@ function serverRename(database, { source, subject, usages, definitions, speaks }
     if (!hitsOf(item, item.text, chosen).length) return undefined;
     const given = definitions.of(item), read = given && await given.read({ isRefresh: true }), text = read?.text ?? item.text, hits = hitsOf(item, text, chosen);
     const isItself = item.kind === target.kind && sameName(item.name, target.name) && same(item.schema, target.schema);
-    const why = isItself ? ITSELF : !read?.base ? FIXED : definitions.isChanged(given) ? UNSENT : undefined;
+    const why = !isEdited ? SHOWN : isItself ? ITSELF : !read?.base ? FIXED : definitions.isChanged(given) ? UNSENT : undefined;
+    // PostgreSQL writes the new name around the body itself, as behind OWNER TO and COMMENT ON, but not where the routine calls itself.
+    const body = isPostgresql && isItself && (/(\$\w*\$)[^]*\1|\bbegin\b[^]*\bend\b/iu.exec(text) ?? { index: text.length, 0: '' }), isInside = hit => hit.start >= body.index && hit.start < body.index + body[0].length;
+    if (body) return { ...own, text, given, hits: hits.flatMap(hit => isInside(hit) ? noted([hit], why, 'kept') : noted([hit], FOLLOWS, 'follows')) };
     return { ...own, text, given, hits: why ? noted(hits, why, 'kept') : hits };
   }
 
