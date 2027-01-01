@@ -242,6 +242,7 @@ export interface ProblemsViewLike {
 	onDidChangeVisibility?(listener: (visible: boolean) => void): { dispose(): void };
 	setCurrentActiveEditor?(): void;
 	refreshPanel?(): void;
+	openFileAtElement?(element: unknown, preserveFocus: boolean, sideBySide: boolean, pinned: boolean): boolean;
 	collapseAll?(): void;
 	/** Ours: the errors of all files. */
 	countErrors?(): number;
@@ -339,10 +340,12 @@ export function updateProblemsHeader(options: HTMLButtonElement, view: ProblemsV
 			quickFixes.disabled = !(view.widget?.getFocus()[0] as { marker?: unknown } | undefined)?.marker;
 			preview.disabled = !follow?.option('any'); preview.setAttribute('aria-pressed', String(follow?.option('preview') === true));
 		};
+		// An arrow key chooses a row, and Code OSS opens it at once, in a tab that is kept. The options of this window say whether it opens and in which tab.
+		const openAt = follow && view.openFileAtElement; if (openAt) view.openFileAtElement = (element, keep, beside, pinned) => keep && !beside ? false : openAt.call(view, element, keep, beside, pinned);
 		const follows = follow?.attach(problemsParts(view), body);
 		const heard = [view.widget?.onDidChangeFocus?.(selected), follow?.onDidChange(selected)];
 		selected();
-		state.search = { dispose: () => { search.dispose(); follows?.dispose(); for (const item of heard) item?.dispose(); } };
+		state.search = { dispose: () => { search.dispose(); follows?.dispose(); if (openAt) view.openFileAtElement = openAt; for (const item of heard) item?.dispose(); } };
 	}
 	state.extra?.attach(view.element);
 	renderProblemsTabs(options);

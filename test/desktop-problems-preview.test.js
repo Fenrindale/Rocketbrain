@@ -33,7 +33,7 @@ async function open(t, stored) {
     };
     window.pick = next => { focus = next ? [next] : []; tree.onDidChangeFocus.fire(); }; window.at = (file, index) => index === undefined ? rows[file]?.element : rows[file].children[index].element;
     const tree = window.widget = { getHTMLElement: () => element, getNode: () => ({ children: rows }), getFocus: () => focus, setFocus() {}, setSelection() {}, reveal() {}, onDidChangeFocus: emitter(), expandAll: () => log.push('expand') };
-    const view = window.view = { filters, widget: tree, element: document.querySelector('.pane'), editorService: editor, collapseAll: () => log.push('collapse'),
+    const view = window.view = { filters, widget: tree, element: document.querySelector('.pane'), editorService: editor, collapseAll: () => log.push('collapse'), openFileAtElement(element, keep, beside, pinned) { log.push(['itself', this === view, element, keep, beside, pinned].join(' ')); return true; },
       markerService: { read: ({ resource, severities }) => window.problems.filter(item => (!resource || String(resource) === String(item.resource)) && (!severities || item.severity === severities)), onMarkerChanged: emitter() } };
     window.commands = {}; window.tab = false; window.kept = stored ?? null;
     window.connect = (project = 'shop', mode = 'java') => window.rb.connectProblems({ project, mode: () => mode, say: error => log.push('error ' + error), run: command => log.push(command), command: (id, run) => { window.commands[id] = run; return { dispose: () => delete window.commands[id] }; },
@@ -80,6 +80,13 @@ test('one click and the arrow keys open the place above, in the preview tab whil
   await button('Open Editor Preview').click(); await row('Broken.java6').click(); assert.deepEqual([await log(), await page.evaluate(() => window.follow.option('plain'))], [['show file:///Other.java:4', 'show file:///Broken.java:6'], false]);
   assert.deepEqual(await page.evaluate(async () => { const run = window.commands['rocketbrain.desktop.openPreviewTab']; return [await run({ uri: 'file:///a%20b.txt', preserveFocus: true }), await run({ uri: 3 }), await run()]; }), [true, false, false]);
   assert.deepEqual(await log(), ['preview file:///a%20b.txt  keep']);
+});
+
+test('an arrow key only chooses for Code OSS, which still opens a row by Enter, by a double click and to the side', { skip: runtime.skip }, async t => {
+  const { page, log } = await open(t), ask = () => page.evaluate(() => [[1, true, false, false], [2, false, false, true], [3, true, true, false]].map(given => window.view.openFileAtElement(...given)));
+  assert.deepEqual([await ask(), await log()], [[false, true, true], ['itself true 2 false false true', 'itself true 3 true true false']]);
+  // Without the window's own way of opening nothing is held back.
+  await page.evaluate(() => window.show(undefined)); assert.deepEqual([await ask(), (await log()).length], [[true, true, true], 3]);
 });
 
 test('Project Errors counts the errors of all files, opens and closes its rows and says when it is empty', { skip: runtime.skip }, async t => {

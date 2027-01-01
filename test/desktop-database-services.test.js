@@ -36,7 +36,7 @@ async function withWindow({ state = usual(), kept = null } = {}, run) {
       Object.assign(window, { answers: {}, beside: false, hidden: 0, commands, store: () => JSON.parse(stored ?? '{}').shop });
       const made = dbs.connectDatabaseServices({ root, closeDialog: undefined, menu(point, label, entries) { closeMenu?.(); closeMenu = dbs.showRecordedMenu(root, point, label, entries); }, pickFile: async () => undefined, pickFolder: async () => undefined,
         run: async (command, ...args) => { await window.outside(command, ...args); return window.answers[args[0]?.do]; }, say: error => window.outside('say', String(error)), read: () => stored, write: value => { stored = value; }, workspace: () => 'shop',
-        results: shown => { window.beside = shown; return shown; }, hide: () => { window.hidden++; }, command(id, run) { commands[id.split('.').at(-1)] = run; return { dispose() {} }; }, pane: () => document.querySelector('.pane') });
+        results: (shown, tree) => { window.beside = shown; window.wide = tree.width; return shown; }, hide: () => { window.hidden++; }, command(id, run) { commands[id.split('.').at(-1)] = run; return { dispose() {} }; }, pane: () => document.querySelector('.pane') });
       made.update(document.querySelector('.options'), true); window.made = made; window.commands.update(state);
     }, { state, kept });
     const texts = selector => page.$$eval(selector, items => items.filter(item => item.getClientRects().length).map(item => item.textContent.trim()));
@@ -162,4 +162,37 @@ test('the choice of the window is kept for each project', () => {
   const { readDatabaseServices, writeDatabaseServices } = made.exports, usual = readDatabaseServices(null, 'one');
   assert.deepEqual(usual, { byService: false, single: false, opened: true, active: true, tree: true, twice: true, left: 390 });
   const raw = writeDatabaseServices(null, 'one', { ...usual, single: true, left: 9 }); assert.deepEqual([readDatabaseServices(raw, 'one').single, readDatabaseServices(raw, 'one').left, readDatabaseServices(raw, 'two').single, readDatabaseServices('[1]', 'x').tree], [true, 390, false, true]);
+});
+
+/** The two views of the tool window and the split that Code OSS has them in: 1390 wide, and no view less than 228. */
+function splitOfTwo({ orientation = 1, size = 1390, least = 228 } = {}) {
+  const did = [], pane = id => ({ id, headerVisible: true, seen: true, isVisible() { return this.seen; }, setVisible(visible) { this.seen = visible; did.push(['seen', id, visible]); }, focus: () => did.push(['focus', id]) });
+  const split = { shown: [true, true], sizes: [size - least, least], getViewSize: index => split.shown[index] ? split.sizes[index] : 0, isViewVisible: index => split.shown[index],
+    setViewVisible(index, visible) { split.shown[index] = visible; did.push(['room', index, visible]); split.sizes = split.shown[0] && split.shown[1] ? [size - least, least] : split.shown.map(on => on ? size : 0); },
+    resizeView(index, wide) { const own = Math.max(least, Math.min(size - least, wide)); split.sizes[index] = own; split.sizes[1 - index] = size - own; did.push(['size', index, own]); } };
+  const container = { visible: true, isVisible: () => container.visible, panes: [pane('tree'), pane('results')], paneview: { orientation, splitview: split } }, tree = { width: 390, kept: [], keep(width) { if (width !== tree.width) { tree.width = width; tree.kept.push(width); } } };
+  const { placeBeside } = Function(`${bundled()}\nreturn dbs;`)(); return { split, container, tree, ask: shown => { did.length = 0; return [placeBeside(container, 'results', shown, tree), ...did]; }, place: placeBeside };
+}
+
+test('the results view without room is out of sight too, so that its webview does not lie over the tree', () => {
+  const { split, container, tree, ask, place } = splitOfTwo(), [first, results] = container.panes;
+  assert.deepEqual(ask(false), [false, ['room', 1, false], ['seen', 'results', false]]); assert.deepEqual([first.headerVisible, results.headerVisible, first.seen], [false, false, true]);
+  assert.deepEqual(ask(false), [false], 'nothing is done twice'); assert.deepEqual(ask(true), [true, ['room', 1, true], ['size', 0, 390], ['seen', 'results', true]]); assert.deepEqual(ask(true), [true]);
+  // Code OSS shows every view of a window that comes back, also the one without room.
+  ask(false); results.seen = true; assert.deepEqual(ask(false), [false, ['seen', 'results', false]]);
+  container.visible = false; assert.deepEqual(ask(true), [true, ['room', 1, true], ['size', 0, 390]], 'in a hidden window it stays out of sight');
+  assert.deepEqual([place(undefined, 'results', true, tree), place({ panes: [first], paneview: { splitview: split } }, 'results', true, tree)], [false, false]);
+});
+
+test('the tree keeps its width beside the results, takes the one the user gives it, and leaves all room to them while it is not shown', () => {
+  const { split, tree, ask } = splitOfTwo(); ask(true); assert.deepEqual([split.sizes, tree.kept], [[390, 1000], []], 'also when both were there from the beginning');
+  // The line between them is moved by the user. Another row, and the same one again.
+  split.sizes = [520, 870]; ask(true); assert.deepEqual([split.sizes, tree.kept], [[520, 870], [520]]); split.sizes = [300, 1090]; ask(false); ask(true); assert.deepEqual([split.sizes, tree.kept], [[300, 1090], [520, 300]]);
+  const wide = tree.width, kept = []; tree.width = 0; tree.keep = width => kept.push(width); assert.deepEqual(ask(true), [true, ['room', 0, false]]); assert.deepEqual([split.sizes, ask(true)], [[0, 1390], [true]]); assert.deepEqual(kept, [300], 'its last width, and none while it is not shown');
+  assert.deepEqual(ask(false), [false, ['room', 0, true], ['room', 1, false], ['seen', 'results', false]], 'another row has its details beside the tree'); ask(true); tree.width = wide; tree.keep = () => {};
+  assert.deepEqual(ask(true), [true, ['room', 0, true], ['size', 0, 300]]);
+  // One above the other, as at the left or right side: the height is the user's affair after the first time.
+  const other = splitOfTwo({ orientation: 0, size: 800, least: 120 }); other.ask(true); assert.deepEqual([other.split.sizes, other.tree.kept], [[320, 480], []]); other.split.sizes = [200, 600]; other.ask(true); assert.deepEqual([other.split.sizes, other.tree.kept], [[200, 600], []]);
+  // Before the window has a size nothing is settled.
+  const early = splitOfTwo(); early.split.sizes = [0, 0]; assert.deepEqual(early.ask(true), [true]); early.split.sizes = [1162, 228]; early.ask(true); assert.deepEqual(early.split.sizes, [390, 1000]);
 });

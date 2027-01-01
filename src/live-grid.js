@@ -2,7 +2,7 @@
 
 const { randomUUID } = require('node:crypto');
 const { gridSource } = require('./db/grid-source');
-const { gridStatements, previewText, quoteName, writable } = require('./db/grid-statements');
+const { gridStatements, kindOf, previewText, quoteName, writable } = require('./db/grid-statements');
 const { relationsOf, relationWhere, same } = require('./live-relations');
 
 const rowsOf = changes => {
@@ -66,7 +66,9 @@ class LiveGrid {
       const table = source.joined ? undefined : await console.service.gridTable(source, console.sessionId);
       // The virtual columns stand behind those of the table (live-table.js). They are looked at only, and no statement names them.
       const virtual = console.virtualColumns ?? [], firstVirtual = (source.columns?.length ?? 0) - virtual.length;
-      const columns = table && source.columns.map((name, at) => at >= firstVirtual ? { name, type: '', kind: 'text', nullable: true, generated: true, virtual: true } : table.columns.find(column => column.name === name) ?? table.columns.find(column => !source.checked && column.name.toLowerCase() === name.toLowerCase()));
+      // Of what kind their values are only the answer says. SQLite has no type for them, but tells numbers.
+      const worked = (name, { type, jdbcType, numeric } = {}) => { const own = typeof type === 'string' ? type : '', kind = kindOf(own, jdbcType); return { name, type: own, kind: kind === 'text' && numeric === true ? 'decimal' : kind, nullable: true, generated: true, virtual: true }; };
+      const columns = table && source.columns.map((name, at) => at >= firstVirtual ? worked(name, result.fields?.[at]) : table.columns.find(column => column.name === name) ?? table.columns.find(column => !source.checked && column.name.toLowerCase() === name.toLowerCase()));
       if (!source.joined && !columns && !source.checked) return;
       if (!columns?.every(Boolean)) {
         result.edit = { ...base, table: source.table, canEdit: false, columns: result.columns.map(name => ({ name, type: '', kind: 'text', nullable: true, editable: false, insertable: false })) };

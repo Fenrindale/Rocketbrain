@@ -82,7 +82,8 @@ async function verifyPublisher(file, expectedStatus) {
         ROCKETBRAIN_INSTALLER_PATH: file,
       },
       windowsHide: true,
-      timeout: 20_000,
+      // A busy computer takes more than 20 seconds to start PowerShell, and the whole download would be thrown away.
+      timeout: 120_000,
       maxBuffer: 16 * 1024,
     }));
   } catch {

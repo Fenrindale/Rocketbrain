@@ -14,12 +14,14 @@ export interface DbsSource { id: string; name: string; engine?: string; info: { 
 export interface DbsState { sources: DbsSource[]; front?: string; resultsIn: string; tabPerSession?: boolean; reveal?: { sessionId: string; clientId: string } }
 export interface DbsLine { id: string; timestamp: string; finishedAt?: string; status: string; message: string; prompt?: string; sql?: string; connected: boolean }
 export interface DbsLines { sessionId: string; clientId?: string; timestamps: boolean; softWrap: boolean; entries: DbsLine[] }
+/** The width of the tree, 0 while it is not shown, and where it goes when the user gives it another one by the line beside the results. */
+export interface DbsRoom { readonly width: number; keep(width: number): void }
 export interface DatabaseServicesHost extends GitDialogHost {
 	run<T>(command: string, ...args: unknown[]): Promise<T | undefined>;
 	say(error: unknown): void;
 	read(): string | null; write(value: string): void; workspace(): string;
 	/** Shows the results view beside the tree, or takes it away. Answers whether it stands there. */
-	results(shown: boolean): boolean;
+	results(shown: boolean, tree: DbsRoom): boolean;
 	/** The window has no row any more. */
 	hide(): void;
 }
@@ -199,11 +201,13 @@ export function createDatabaseServicesWindow(host: DatabaseServicesHost) {
 		const next = session ? `${session.id}\n${client?.id ?? ''}` : ''; if (next === watched) return; watched = next; wrap = undefined; toEnd = true;
 		act('watch', session ? { sessionId: session.id, clientId: client?.id } : {});
 	};
+	// The tree is as wide beside the results as beside what this window shows itself.
+	const room: DbsRoom = { get width() { return left.hidden ? 0 : store.left; }, keep(width) { if (width < 120 || width > 1600 || width === store.left) return; store.left = width; left.style.width = `${width}px`; save(); } };
 	let shownClient = '';
 	const content = () => {
 		const list = nodes(), row: DbsNode = list.length === 1 ? list[0] : {}, { source, session, client } = row;
 		// The results view is the one there is: it stands here for a client, and is only out of sight for the other rows.
-		const beside = !!client && !!session && state.resultsIn === 'services' && host.results(true); if (!beside) host.results(false);
+		const beside = !!client && !!session && state.resultsIn === 'services' && host.results(true, room); if (!beside) host.results(false, room);
 		node.classList.toggle('rb-dbs-beside', beside); right.hidden = beside; if (!beside) shownClient = '';
 		if (beside) { watch(); const key = dbsClientKey(session!.id, client!.id); if (key !== shownClient) { shownClient = key; act('show', { sessionId: session!.id, clientId: client!.id }); } return; }
 		if (!session) { watch(); if (source) information(source); else sentence('Choose a service to see its details'); return; }
@@ -283,7 +287,7 @@ export function createDatabaseServicesWindow(host: DatabaseServicesHost) {
 		attach(box: HTMLElement | undefined) {
 			if (!box) return; if (node.parentElement !== box) { box.classList.add('rb-gitw-body'); box.append(node); draw(); return; }
 			// The results view may have come to this window, or left it, since the row was chosen.
-			const isBeside = node.classList.contains('rb-dbs-beside'), isMeant = state.resultsIn === 'services' && nodes().length === 1 && !!nodes()[0].client; if (host.results(isBeside) !== isBeside || isMeant !== isBeside) content();
+			const isBeside = node.classList.contains('rb-dbs-beside'), isMeant = state.resultsIn === 'services' && nodes().length === 1 && !!nodes()[0].client; if (host.results(isBeside, room) !== isBeside || isMeant !== isBeside) content();
 		},
 		/** The results are asked for without a client: that of the editor in front, or the first one. */
 		client() { if (nodes()[0]?.client) return; const list = clients(), next = (state.front === undefined ? undefined : list.find(item => item.client.uri === state.front)) ?? list[0]; if (next) reveal(next.key); },
@@ -296,6 +300,33 @@ export function createDatabaseServicesWindow(host: DatabaseServicesHost) {
 	};
 }
 
+/** The views of the tool window as Code OSS has them: a split with one pane for each. */
+export interface PanesBeside {
+	isVisible?(): boolean;
+	panes?: readonly { id: string; element?: HTMLElement; headerVisible?: boolean; isVisible?(): boolean; setVisible?(visible: boolean): void; focus?(): void }[];
+	paneview?: { orientation?: number; splitview?: { isViewVisible(index: number): boolean; setViewVisible(index: number, visible: boolean): void; getViewSize(index: number): number; resizeView(index: number, size: number): void } };
+}
+const placed = new WeakSet<object>();
+/** Gives a view its room beside the tree, or takes it away. Answers whether it is there now. */
+export function placeBeside(container: PanesBeside | null | undefined, id: string, shown: boolean, tree: DbsRoom): boolean {
+	const panes = container?.panes ?? [], index = panes.findIndex(pane => pane.id === id), split = container?.paneview?.splitview; if (index < 0 || !split) return false;
+	const pane = panes[index], isPair = panes.length === 2, wasShown = split.isViewVisible(index), at = 1 - index, isRow = container!.paneview!.orientation === 1 /* Orientation.HORIZONTAL */;
+	const total = () => panes.reduce((sum, _, each) => sum + split.getViewSize(each), 0), isAlone = isPair && shown && !tree.width;
+	// Tree and results are one window: only that has a header.
+	if (isPair) for (const one of panes) if (one.headerVisible) one.headerVisible = false;
+	if (isPair && isRow && wasShown && placed.has(split) && split.isViewVisible(at)) tree.keep(Math.round(split.getViewSize(at)));
+	if (isPair && !isAlone && !split.isViewVisible(at)) { split.setViewVisible(at, true); placed.delete(split); }
+	if (wasShown !== shown) { split.setViewVisible(index, shown); if (isRow) placed.delete(split); }
+	if (isAlone) {
+		const own = panes[at].element, had = own?.contains(own.ownerDocument.activeElement); if (split.isViewVisible(at)) { split.setViewVisible(at, false); if (had) pane.focus?.(); }
+	} else if (isPair && shown && !placed.has(split) && total() > 0) {
+		// Code OSS gives a view that had no room before the least it can have, and the tree all the rest.
+		split.resizeView(at, isRow ? tree.width : Math.round(total() * 0.4)); placed.add(split);
+	}
+	// A webview lies over the window, not in its pane: one without room would still cover the tree. Code OSS hides it with its pane and keeps what is in it.
+	const isSeen = shown && container!.isVisible?.() !== false; if (pane.isVisible?.() !== isSeen) pane.setVisible?.(isSeen);
+	return shown;
+}
 export interface DatabaseServicesWorkbench extends DatabaseServicesHost {
 	command(id: string, run: (...args: unknown[]) => unknown): { dispose(): void };
 	/** The body of the view that the window is drawn over. */

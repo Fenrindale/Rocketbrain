@@ -10,7 +10,7 @@ The Problems window shows the code of the chosen problem, a single click can ope
 | Open Files with Single Click | A click or an arrow key moves the caret of the editor above to the problem. The list keeps the focus. |
 | Enable Preview Tab | The same, but the file opens in the preview tab, which the next file takes over. |
 
-- All three are off at first. While Open Editor Preview is on, a click only changes the preview, and the other two rows are not in the menu. Enter or a double click opens the file above in every case.
+- All three are off at first: a click or an arrow key then only chooses a problem. While Open Editor Preview is on, a click only changes the preview, and the other two rows are not in the menu. Enter or a double click opens the file above in every case.
 - Open Editor Preview needs a chosen problem. It stays on for the project when Rocketbrain starts again, with the place of the line.
 - **Project Errors** has Expand All and Collapse All and counts the errors of all files.
 - An empty list says that the file or the project has no problems. In Java mode Project Errors also offers Build Project and Inspect Code.

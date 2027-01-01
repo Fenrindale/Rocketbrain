@@ -87,6 +87,19 @@ const FILE = `<?xml version="1.0" encoding="UTF-8"?>
 </data>
 `;
 
+test('a file that came after the first look is used without a question, and keeps what it has', async t => {
+  for (const isOpen of [false, true]) {
+    const { window, objects, file, read, said, asked, windows } = await start(t), column = await window.row('A', 'shop', 'tables', 'loan', 'columns', 'book_id'), names = () => read().tables.flatMap(({ keys }) => keys.map(({ name }) => name ?? ''));
+    await objects.ready(window.ids.a); const come = () => fs.writeFileSync(file, FILE); if (!isOpen) come(); let had;
+    windows.push(given => {
+      had = given.virtual.virtualKeys.length; if (isOpen) come(); const { virtualColumns, virtualKeys } = structuredClone(given.virtual);
+      return window.run('rocketbrain.db.tree.editorApply', { id: given.id, model: given.model, settings: {}, virtual: { virtualColumns, virtualKeys: [...virtualKeys, { id: 'n1', name: 'second_book', table: 'book', columns: [{ column: given.model.columns[1].id, target: 'id' }] }] } });
+    });
+    const outcome = await window.run('rocketbrain.db.tree.newVirtualForeignKey', column); assert.deepEqual([outcome, said, asked, had], [{ state: 'applied' }, [], [], isOpen ? 0 : 3]);
+    assert.deepEqual(names().sort(), ['', 'loan_book', 'lost', 'second_book']);
+  }
+});
+
 test('Drop and Modify change the file only, and Undo brings a key back', async t => {
   const { window, read, said, answers, windows, file } = await start(t, { files: { 'external-data-A.xml': FILE } });
   const table = await window.row('A', 'shop', 'tables', 'loan'), schema = await window.row('A', 'shop');

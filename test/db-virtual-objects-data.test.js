@@ -39,7 +39,7 @@ test('only one statement that reads rows is taken as the query of a virtual view
 test('the grid of a table has its virtual columns last, to be looked at only, and a changed row is found without them', async t => {
   const all = await tablesOf(t, { more: '; CREATE TABLE plain(a TEXT, b TEXT); INSERT INTO plain VALUES (\'x\', \'y\')' }), project = store(all.tables, [HALF]), record = await all.open('big');
   assert.deepEqual([record.state, record.result.columns, record.result.rows[2]], ['done', ['n', 'label', 'half'], ['3', 'row 3', '1.5']]);
-  const { edit } = record.result; assert.deepEqual([edit.canEdit, edit.columns.map(({ name, editable, insertable }) => [name, editable, insertable])], [true, [['n', true, true], ['label', true, true], ['half', false, false]]]);
+  const { edit } = record.result; assert.deepEqual([edit.columns.at(-1).kind, record.chart.numeric], ['decimal', [0, 2]], 'its numbers are numbers'); assert.deepEqual([edit.canEdit, edit.columns.map(({ name, editable, insertable }) => [name, editable, insertable])], [true, [['n', true, true], ['label', true, true], ['half', false, false]]]);
   await all.send(record, 'submitChanges', all.change({ updates: [{ rowId: edit.rowIds[2], values: { half: '9' } }] })); assert.match(record.gridError.message, /half cannot be changed/u);
   await all.send(record, 'submitChanges', all.change({ updates: [{ rowId: edit.rowIds[2], values: { label: 'three' } }], inserts: [{ values: { n: '90', label: 'new' } }] }));
   assert.equal(record.gridError, undefined); assert.deepEqual(all.read('SELECT label FROM big WHERE n IN (3, 90)'), ['three', 'new']); assert.equal(record.result.columns.at(-1), 'half', 'and they are read again with it');
@@ -107,7 +107,7 @@ test('a virtual view of MySQL has a tab of its own beside a table of the same na
 test('the page shows a virtual column and opens no editor in it', { skip: runtime.skip, timeout: 90000 }, async t => {
   const { page, errors, tables, record, settled } = await tablePage(t); store(tables, []).set([HALF]); await until(() => record.result.columns.length === 3); await settled();
   assert.deepEqual((await page.locator('#grid thead th').allTextContents()).map(text => text.trim()).filter(Boolean).slice(-1).map(text => /half/u.test(text)), [true]);
-  const row = page.locator('#grid tbody tr').nth(1); await row.locator('td').last().dblclick(); await settled();
+  const row = page.locator('#grid tbody tr').nth(1); assert.ok(await row.locator('td').last().evaluate(cell => cell.classList.contains('numeric'))); await row.locator('td').last().dblclick(); await settled();
   const field = page.locator('#grid td input, #grid td textarea'); await page.keyboard.type('9'); assert.deepEqual([await field.count(), await field.getAttribute('aria-readonly'), await field.inputValue(), /This is a virtual column/u.test(await page.locator('body').innerText())], [1, 'true', '1.0', true]);
   await page.keyboard.press('Escape'); await row.locator('td').nth(-2).dblclick(); await settled(); assert.equal(await field.getAttribute('aria-readonly'), null); assert.deepEqual(errors, []);
 });

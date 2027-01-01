@@ -115,7 +115,7 @@ import { consoleSettingKeys } from './rocketbrainConsoleFolds.js';
 import { connectDebug, debugSoftWrapSetting } from './rocketbrainDebugConnect.js';
 import type { DebugProgram } from './rocketbrainDebugConnect.js';
 import { connectServices, servicesStorageKey } from './rocketbrainServicesWindow.js';
-import { connectDatabaseServices, databaseServicesKey } from './rocketbrainDatabaseServices.js';
+import { connectDatabaseServices, databaseServicesKey, placeBeside, type PanesBeside } from './rocketbrainDatabaseServices.js';
 import { createRunWidget } from './rocketbrainRunWidget.js';
 import type { RunWidgetHost, RunWidgetState } from './rocketbrainRunWidget.js';
 import { connectGit } from './rocketbrainGitBranches.js';
@@ -3275,16 +3275,11 @@ class RocketbrainWorkbench {
 			show: async focus => { if (this.layoutPreferences.get(this.currentMode()) !== 'custom') this.dockPanelAtBottom(); await this.views.openView(servicesView, focus); this.updateToolButtons(); },
 			read: () => this.layoutStorage?.getItem(servicesStorageKey) ?? null, write: value => { try { this.layoutStorage?.setItem(servicesStorageKey, value); } catch { /* Keep the current window choice. */ } } });
 		this.disposables.add(this.services);
-		const dbServicesView = 'rocketbrain.dbServices', dbServicesPanes = () => this.views.getActiveViewPaneContainerWithId?.(this.descriptors.getViewContainerByViewId(dbServicesView)?.id ?? dbServicesContainer) as unknown as { panes?: readonly { id: string; element?: HTMLElement; headerVisible?: boolean }[]; paneview?: { splitview?: { isViewVisible(index: number): boolean; setViewVisible(index: number, visible: boolean): void } } } | null;
+		const dbServicesView = 'rocketbrain.dbServices', dbServicesPanes = () => this.views.getActiveViewPaneContainerWithId?.(this.descriptors.getViewContainerByViewId(dbServicesView)?.id ?? dbServicesContainer) as unknown as PanesBeside | null;
 		this.dbServices = connectDatabaseServices({ ...shared, get closeDialog() { return servicesPanes.closeDialog; }, set closeDialog(value) { servicesPanes.closeDialog = value; }, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined),
 			workspace: () => this.workspace.getWorkspace().id, pane: () => dbServicesPanes()?.panes?.find(pane => pane.id === dbServicesView)?.element,
 			// The results view stays open while another row is chosen, so that no table edit in it is lost; it only takes no room.
-			results: shown => {
-				const container = dbServicesPanes(), index = container?.panes?.findIndex(pane => pane.id === 'rocketbrain.results') ?? -1, split = container?.paneview?.splitview; if (index < 0 || !split) return false;
-				// Tree and results are one window: only that has a header.
-				for (const pane of container!.panes!) if (pane.headerVisible && container!.panes!.length === 2) pane.headerVisible = false;
-				if (split.isViewVisible(index) !== shown) split.setViewVisible(index, shown); return shown;
-			},
+			results: (shown, tree) => placeBeside(dbServicesPanes(), 'rocketbrain.results', shown, tree),
 			hide: () => { if (this.views.isViewVisible(dbServicesView)) this.hideToolWindow(dbServicesView, 'view'); },
 			read: () => this.layoutStorage?.getItem(databaseServicesKey) ?? null, write: value => { try { this.layoutStorage?.setItem(databaseServicesKey, value); } catch { /* Keep the current window choice. */ } } });
 		this.disposables.add(this.dbServices);

@@ -113,6 +113,8 @@ function createVirtualObjects(vscode, { sources, live = () => undefined, memento
     const entry = entryOf(id); if (entry.isRead || !trusted()) return Promise.resolve(entry);
     return entry.reading ??= read(id).finally(() => { entry.reading = undefined; });
   }
+  /** As ready(), and where there was no file it looks again: nothing watches for one that comes later, as with Git. */
+  async function looked(id) { const entry = await ready(id); return entry.file ? entry : read(id); }
   /** What is known now. The first question makes the file be read, and onDidChange tells when it holds something. */
   function rootOf(id) { if (!trusted() || !sourceOf(id)) return EMPTY; const entry = entryOf(id); if (!entry.isRead) void ready(id).catch(() => {}); return entry.root; }
 
@@ -121,7 +123,7 @@ function createVirtualObjects(vscode, { sources, live = () => undefined, memento
   /** The file to write into. The first time the user says where it goes, as in the original; undefined when that was cancelled. */
   async function placeFor(id) {
     const source = sourceOf(id); if (!trusted()) throw Error('Trust this workspace before changing virtual objects.'); if (!source) throw Error('This data source was removed. Refresh Database Explorer.');
-    const { file } = await ready(id); if (file) return file;
+    const { file } = await looked(id); if (file) return file;
     const root = folder(), usual = V.externalFileName(source.name);
     const uri = await vscode.window.showSaveDialog({ title: `Save external data for ${source.name}`, filters: { 'XML files (*.xml)': ['xml'] }, ...(root && { defaultUri: vscode.Uri.file(path.join(root, usual)) }) });
     if (!uri) return undefined;
@@ -278,7 +280,7 @@ function createVirtualObjects(vscode, { sources, live = () => undefined, memento
    */
   async function windowOf(id, { catalog, schema, name }, { isOnly = false, add, chosen } = {}) {
     const source = trusted() ? sourceOf(id) : undefined; if (!source) return undefined;
-    await ready(source.id);
+    await looked(source.id);
     // The window of the table itself does not wait long for the names of the other tables, which it only offers.
     let timer; const reading = catalogOf(source.id, schema).catch(() => undefined), held = isOnly || add || chosen ? await reading : await Promise.race([reading, new Promise(resolve => { timer = setTimeout(resolve, 1000); })]); clearTimeout(timer);
     const objects = [...held?.tables ?? [], ...held?.views ?? []], own = catalog ?? held?.catalog ?? source.catalog, address = addressOf({ catalog: own !== schema ? own : undefined, schema, name });

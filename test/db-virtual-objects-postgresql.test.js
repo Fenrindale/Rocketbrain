@@ -67,7 +67,7 @@ test('virtual objects work on a PostgreSQL source, and its server never hears of
   // A virtual column appears in the open table, is sorted and asked for, and stays out of what is written.
   await objects.change('one', [{ kind: 'column', address: { catalog: database, ...at }, after: { name: 'Weeks Left', expression: "round(days / 7.0, 1) || ' w'" } }], { quiet: true });
   for (const end = Date.now() + 15000; loan.result.columns.length < 5 && Date.now() < end;) await new Promise(resolve => setTimeout(resolve, 30));
-  assert.deepEqual([loan.gridError, loan.result.columns.at(-1), loan.result.rows[row].at(-1)], [undefined, 'Weeks Left', '2.0 w']);
+  assert.deepEqual([loan.gridError, loan.result.columns.at(-1), loan.result.rows[row].at(-1)], [undefined, 'Weeks Left', '2.0 w']); assert.equal(loan.result.edit.columns.at(-1).kind, 'text');
   await tables.handle(loan.id, { type: 'queryTable', where: `"Weeks Left" = '2.0 w' and days > 5`, order: '"Weeks Left"' }); assert.deepEqual([loan.gridError, loan.result.rows.map(([nr]) => nr)], [undefined, ['10']]);
   await tables.handle(loan.id, { type: 'submitChanges', requestId: 'r1', changes: { updates: [{ rowId: loan.result.edit.rowIds[0], values: { days: '21' } }], inserts: [{ values: { nr: '12', days: '14' } }], deletes: [] } });
   assert.deepEqual([loan.gridError, loan.result.rows.map(([nr]) => nr)], [undefined, ['12']]); assert.equal((await h.fixture.ownerQuery('select string_agg(nr || $$:$$ || days, $$,$$ order by nr) from pilot.loan')).trim(), '10:21,11:3,12:14');

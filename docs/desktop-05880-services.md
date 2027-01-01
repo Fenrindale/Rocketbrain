@@ -32,7 +32,7 @@
 - 데이터 소스: 방언, 서버와 드라이버의 판, 이름의 대소문자, 스키마. 아는 것만 적는다.
 - 세션: 그 세션의 모든 콘솔이 쓴 출력. 오른쪽에 `Soft-Wrap`, `Scroll to End`, `Clear All`이 있다.
 - 콘솔: 그 콘솔의 출력.
-- `Settings > Database > Query Execution > Output and Results`에서 `Show results in`을 `Services tool window`로 고르면, 콘솔 옆에 그 콘솔의 `Output`과 결과 탭이 선다. 따로 만든 사본이 아니라 `Database Output`에 있던 그 화면이다. 다른 줄을 선택해도 고치던 표는 남아 있다. 콘솔이 하나뿐인 세션은 한 줄로 나온다.
+- `Settings > Database > Query Execution > Output and Results`에서 `Show results in`을 `Services tool window`로 고르면, 콘솔 옆에 그 콘솔의 `Output`과 결과 탭이 선다. 따로 만든 사본이 아니라 `Database Output`에 있던 그 화면이다. 다른 줄을 선택해도 고치던 표는 남아 있다. 트리의 폭은 어느 줄에서나 같고, 경계를 끌어 바꾼 폭은 프로젝트마다 기억한다. 트리를 숨기면 결과가 창 전체를 쓴다. 콘솔이 하나뿐인 세션은 한 줄로 나온다.
 
 ## 탭과 설정
 
