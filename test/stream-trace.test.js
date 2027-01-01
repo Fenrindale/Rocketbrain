@@ -15,6 +15,11 @@ test('Java stream source retains exact offsets through nested expressions', () =
   assert.equal(streamPipeline('java.util.List.of(-2, 0).stream().map((x) -> x + 1).toList()').list,true);
 });
 
+test('a factory of the JDK is known by the file of its class and by the one of its source', () => {
+  const { isClassFile } = require('../src/java/stream-trace-vscode'), is = file => isClassFile(file, 'java.util.stream', 'Stream');
+  assert.deepEqual(['/java.base/java.util.stream/Stream.class', '/java.base/java.util.stream/Stream.java', '/rt.jar/java/util/stream/Stream.class', '/java.base/java.util.stream/IntStream.java', '/own.jar/other.java.util.stream/Stream.java', '/java.base/java.util/Stream.java'].map(is), [true, true, true, false, false, false]);
+});
+
 test('the Java stream preview requires a bounded self-contained sequential expression with a terminal result', () => {
   assert.throws(()=>streamPipeline('Stream.of(values).toList()'),/literal Java values/);
   assert.throws(()=>streamPipeline('Stream.of(1).parallel().toList()'),/filter, map/);

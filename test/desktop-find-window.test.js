@@ -93,6 +93,20 @@ test('The options, the mask, the filter and the places narrow the search', optio
   await page.keyboard.press('Escape'); assert.equal(await page.evaluate(() => document.activeElement.className), 'monaco-list');
 });
 
+test('A scope of files has those files only, also when another file beside them is open', options, async t => {
+  const view = await open(t, { answers: { ...answers, 'rocketbrain.project.findScope': { byId: { changes: { files: [at('src/demo/notes.txt')] } } } } }), choice = view.page.locator('.rb-fd-choice').first();
+  await view.page.evaluate(path => { window.opened = [path]; }, at('src/demo/Calc.java')); await view.run('findInFilesDialog', { text: 'e' }); await view.settled();
+  await view.page.keyboard.press('Alt+s'); await choice.click(); await view.pick('All Changed Files'); await view.settled(); assert.deepEqual(await view.rows(), ['second | notes.txt 2']);
+});
+
+test('The scope and the module that were chosen are there when the window opens again', options, async t => {
+  const view = await open(t), choice = view.page.locator('.rb-fd-choice').first(); await view.run('findInFilesDialog', { text: 'calc' }); await view.settled();
+  await view.page.keyboard.press('Alt+s'); await choice.click(); await view.pick('Project Test Files'); await view.settled(); const count = await view.count(); await view.page.keyboard.press('Escape'); await view.dialog.waitFor({ state: 'detached' });
+  await view.run('findInFilesDialog'); await view.settled(); assert.deepEqual([await choice.textContent(), await view.count()], ['Project Test Files', count]);
+  await view.page.keyboard.press('Alt+m'); await view.settled(); const module = await choice.textContent(); await view.page.keyboard.press('Escape'); await view.dialog.waitFor({ state: 'detached' });
+  await view.run('findInFilesDialog'); await view.settled(); assert.equal(await choice.textContent(), module);
+});
+
 test('Replace changes one place or all of them, and keeps the rest at its lines', options, async t => {
   const view = await open(t), { page, dialog } = view, text = name => page.evaluate(file => texts.get(file).text, at(name)), replacing = page.getByRole('textbox', { name: 'Replace', exact: true }), question = page.locator('.rb-dialog-backdrop');
   await view.run('replaceInFilesDialog', { text: 'calc', directory: at('test') }); await view.settled();

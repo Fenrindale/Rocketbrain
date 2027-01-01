@@ -226,6 +226,18 @@ test('a shared configuration is a file of the project, and the file is right whe
   await assert.rejects(store.save(row('jar', 'Out', {}, { shared: '../out.xml' })), /file of this project/u);
 });
 
+test('a shared configuration finds its module by the name of the build, and the file keeps that name', async t => {
+  const f = fixture(t), file = write(f.root, '.idea/runConfigurations/Zoo.xml', '<component name="ProjectRunConfigurationManager"><configuration default="false" name="Zoo" type="Application" factoryName="Application"><option name="MAIN_CLASS_NAME" value="demo.Zoo" /><module name="zoo-app" /><method v="2" /></configuration></component>');
+  const other = { ...f.project, root: path.join(f.root, 'other'), uri: pathToFileURL(path.join(f.root, 'other')).href, name: 'other' }; let projects = [f.project]; f.workbench.getSnapshot = () => ({ projects });
+  const read = async () => { await f.store.sync?.(); return f.store.list().find(item => item.name === 'Zoo').values; };
+  await read(); assert.equal((await read()).projectUri, '', 'no build has this name');
+  write(f.root, 'pom.xml', '<project><parent><artifactId>all</artifactId></parent><artifactId>zoo-app</artifactId></project>'); await new Promise(resolve => setTimeout(resolve, 1100));
+  const values = await read(); assert.deepEqual([values.projectUri, values.module], [f.project.uri, 'shop']);
+  const own = f.store.list().find(item => item.name === 'Zoo'); await f.store.save({ ...own, values: { ...values, args: 'one' } }); const source = fs.readFileSync(file, 'utf8'); assert.match(source, /<module name="zoo-app"/u); assert.match(source, /value="one"/u);
+  write(f.root, 'other/pom.xml', '<project><artifactId>zoo-app</artifactId></project>'); projects = [f.project, other]; fs.writeFileSync(file, source.replace('"one"', '"two"')); assert.equal((await read()).projectUri, '', 'two builds have it');
+  projects = [f.project, { ...other, tool: 'gradle', name: 'web' }]; fs.writeFileSync(file, source.replace('zoo-app', 'zoo.web.main')); assert.equal((await read()).projectUri, other.uri, 'a source set of Gradle');
+});
+
 test('a project that is new begins with the templates for new projects, and keeps its own from then on', async t => {
   const f = fixture(t), global = memory(), open = state => createRunConfigurationStore({ workspaceState: state, globalState: global, secrets: f.secrets, workbench: f.workbench, temporary: f.temporary, root: () => f.root });
   const old = open(f.state); await old.begin(); await old.applyNewProjects({ application: { vmArgs: '-Xmx2g' }, unknown: {} });

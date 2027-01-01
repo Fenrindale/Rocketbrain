@@ -10,7 +10,7 @@ const path = require('node:path');
 const { createActions } = require('./git-log-actions');
 const { onCreated } = require('../made-files');
 
-const SECTION = 'rocketbrain.vcs.confirm', QUESTION = 'rocketbrain.desktop.question', MOST_SHOWN = 8, MOST_FILES = 2000, AT_ONCE = 200, REST = 5;
+const SECTION = 'rocketbrain.vcs.confirm', QUESTION = 'rocketbrain.desktop.question', MOST_SHOWN = 8, MOST_FILES = 2000, AT_ONCE = 200, REST = 5, BUSY_TURNS = 12;
 const parts = text => text.split('\0').filter(Boolean);
 
 function registerFileTracking(vscode, { delay = 200, actions = createActions(), note = () => {} } = {}) {
@@ -19,7 +19,10 @@ function registerFileTracking(vscode, { delay = 200, actions = createActions(), 
   const isLocal = uri => uri?.scheme === 'file' && !uri.authority && !/[\\/]\.git(?:[\\/]|$)/iu.test(uri.fsPath);
   // One thing after the other: a question may stand while the next files are made.
   const next = work => { last = last.then(() => isUsable() ? work() : undefined).catch(note); return last; };
-  const run = (root, args, options) => actions.git(root, ['--literal-pathspecs', ...args], { quiet: true, ...options });
+  // Another Git program, as the one that shows the states of the files, holds the index for a moment when it has changed. Nothing is done then.
+  async function run(root, args, options) {
+    for (let turn = 1; ; turn++) try { return await actions.git(root, ['--literal-pathspecs', ...args], { quiet: true, ...options }); } catch (error) { if (turn > BUSY_TURNS || disposed || !/index\.lock/u.test(error.message)) throw error; await new Promise(resolve => setTimeout(resolve, turn * 50)); }
+  }
   /** The repository a file of the project belongs to, and its name there. The folder may be gone with the file. */
   function finder() {
     const folders = new Map();
@@ -97,8 +100,9 @@ function registerFileTracking(vscode, { delay = 200, actions = createActions(), 
 
   /** What was tracked at the old place is tracked at the new one. */
   async function moved(files) {
-    const find = finder();
-    for (const { oldUri, newUri } of files) {
+    const find = finder(), failed = [];
+    // A file that Git does not take is no reason to leave the others.
+    for (const { oldUri, newUri } of files) try {
       const old = await find(oldUri), to = await find(newUri); if (!old || !to || old.root !== to.root || old.name === to.name) continue; const { root } = old, isThere = name => fs.lstat(path.join(root, name)).then(() => true, () => false);
       const { out } = await run(root, ['ls-files', '-z', '--stage', '--', old.name]), entries = parts(out).map(line => /^\d+ [\da-f]+ (\d)\t([\s\S]*)$/u.exec(line)).filter(Boolean);
       // Files of a stopped merge stay as they are; their three states would be lost.
@@ -111,7 +115,8 @@ function registerFileTracking(vscode, { delay = 200, actions = createActions(), 
       for (let at = 0; at < gone.length; at += AT_ONCE) await run(root, ['rm', '--cached', '-q', '--ignore-unmatch', '--', ...gone.slice(at, at + AT_ONCE)]);
       // An ignored place is no reason to lose the file.
       for (let at = 0; at < wanted.length; at += AT_ONCE) await run(root, ['add', '-f', '--', ...wanted.slice(at, at + AT_ONCE)]);
-    }
+    } catch (error) { failed.push(error); }
+    if (failed.length) throw failed[0];
   }
 
   const on = (event, heard) => { const subscription = event?.(heard); if (subscription) subscriptions.push(subscription); };

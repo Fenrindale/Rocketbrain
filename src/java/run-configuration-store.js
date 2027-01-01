@@ -7,6 +7,7 @@ const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 const Model = require('./run-configuration-model');
 const Xml = require('./run-configuration-xml');
+const { moduleNameOf } = require('./compiler-settings-vscode');
 const { packagePattern } = require('./coverage-report');
 
 // All run configurations of a project in one shape: { id, type, name, folder, shared, temporary, values }. Those of Java programs
@@ -17,7 +18,7 @@ const OTHERS_KEY = 'rocketbrain.runConfigurations.v1', FIRST_KEY = 'rocketbrain.
 // The templates of File > New Projects Setup, which a project takes over when it is opened the first time.
 const NEW_PROJECTS_KEY = 'rocketbrain.runConfigurations.newProjects.v1', BEGUN_KEY = 'rocketbrain.runConfigurations.begun.v1';
 const ORDER_KEY = 'rocketbrain.runConfigurations.order.v1', SECRET = 'rocketbrain.runConfigurations.environment.';
-const LIMIT = 200, SHARED_FOLDERS = ['.run', path.join('.idea', 'runConfigurations')];
+const LIMIT = 200, CALLED_FOR = 1000, SHARED_FOLDERS = ['.run', path.join('.idea', 'runConfigurations')];
 const programs = type => type === 'application' || type === 'spring-boot';
 const fail = message => Object.assign(Error(message), { code: 'ROCKETBRAIN_RUN_CONFIGURATION' });
 const digest = source => crypto.createHash('sha256').update(source).digest('hex');
@@ -34,10 +35,18 @@ function createRunConfigurationStore({ workspaceState, globalState, secrets, wor
   const projects = () => workbench.getSnapshot().projects || [];
   const ensureTrusted = () => { if (!trusted()) throw fail('Trust this workspace before changing its run configurations.'); };
 
+  // The modules by the names of IntelliJ IDEA, which are those of their builds and not of their folders. A name that two of them have says
+  // nothing. A source set of Gradle is a module there, as in shop.web.main. A list of configurations asks for each of them: the build files are read once for it.
+  let called;
+  function calledModule(all, name) {
+    const key = JSON.stringify(all.map(item => item.root)); if (called?.key !== key || Date.now() - called.at > CALLED_FOR) { const names = new Map(); for (const item of all) { const own = moduleNameOf(item); names.set(own, names.has(own) ? null : item.uri); } called = { key, at: Date.now(), names }; }
+    const uri = called.names.get(name), own = uri ? all.find(item => item.uri === uri) : uri, plain = name.replace(/\.(?:main|test)$/u, ''), last = all.filter(item => item.tool === 'gradle' && [plain, plain.split('.').at(-1)].includes(item.name));
+    return own ?? (own === undefined && last.length === 1 ? last[0] : undefined);
+  }
   // A module is known by its name until its project is imported.
   function settled(values) {
     if (!('module' in values)) return values;
-    const all = projects(), found = all.find(item => item.uri === values.projectUri) ?? all.find(item => values.module && item.name === values.module);
+    const all = projects(), found = all.find(item => item.uri === values.projectUri) ?? (values.module ? all.find(item => item.name === values.module) ?? calledModule(all, values.module) : undefined);
     return found ? { ...values, projectUri: found.uri, module: found.name } : values;
   }
   // The configurations of earlier versions for tests and builds.
@@ -98,13 +107,18 @@ function createRunConfigurationStore({ workspaceState, globalState, secrets, wor
 
   const at = () => ({ root: root(), home: os.homedir(), configurations: list() });
   const fileName = name => name.replace(/[^\p{L}\p{N}_.-]/gu, '_');
+  // The file goes on calling its module as it did, for the original knows it by that name.
+  function asCalled(row, source) {
+    let module; try { module = source && Xml.readFile(source, at()).rows.find(item => item.type === row.type)?.values.module; } catch { /* Written anew. */ }
+    const all = projects(); return module && all.find(item => item.uri === row.values.projectUri) === (all.find(item => item.name === module) ?? calledModule(all, module) ?? null) ? { ...row, values: { ...row.values, module } } : row;
+  }
   function writeShared(row, old) {
     const folder = root();
     if (!folder) throw fail('Open a project to keep a configuration as its file.');
     const file = path.resolve(folder, text(row.shared) || path.join('.run', `${fileName(row.name)}.run.xml`));
     if (!Model.inside(folder, file) || !/\.xml$/iu.test(file)) throw fail('Keep the configuration in a file of this project.');
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const before = [file, old && path.resolve(folder, old)].filter(Boolean).find(item => fs.existsSync(item)), source = Xml.writeFile(row, at(), before && fs.readFileSync(before, 'utf8'));
+    const before = [file, old && path.resolve(folder, old)].filter(Boolean).find(item => fs.existsSync(item)), written = before && fs.readFileSync(before, 'utf8'), source = Xml.writeFile(asCalled(row, written), at(), written);
     fs.writeFileSync(file, source);
     if (old && path.resolve(folder, old) !== file) removeShared(old);
     return { shared: path.relative(folder, file).replaceAll('\\', '/'), hash: digest(source) };

@@ -136,6 +136,12 @@ test('the Log tab stands as recorded and shows what is selected', { skip: runtim
   assert.equal(await page.isVisible('.rb-gitw-branches'), true);
 });
 
+test('a commit that is asked for while the window opens is chosen when the log is there', { skip: runtime.skip, timeout: 300000 }, async t => {
+  const item = await project(t), { page, texts, until } = await open(t, item, { commit: item.git('rev-parse', 'feature/login').trim() });
+  await until(() => document.querySelector('.rb-gitw-message')?.textContent === 'Login page'); await page.waitForTimeout(700);
+  assert.deepEqual([await texts('.rb-gitw-commit[aria-selected=true] .rb-gitw-title'), await texts('.rb-gitw-message')], [['Login page'], ['Login page']]);
+});
+
 test('filters change the log, the name of its tab, and can be reset together', { skip: runtime.skip, timeout: 420000 }, async t => {
   const { page, texts, until, menu, entry, branch } = await open(t, await project(t)), all = ['Three', 'Two', 'One', 'Login page', 'First files'];
   const now = (...names) => until(names => [...document.querySelectorAll('.rb-gitw-table .rb-gitw-title')].map(node => node.textContent).join() === names, names.join()), tabs = () => texts('.rb-gitw-tabs [role=tab]');

@@ -49,7 +49,7 @@ test('the sources stand beside a JAR file, in another folder of its version, or 
   assert.deepEqual(found, [{ file: sources.maven, jar: maven }, { file: maven }, { file: sources.gradle, jar: gradle }, { file: gradle }, { file: sources.own, jar: own }, { file: own }, { file: bare }, { file: sources.jdk, isJdk: true }]);
 });
 
-const uriOf = value => { const [, scheme, own] = /^([a-z-]+):(.*)$/u.exec(value); return { scheme, path: decodeURI(own), toString: () => value }; };
+const uriOf = value => { const [, scheme, own] = /^([a-z-]+):(?:\/\/[^/]*)?([^?]*)/u.exec(value); return { scheme, path: decodeURI(own), toString: () => value }; };
 async function host(t, { symbols = [], texts = {}, isTrusted = true } = {}) {
   const at = await place(t), jar = await archive(at('lib', 'crates.jar'), { 'crates.properties': 'needle.crates=1\n' }), sources = await archive(at('lib', 'crates-sources.jar'), { 'org/crates/Crate.java': crate }), shown = [], asked = [];
   await archive(at('jdk', 'lib', 'src.zip'), { 'java.base/java/util/Needles.java': 'package java.util;\nclass Needles { }\n' }); let provider;
@@ -72,10 +72,12 @@ test('a search runs in a thread of its own, tells addresses that can be read, an
 });
 
 test('a place opens as the class of the Java engine when its text is the same, and as a text otherwise', async t => {
-  const jdt = 'jdt://contents/crates.jar/org.crates/Crate.class?x', find = own => own.part.search({ id: 'a', text: 'needleCrate', limit: 10 }).then(found => found.places[0]);
+  const jdt = 'jdt://contents/crates.jar/org.crates/Crate.class?x', source = 'jdt://contents/crates.jar/org.crates/Crate.java?x', find = own => own.part.search({ id: 'a', text: 'needleCrate', limit: 10 }).then(found => found.places[0]);
   const known = await host(t, { symbols: [{ name: 'Crate', uri: 'jdt://contents/other.jar/org.crates/Crate.class' }, { name: 'Crate', uri: jdt }], texts: { [jdt]: crate } });
   await known.part.open(await find(known)); assert.deepEqual(known.asked, ['Crate']);
-  assert.equal(known.shown.length, 1); assert.deepEqual(known.shown[0].slice(1), [[3, 8, 3, 19], false, undefined]);
+  assert.deepEqual(known.shown, [[jdt, [3, 8, 3, 19], false, undefined]]);
+  // With the sources of the library at hand the engine calls the class by its source file.
+  const sourced = await host(t, { symbols: [{ name: 'Crate', uri: source }], texts: { [source]: crate } }); await sourced.part.open(await find(sourced)); assert.equal(String(sourced.shown[0][0]), source);
   const other = await host(t, { symbols: [{ name: 'Crate', uri: jdt }], texts: { [jdt]: 'package org.crates;\npublic class Crate {\n int a;\n int b;\n}\n' } }), place = await find(other); await other.part.open({ ...place, keep: true, beside: true });
   assert.deepEqual(other.shown, [[place.uri, [3, 8, 3, 19], true, -2]], 'a decompiled class has other lines');
 });

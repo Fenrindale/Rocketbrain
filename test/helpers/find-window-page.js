@@ -68,7 +68,8 @@ function setUp({ files, told, mode, state, answers, project, folder }) {
     for (const [path, { text }] of texts) {
       const folder = query.folderQueries.find(item => path.startsWith(URI.parse(item.folder.toString()).path.replace(/\/$/, '') + '/')); if (!folder) continue;
       const name = path.slice(folder.folder.path.length + 1);
-      if (folder.includePattern && !glob(folder.includePattern, name) || query.includePattern && !glob(query.includePattern, name) || query.excludePattern && left(query.excludePattern, name)) continue;
+      // As in Code OSS the pattern of a folder is not looked at for a file that is open in an editor.
+      if (folder.includePattern && !window.opened?.includes(path) && !glob(folder.includePattern, name) || query.includePattern && !glob(query.includePattern, name) || query.excludePattern && left(query.excludePattern, name)) continue;
       const matches = [], lines = text.split('\n');
       for (const found of text.matchAll(rbRegex(query.contentPattern))) {
         if (!found[0] || count++ >= query.maxResults) continue;

@@ -632,8 +632,8 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 			else if (row.kind === 'page') await host.run('rocketbrain.desktop.settingsDialog', { page: row.page });
 			else if (row.kind === 'configuration') await host.run('rocketbrain.java.workbench.runAnythingExecute', { sessionId: row.session, rowId: row.id, debug: !shift });
 			else if (row.kind === 'calculation') await host.copy?.(row.value);
-			// The Log opens at the commit, that of a branch or a tag too.
-			else if (row.kind === 'git') await host.run('rocketbrain.desktop.git', 'show', { commit: row.item.commit, root: row.item.repository });
+			// The Git window opens with the Log at the commit, that of a branch or a tag too.
+			else if (row.kind === 'git') await host.run('rocketbrain.vcs.log.show', { commit: row.item.commit, root: row.item.repository });
 		} catch { /* The command says what went wrong itself. */ } finally { opening = false; endSession(); giveBack(); }
 	};
 	const openSide = async () => {

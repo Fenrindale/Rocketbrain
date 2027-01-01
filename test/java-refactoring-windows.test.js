@@ -410,6 +410,16 @@ test('the names that follow a class are asked about when it gets its name in the
   const method = app({ engine: naming, answers: { ...prepared, [INPLACE]: { action: 'done', name: 'sumOf', options: [] } } }); method.caret('total(4)', 2); await method.run('rename'); assert.equal(method.seen[WINDOW].length, 0);
 });
 
+test('a name that is there already stays, and the others follow once the question is answered with yes', async () => {
+  const full = { ...boxes, [ROOM]: boxes[ROOM].replace('TallBox tall;', 'TallBox tall; int crate;') };
+  // The window of the workbench answers with true or false, without a box for the next time (desktop/workbench/rocketbrainDatabaseDialogs.ts).
+  for (const isWanted of [true, false]) {
+    const asked = [], one = app({ files: full, engine: { ...wholeBox, 'textDocument/rename': words(full) }, answers: { 'vscode.prepareRename': { placeholder: 'Box' }, [INPLACE]: { action: 'done', name: 'Crate', options: [] }, [WINDOW]: taking(), 'rocketbrain.desktop.question': request => { asked.push(request); return isWanted; } } });
+    one.caret('class Box', 7); await one.run('rename'); assert.deepEqual(asked.map(item => [item.title, item.ok, item.cancel, item.again]), [['Names That Stay', 'Continue', 'Cancel', undefined]]); assert.match(asked[0].message, /^This name cannot be changed:\n\nfield Room\.box: /u);
+    assert.deepEqual([one.texts[BOX], one.texts[TALL], one.texts[ROOM], one.state.renamed.length], isWanted ? ['package p;\nclass Crate {\n}\n', 'package p;\nclass TallCrate extends Crate {\n}\n', 'package p;\nclass Room {\n    Crate box = new Crate(); // a box\n    TallCrate tall; int crate;\n}\n', 2] : [full[BOX], full[TALL], full[ROOM], 0]);
+  }
+});
+
 test('the Rename window of a class has a box for each kind of name, and they stay as they were left', async () => {
   const first = request => request.title === 'Rename' ? pressing('preview', { name: 'Crate', inheritors: false })(request) : taking()(request);
   const one = app({ files: boxes, engine: wholeBox, answers: { 'vscode.prepareRename': { placeholder: 'Box' }, [INPLACE]: { action: 'more', name: 'Box', options: [] }, [WINDOW]: first } }); one.caret('class Box', 7); await one.run('rename');

@@ -67,8 +67,9 @@ function createLibraryTexts(vscode, { libraries, attached = () => ({}), home = (
     // The sources of a JDK since 9 stand in a folder for each module.
     const module = archive.isJdk && parts[0]?.includes('.') ? parts.shift() : undefined, inPackage = parts.join('.'), holder = module ?? (archive.jar ? path.basename(archive.jar) : 'rt.jar');
     await start(); const wanted = text.split('\n')[line - 1]?.trimEnd();
+    // The engine calls it by the file of its source when it has that, and by the one of its class otherwise.
     for (const symbol of await vscode.commands.executeCommand('vscode.executeWorkspaceSymbolProvider', simple) ?? []) {
-      const uri = symbol?.location?.uri; if (symbol?.name !== simple || uri?.scheme !== 'jdt' || uri.path.toLowerCase() !== `/${holder}/${inPackage}/${simple}.class`.toLowerCase()) continue;
+      const uri = symbol?.location?.uri; if (symbol?.name !== simple || uri?.scheme !== 'jdt' || ![`/${holder}/${inPackage}/${simple}.class`, `/${holder}/${inPackage}/${simple}.java`].some(name => name.toLowerCase() === uri.path.toLowerCase())) continue;
       const document = await vscode.workspace.openTextDocument(uri); if (line <= document.lineCount && document.lineAt(line - 1).text.trimEnd() === wanted) return document;
     }
     return undefined;

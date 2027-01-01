@@ -9,6 +9,9 @@ const scheme = 'rocketbrain-java-stream';
 const traceCommand = 'rocketbrain.java.traceStream';
 const navigateCommand = 'rocketbrain.java.navigateStreamStage';
 
+/** Whether a path of the engine is a class of a package. It ends with the source of the class where the JDK has its sources. */
+const isClassFile = (file, packageName, typeName) => [packageName, packageName.replaceAll('.', '/')].some(folder => ['class', 'java'].some(end => file.endsWith(`/${folder}/${typeName}.${end}`)));
+
 function registerStreamTrace(vscode, java) {
   const reports = new Map();
   const running = new Set();
@@ -21,11 +24,9 @@ function registerStreamTrace(vscode, java) {
     if (pipeline.qualifier === pipeline.qualified) return;
     const definitions = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', document.uri, document.positionAt(offset+pipeline.stages[0].start));
     const packageName = pipeline.qualified.split('.').slice(0, -1).join('.');
-    const basename = '/' + pipeline.typeName + '.class';
     if (!Array.isArray(definitions) || !definitions.length || definitions.some(location => {
       const uri = location.targetUri || location.uri;
-      return uri?.scheme !== 'jdt' || !['/' + packageName + basename, '/' + packageName.replaceAll('.', '/') + basename]
-        .some(suffix => uri.path.endsWith(suffix));
+      return uri?.scheme !== 'jdt' || !isClassFile(uri.path, packageName, pipeline.typeName);
     })) throw Error('Select a JDK stream factory. Use the fully qualified JDK class name when source resolution is unavailable.');
   }
 
@@ -154,4 +155,4 @@ function renderStreamTrace(receipt) {
   return lines.join('\n') + '\n';
 }
 
-module.exports = { registerStreamTrace, renderStreamTrace };
+module.exports = { isClassFile, registerStreamTrace, renderStreamTrace };

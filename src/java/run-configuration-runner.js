@@ -131,7 +131,7 @@ function createRunConfigurationRunner(vscode, { store, java: engine, workbench, 
     const changes = values.changeClasspath ? values.classpath : [], measured = covered ? coverage().begin({ name: row.name, ...measures(values) }) : undefined;
     if (measured) vmArgs.unshift(measured.argument);
     const started = await workbench.start({ ...(row.temporary ? { record: { id: row.id, name: row.name, projectUri: values.projectUri, mainClass: values.mainClass, projectName: values.projectName, javaHome: jre } } : { configurationId: row.id }),
-      debug, prepared: true, parallel: values.allowMultiple, launch: { javaHome: jre && ownJava(jre), args: Model.split(values.args), vmArgs, env: values.env, cwd,
+      debug, prepared: true, parallel: values.allowMultiple, launch: { projectUri: values.projectUri, javaHome: jre && ownJava(jre), args: Model.split(values.args), vmArgs, env: values.env, cwd,
         spring: spring ? { profiles: names, profileSource: names.length ? values.profileSource : null, properties: values.properties.filter(item => item.enabled).map(item => ({ key: item.key, value: item.value, source: values.profileSource })) } : null,
         settings: { rocketbrainBuild: 'none', [OWNER]: row.id, [WINDOW]: { ...windowOptions(values, row.type), ...measured && { coverage: true } }, ...measured?.settings, [LAUNCH_OPTIONS]: consoleOptions(values, cwd), ...(values.shorten && { shortenCommandLine: values.shorten }),
           ...((changes.length || values.noModulePath) && { rocketbrainClasspath: { changes, noModulePath: values.noModulePath } }) } } });

@@ -126,7 +126,7 @@ function registerInheritanceMarks(vscode, { java, output, mode = () => 'intellij
   async function targetOf(place, seen) {
     const read = await textAt(place.uri, seen), found = read && targetAt(read.text, offsetAt(read.text, place.range.start), read.file);
     // Without a text nobody knows whether the method has a body (isUnread): that is asked again.
-    return found ?? { ...targetNamed(place.uri.path, place.label), isUnread: !read };
+    return found ?? { ...targetNamed(place.uri.path, place.label, place.uri.scheme === 'jdt'), isUnread: !read };
   }
   /** How the places of the project are read one after the other (real-implementations.js). */
   const reader = (seen, token) => ({ read: place => place.uri.scheme === 'file' ? textAt(place.uri, seen) : undefined, check: () => { if (token.isCancellationRequested) throw Error('called off'); } });

@@ -375,11 +375,12 @@ function namedMethod(file, words, own) {
 }
 /**
  * A target whose text tells nothing about it, by the path of its file ("/base.jar/java.util/Map$Entry.class") and by the words of the
- * engine: the name of that file, or the method with its class and package.
+ * engine: the name of that file, or the method with its class and package. isLibrary: the file is one of a library, whose folder is the package
+ * also where the engine names the source of the class.
  */
-function targetNamed(path, words) {
+function targetNamed(path, words, isLibrary = /\.class$/iu.test(path)) {
   const [name = '', folder = ''] = path.split('/').reverse(), types = name.replace(/\.(?:java|class)$/iu, '').split('$'), list = words === name ? [] : words.split(/[.$]/u).slice(0, -1);
-  if (!list.length) return { ...namesIn(types), icon: 'symbol-class', package: /\.class$/iu.test(name) ? folder : '' };
+  if (!list.length) return { ...namesIn(types), icon: 'symbol-class', package: isLibrary ? folder : '' };
   // The package ends where the class of the file begins, or the first name with a capital letter.
   const known = list.indexOf(types[0]), from = known < 0 ? list.findIndex(word => /^\p{Lu}/u.test(word)) : known, first = from < 0 ? list.length - 1 : from;
   return { ...namesIn(list.slice(first)), icon: 'symbol-class', package: list.slice(0, first).join('.') };

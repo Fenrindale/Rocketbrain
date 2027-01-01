@@ -399,9 +399,10 @@ test('a method the engine names by words alone is found in the text of its libra
   assert.deepEqual([at('org.jobs.Job.run'), at('org.jobs.Job$Part.run'), at('Job.class'), at('Job$Part.class')], [5, 6, 5, 6]);
   assert.equal(at('org.jobs.Job.run', { name: 'run', parameters: ['Other'] }), 4, 'the first one that takes as many');
   assert.equal(at('org.jobs.Job.stop', { name: 'stop', parameters: [] }), undefined);
-  const told = (path, words) => { const target = targetNamed(path, words); return `${target.label} (${target.package})`; };
+  const told = (path, words, isLibrary) => { const target = targetNamed(path, words, isLibrary); return `${target.label} (${target.package})`; };
   assert.equal(told('/jobs.jar/org.jobs/Job.class', 'org.jobs.Job.run'), 'Job (org.jobs)');
   assert.equal(told('/jobs.jar/org.jobs/Job$Part.class', 'org.jobs.Job$Part.run'), 'Part in Job (org.jobs)');
   assert.equal(told('/jobs.jar/org.jobs/Job$Part.class', 'Job$Part.class'), 'Part in Job (org.jobs)');
   assert.equal(told('/p/src/shop/Tap.java', 'Tap.java'), 'Tap ()');
+  assert.equal(told('/java.base/java.util/Map.java', 'Map.java', true), 'Map (java.util)', 'a class with its source'); assert.equal(told('/p/src/shop/Tap.java', 'Tap.java', false), 'Tap ()');
 });

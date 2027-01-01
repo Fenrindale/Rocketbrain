@@ -94,7 +94,7 @@ const findSettings = { '**/.idea': true, '**/*.iml': true, '**/*.ipr': true, '**
 // The texts of the libraries stand in archives (src/java/library-texts.js).
 const findLibraryScheme = 'rocketbrain-library';
 interface FindScopePlaces { folders?: string[]; files?: string[]; filter?: boolean; lines?: Record<string, [number, number][]>; beside?: string[]; libraries?: boolean }
-interface FindWhere { folders: IFolderQuery<URI>[]; filter?: (files: string[]) => Promise<string[]>; lines?: Map<string, [number, number][]>; direct?: URI; all?: boolean; libraries?: boolean }
+interface FindWhere { folders: IFolderQuery<URI>[]; only?: readonly string[]; filter?: (files: string[]) => Promise<string[]>; lines?: Map<string, [number, number][]>; direct?: URI; all?: boolean; libraries?: boolean }
 const findGlobName = (name: string) => name.replace(/[[\]{}*?]/gu, '[$&]');
 const findPath = (value: string) => value.replace(/[\\/]+$/u, '').toLowerCase().replaceAll('\\', '/');
 
@@ -134,9 +134,9 @@ export function connectFind(workbench: FindWorkbench) {
 			if (!folders().length) throw new Error('Open a project folder to search its files.');
 			const id = query.kind === 'module' ? `module:${query.module}` : query.kind === 'scope' ? query.scope || 'project' : 'project';
 			if (id === 'project') return { folders: whole() };
-			if (id === 'previous') return { folders: await oneOf(previous), all: true };
+			if (id === 'previous') return { folders: await oneOf(previous), only: previous, all: true };
 			const found = await workbench.run<FindScopePlaces>('rocketbrain.project.findScope', { id, ...id === 'hierarchy' ? { base: query.base } : {} });
-			if (found?.files) return { folders: await oneOf(found.files), all: true, ...found.lines ? { lines: new Map(Object.entries(found.lines).map(([path, lines]) => [findPath(path), lines])) } : {} };
+			if (found?.files) return { folders: await oneOf(found.files), only: found.files, all: true, ...found.lines ? { lines: new Map(Object.entries(found.lines).map(([path, lines]) => [findPath(path), lines])) } : {} };
 			if (found?.folders) return { folders: found.folders.map(folder => folderQuery(URI.file(folder), {}, left)) };
 			return { folders: [...whole(), ...(found?.beside ?? []).map(folder => folderQuery(URI.file(folder)))], ...found?.libraries && query.replace === undefined ? { libraries: true } : {}, ...found?.filter ? { filter: async paths => await workbench.run<string[]>('rocketbrain.project.findScope', { id, files: paths }) ?? [] } : {} };
 		};
@@ -181,6 +181,8 @@ export function connectFind(workbench: FindWorkbench) {
 						for (const { source, preview } of result.rangeLocations) { const line = lines[preview.startLineNumber] ?? ''; found.push({ uri, line: source.startLineNumber + 1, column: source.startColumn + 1, endLine: source.endLineNumber + 1, endColumn: source.endColumn + 1, ...findShownLine(line, preview.startColumn, preview.endLineNumber > preview.startLineNumber ? line.length : preview.endColumn) }); }
 					}
 				}
+				// Of a file that is open the search looks at the folder only, and not at the name that was asked for.
+				if (where.only) { const only = new Set(where.only.map(findPath)); found = found.filter(place => only.has(findPath(URI.parse(place.uri).fsPath))); }
 				if (where.filter) { const fits = new Set(await where.filter([...new Set(found.map(place => URI.parse(place.uri).fsPath))])); found = found.filter(place => fits.has(URI.parse(place.uri).fsPath)); }
 				if (where.lines) { const { lines } = where; found = found.filter(place => lines.get(findPath(URI.parse(place.uri).fsPath))?.some(([from, to]) => place.line <= to && place.endLine >= from)); }
 				found = await inContexts(found, query, stop); if (stop.aborted) return { places: [], more: false };

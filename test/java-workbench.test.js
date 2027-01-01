@@ -778,6 +778,10 @@ test('a whole configuration is kept as it is and starts with what its runner pre
  const record={id:'temporary:1',name:'Try',projectUri:f.uri,mainClass:'demo.Main',projectName:'',javaHome:f.javaHome};
  const made=await api.start({record,prepared:true,launch:{args:[],vmArgs:[],env:{},spring:null}});
  assert.deepEqual([made.configurationId,s.starts[1].configuration.name],['temporary:1','Try']);await api.stop({runId:made.runId});
+ await api.storeRunConfiguration({id:'shared',name:'Shared',projectUri:'',mainClass:'demo.Main',options:{shared:'.run/Shared.run.xml'}});
+ await assert.rejects(api.start({configurationId:'shared',prepared:true,launch:{args:[],vmArgs:[],env:{},spring:null}}),/observed Java project/u);
+ const late=await api.start({configurationId:'shared',prepared:true,launch:{projectUri:f.uri,args:[],vmArgs:[],env:{},spring:null}});
+ assert.deepEqual([late.configurationId,s.starts[2].configuration.name],['shared','Shared']);await api.stop({runId:late.runId});
  await api.storeRunConfiguration({id:'daily',name:'Daily two',projectUri:f.uri,mainClass:'demo.Main'});
  assert.deepEqual([...s.secrets.values()].filter(value=>/fixture/.test(value)),[]);
  hook.dispose();

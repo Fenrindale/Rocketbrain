@@ -242,9 +242,8 @@ function createGitTable(shared: GitShared, options: { id: string; label: string;
 		event.preventDefault(); event.stopPropagation();
 	});
 	const Observer = (document.defaultView as (Window & typeof globalThis) | null)?.ResizeObserver, watcher = Observer ? new Observer(later) : undefined; watcher?.observe(node);
-	return {
-		node, picked, choose, redraw: later, count: () => count,
-		async load(filters: GitFilters) {
+	let reading: Promise<void> | undefined;
+	const read = async (filters: GitFilters) => {
 			const now = ++ticket;
 			try {
 				const other = view.cherry ? shared.repo()?.refs.local.find(item => !item.current && filters.branches?.includes(item.name))?.name ?? filters.branches?.[0] : undefined;
@@ -258,8 +257,12 @@ function createGitTable(shared: GitShared, options: { id: string; label: string;
 				if (now !== ticket) return;
 				chosen = found; draw(); options.select(picked());
 			} catch (error) { if (now === ticket) { count = 0; known = new Map(); loaded = true; failure = (error as Error).message; draw(); } }
-		},
-		async go(revision: string): Promise<boolean> { const { row } = await shared.ask<{ row: number }>('find', { tab: options.id, revision }); if (row < 0) return false; await choose(row, undefined, true); return true; },
+	};
+	return {
+		node, picked, choose, redraw: later, count: () => count,
+		load(filters: GitFilters): Promise<void> { const own: Promise<void> = read(filters).finally(() => { if (reading === own) reading = undefined; }); return reading = own; },
+		// The list that is being read would take away what is chosen before it is there.
+		async go(revision: string): Promise<boolean> { while (reading) await reading; const { row } = await shared.ask<{ row: number }>('find', { tab: options.id, revision }); if (row < 0) return false; await choose(row, undefined, true); return true; },
 		head: () => head, dispose() { ticket++; watcher?.disconnect(); if (frame) document.defaultView!.cancelAnimationFrame(frame); void shared.ask('close', { tab: options.id }).catch(() => undefined); },
 	};
 }

@@ -284,7 +284,7 @@ export function showFindPopup(host: FindHost, view: FindView, start: FindStart, 
 	const width = database ? 556 : 630, height = Math.min(page.innerHeight - 24, start.replace ? 646 : 578);
 	dialog.style.width = `${width}px`; dialog.style.height = `${height}px`; dialog.style.left = `${Math.max(8, Math.round((page.innerWidth - width) / 2))}px`; dialog.style.top = `${Math.max(8, Math.round((page.innerHeight - height) / 3))}px`;
 
-	let closed = false, timer = 0, stop: AbortController | undefined, places: FindPlace[] = [], lines: FindLine[] = [], chosen = 0, more = false, message = '', scopes: FindScope[] = [], modules: string[] = [];
+	let closed = false, isListed = false, timer = 0, stop: AbortController | undefined, places: FindPlace[] = [], lines: FindLine[] = [], chosen = 0, more = false, message = '', scopes: FindScope[] = [], modules: string[] = [];
 	const toggle = (label: string, key: string, icon: string, field: 'matchCase' | 'words' | 'regex' | 'preserveCase') => {
 		const button = gitButton(document, icon, `${label} ${key}`, () => { query[field] = !query[field]; button.setAttribute('aria-pressed', String(query[field])); (field === 'preserveCase' ? replacing! : searching).focus(); if (field !== 'preserveCase') schedule(); }, 'rb-fd-toggle');
 		button.setAttribute('aria-label', label); button.setAttribute('aria-pressed', String(query[field])); return button;
@@ -338,8 +338,9 @@ export function showFindPopup(host: FindHost, view: FindView, start: FindStart, 
 	const chooseBase = async () => { asking = true; try { const base = await host.chooseClass(query.base); if (closed) return; if (base) { query.scope = 'hierarchy'; query.base = base; drawWhere(); schedule(); } searching.focus(); } finally { asking = false; } };
 	const drawWhere = () => {
 		for (const { kind, button } of kindButtons) button.setAttribute('aria-pressed', String(kind === query.kind));
-		if (query.kind === 'module') { if (!modules.includes(query.module)) query.module = modules[0] ?? ''; detail.replaceChildren(combo('Module', query.module, anchor => list(anchor, 'Module', modules, value => { query.module = value; chosenPlace(); }))); }
-		else if (query.kind === 'scope') { if (!scopes.some(scope => scope.id === query.scope && !scope.off)) query.scope = scopes.find(scope => scope.id === 'project')?.id ?? ''; detail.replaceChildren(combo('Scope', scopes.find(scope => scope.id === query.scope)?.label ?? 'Project Files', anchor => { const box = anchor.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, 'Scope', scopeEntries()); }), dots('Edit Scopes', () => { shut(false); host.editScopes(); })); }
+		// Until the lists are there what was chosen before stays as it is.
+		if (query.kind === 'module') { if (isListed && !modules.includes(query.module)) query.module = modules[0] ?? ''; detail.replaceChildren(combo('Module', query.module, anchor => list(anchor, 'Module', modules, value => { query.module = value; chosenPlace(); }))); }
+		else if (query.kind === 'scope') { if (isListed && !scopes.some(scope => scope.id === query.scope && !scope.off)) query.scope = scopes.find(scope => scope.id === 'project')?.id ?? ''; detail.replaceChildren(combo('Scope', scopes.find(scope => scope.id === query.scope)?.label ?? (isListed || !query.scope || query.scope === 'project' ? 'Project Files' : ''), anchor => { const box = anchor.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, 'Scope', scopeEntries()); }), dots('Edit Scopes', () => { shut(false); host.editScopes(); })); }
 		else if (query.kind === 'directory') {
 			const box = gitPart(document, 'span', 'rb-fd-combo rb-fd-folder'), input = gitPart(document, 'input', ''), set = (value: string) => { input.value = query.directory = value; schedule(); }; input.type = 'text'; input.value = query.directory; input.spellcheck = false; input.setAttribute('aria-label', 'Directory'); input.addEventListener('input', () => { query.directory = input.value; schedule(); });
 			const past = gitButton(document, 'chevron-down', 'Recent directories', () => list(box, 'Directory', view.folders, set)), browse = () => void host.pickFolder(query.directory).then(folder => { if (folder && !closed) set(folder); if (!closed) input.focus(); }, host.say);
@@ -437,7 +438,7 @@ export function showFindPopup(host: FindHost, view: FindView, start: FindStart, 
 	// Only the keys of the editor below lead out of the window. A pinned one stays, as it does at a press beside it.
 	endWithFocus(dialog, () => shut(false), () => previous?.focus?.(), place => view.pinned || asking || !!place.closest('.rb-tool-window-context-menu, .rb-dialog-backdrop'));
 	drawWhere(); draw(false); searching.focus(); searching.select();
-	void Promise.all([host.scopes(), database ? [] : host.modules()]).then(([foundScopes, foundModules]) => { if (closed) return; scopes = foundScopes; modules = foundModules; if (query.kind === 'scope' || query.kind === 'module') { const before = query.kind === 'module' ? query.module : query.scope; drawWhere(); if (before !== (query.kind === 'module' ? query.module : query.scope)) schedule(); } }).catch(host.say);
+	void Promise.all([host.scopes(), database ? [] : host.modules()]).then(([foundScopes, foundModules]) => { if (closed) return; scopes = foundScopes; modules = foundModules; isListed = true; if (query.kind === 'scope' || query.kind === 'module') { const before = query.kind === 'module' ? query.module : query.scope; drawWhere(); if (before !== (query.kind === 'module' ? query.module : query.scope)) schedule(); } }).catch(host.say);
 	if (query.text) schedule();
 	return close;
 }

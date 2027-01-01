@@ -41,6 +41,10 @@ Maven과 Gradle 모듈의 프로세서는 빌드 파일이 정한다. 그래서 
 - 오른쪽 메뉴에 `Compare with Clipboard`와 `Fold Lines Like This`가 있다.
 - 콘솔에서 접는 줄은 여기에서도 접힌다. 접힌 자리를 누르면 펴진다.
 
+## 공유 실행 구성의 모듈
+
+`.run`과 `.idea/runConfigurations`의 파일이 모듈을 Maven의 `artifactId`나 Gradle 소스 세트 이름(`shop.web.main`)으로 부르면, 폴더 이름이 달라도 그 모듈로 실행한다. 저장할 때 파일의 모듈 이름은 그대로 둔다. 같은 이름의 모듈이 둘이면 고르지 않는다.
+
 ## 원본과 다른 것
 
 - 프로필 목록은 처음부터 이름이 보일 만큼 넓다. 원본은 아주 좁게 시작하고 사용자가 넓힌다.

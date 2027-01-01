@@ -126,7 +126,7 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
   }
   const isOwn = id => { const uri = vscode.Uri.parse(id); return uri.scheme === 'file' && !!vscode.workspace.getWorkspaceFolder(uri) && !isOutput(vscode.workspace.asRelativePath(uri, false)); };
   const followers = createRenameFollowers({ request, read: uri => tools.read(vscode.Uri.parse(uri)), ask, finder: createTestFinder(vscode), isOwn, patiently, exists: uri => fs.lstat(vscode.Uri.parse(uri).fsPath).then(() => true, () => false), accept: unsure => acceptConflicts(vscode, unsure, tools.read),
-    tell: async (title, message) => (await execute('rocketbrain.desktop.question', { title, message, ok: 'Continue', cancel: 'Cancel', width: 480 }))?.isAccepted === true });
+    tell: async (title, message) => await execute('rocketbrain.desktop.question', { title, message, ok: 'Continue', cancel: 'Cancel' }) === true });
   async function rename() {
     const at = place({ language: null }), isJava = at.document.languageId === 'java', position = at.editor.selection.active, nothing = 'There is no name at the caret that can be changed.';
     // The engine refuses the methods that Lombok makes, but not the class of a builder and the constants of the names. Whoever wants another name for

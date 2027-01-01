@@ -41,6 +41,13 @@ test('a new file is asked about, and the answer can be remembered', async t => {
   view.settings.created = 'ask'; view.answer({ isAccepted: false, again: false }); await view.make('g.txt'); assert.equal(view.settings.created, 'none'); view.settings.created = 'ask'; view.answer(false); await view.make('h.txt'); assert.equal(view.settings.created, 'ask', 'Escape remembers nothing');
 });
 
+test('while another Git program holds the index the files are moved there a moment later, and one that fails does not keep the others', async t => {
+  const view = await setUp(t, { 'a.txt': 'a\n', 'b.txt': 'b\n', 'c.txt': 'c\n' }, undefined), lock = path.join(view.repo.root, '.git', 'index.lock'), names = ['a', 'b', 'c'];
+  for (const name of names) fs.renameSync(path.join(view.repo.root, `${name}.txt`), path.join(view.repo.root, `${name}-new.txt`)); fs.writeFileSync(lock, ''); setTimeout(() => fs.rmSync(lock), 250);
+  view.heard.onDidRenameFiles({ files: names.map(name => ({ oldUri: view.uri(`${name}.txt`), newUri: view.uri(`${name}-new.txt`) })) }); await view.tracking.settled();
+  assert.deepEqual(await view.status(), names.map(name => `R  ${name}.txt -> ${name}-new.txt`));
+});
+
 test('a file that is deleted leaves the index without a question, and comes back with it', async t => {
   const view = await setUp(t, { 'a.txt': 'a\n', 'b.txt': 'b\n', 'c.txt': 'c\n', 'e.txt': 'e\n', 'kit/one.txt': '1\n', 'kit/two.txt': '2\n', '.gitignore': '*.log\n' }, { isAccepted: true, again: true });
   await view.remove('a.txt'); assert.deepEqual([view.asked.length, await view.status()], [0, ['D  a.txt']]);

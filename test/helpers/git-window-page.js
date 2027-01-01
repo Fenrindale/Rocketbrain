@@ -34,7 +34,7 @@ function fakeVscode(root, calls, settings = {}) {
 }
 
 // The page with the window in it. `css` adds what only a picture needs.
-async function openGitWindow(page, { root, mode = 'java', css = '', state = null, width = 1303, height = 880, settings } = {}) {
+async function openGitWindow(page, { root, mode = 'java', css = '', state = null, width = 1303, height = 880, settings, commit } = {}) {
   const calls = [], vscode = fakeVscode(root, calls, settings), memory = new Map();
   const context = { workspaceState: { get: key => memory.get(key), update: async (key, value) => { memory.set(key, value); } } };
   const gitApi = async () => ({ repositories: [], onDidOpenRepository: () => ({ dispose() {} }), onDidCloseRepository: () => ({ dispose() {} }), toGitUri: (file, ref) => uri({ ...file, scheme: 'git', ref }) });
@@ -49,19 +49,19 @@ async function openGitWindow(page, { root, mode = 'java', css = '', state = null
 .codicon{display:inline-block;width:16px;height:16px}.part{position:absolute;inset:0;display:flex;flex-direction:column}.part>.composite.title{display:flex;align-items:center;height:41px}.title-label{padding:0 12px;font-weight:600}.title-actions{margin-left:auto}.pane{flex:1;min-height:0;display:flex;flex-direction:column}.pane-body{flex:1;min-height:0;overflow:hidden}${css}</style>
 <div class="monaco-workbench rb-workbench vs-dark"><div class="part"><div class="composite title"><div class="title-label">Git</div><button class="rb-tool-header-options">⋮</button></div><div class="pane"><div class="pane-body"></div></div></div><button class="widget" style="position:absolute;left:720px;top:0;height:30px">main</button></div>`);
   await page.addScriptTag({ content: await windowBundle() });
-  await page.evaluate(({ mode, state, project }) => {
+  await page.evaluate(({ mode, state, project, commit }) => {
     const root = document.querySelector('.monaco-workbench'), host = { root, closeDialog: undefined, menu(point, label, entries) { window.closeMenu?.(); window.closeMenu = gitw.showRecordedMenu(root, point, label, entries); },
-      async request(op, details = {}) { const answer = await window.gitRequest({ ...details, op }); if (answer.error) throw Error(answer.error); return answer.value; },
+      async request(op, details = {}) { if (commit && op === 'log') await new Promise(resolve => setTimeout(resolve, 400)); const answer = await window.gitRequest({ ...details, op }); if (answer.error) throw Error(answer.error); return answer.value; },
       run: async (command, ...args) => { await window.outside(command, ...args); }, notify(kind, title, text, links = []) { window.notes.push({ kind, title, text, links: links.map(link => link.title) }); window.noteLinks = links; },
       copy: text => window.outside('copy', text), project: () => project, mode: () => mode, pickFile: async file => file, pickFolder: async folder => folder, openFolder: folder => window.outside('openFolder', folder),
       readState: () => window.stored ?? null, writeState: value => { window.stored = value; },
       affected: request => void window.outside('affected', request), reveal: () => window.outside('reveal') };
     window.notes = []; window.stored = state; window.host = host; window.shown = gitw.createGitWindow(host);
-    window.shown.header(document.querySelector('.rb-tool-header-options'), true); window.shown.attach(document.querySelector('.pane-body'));
+    window.shown.header(document.querySelector('.rb-tool-header-options'), true); window.shown.attach(document.querySelector('.pane-body')); if (commit) void window.shown.showCommit({ commit });
     window.branchesPopup = (anchor = document.querySelector('.widget')) => gitw.showGitBranches(host, window.shown, anchor, () => window.outside('commit'));
     window.compareBranch = file => gitw.showGitCompareBranch(host, window.shown, file); window.fileRevisions = file => gitw.showGitFileRevisions(host, window.shown, file);
     window.currentRevision = file => gitw.showGitCurrentRevision(host, window.shown, file);
-  }, { mode, state, project: path.basename(root) });
+  }, { mode, state, project: path.basename(root), commit });
   return { calls, extension, vscode };
 }
 module.exports = { openGitWindow, fakeVscode };

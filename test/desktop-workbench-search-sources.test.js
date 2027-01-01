@@ -18,7 +18,7 @@ function open(product, { found = () => [], git = () => [], runs = [], settings =
     'rocketbrain.searchEverywhere.collect': async request => { asked.push(request); const made = await found(request); return Array.isArray(made) ? { revision: request.revision, items: made.map((item, index) => ({ id: `${request.revision}:${index}`, ...item })) } : { revision: request.revision, items: [], ...made }; },
     'rocketbrain.searchEverywhere.closeSession': () => {}, 'rocketbrain.searchEverywhere.openResult': request => { shown.push(request); },
     'rocketbrain.gitWindow.request': async request => { gitAsked.push(request); return { value: await git(request) }; },
-    'rocketbrain.desktop.git': (...args) => { shown.push(args); },
+    'rocketbrain.vcs.log.show': (...args) => { shown.push(args); },
     'rocketbrain.java.workbench.runAnythingCatalog': () => ({ sessionId: 'runs', rows: runs.map((label, index) => ({ id: String(index), label, kind: 'configuration' })), directories: [] }),
     'rocketbrain.java.workbench.runAnythingExecute': request => { ran.push(request); }, ...extra } });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]), box = () => workbench.root.querySelector('.rb-se');
@@ -58,7 +58,7 @@ test('a sum stands first and Enter copies its value; Enter on a configuration de
   await w.show(); await w.type('12*3'); assert.equal(w.texts()[0], 'Result: 36'); assert.deepEqual([w.part('rb-se-path').textContent, w.part('rb-se-link').hidden], ['', true]); await w.press('Enter'); assert.deepEqual(w.copied, ['36']); assert.equal(w.box(), undefined);
   await w.show(); await w.type('12'); assert.equal(w.texts().some(text => text.startsWith('Result')), false);
   await w.type('shelf'); await w.pick('Shelf Server'); assert.deepEqual(JSON.parse(JSON.stringify(w.ran)), [{ sessionId: 'runs', rowId: '0', debug: true }]);
-  await w.show(); await w.type('shelf'); await w.pick('shelf-fix'); assert.deepEqual(JSON.parse(JSON.stringify(w.shown)), [['show', { commit, root: 'C:\\other' }]]);
+  await w.show(); await w.type('shelf'); await w.pick('shelf-fix'); assert.deepEqual(JSON.parse(JSON.stringify(w.shown)), [[{ commit, root: 'C:\\other' }]]);
 });
 
 test('what only the libraries have is found there, and the next word begins in the project again', async () => {

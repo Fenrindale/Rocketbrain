@@ -741,7 +741,8 @@ function registerJavaWorkbench(context,vscode,java,output,{runner,backgroundTask
   busy=true;
   try{
    if(!options.parallel&&!await finishEarlier(saved,debug))return undefined;
-   const p=await ensureProject(saved.projectUri),unsaved=()=>vscode.workspace.textDocuments.some(document=>document.languageId==='java'&&document.isDirty);
+   // A shared configuration can be older here than its project: then only the runner knows the module.
+   const p=await ensureProject(saved.projectUri||made.projectUri),unsaved=()=>vscode.workspace.textDocuments.some(document=>document.languageId==='java'&&document.isDirty);
    if(desktopRunTools&&unsaved())await vscode.workspace.saveAll?.(false);
    if(unsaved())throw M.fail('Save modified Java sources before managed build/run.');
    if(saved.prelaunch&&!options.prepared)await prelaunch(p,saved.prelaunch,options.cancellation);
