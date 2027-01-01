@@ -71,8 +71,13 @@ test('a question is checked while it is written', options, async t => {
 test('Enter right after the last letter answers once the check of that text has answered', options, async t => {
   const ask = await open(t), text = value => ask.start('askText', { id: 'a', title: 'New File', prompt: 'Name:', value, isChecked: true }), checks = () => ask.page.evaluate(() => asked.filter(row => row[0].endsWith('askText.check')).map(row => row[2]));
   await text(''); await ask.page.waitForTimeout(60);
-  // Typed faster than the pause before the check.
-  await ask.page.evaluate(() => { asked.length = 0; }); await ask.page.keyboard.type('notes.txt'); await ask.keys('Enter'); await ask.page.waitForFunction(() => answer !== 'waiting'); assert.equal(await ask.answer(), 'notes.txt'); assert.deepEqual(await checks(), ['notes.txt'], 'asked once, for the whole text');
+  // Typed faster than the pause before the check, whatever else the computer does: in one turn of the page.
+  await ask.page.evaluate(() => {
+    asked.length = 0; const field = document.querySelector('.rb-ask-field');
+    for (const letter of 'notes.txt') { field.value += letter; field.dispatchEvent(new Event('input')); }
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  });
+  await ask.page.waitForFunction(() => answer !== 'waiting'); assert.equal(await ask.answer(), 'notes.txt'); assert.deepEqual(await checks(), ['notes.txt'], 'asked once, for the whole text');
   // A text that is wrong stays, and OK is not pressed when it is put right.
   await text(''); await ask.page.waitForTimeout(60); await ask.page.keyboard.type('taken'); await ask.keys('Enter'); await ask.page.waitForTimeout(60); assert.equal(await ask.answer(), 'waiting'); assert.equal(await ask.page.locator('.rb-gitd-error').textContent(), 'taken is used already');
   await ask.page.keyboard.type('2'); await ask.page.waitForTimeout(220); assert.equal(await ask.answer(), 'waiting'); await ask.keys('Enter'); assert.equal(await ask.answer(), 'taken2');
