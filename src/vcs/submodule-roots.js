@@ -5,6 +5,7 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { inside, inspectRepository } = require('./changelist-git');
+const { gitProgram } = require('./git-program');
 
 const run = promisify(execFile);
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -13,7 +14,7 @@ const same = (left, right) => process.platform === 'win32'
   : path.resolve(left) === path.resolve(right);
 
 async function configuredPaths(directory, fileSystem = fs, gitConfig = async file => {
-  const { stdout } = await run('git', ['config', '--null', '--file', file, '--get-regexp', '^submodule\\..*\\.path$'], {
+  const { stdout } = await run(gitProgram(), ['config', '--null', '--file', file, '--get-regexp', '^submodule\\..*\\.path$'], {
     cwd: directory, encoding: 'buffer', windowsHide: true, timeout: 5000, maxBuffer: 128 * 1024,
     env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
   });

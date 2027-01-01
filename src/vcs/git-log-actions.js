@@ -8,10 +8,19 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const conflicts = require('./git-conflicts');
+const changelists = require('./git-changelists');
+const shelf = require('./git-shelf');
+const { parseFiles } = require('./git-log-data');
+const { gitProgram, missingGit, notStarted } = require('./git-program');
+const { DEFAULTS, isProtectedBranch, pullTagFlags, tagFlags } = require('./git-settings');
 
 const ID = /^[0-9a-f]{40,64}$/;
 const STASHES_CHANGED = 'The stashes changed. Look at the list again.';
 const LIMIT = 4 * 1024 * 1024;
+// Without the settings of the Git windows, Git puts changes aside in its own way.
+const PLAIN = Object.freeze({ ...DEFAULTS, cleanWorkingTree: 'stash' });
+const two = number => String(number).padStart(2, '0');
+const clockOf = time => `${time.getFullYear()}-${two(time.getMonth() + 1)}-${two(time.getDate())} ${time.getHours() % 12 || 12}:${two(time.getMinutes())} ${time.getHours() < 12 ? 'AM' : 'PM'}`;
 // The options of the Git menu's Pull… and Merge… dialogs and the pairs that do not go together (desktop/workbench/rocketbrainGitMenus.ts).
 const PULL = Object.freeze({ options: ['--rebase', '--ff-only', '--no-ff', '--squash', '--no-commit', '--no-verify'],
   apart: [['--rebase', '--ff-only'], ['--rebase', '--no-ff'], ['--rebase', '--squash'], ['--rebase', '--no-commit'], ['--no-ff', '--ff-only'], ['--no-ff', '--squash']] });
@@ -47,12 +56,15 @@ function environment({ network = false, extra = {} } = {}) {
   return { ...env, ...extra };
 }
 
-function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
+// settings: what Settings > Version Control > Git says now (git-settings.js).
+function createActions({ report = () => {}, timeout = 10 * 60 * 1000, settings = () => PLAIN } = {}) {
   function git(root, args, { network = false, allow = [], input, extra, quiet = false } = {}) {
     const started = new Date();
     return new Promise((resolve, reject) => {
-      const child = spawn('git', ['-c', 'core.quotepath=false', ...args],
-        { cwd: root, env: environment({ network, extra }), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      const refuse = error => reject(new GitFailure(notStarted(error) ? missingGit() : error.message));
+      let child;
+      // A file that is no program throws here instead of telling later.
+      try { child = spawn(gitProgram(), ['-c', 'core.quotepath=false', ...args], { cwd: root, env: environment({ network, extra }), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }); } catch (error) { refuse(error); return; }
       let out = '', err = '', killed = false;
       const timer = setTimeout(() => { killed = true; child.kill(); }, timeout);
       child.stdout.setEncoding('utf8').on('data', text => { if (out.length < LIMIT) out += text; });
@@ -60,8 +72,7 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       child.stdin.on('error', () => {});
       child.stdin.end(input ?? '');
       child.on('error', error => {
-        clearTimeout(timer);
-        reject(new GitFailure(error.code === 'ENOENT' ? 'Git is not on the path of Rocketbrain.' : error.message));
+        clearTimeout(timer); refuse(error);
       });
       child.on('close', code => {
         clearTimeout(timer);
@@ -165,6 +176,43 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
     }
   }
 
+  /** Every change of a tracked file, on the shelf, those of each changelist by themselves. They wait there until they are brought back. */
+  async function shelveAll(root, title, files) {
+    const run = (args, options) => git(root, args, options), lists = await changelists.read(run, root, files), made = clockOf(new Date()), waiting = [];
+    try {
+      for (const list of lists) {
+        const own = files.filter(file => list.paths.includes(file.path)); if (!own.length) continue;
+        const { id } = await shelf.shelve(run, root, { files: own, message: `Uncommitted changes before ${title} at ${made} [${list.name}]` }); waiting.push({ id, list: list.id, paths: own.map(file => file.path) });
+      }
+    } finally { await shelf.setWaiting(run, root, waiting); }
+  }
+  /** The changes that wait on the shelf go back, each to its changelist. While Git is in the middle of something they stay there. */
+  async function bringBack(root) {
+    const run = (args, options) => git(root, args, options), waiting = await shelf.waiting(run, root); if (!waiting.length) return {};
+    if (await state(root) || (await unmerged(root)).length) return { waits: true };
+    await shelf.setWaiting(run, root, []); let kept;
+    for (const { id, list, paths } of waiting) {
+      // Conflicts stay marked in the files, and the shelf keeps all of its files then.
+      try { await shelf.unshelve(run, root, { id, remove: true }); } catch { kept = { shelf: true, conflicts: await unmerged(root).catch(() => []) }; continue; }
+      await changelists.move(run, root, { id: list, paths }).catch(() => {});
+    }
+    return kept ? { kept } : {};
+  }
+  /**
+   * Runs `work` with the changes that stand in its way put aside (Clean working tree using). A stash is made by Git itself, which gets the flag for it. The
+   * shelf takes them before the work where that needs a clean working tree, otherwise only when Git would not overwrite them.
+   */
+  async function aside(root, title, work, { isClean = false } = {}) {
+    if (settings().cleanWorkingTree !== 'shelve') return work(['--autostash']);
+    if (!isClean) { try { return await work([]); } catch (error) { if (!/^error: Your local changes to the following files would be overwritten/mu.test(error.message)) throw error; } }
+    const files = parseFiles((await git(root, ['diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', '--ignore-submodules=all', 'HEAD', '--'], { quiet: true })).out).map(file => file.status === 'T' ? { ...file, status: 'M' } : file);
+    if (!files.length || (await unmerged(root)).length) return work([]);
+    let result;
+    try { await shelveAll(root, title, files); result = await work([]); }
+    catch (error) { if ((await bringBack(root)).kept) error.message += '\nThe local changes are kept on the shelf.'; throw error; }
+    return { ...result, ...await bringBack(root) };
+  }
+
   /** Puts the changes of a stash back and drops it. Those that do not fit stay on the stash. */
   async function restore(root, id) {
     const at = (await read(root, ['stash', 'list', '--format=%H'])).split(/\r?\n/u).indexOf(id), ref = `stash@{${at}}`; if (at < 0) return { kept: { conflicts: [] } };
@@ -175,6 +223,7 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
   /** Git does not overwrite changes that are not committed: the files are the answer then. how: smart stashes the changes meanwhile, force gives them up. */
   async function around(root, title, how, work) {
     if (how !== 'smart') { try { return await work(how === 'force'); } catch (error) { const blocked = how ? undefined : blockedIn(error.message); if (!blocked) throw error; return { blocked }; } }
+    if (settings().cleanWorkingTree === 'shelve') return aside(root, title, () => work(false), { isClean: true });
     const { stashed } = await api.stash(root, { message: `Uncommitted changes before ${title}` }), id = stashed && await read(root, ['rev-parse', 'refs/stash']); let result;
     try { result = await work(false); } catch (error) { if (id && (await restore(root, id)).kept) error.message += '\nThe local changes are kept in a stash.'; throw error; }
     return { ...result, ...id ? await restore(root, id) : {} };
@@ -218,6 +267,14 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
   async function clean(root) {
     const text = await read(root, ['status', '--porcelain', '--untracked-files=no', '--ignore-submodules=all']);
     if (text) throw new GitFailure('Commit, shelve or roll back the local changes first.');
+  }
+
+  /** Whether a protected branch of a remote has the commit. */
+  async function isPublished(root, id) {
+    const patterns = settings().protectedBranches, remotes = (await read(root, ['remote'])).split(/\r?\n/u).filter(Boolean).sort((a, b) => b.length - a.length);
+    return (await read(root, ['for-each-ref', '--contains', id, '--format=%(refname:lstrip=2)%00%(symref)', 'refs/remotes'])).split(/\r?\n/u).some(line => {
+      const [name, symbolic] = line.split('\0'), remote = remotes.find(item => name.startsWith(item + '/')); return !symbolic && !!remote && isProtectedBranch(name.slice(remote.length + 1), patterns);
+    });
   }
 
   const api = {
@@ -296,12 +353,15 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
     async merge(root, { name, how }) {
       await commitOf(root, name);
       const before = await commitOf(root, 'HEAD');
-      const result = await around(root, 'Merge', how === 'smart' ? undefined : how, () => stopping(root, ['merge', ...how === 'smart' ? ['--autostash'] : [], '--no-edit', name])); if (result.blocked) return result;
+      const result = await around(root, 'Merge', how === 'smart' ? undefined : how, () => {
+        const go = flags => stopping(root, ['merge', ...flags, '--no-edit', name]); return how === 'smart' ? aside(root, 'Merge', go, { isClean: true }) : go([]);
+      });
+      if (result.blocked) return result;
       return { ...result, name, branch: await currentBranch(root), nothing: result.ok && before === await commitOf(root, 'HEAD') };
     },
     async rebase(root, { onto, branch }) {
       await commitOf(root, onto);
-      const result = await stopping(root, ['rebase', '--autostash', onto, ...(branch ? [await branchName(root, branch)] : [])]);
+      const last = branch ? [await branchName(root, branch)] : [], result = await aside(root, 'Rebase', flags => stopping(root, ['rebase', ...flags, onto, ...last]), { isClean: true });
       return { ...result, onto, branch: branch ?? await currentBranch(root) };
     },
     async checkoutRebase(root, { kind, name, onto, how }) {
@@ -313,15 +373,15 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
     async pull(root, { name, rebase }) {
       const { remote, branch } = await remoteBranch(root, name);
       const before = await commitOf(root, 'HEAD');
-      const result = await stopping(root, ['pull', rebase ? '--rebase' : '--no-rebase', '--autostash', '--no-edit', remote, branch], { network: true });
+      const result = await aside(root, 'Pull', flags => stopping(root, ['pull', rebase ? '--rebase' : '--no-rebase', ...flags, ...pullTagFlags[settings().fetchTags], '--no-edit', remote, branch], { network: true }), { isClean: rebase === true });
       return { ...result, nothing: result.ok && before === await commitOf(root, 'HEAD') };
     },
     // Pull… of the Git menu: a branch of a remote into the current branch.
     async pullWith(root, { remote, branch, options = [] }) {
       const flags = chosenOptions(options, PULL);
-      const args = ['pull', ...(flags.includes('--rebase') ? [] : ['--no-rebase']), '--autostash', '--no-edit', ...flags, await remoteName(root, remote), await branchName(root, branch)];
+      const args = [...pullTagFlags[settings().fetchTags], '--no-edit', ...flags, await remoteName(root, remote), await branchName(root, branch)], isRebase = flags.includes('--rebase');
       const before = await commitOf(root, 'HEAD');
-      const result = await stopping(root, args, { network: true });
+      const result = await aside(root, 'Pull', own => stopping(root, ['pull', ...isRebase ? [] : ['--no-rebase'], ...own, ...args], { network: true }), { isClean: isRebase });
       return { ...result, nothing: result.ok && before === await commitOf(root, 'HEAD') };
     },
     // Merge… of the Git menu. -m takes the message the dialog shows for it.
@@ -330,7 +390,10 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       if (flags.includes('-m') && (!text || text.includes('\0'))) throw new GitFailure('Enter the message of the merge commit.');
       await commitOf(root, name);
       const before = await commitOf(root, 'HEAD');
-      const result = await around(root, 'Merge', how === 'smart' ? undefined : how, () => stopping(root, ['merge', ...how === 'smart' ? ['--autostash'] : [], ...flags.filter(flag => flag !== '-m'), ...(flags.includes('-m') ? ['-m', text] : ['--no-edit']), name])); if (result.blocked) return result;
+      const result = await around(root, 'Merge', how === 'smart' ? undefined : how, () => {
+        const go = own => stopping(root, ['merge', ...own, ...flags.filter(flag => flag !== '-m'), ...(flags.includes('-m') ? ['-m', text] : ['--no-edit']), name]); return how === 'smart' ? aside(root, 'Merge', go, { isClean: true }) : go([]);
+      });
+      if (result.blocked) return result;
       return { ...result, name, branch: await currentBranch(root), nothing: result.ok && before === await commitOf(root, 'HEAD') };
     },
     // Rebase… of the Git menu. --root takes no base; --onto moves the commits after the base onto another one.
@@ -338,8 +401,8 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       const flags = chosenOptions(options, REBASE), whole = flags.includes('--root');
       if (!whole) await commitOf(root, upstream);
       if (onto !== undefined) await commitOf(root, onto);
-      const args = ['rebase', '--autostash', ...flags, ...(onto !== undefined ? ['--onto', onto] : []), ...(whole ? [] : [upstream]), ...(branch !== undefined ? [await branchName(root, branch)] : [])];
-      const result = await stopping(root, args);
+      const args = [...flags, ...(onto !== undefined ? ['--onto', onto] : []), ...(whole ? [] : [upstream]), ...(branch !== undefined ? [await branchName(root, branch)] : [])];
+      const result = await aside(root, 'Rebase', own => stopping(root, ['rebase', ...own, ...args]), { isClean: true });
       return { ...result, branch: branch ?? await currentBranch(root) };
     },
     // Stash Changes… of the Git menu. stashed is false when there was nothing to stash.
@@ -428,7 +491,7 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
         if (files.length) await git(root, ['--literal-pathspecs', 'add', '-A', '--', ...files]);
         // What a merge put aside comes back with its commit.
         const result = await git(root, ['commit', ...(amend === true ? ['--amend'] : []), ...(author !== undefined ? ['--author=' + author.trim()] : []), ...(signoff === true ? ['--signoff'] : []), '-F', '-'], { input: message });
-        return { ...await keptBy(root, result), id: await commitOf(root, 'HEAD') };
+        return { ...await keptBy(root, result), ...await bringBack(root), id: await commitOf(root, 'HEAD') };
       }
       if (fresh.length) await git(root, ['--literal-pathspecs', 'add', '--', ...fresh]);
       await git(root, ['--literal-pathspecs', 'commit', '--only', ...(amend === true ? ['--amend'] : []), ...(author !== undefined ? ['--author=' + author.trim()] : []),
@@ -437,48 +500,54 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
     },
     async fetch(root) {
       const remotes = (await read(root, ['remote'])).split(/\r?\n/).filter(Boolean);
-      for (const remote of remotes) await git(root, ['fetch', remote, '--recurse-submodules=no', '--prune'], { network: true });
+      for (const remote of remotes) await git(root, ['fetch', remote, '--recurse-submodules=no', '--prune', ...tagFlags[settings().fetchTags]], { network: true });
       return { count: remotes.length };
     },
     // Update Selected and Update of one branch: the current branch pulls, another one moves forward when it can.
     async update(root, { names }) {
       const current = await currentBranch(root);
-      let changed = 0, kept;
+      const tags = pullTagFlags[settings().fetchTags]; let changed = 0, kept;
       for (const name of names) {
         const upstream = await read(root, ['for-each-ref', '--format=%(upstream:remotename)%00%(upstream:remoteref)', 'refs/heads/' + await branchName(root, name)]);
         const [remote, ref] = upstream.split('\0');
         if (!remote || !ref) throw new GitFailure(`Tracked branch is not configured for '${name}'`);
         const before = await commitOf(root, 'refs/heads/' + name);
         if (name === current) {
-          const result = await stopping(root, ['pull', '--no-rebase', '--autostash', '--no-edit', remote, ref], { network: true });
+          const result = await aside(root, 'Update', flags => stopping(root, ['pull', '--no-rebase', ...flags, ...tags, '--no-edit', remote, ref], { network: true }));
           if (!result.ok) return result; ({ kept } = result);
-        } else await git(root, ['fetch', remote, '--recurse-submodules=no', `${ref}:refs/heads/${name}`], { network: true });
+        } else await git(root, ['fetch', remote, '--recurse-submodules=no', ...tags, `${ref}:refs/heads/${name}`], { network: true });
         if (before !== await commitOf(root, 'refs/heads/' + name)) changed++;
       }
       return { ok: true, ...kept ? { kept } : {}, count: names.length, changed };
     },
 
-    // Update Project: the current branch takes what its remote branch has, by a merge, by a rebase, or becomes it.
-    async updateProject(root, { how }) {
+    // Update Project: the current branch takes what its remote branch has, by a merge, by a rebase, or becomes it. from: { remote, branch }, the branch
+    // that refused a push. before and after: the commits HEAD stood on.
+    async updateProject(root, { how, from }) {
       const branch = await currentBranch(root);
       if (!branch) throw new GitFailure('There is no current branch to update.');
-      const [remote, ref] = (await read(root, ['for-each-ref', '--format=%(upstream:remotename)%00%(upstream:remoteref)', 'refs/heads/' + branch])).split('\0');
+      const [remote, ref] = from ? [await remoteName(root, from.remote), 'refs/heads/' + await branchName(root, from.branch)]
+        : (await read(root, ['for-each-ref', '--format=%(upstream:remotename)%00%(upstream:remoteref)', 'refs/heads/' + branch])).split('\0');
       if (!remote || !ref) throw new GitFailure(`No tracked branch configured for branch ${branch}.`);
-      const before = await commitOf(root, 'HEAD');
+      const before = await commitOf(root, 'HEAD'), tags = settings().fetchTags;
       let result;
       if (how === 'reset') {
-        await git(root, ['fetch', remote, '--recurse-submodules=no'], { network: true });
+        await git(root, ['fetch', remote, '--recurse-submodules=no', ...tagFlags[tags]], { network: true });
         result = { ok: true, ...await git(root, ['reset', '--hard', '@{upstream}']) };
-      } else result = await stopping(root, ['pull', how === 'rebase' ? '--rebase' : '--no-rebase', '--autostash', '--no-edit', remote, ref], { network: true });
+      } else result = await aside(root, 'Update', flags => stopping(root, ['pull', how === 'rebase' ? '--rebase' : '--no-rebase', ...flags, ...pullTagFlags[tags], '--no-edit', remote, ref], { network: true }), { isClean: how === 'rebase' });
       if (!result.ok) return result;
       const count = async args => (await read(root, args)).split(/\r?\n/).filter(Boolean).length;
-      return { ok: true, ...result.kept ? { kept: result.kept } : {}, commits: await count(['rev-list', `${before}..HEAD`]), files: await count(['diff', '--name-only', before, 'HEAD', '--']) };
+      // What came in: neither the merge commit made here nor the own commits a rebase wrote anew.
+      const after = await commitOf(root, 'HEAD'), came = how === 'reset' ? after : await commitOf(root, 'FETCH_HEAD').catch(() => after);
+      return { ok: true, ...result.kept ? { kept: result.kept } : {}, before, after: came, commits: await count(['rev-list', `${before}..${came}`]), files: await count(['diff', '--name-only', `${before}...${came}`, '--']) };
     },
 
     // Oldest first, as the commits came to be.
     async cherryPick(root, { ids }) {
-      for (const id of ids) await commitOf(root, id);
-      const result = await stopping(root, ['cherry-pick', ...ids]);
+      const groups = [], isNamed = settings().cherryPickSuffix;
+      // Those a protected branch of a remote has get a line that names them (-x). One call of Git treats all of its commits alike.
+      for (const id of ids) { const on = isNamed && await isPublished(root, await commitOf(root, id)); if (groups.at(-1)?.on === on) groups.at(-1).ids.push(id); else groups.push({ on, ids: [id] }); }
+      let result; for (const [at, { on, ids: own }] of groups.entries()) { result = await stopping(root, ['cherry-pick', ...on ? ['-x'] : [], ...own]); if (!result.ok) return { ...result, ids, left: groups.slice(at + 1).flatMap(group => group.ids) }; }
       return { ...result, ids };
     },
     async revert(root, { ids }) {
@@ -547,18 +616,18 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
     async abort(root) {
       const during = await state(root);
       if (during) await git(root, [during, '--abort']);
-      return { during };
+      return { during, ...during ? await bringBack(root) : {} };
     },
     async proceed(root) {
       const during = await state(root);
       if (!during) return { ok: true, during };
-      return { during, ...await stopping(root, [during, '--continue']) };
+      const result = await stopping(root, [during, '--continue']); return { during, ...result, ...result.ok ? await bringBack(root) : {} };
     },
     // Skip Commit of a stopped rebase: the commit it was applying is left out and the rebase goes on.
     async skip(root) {
       const during = await state(root);
       if (during !== 'rebase') return { ok: true, during };
-      return { during, ...await stopping(root, ['rebase', '--skip']) };
+      const result = await stopping(root, ['rebase', '--skip']); return { during, ...result, ...result.ok ? await bringBack(root) : {} };
     },
 
     async pushInfo(root, { name, remote, target, upTo }) {
@@ -569,13 +638,19 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000 } = {}) {
       const to = remote || tracked || (remotes.includes('origin') ? 'origin' : remotes[0]) || null;
       const into = target || (ref && to === tracked ? ref.replace(/^refs\/heads\//, '') : branch) || null;
       const exists = !!to && !!into && (await git(root, ['show-ref', '--verify', '--quiet', `refs/remotes/${to}/${into}`], { allow: [1], quiet: true })).code === 0;
-      return { branch, source, remotes, remote: to, target: into, isNew: !exists, tracked: tracked || null };
+      return { branch, source, remotes, remote: to, target: into, isNew: !exists, tracked: tracked || null, isProtected: !!into && isProtectedBranch(into, settings().protectedBranches) };
     },
     async push(root, { source, branch, remote, target, force, tags, setUpstream }) {
       const commit = await commitOf(root, source), ref = await branchName(root, target);
+      if (force && isProtectedBranch(ref, settings().protectedBranches)) throw new GitFailure(`${ref} is a protected branch, so nothing is forced on it (Settings > Version Control > Git).`);
       const spec = branch && commit === await commitOf(root, 'refs/heads/' + branch) ? 'refs/heads/' + await branchName(root, branch) : commit;
-      await git(root, ['push', '--porcelain', ...(force ? ['--force-with-lease'] : []), ...(tags === 'all' ? ['--tags'] : tags === 'branch' ? ['--follow-tags'] : []),
-        ...(setUpstream && branch ? ['--set-upstream'] : []), await remoteName(root, remote), `${spec}:refs/heads/${ref}`], { network: true });
+      const send = () => git(root, ['push', '--porcelain', ...(force ? ['--force-with-lease'] : []), ...(tags === 'all' ? ['--tags'] : tags === 'branch' ? ['--follow-tags'] : []),
+        ...(setUpstream && branch ? ['--set-upstream'] : []), to, `${spec}:refs/heads/${ref}`], { network: true }), to = await remoteName(root, remote);
+      try { await send(); } catch (error) {
+        // The branch of the remote has commits that are not here. What a rule or a hook of the server refuses is a failure.
+        if (force || !/^!\t\S+\t\[rejected\] \((?:fetch first|non-fast-forward)\)/mu.test(error.out ?? '')) throw error;
+        return { remote, target, isRejected: true, isCurrent: !!branch && branch === await currentBranch(root) && commit === await commitOf(root, 'HEAD') };
+      }
       return { remote, target };
     },
 

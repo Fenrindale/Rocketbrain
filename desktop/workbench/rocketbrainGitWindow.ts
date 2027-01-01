@@ -248,7 +248,7 @@ function createGitTable(shared: GitShared, options: { id: string; label: string;
 			const now = ++ticket;
 			try {
 				const other = view.cherry ? shared.repo()?.refs.local.find(item => !item.current && filters.branches?.includes(item.name))?.name ?? filters.branches?.[0] : undefined;
-				const result = await shared.ask<{ count: number; usual: number; head: number }>('log', { tab: options.id, filters: { ...filters, period: undefined }, options: { sort: view.sort, firstParent: view.firstParent, noMerges: view.noMerges, cherry: other } });
+				const result = await shared.ask<{ count: number; usual: number; head: number }>('log', { tab: options.id, filters: { ...filters, period: undefined }, options: { sort: view.sort, firstParent: view.firstParent, noMerges: view.noMerges, cherry: other, history: !!options.history } });
 				if (now !== ticket) return;
 				const keep = picked().map(row => row.id); known = new Map(); ({ count, usual, head } = result); failure = ''; loaded = true;
 				await fetch(Math.floor(node.scrollTop / gitRowHeight), Math.ceil((node.scrollTop + node.clientHeight) / gitRowHeight));
@@ -704,7 +704,7 @@ export function createGitWindow(host: GitWindowHost) {
 	let repo: GitRepo | undefined, tabs: GitTab[] = [], active: GitTab | undefined, strip: HTMLElement | undefined, options: HTMLButtonElement | undefined, reading: Promise<void> | undefined, again = false, waiting = 0, disposed = false;
 	const save = () => host.writeState(JSON.stringify(view)), redraw = () => active?.redraw();
 	const ask = <T>(op: string, details: object = {}) => host.request<T>(op, { key: repo?.key, ...details });
-	const place: GitPlace = { repo: () => repo, reload: () => reload(), compare: (a, b) => open(createGitCompareTab(shared, a, b, showHistory)), changes: (left, right) => open(createGitChangesTab(shared, left, right)), show: id => void showCommit({ commit: id }), history: (file, id) => showHistory({ file, id }),
+	const place: GitPlace = { repo: () => repo, reload: () => reload(), compare: (a, b) => open(createGitCompareTab(shared, a, b, showHistory)), changes: (left, right) => open(createGitChangesTab(shared, left, right)), show: id => void showCommit({ commit: id }), history: (file, id) => showHistory({ file, id }), log: (range, name) => { if (repo) open(newLog(false, { branches: [range] }, name)); },
 		option: (name, ...value) => { const store = view as unknown as Record<string, unknown>; if (value.length) { store[name] = value[0]; save(); redraw(); } return store[name]; } };
 	const actions = createGitActions(host, place), shared: GitShared = { host, view, actions, repo: () => repo, ask, save, redraw };
 	const showHistory = ({ file, id }: { file: string; id: string | null }) => open(createGitHistoryTab(shared, file, id, commit => void showCommit({ commit })));
@@ -724,8 +724,15 @@ export function createGitWindow(host: GitWindowHost) {
 		}), add, lists);
 	};
 	const listTabs = () => { const box = strip?.getBoundingClientRect(); if (box) host.menu({ x: box.left, y: box.bottom + 2 }, 'Tabs', tabs.map(tab => ({ title: tab.title(), checked: tab === active, run: () => { select(tab); tab.focus(); } }))); };
+	// Update Project and Drop Commits kept their answers with this view until 0.581.0. They are settings now, and go there once.
+	const moveAnswers = async () => {
+		const { update, dropQuietly } = view, old = update as { how?: string; quiet?: boolean } | undefined; if (update === undefined && dropQuietly === undefined) return;
+		const changes = { ...old?.how === 'rebase' ? { updateMethod: 'rebase' } : {}, ...old?.quiet ? { confirmUpdate: false } : {}, ...dropQuietly === true ? { confirmDrop: false } : {} };
+		if (Object.keys(changes).length) await host.request('gitOptions', { changes }); delete view.update; delete view.dropQuietly; save();
+	};
 	const read = async () => {
 		try {
+			await moveAnswers().catch(error => host.notify('error', 'The answers of the Git window could not be kept', (error as Error).message));
 			const found = await host.request<GitRepo & { trusted?: boolean }>('open', { key: view.repository }); if (disposed) return;
 			const before = repo; repo = found.key ? found : undefined;
 			if (!repo) { message.textContent = found.trusted === false ? 'Trust the project to use Git.' : 'This project has no Git repository.'; select(active); return; }

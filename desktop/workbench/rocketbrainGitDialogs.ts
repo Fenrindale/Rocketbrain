@@ -614,6 +614,26 @@ export function showGitChoice(host: GitDialogHost, request: { title: string; tex
 		frame.accept.nextElementSibling?.addEventListener('click', () => frame.finish(read(false))); return { read: () => read(true) };
 	});
 }
+// Line Separators Warning (IntelliJ IDEA 2026.3): text files with CRLF are about to go into the repository as they are.
+export function showGitLineSeparators(host: GitDialogHost, request: { files: readonly string[]; count: number }): Promise<{ fix: boolean; isLast: boolean } | undefined> {
+	const document = host.root.ownerDocument, { files, count } = request, rest = count - files.length;
+	return gitDialog(host, { title: 'Line Separators Warning', width: 634, ok: 'Fix and Commit', mark: 'warning',
+		text: `${count === 1 ? 'A text file of this commit has' : `${count} text files of this commit have`} CRLF line separators, and Git would keep them in the repository: ${files.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}.` }, (body, frame) => {
+		const box = gitChoice(document, 'checkbox', "Don't warn again", false), as = gitPart(document, 'button', 'rb-dialog-button', 'Commit As Is'); as.type = 'button';
+		const read = (fix: boolean) => ({ fix, isLast: box.input.checked }); as.addEventListener('click', () => frame.finish(read(false))); frame.accept.after(as);
+		body.append(gitPart(document, 'p', 'rb-gitd-text', 'Fix and Commit runs git config --global core.autocrlf true, so that Git keeps LF in every repository of yours. Commit As Is changes no setting.'), box.row);
+		return { focus: frame.accept, read: () => read(true) };
+	});
+}
+// Push Rejected: the branch of the remote has commits that are not here.
+export function showGitRejected(host: GitDialogHost, branch: string): Promise<{ how: 'merge' | 'rebase'; isLast: boolean } | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog(host, { title: 'Push Rejected', width: 370, ok: 'Merge', mark: 'warning', text: `The remote branch has commits that '${branch}' does not have. Bring them in, and push again?` }, (body, frame) => {
+		const box = gitChoice(document, 'checkbox', 'Remember this answer and update without asking. Settings > Version Control > Git changes it.', false), onto = gitPart(document, 'button', 'rb-dialog-button', 'Rebase'); onto.type = 'button';
+		const read = (how: 'merge' | 'rebase') => ({ how, isLast: box.input.checked }); onto.addEventListener('click', () => frame.finish(read('rebase'))); frame.accept.after(onto); body.append(box.row);
+		return { focus: frame.accept, read: () => read('merge') };
+	});
+}
 export function showGitMessage(host: GitDialogHost, request: { title: string; caption: string; message: string }): Promise<string | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog(host, { title: request.title, width: 560 }, (body, frame) => {
@@ -746,7 +766,8 @@ export function showGitPaths(host: GitDialogHost, read: (folder: string) => Prom
 	});
 }
 
-export interface GitPushInfo { branch: string | null; source: string; base: string | null; remotes: string[]; remote: string | null; target: string | null; isNew: boolean; commits: { id: string; subject: string }[]; files: GitFile[] }
+// isProtected: the branch of the remote takes no forced push (Settings > Version Control > Git, Protected branches).
+export interface GitPushInfo { branch: string | null; source: string; base: string | null; remotes: string[]; remote: string | null; target: string | null; isNew: boolean; isProtected?: boolean; commits: { id: string; subject: string }[]; files: GitFile[] }
 export interface GitPushChoice { remote: string; target: string; force: boolean; tags: 'all' | 'branch' | null }
 // Push Commits: the branch and its commits at the left, their files at the right.
 export function showGitPush(host: GitDialogHost, request: { project: string; module?: string; info: GitPushInfo }, actions: {
@@ -793,7 +814,7 @@ export function showGitPush(host: GitDialogHost, request: { project: string; mod
 		which.disabled = true; which.setAttribute('aria-label', 'Tags to push'); tags.input.addEventListener('change', () => { which.disabled = !tags.input.checked; ready(); });
 		tags.row.classList.add('rb-gitd-again'); frame.accept.before(tags.row, which);
 		const choice = (hard: boolean): GitPushChoice => ({ remote: info.remote!, target: info.target!, force: hard, tags: tags.input.checked ? which.value as 'all' | 'branch' : null });
-		const force = gitButton(document, 'chevron-down', 'More push actions', button => { const box = button.getBoundingClientRect(); host.menu({ x: box.right - 180, y: box.bottom + 2 }, 'Push', [{ title: 'Push', run: () => frame.finish(choice(false)) }, { title: 'Force Push', run: () => frame.finish(choice(true)) }]); }, 'rb-gitd-split');
+		const force = gitButton(document, 'chevron-down', 'More push actions', button => { const box = button.getBoundingClientRect(); host.menu({ x: box.right - 180, y: box.bottom + 2 }, 'Push', [{ title: 'Push', run: () => frame.finish(choice(false)) }, { title: 'Force Push', ...info.isProtected ? {} : { run: () => frame.finish(choice(true)) } }]); }, 'rb-gitd-split');
 		frame.accept.after(force); draw(); void show();
 		return { focus: list, read: () => choice(false) };
 	});

@@ -6,6 +6,8 @@
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { createGraph, connectFiltered } = require('./git-log-graph');
+const { gitProgram, missingGit, notStarted } = require('./git-program');
+const { DEFAULTS, protectedRemotes } = require('./git-settings');
 
 const run = promisify(execFile);
 const ID = /^[0-9a-f]{40,64}$/;
@@ -20,13 +22,13 @@ function readEnvironment() {
 // allow: exit codes that are an answer, not a failure.
 async function git(root, args, { allow = [], timeout = 60000 } = {}) {
   try {
-    const { stdout } = await run('git', ['--no-optional-locks', '--literal-pathspecs', '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false',
+    const { stdout } = await run(gitProgram(), ['--no-optional-locks', '--literal-pathspecs', '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false',
       ...(process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : []), ...args],
     { cwd: root, env: readEnvironment(), windowsHide: true, encoding: 'utf8', timeout, maxBuffer: 128 * 1024 * 1024 });
     return stdout;
   } catch (error) {
     if (allow.includes(error.code)) return error.stdout ?? '';
-    if (error.code === 'ENOENT') throw Error('Git is not on the path of Rocketbrain.');
+    if (notStarted(error)) throw Error(missingGit());
     if (error.killed) throw Error('Git did not answer in time.');
     throw Error(String(error.stderr || error.message).trim().split(/\r?\n/).slice(0, 6).join('\n') || 'Git could not read this repository.');
   }
@@ -89,7 +91,7 @@ async function matching(root, revs, args, paths = []) {
 }
 
 // filters: { text, regex, matchCase, branches: [name], users: [name], after, before: ISO dates, paths: [path] }
-// options: { sort: 'date' | 'topo', firstParent, noMerges }
+// options: { sort: 'date' | 'topo', firstParent, noMerges, limit: so many of the commits that are left }
 async function readLog(root, refs, filters = {}, options = {}) {
   const revs = revisions(refs, filters.branches);
   if (!revs.length || !refs.head && !refs.local.length && !refs.remote.length && !refs.tags.length) return { commits: [], truncated: false };
@@ -115,8 +117,9 @@ async function readLog(root, refs, filters = {}, options = {}) {
   }
   if (filters.paths?.length) { const found = await matching(root, revs, ['--full-history', '--no-merges'], filters.paths); tests.push(commit => found.has(commit.id)); }
   const truncated = all.length === MAX_COMMITS;
-  if (!tests.length) return { commits: all, truncated };
-  return { commits: connectFiltered(all, new Set(all.filter(commit => tests.every(test => test(commit))).map(commit => commit.id))), truncated };
+  const { limit = Infinity } = options; if (!tests.length) return { commits: all.slice(0, limit), truncated: truncated || all.length > limit };
+  const left = all.filter(commit => tests.every(test => test(commit)));
+  return { commits: connectFiltered(all, new Set(left.slice(0, limit).map(commit => commit.id))), truncated: truncated || left.length > limit };
 }
 
 // Heads of the list in the order in which their lines lie: main of a remote, other remote branches, the local main, local branches.
@@ -134,10 +137,10 @@ async function reachable(root, refs) {
   return new Set(lines(await git(root, ['rev-list', '--max-count=' + MAX_COMMITS, 'HEAD', '--'])));
 }
 
-// The commits that can still be rewritten: from HEAD down to the first merge, without those that the main branch of a remote has.
-async function rewritable(root, refs) {
+// The commits that can still be rewritten: from HEAD down to the first merge, without those that a protected branch of a remote has.
+async function rewritable(root, refs, patterns = DEFAULTS.protectedBranches) {
   if (!refs.head) return new Set();
-  const main = refs.remote.filter(item => /^[^/]+\/(?:main|master)$/.test(item.name)).map(item => '^' + item.commit);
+  const main = protectedRemotes(refs, patterns).map(item => '^' + item.commit);
   const open = new Set();
   for (const line of lines(await git(root, ['rev-list', '--first-parent', '--parents', '--max-count=1000', 'HEAD', ...main, '--']))) {
     const [id, ...parents] = line.split(' ');

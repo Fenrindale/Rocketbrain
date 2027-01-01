@@ -143,6 +143,9 @@ test('the Branches popup shows the rows of a stopped rebase, and they go on, sto
   await page.evaluate(() => window.committing.changed({ what: 'changes' }));
   await until(() => ![...document.querySelectorAll('.rb-gitc-page .rb-gitw-row .rb-gitw-text')].some(node => node.textContent === 'Merge Conflicts'));
   if (!await page.$eval('.rb-gitc-page .rb-gitw-row[data-key="changes"] .rb-gitw-check', node => node.checked)) await page.click('.rb-gitc-page .rb-gitw-row[data-key="changes"] .rb-gitw-check');
+  // A commit while a rebase waits asks once more, as its button says (Settings > Version Control > Git).
+  await page.click('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary');
+  await until(() => document.querySelector('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary').textContent === 'Commit Anyway');
   await page.click('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary');
   await until(() => window.notes.some(note => note.kind === 'info' && /committed: Main one/.test(note.title)));
   await popupRow('Continue Rebase');

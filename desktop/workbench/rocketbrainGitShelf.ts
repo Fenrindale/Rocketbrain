@@ -2,7 +2,8 @@ import { createGitTree, gitBrowse, gitButton, gitChoice, gitCount, gitDialog, gi
 import { gitChangelistFields } from './rocketbrainGitChangelists.js';
 import type { GitChangelist, GitChangelistChoice } from './rocketbrainGitChangelists.js';
 import type { GitFile, GitTreeRow } from './rocketbrainGitDialogs.js';
-import type { GitWindowHost } from './rocketbrainGitMenus.js';
+import { gitPatchMade } from './rocketbrainGitMenus.js';
+import type { GitRepo, GitWindowHost } from './rocketbrainGitMenus.js';
 import type { HistoryDiff, HistorySide } from './rocketbrainLocalHistory.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
@@ -197,7 +198,7 @@ export function showGitApplyPatch(host: GitWindowHost, first: GitPatchRead, requ
 // The Shelf tab: the shelves, newest first, with their files, and Recently Deleted. Those whose files went back show with Already Unshelved.
 // The options of the Shelf tab stay with the options of the Git tool window; remove is the box of Unshelve Changes and of
 // Settings | Version Control | Shelf, which are one setting.
-export function createGitShelfPane(host: GitWindowHost, request: GitShelfAsk, settings: { lists(): readonly GitChangelist[]; module(): string | undefined; root(): string; option(name: string, value?: unknown): unknown;
+export function createGitShelfPane(host: GitWindowHost, request: GitShelfAsk, settings: { lists(): readonly GitChangelist[]; module(): string | undefined; root(): string; repo(): GitRepo | undefined; option(name: string, value?: unknown): unknown;
 	when(date: number): string; remove(value?: boolean): Promise<boolean>; done(): Promise<void> }) {
 	const document = host.root.ownerDocument, node = gitPart(document, 'div', 'rb-gitc-shelf'), tools = gitPart(document, 'div', 'rb-gitw-tools rb-gitc-shelf-tools');
 	let shelves: GitShelf[] = [];
@@ -286,7 +287,7 @@ export function createGitShelfPane(host: GitWindowHost, request: GitShelfAsk, se
 		const details = { id: found.shelf.id, paths: found.files.length === found.shelf.files.length ? undefined : found.files.map(file => file.path), reverse: choice.reverse };
 		try {
 			if (choice.clipboard) { host.copy(await ask<string>('shelfPatchFile', details)); host.notify('info', 'The patch is in the clipboard'); return; }
-			await ask('shelfPatchFile', { ...details, file: choice.file }); host.notify('info', 'Patch created', choice.file);
+			await ask('shelfPatchFile', { ...details, file: choice.file }); await gitPatchMade(host, settings.repo(), choice.file);
 		} catch (failure) { fail('The patch could not be created')(failure); }
 	};
 	// Import Patches…: a patch file becomes a shelf named by the file.

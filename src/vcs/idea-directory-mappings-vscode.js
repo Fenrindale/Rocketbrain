@@ -6,6 +6,7 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { inside, inspectRepository } = require('./changelist-git');
 const { discoverSubmoduleRoots } = require('./submodule-roots');
+const { gitProgram } = require('./git-program');
 const run = promisify(execFile);
 
 const stateKey = 'rocketbrain.ideaVcsDirectoryMappings.v1';
@@ -18,7 +19,7 @@ const commands = Object.freeze({
 function registerIdeaDirectoryMappings(context, vscode, {
   getMode = () => 'intellij', fileSystem = fs, inspect = inspectRepository,
   discoverSubmodules = directory => discoverSubmoduleRoots(directory, { fileSystem, inspect }),
-  gitInit = directory => run('git', ['init'], { cwd: directory, windowsHide: true, timeout: 30000,
+  gitInit = directory => run(gitProgram(), ['init'], { cwd: directory, windowsHide: true, timeout: 30000,
     env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))) })
 } = {}) {
   let disposed = false;

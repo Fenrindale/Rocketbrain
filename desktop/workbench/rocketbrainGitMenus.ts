@@ -1,8 +1,8 @@
 import { confirmGitRemove, gitShortId, gitThrough, showGitAsk, showGitConfirm, showGitDefineRemote, showGitMessage, showGitNewBranch, showGitPatch,
-	showGitBlocked, showGitPush, showGitRebase, showGitRemotes, showGitRenameBranch, showGitReset, showGitRebaseRun, showGitResetHead, showGitRollback, showGitRun, showGitStash, showGitUpdate, showGitWorktree } from './rocketbrainGitDialogs.js';
+	showGitBlocked, showGitChoice, showGitRejected, showGitPush, showGitRebase, showGitRemotes, showGitRenameBranch, showGitReset, showGitRebaseRun, showGitResetHead, showGitRollback, showGitRun, showGitStash, showGitUpdate, showGitWorktree } from './rocketbrainGitDialogs.js';
 import { gitListKey, gitListsOf, showGitChangelist } from './rocketbrainGitChangelists.js';
 import type { GitChangelist } from './rocketbrainGitChangelists.js';
-import type { GitDialogHost, GitFile, GitPushInfo, GitRebaseRow, GitRemote } from './rocketbrainGitDialogs.js';
+import type { GitDialogHost, GitFile, GitPushChoice, GitPushInfo, GitRebaseRow, GitRemote } from './rocketbrainGitDialogs.js';
 import type { HistoryDiff } from './rocketbrainLocalHistory.js';
 import { showGitConflicts } from './rocketbrainGitConflicts.js';
 import type { GitConflicts } from './rocketbrainGitConflicts.js';
@@ -15,7 +15,11 @@ import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 export interface GitLocal { name: string; commit: string; current: boolean; upstream: string | null; gone: boolean; ahead: number; behind: number }
 export interface GitRefs { head: string | null; branch: string | null; local: GitLocal[]; remote: { name: string; remote: string; commit: string }[]; tags: { name: string; commit: string }[]; remotes: string[] }
-export interface GitRepo { key: string; name: string; root: string; refs: GitRefs; favorites: string[]; user: { name: string; email: string }; during: string | null; recent: string[]; used: string[]; repositories: { key: string; name: string; root: string }[] }
+// What Settings > Version Control > Git and > Confirmation say of these menus (src/vcs/git-settings.js).
+export interface GitWindowSettings { protectedBranches: readonly string[]; updateMethod: 'merge' | 'rebase'; updateRejectedPush: boolean; showPushDialog: boolean; showPushDialogForProtected: boolean; stashDiff: 'local' | 'parent'; confirmUpdate: boolean; confirmDrop: boolean; patchCreated: 'ask' | 'nothing' | 'explorer' }
+const gitUsualSettings: GitWindowSettings = { protectedBranches: ['master', 'main'], updateMethod: 'merge', updateRejectedPush: false, showPushDialog: true, showPushDialogForProtected: false, stashDiff: 'local', confirmUpdate: true, confirmDrop: true, patchCreated: 'ask' };
+export const gitSettingsOf = (repo: { settings?: Partial<GitWindowSettings> } | undefined): GitWindowSettings => ({ ...gitUsualSettings, ...repo?.settings });
+export interface GitRepo { key: string; name: string; root: string; refs: GitRefs; settings?: Partial<GitWindowSettings>; favorites: string[]; user: { name: string; email: string }; during: string | null; recent: string[]; used: string[]; repositories: { key: string; name: string; root: string }[] }
 export interface GitMark { kind: 'head' | 'local' | 'remote' | 'tag'; name: string; current?: boolean; upstream?: string | null }
 export interface GitCommit { id: string; parents: number; subject: string; author: string; refs: GitMark[]; head: boolean; current: boolean; open: boolean }
 export interface GitLink { title: string; run(): void }
@@ -44,11 +48,26 @@ export interface GitPlace {
 	changes(left: string, right: string | null): void;
 	show(id: string): void;
 	history(file: string, id: string): void;
+	// A Log tab with these commits only: a range of Git (a..b).
+	log?(range: string, name: string): void;
 	option(name: string, value?: unknown): unknown;
 }
-interface GitStopped { ok: boolean; during?: string | null; conflicts?: string[]; message?: string }
+// waits: local changes are on the shelf and come back when what Git does has ended; left: commits after the one it stopped at.
+interface GitStopped { ok: boolean; during?: string | null; conflicts?: string[]; message?: string; waits?: boolean; left?: string[] }
 // blocked: the files Git would not overwrite; kept: changes that were put aside and did not fit afterwards.
-interface GitAround { blocked?: { files: string[]; isUntracked: boolean }; kept?: { conflicts: string[] } }
+interface GitAround { blocked?: { files: string[]; isUntracked: boolean }; kept?: { conflicts: string[]; shelf?: boolean } }
+interface GitUpdated extends GitStopped { before: string; after: string; commits: number; files: number }
+// So many times a refused push brings the new commits in and is sent again.
+const gitPushTurns = 5;
+/** Tells of a new patch file as Settings > Version Control > Confirmation, When patch is created wants it. */
+export async function gitPatchMade(host: GitWindowHost, repo: GitRepo | undefined, file: string): Promise<void> {
+	const how = gitSettingsOf(repo).patchCreated, reveal = () => void host.request('showFile', { file }).catch(failure => host.notify('error', 'The folder could not be shown', (failure as Error).message));
+	if (how === 'ask') {
+		const answer = await showGitChoice(host, { title: 'Create Patch', text: `Created the patch ${file}`, ok: 'Show in Explorer', cancel: 'Close', width: 370 }); if (!answer) return;
+		if (!answer.again) await host.request('gitOptions', { changes: { patchCreated: answer.isAccepted ? 'explorer' : 'nothing' } }).catch(failure => host.notify('error', 'The setting could not be changed', (failure as Error).message));
+		if (answer.isAccepted) reveal();
+	} else if (how === 'explorer') reveal(); else host.notify('info', 'Patch created', file);
+}
 const gitNamed = (files: readonly string[]) => `${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}`;
 // Group by directory of the Conflicts dialog stays while the IDE runs.
 let conflictsGrouped = false;
@@ -67,7 +86,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 	};
 	// Tells of changes that were put aside and did not fit afterwards.
 	const restored = (result: GitAround | undefined) => {
-		if (result?.kept) host.notify('warning', 'Local changes were not restored', `They are kept in a stash.${result.kept.conflicts.length ? ` Conflicts in ${gitNamed(result.kept.conflicts)}` : ''}`, result.kept.conflicts.length ? [{ title: 'Resolve…', run: () => void conflicts() }] : []);
+		if (result?.kept) host.notify('warning', 'Local changes were not restored', `They are kept ${result.kept.shelf ? 'on the shelf' : 'in a stash'}.${result.kept.conflicts.length ? ` Conflicts in ${gitNamed(result.kept.conflicts)}` : ''}`, result.kept.conflicts.length ? [{ title: 'Resolve…', run: () => void conflicts() }] : []);
 	};
 	// The same for what Git refuses while changed files are in its way (Git Checkout Problem of the originals).
 	const around = async <T = object>(name: string, args: object, failed: string, operation: 'Checkout' | 'Merge'): Promise<T | undefined> => {
@@ -80,7 +99,8 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		if (!result) return false;
 		if (result.ok) return true;
 		const files = result.conflicts ?? [];
-		host.notify('warning', failed, files.length ? `Conflicts in ${gitNamed(files)}` : result.message, [
+		const more = [...result.left?.length ? [`${result.left.length === 1 ? '1 commit' : `${result.left.length} commits`} after it ${result.left.length === 1 ? 'was' : 'were'} not picked.`] : [], ...result.waits ? ['Your local changes are on the shelf and come back when this has ended.'] : []];
+		host.notify('warning', failed, [files.length ? `Conflicts in ${gitNamed(files)}` : result.message ?? '', ...more].filter(Boolean).join('\n') || undefined, [
 			...files.length ? [{ title: 'Resolve…', run: () => void conflicts() }] : [],
 			{ title: 'Continue', run: () => void proceed() }, { title: 'Abort', run: () => void abort() }]);
 		return false;
@@ -182,16 +202,20 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		if (went(result, 'Update stopped')) host.notify('info', result!.changed ? `Updated ${list.join(', ')}` : `Fetched ${list.length} targets`);
 	};
 	const fetch = async () => { if (await act('fetch', {}, 'Fetch failed')) host.notify('info', 'Fetch finished'); };
-	// Update Project asks how, until Don't show again is ticked.
+	const settings = () => gitSettingsOf(repo());
+	const setSettings = async (changes: Partial<GitWindowSettings>) => { if (Object.keys(changes).length) await ask('gitOptions', { changes }).then(place.reload, error => host.notify('error', 'The setting could not be changed', (error as Error).message)); };
+	// The tab of the commits an update brought, named by the time as in the originals.
+	const received = (result: GitUpdated) => { const now = new Date(); void Promise.resolve(host.reveal?.()).then(() => place.log?.(`${result.before}..${result.after}`, `Update Info: ${now.toLocaleDateString()} ${now.toLocaleTimeString([], { timeStyle: 'short' })}`)); };
+	// Update Project asks how, until Don't show again is ticked (Settings > Version Control > Git and > Confirmation).
 	const updateProject = async () => {
-		const saved = place.option('update') as { how?: 'merge' | 'rebase'; quiet?: boolean } | undefined;
-		const choice = saved?.quiet ? { how: saved.how ?? 'merge', again: false } : await showGitUpdate(host, saved?.how === 'rebase');
+		const { confirmUpdate, updateMethod } = settings();
+		const choice = confirmUpdate ? await showGitUpdate(host, updateMethod === 'rebase') : { how: updateMethod, again: true };
 		if (!choice) return;
 		if (choice.how === 'reset') {
 			if (!await showGitConfirm(host, { title: 'Reset to the Remote Branch', text: `Commits and changes of '${current()}' that are not in its remote branch will be lost.`, ok: 'Reset', mark: 'warning' })) return;
-		} else place.option('update', { how: choice.how, quiet: !choice.again });
-		const result = await act<GitStopped & { commits: number; files: number }>('updateProject', { how: choice.how }, 'Update failed');
-		if (went(result, 'Update stopped')) host.notify('info', result!.commits ? `${result!.files} files updated in ${result!.commits} commits` : 'All files are up-to-date');
+		} else await setSettings({ ...choice.how === updateMethod ? {} : { updateMethod: choice.how }, ...choice.again ? {} : { confirmUpdate: false } });
+		const result = await act<GitUpdated>('updateProject', { how: choice.how }, 'Update failed');
+		if (went(result, 'Update stopped')) host.notify('info', result!.commits ? `${result!.files} files updated in ${result!.commits} commits` : 'All files are up-to-date', undefined, result!.commits && place.log ? [{ title: 'View Commits', run: () => received(result!) }] : []);
 	};
 
 	const define = async (remote?: GitRemote) => {
@@ -205,16 +229,36 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 
 	const throughDiff = (request: object | undefined) => { if (request) void ask('diff', request).catch(error => host.notify('error', 'The file could not be compared', error.message)); };
 	const fileDiff = (file: GitFile, right: string, left?: string) => void ask('diff', { file, left: left ?? `${right}^`, right }).catch(error => host.notify('error', 'The file could not be compared', error.message));
-	const push = async (branch?: string, upTo?: string) => {
+	// The branch of the remote may have commits that are not here. They come into the current branch, by the way chosen or kept, and it is pushed again.
+	const send = async (first: GitPushInfo, choice: GitPushChoice, tracked: boolean) => {
+		let info = first, count = 0; const name = `${choice.remote}/${choice.target}`, updates: GitUpdated[] = [];
+		for (let turn = 0; ; turn++) {
+			const done = await act<{ isRejected?: boolean; isCurrent?: boolean }>('push', { source: info.source, branch: info.branch, ...choice, setUpstream: !tracked }, 'Push rejected'); if (!done) return;
+			if (!done.isRejected) break;
+			if (!done.isCurrent || turn === gitPushTurns) { host.notify('error', 'Push rejected', `${name} has commits that ${info.branch ?? 'this commit'} does not have. Update it first.`); return; }
+			const { updateRejectedPush, updateMethod } = settings(); let how = updateMethod;
+			if (!updateRejectedPush) {
+				const answer = await showGitRejected(host, info.branch ?? 'HEAD'); if (!answer) { host.notify('warning', 'Push rejected', `${name} has commits that ${info.branch ?? 'HEAD'} does not have.`); return; }
+				how = answer.how; if (answer.isLast) await setSettings({ updateRejectedPush: true, updateMethod: how });
+			}
+			const result = await act<GitUpdated>('updateProject', { how, from: { remote: choice.remote, branch: choice.target } }, 'Update failed'); if (!went(result, 'Update stopped')) return;
+			updates.push(result!); count += result!.commits;
+			try { info = await ask<GitPushInfo>('pushInfo', { branch: info.branch ?? undefined, remote: choice.remote, target: choice.target }); } catch (error) { host.notify('error', "Can't push", (error as Error).message); return; }
+		}
+		const shown = updates.length ? { ...updates[0], after: updates.at(-1)!.after } : undefined;
+		host.notify('info', info.commits.length ? `Pushed ${info.commits.length === 1 ? '1 commit' : `${info.commits.length} commits`} to ${name}` : 'Everything is up-to-date', count ? `${count === 1 ? '1 commit' : `${count} commits`} came in from ${name} before.` : undefined,
+			shown && count && place.log ? [{ title: count === 1 ? 'View Received Commit' : 'View Received Commits', run: () => received(shown) }] : []);
+	};
+	// quietly: Commit and Push… without the dialog, where Settings > Version Control > Git leaves it out.
+	const push = async (branch?: string, upTo?: string, quietly = false) => {
 		let info: GitPushInfo;
 		const read = (remote: string | null = null, target: string | null = null) => ask<GitPushInfo>('pushInfo', { branch, upTo, remote, target });
 		try { info = await read(); } catch (error) { host.notify('error', "Can't push", (error as Error).message); return; }
-		const choice = await showGitPush(host, { project: host.project(), module: module(), info }, { read, files: id => ask<{ files: GitFile[] }[]>('details', { ids: [id] }).then(list => list[0].files),
+		const { showPushDialog, showPushDialogForProtected } = settings(), isShown = !quietly || !info.remote || !info.target || (showPushDialog && (!showPushDialogForProtected || !!info.isProtected));
+		const choice: GitPushChoice | undefined = !isShown ? { remote: info.remote!, target: info.target!, force: false, tags: null } : await showGitPush(host, { project: host.project(), module: module(), info }, { read, files: id => ask<{ files: GitFile[] }[]>('details', { ids: [id] }).then(list => list[0].files),
 			diff: (file, id) => fileDiff(file, id ?? info.source, id ? undefined : info.base ?? undefined), addRemote: () => define() });
 		if (!choice) return;
-		const tracked = !!repo().refs.local.find(item => item.name === info.branch)?.upstream;
-		const done = await act('push', { source: info.source, branch: info.branch, ...choice, setUpstream: !tracked }, 'Push rejected');
-		if (done) host.notify('info', info.commits.length ? `Pushed ${info.commits.length === 1 ? '1 commit' : `${info.commits.length} commits`} to ${choice.remote}/${choice.target}` : 'Everything is up-to-date');
+		await send(info, choice, !!repo().refs.local.find(item => item.name === info.branch)?.upstream);
 	};
 	const pushTag = async (name: string, remote: string) => { if (await act('pushTag', { name, remote }, 'Push failed')) host.notify('info', `Pushed tag ${name} to ${remote}`); };
 
@@ -238,11 +282,11 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 			...attached ? [{ title: `Rebase '${into}' onto '${name}'`, run: () => void rebase(name) }, { title: `Merge '${name}' into '${into}'`, run: () => void merge(name) }, '-' as const] : [], fresh, '-',
 			...info ? [...tail, { title: 'Delete', key: 'Delete', run: () => void remove([mark]) }]
 				: [...attached ? [{ title: `Pull into '${into}' Using Rebase`, run: () => void pull(name, true) }, { title: `Pull into '${into}' Using Merge`, run: () => void pull(name, false) }, '-' as const] : [],
-					// The main branch of a remote is protected.
-					{ title: 'Delete', key: 'Delete', run: gitProtected(name) ? undefined : () => void remove([mark]) }]];
+					// Nobody deletes a protected branch by mistake.
+					{ title: 'Delete', key: 'Delete', run: gitProtected(repo(), name) ? undefined : () => void remove([mark]) }]];
 	};
 	const updatable = (marks: readonly GitMark[]) => marks.map(mark => repo().refs.local.find(item => item.name === (mark.kind === 'head' ? repo().refs.branch : mark.kind === 'local' ? mark.name : undefined))).filter(item => item?.upstream && !item.gone).map(item => item!.name);
-	const deletable = (marks: readonly GitMark[]) => marks.filter(mark => mark.kind === 'tag' || mark.kind === 'local' && mark.name !== repo().refs.branch || mark.kind === 'remote' && !gitProtected(mark.name));
+	const deletable = (marks: readonly GitMark[]) => marks.filter(mark => mark.kind === 'tag' || mark.kind === 'local' && mark.name !== repo().refs.branch || mark.kind === 'remote' && !gitProtected(repo(), mark.name));
 	const refsMenu = (marks: readonly GitMark[]): RecordedMenuEntry[] => {
 		if (marks.length === 1) return refMenu(marks[0]);
 		const two = marks.length === 2 && marks.every(mark => mark.kind !== 'tag'), name = (mark: GitMark) => mark.kind === 'head' ? current() : mark.name, moving = [...new Set(updatable(marks))], gone = deletable(marks);
@@ -278,10 +322,10 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 	};
 	const drop = async (commits: readonly GitCommit[]) => {
 		const count = commits.length === 1 ? '1 commit' : `${commits.length} commits`;
-		if (place.option('dropQuietly') !== true) {
+		if (settings().confirmDrop) {
 			const answer = await showGitConfirm(host, { title: commits.length === 1 ? 'Drop Commit' : 'Drop Commits', text: `Drop ${count} from the '${current()}' branch?`, again: true });
 			if (!answer) return;
-			if (!answer.again) place.option('dropQuietly', true);
+			if (!answer.again) await setSettings({ confirmDrop: false });
 		}
 		const result = await act<GitStopped & { before: string; after: string }>('drop', { ids: commits.map(item => item.id) }, 'Drop failed');
 		if (went(result, 'Drop stopped')) host.notify('info', `Dropped ${count}`, commits.map(item => item.subject).join('\n'), [{ title: 'Undo', run: () => void act('moveBack', { from: result!.after, to: result!.before }, 'Undo failed') }]);
@@ -304,7 +348,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		const ids = commits.map(item => item.id).reverse();
 		try {
 			if (choice.clipboard) { host.copy(await ask<string>('patchText', { ids, reverse: choice.reverse })); host.notify('info', 'The patch is in the clipboard'); return; }
-			await ask('savePatch', { ids, file: choice.file, reverse: choice.reverse }); host.notify('info', 'Patch created', choice.file);
+			await ask('savePatch', { ids, file: choice.file, reverse: choice.reverse }); await gitPatchMade(host, repo(), choice.file);
 		} catch (error) { host.notify('error', 'The patch could not be created', (error as Error).message); }
 	};
 	const copyRevision = (commits: readonly GitCommit[]) => host.copy(commits.map(item => item.id).join(' '));
@@ -326,7 +370,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 			others.length ? { title: 'Checkout', rows: [...others.map(mark => row(mark.name, () => void checkout('local', mark.name))), revision] } : revision,
 			row('Show Repository at Revision', undefined), row('Compare with Local', one && (() => place.changes(one.id, null))), '-',
 			row('Reset Current Branch to Here…', one && (() => void reset(one))), row('Revert Commit', one && one.parents < 2 && (() => void revert(commits))), row('Undo Commit…', single && one.head && one.parents === 1 && (() => void undo(one))), '-',
-			row('Edit Commit Message…', one && (open || one.head && one.parents > 1 && !gitPublished(refs, one.id)) && (() => void reword(one)), 'F2'), row('Fixup…', single && (() => later(one, 'fixup'))), row('Squash Into…', single && (() => later(one, 'squash'))),
+			row('Edit Commit Message…', one && (open || one.head && one.parents > 1 && !gitPublished(repo(), one.id)) && (() => void reword(one)), 'F2'), row('Fixup…', single && (() => later(one, 'fixup'))), row('Squash Into…', single && (() => later(one, 'squash'))),
 			row(single ? 'Drop Commit' : 'Drop Commits', open && (() => void drop(commits))), ...single ? [] : [row('Squash Commits…', undefined)],
 			row('Interactively Rebase from Here…', single && (() => void interactive(one))), row('Push All up to Here…', one?.current && !!refs.branch && (() => void push(refs.branch!, one.id))), '-',
 			...[...locals, ...remote].map(mark => ({ title: `Branch '${mark.name}'`, rows: refMenu(mark, true) })), ...tags.map(mark => ({ title: `Tag '${mark.name}'`, rows: refMenu(mark, true) })),
@@ -431,7 +475,12 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 			const { refs } = repo(); await checkout(refs.local.some(item => item.name === text) ? 'local' : refs.remote.some(item => item.name === text) ? 'remote' : refs.tags.some(item => item.name === text) ? 'tag' : 'commit', text);
 		} };
 }
-export const gitProtected = (name: string) => /^[^/]+\/(?:main|master)$/.test(name);
+// Whether a branch of a remote is protected. Each of Protected branches is a name, or a regular expression for whole names
+// (isProtectedBranch of src/vcs/git-settings.js).
+export function gitProtected(repo: GitRepo, name: string): boolean {
+	const remote = repo.refs.remote.find(item => item.name === name)?.remote ?? name.split('/')[0], branch = name.slice(remote.length + 1);
+	return gitSettingsOf(repo).protectedBranches.some(pattern => { const text = pattern.trim(); if (!text) return false; if (text === branch) return true; try { return new RegExp(`^(?:${text})$`).test(branch); } catch { return false; } });
+}
 // The options of the Pull… and Merge… dialogs, in the originals' order, and the pairs that do not go together. The extension
 // checks the same lists (src/vcs/git-log-actions.js).
 export const gitPullOptions = [{ flag: '--rebase', text: 'Put the local commits on top of the pulled ones' }, { flag: '--ff-only', text: 'Pull only when the branch can move forward' },
@@ -451,5 +500,5 @@ export const gitRebaseOptions = [{ id: 'branch', flag: '', text: 'Rebase a branc
 	{ flag: '--interactive', text: 'Choose what happens to each commit', off: true }, { flag: '--update-refs', text: 'Move the branches that point at the rebased commits' },
 	{ flag: '--autosquash', text: 'Fold the fixup and squash commits into their targets' }, { flag: '--no-autosquash', text: 'Leave fixup and squash commits as they are' }] as const;
 export const gitRebaseApart = [['--autosquash', '--no-autosquash']] as const;
-export const gitPublished = (refs: GitRefs, id: string) => refs.remote.some(item => gitProtected(item.name) && item.commit === id);
+export const gitPublished = (repo: GitRepo, id: string) => repo.refs.remote.some(item => gitProtected(repo, item.name) && item.commit === id);
 // END ROCKETBRAIN GIT MENUS

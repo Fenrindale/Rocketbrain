@@ -5,6 +5,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
+const { gitProgram } = require('../vcs/git-program');
 const run = promisify(execFile);
 
 const recentKey = 'rocketbrain.datagripRecentProjects.v1';
@@ -44,7 +45,7 @@ function localFolder(uri) {
 }
 
 function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultProject, isDataGripMode = () => true,
-  gitInit = directory => run('git', ['init'], { cwd: directory, windowsHide: true, timeout: 30000,
+  gitInit = directory => run(gitProgram(), ['init'], { cwd: directory, windowsHide: true, timeout: 30000,
     env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))) }) } = {}) {
   let disposed = false, busy = false, mappingWriteActive = false;
   let lastClonedDirectory;

@@ -79,6 +79,7 @@ import type { ProblemsViewLike, TerminalViewLike } from './rocketbrainFilesHeade
 import type { DataSourceDialogState, DataSourcesStart } from './rocketbrainDataSourceDialogState.js';
 import { dataSourceNetworkPage } from './rocketbrainDataSourceNetwork.js';
 import { createSshConfigurationsPage } from './rocketbrainSshConfigurations.js';
+import { createGitPage } from './rocketbrainGitPage.js';
 import { dataSourceFixedCheck, dataSourceOnly, dataSourceOptionsPage, dataSourceRows, dataSourceSaveBox, dataSourceUrl, dataSourceWarnings, type DataSourcePage } from './rocketbrainDataSourceFields.js';
 import { readHomeRecentGroups } from './rocketbrainHomeRecentGroups.js';
 import type { HomeRecentGroup } from './rocketbrainHomeRecentGroups.js';
@@ -15180,6 +15181,10 @@ class RocketbrainWorkbench {
 		const sshPage = createSshConfigurationsPage({ content, run: request => this.commands.executeCommand('rocketbrain.ssh.configurations', request),
 			pickFile: title => this.commands.executeCommand<string>('rocketbrain.desktop.pickFile', title), update: () => updateFooter() });
 		if (systemPages[sshPage.id]) systemPages[sshPage.id] = sshPage;
+		const projectFolder = this.workspace.getWorkspace?.()?.folders?.[0]?.uri;
+		systemPages['git'] = createGitPage(this, { content, dialogs: this.fileActionsHost(), java: this.currentMode() === 'java', folder: projectFolder?.scheme === 'file' ? projectFolder.fsPath : undefined, value: recordedPage.value, saved: savedValue, stage: stageValue,
+			active: () => !closed && selectedPage === 'git', tell: text => { message = text; updateFooter(); }, run: (command, request) => this.commands.executeCommand(command, request),
+			pickFile: async title => (await fileDialog.showOpenDialog({ title, canSelectFiles: true, canSelectFolders: false, canSelectMany: false }))?.[0]?.fsPath });
 		trustedChanged = () => trustedLocationsPage.changed() || inspectionsPage.changed() || databaseDialectsPage.changed() || compilerPage.changed() || sshPage.changed();
 		const databaseAiToolsPage = createDatabaseMiscPage(this, { content, title: 'Database › AI Tools', rows: databaseAiToolsRows, className: 'rb-dbmisc-ai-tools', height: 380 });
 		const databaseDialectsPage = createDialectPage(this.fileActionsHost(), { content, run: (id, arg) => this.commands.executeCommand(id, arg),
@@ -16006,8 +16011,6 @@ class RocketbrainWorkbench {
 				content.append(empty);
 			}
 			if (!fields.length) return;
-			let gitTestRevision = 0;
-			let gitTestResult: HTMLElement | undefined;
 			let currentSection: string | undefined;
 			// Radio rows: the slot under each choice holds the rows that belong to it, and a change refreshes the others.
 			const radioSlots = new Map<string, HTMLElement>();
@@ -16393,8 +16396,7 @@ class RocketbrainWorkbench {
 					: draftValue ?? (field.key === 'accessibility.signals.terminalBell'
 						? ((value as { sound?: string } | undefined)?.sound ?? (inspected?.defaultValue as { sound?: string } | undefined)?.sound) === 'on'
 						: value);
-				const row = this.element(field.radio ? 'div' : 'label', page.id === 'git' && field.key === 'rocketbrain.git.executablePath'
-					? 'rb-settings-field rb-settings-git-executable-field' : 'rb-settings-field');
+				const row = this.element(field.radio ? 'div' : 'label', 'rb-settings-field');
 				const label = this.element('span', 'rb-settings-field-name');
 				if (advanced) markMatches(label, field.label); else label.textContent = field.label;
 				if (field.key === 'fixed:terminal.environment') {
@@ -16496,10 +16498,6 @@ class RocketbrainWorkbench {
 					else drafts.set(draftKey, { field: draftField, value: next, target: fieldTarget, override: field.override });
 					message = ''; updateFooter();
 					if (field.kind === 'checkbox' && !field.override) for (const sync of dependents.get(field.key) ?? []) sync();
-					if (page.id === 'git' && field.key === 'rocketbrain.git.executablePath') {
-						gitTestRevision++;
-						if (gitTestResult) gitTestResult.textContent = '';
-					}
 				};
 				// A text field also redraws the preview of its template (Query Files and Consoles).
 				control.addEventListener(field.kind === 'number' || field.kind === 'text' ? 'input' : 'change', () => {
@@ -16588,18 +16586,7 @@ class RocketbrainWorkbench {
 				if (field.bare) label.classList.add('rb-settings-bare-name');
 				const help = field.help && !field.variables ? this.element('span', 'rb-settings-help codicon codicon-question') : undefined;
 				if (help) { help.title = field.help!; help.setAttribute('role', 'img'); help.setAttribute('aria-label', field.help!); }
-				if (page.id === 'git' && field.key === 'rocketbrain.git.executablePath') {
-					const browse = this.element('button', 'rb-clone-button'); browse.type = 'button';
-					browse.textContent = 'Browse…'; browse.setAttribute('aria-label', 'Browse Git executable');
-					browse.disabled = control.disabled;
-					browse.addEventListener('click', () => { void (async () => {
-						const picked = await fileDialog.showOpenDialog({ title: 'Select Git executable',
-							canSelectFiles: true, canSelectFolders: false, canSelectMany: false });
-						if (!picked?.[0] || closed) return;
-						control.value = picked[0].fsPath; saveDraft();
-					})().catch(() => { message = 'Could not select the Git executable.'; updateFooter(); }); });
-					row.append(label, control, browse, description);
-				} else if (page.id === 'system-settings-java' && field.key === 'rocketbrain.java.newProject.defaultParent') {
+				if (page.id === 'system-settings-java' && field.key === 'rocketbrain.java.newProject.defaultParent') {
 					const browse = this.element('button', 'rb-clone-button'); browse.type = 'button';
 					browse.textContent = 'Browse…'; browse.setAttribute('aria-label', 'Browse default project directory');
 					browse.disabled = control.disabled;
@@ -16623,30 +16610,6 @@ class RocketbrainWorkbench {
 				if (field.lift && holder !== line) row.style.marginTop = `-${field.lift}px`;
 			}
 			for (const read of baselineReads) read();
-			if (page.id === 'git') {
-				const test = this.element('button', 'rb-clone-button'); test.type = 'button'; test.textContent = 'Test';
-				const result = this.element('p', 'rb-settings-note'); result.setAttribute('role', 'status');
-				gitTestResult = result;
-				test.addEventListener('click', () => { void (async () => {
-					const key = 'rocketbrain.git.executablePath';
-					const value = drafts.get(`${ConfigurationTarget.USER}:${key}`)?.value ??
-						configuration.getValue<string>(key) ?? '';
-					const revision = gitTestRevision;
-					const stillCurrent = () => !closed && selectedPage === 'git' &&
-						gitTestRevision === revision &&
-						(drafts.get(`${ConfigurationTarget.USER}:${key}`)?.value ??
-							configuration.getValue<string>(key) ?? '') === value;
-					test.disabled = true; result.textContent = 'Testing Git…';
-					try {
-						const checked = await this.commands.executeCommand<{ status: string; version?: string; message?: string }>(
-							'rocketbrain.git.testExecutable', { path: value });
-						if (stillCurrent()) result.textContent = checked?.status === 'available'
-							? checked.version || 'Git is available.' : checked?.message || 'Git executable test failed.';
-					} catch { if (stillCurrent()) result.textContent = 'Git executable test failed.'; }
-					finally { test.disabled = false; }
-				})().catch(() => { result.textContent = 'Git executable test failed.'; test.disabled = false; }); });
-				content.append(test, result);
-			}
 			if (page.id === 'updates') {
 				const check = this.element('button', 'rb-clone-button'); check.type = 'button';
 				check.textContent = 'Check for Updates';

@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.581.163",
+  "version": "0.582.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -4340,6 +4340,91 @@
           "scope": "application",
           "description": "Version Control | Git: path to the Git executable. Leave blank to detect Git on PATH; WSL Git paths are accepted for WSL projects."
         },
+        "rocketbrain.git.projectExecutablePaths": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": { "type": "string", "maxLength": 4096 },
+          "scope": "application",
+          "description": "Version Control | Git: paths to the Git executable that count for one project only, by the folder of the project. A project cannot set them itself."
+        },
+        "rocketbrain.git.warnCrlf": {
+          "type": "boolean",
+          "default": true,
+          "description": "Version Control | Git: ask before text files with CRLF line separators are committed while Git changes nothing about them."
+        },
+        "rocketbrain.git.warnDetachedHead": {
+          "type": "boolean",
+          "default": true,
+          "description": "Version Control | Git: warn before a commit that no branch will have, and during a rebase."
+        },
+        "rocketbrain.git.warnLargeFiles": {
+          "type": "boolean",
+          "default": true,
+          "description": "Version Control | Git: warn before files larger than rocketbrain.git.largeFileSize are committed."
+        },
+        "rocketbrain.git.largeFileSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "default": 50,
+          "description": "Version Control | Git: the size in MB above which a file counts as large."
+        },
+        "rocketbrain.git.warnFileNames": {
+          "type": "boolean",
+          "default": true,
+          "description": "Version Control | Git: warn before files are committed whose names Windows does not take."
+        },
+        "rocketbrain.git.cherryPickSuffix": {
+          "type": "boolean",
+          "default": true,
+          "description": "Version Control | Git: Cherry-Pick names the commit in the message when a protected branch of a remote has it."
+        },
+        "rocketbrain.git.updateRejectedPush": {
+          "type": "boolean",
+          "default": false,
+          "description": "Version Control | Git: a refused push of the current branch brings the new commits in and pushes again without asking."
+        },
+        "rocketbrain.git.showPushDialog": {
+          "type": "boolean",
+          "default": true,
+          "description": "Version Control | Git: Commit and Push opens the window Push Commits."
+        },
+        "rocketbrain.git.showPushDialogForProtected": {
+          "type": "boolean",
+          "default": false,
+          "description": "Version Control | Git: Commit and Push opens the window only for a protected branch."
+        },
+        "rocketbrain.git.protectedBranches": {
+          "type": "array",
+          "default": ["master", "main"],
+          "maxItems": 200,
+          "items": { "type": "string", "maxLength": 500 },
+          "description": "Version Control | Git: branches of the remotes that take no forced push and are not deleted from a menu. Each one is a name or a regular expression for the whole name."
+        },
+        "rocketbrain.git.updateMethod": {
+          "type": "string",
+          "enum": ["merge", "rebase"],
+          "default": "merge",
+          "description": "Version Control | Git: how Update Project brings the commits of the remote in."
+        },
+        "rocketbrain.git.cleanWorkingTree": {
+          "type": "string",
+          "enum": ["stash", "shelve"],
+          "default": "shelve",
+          "description": "Version Control | Git: where local changes wait while Git needs a clean working tree."
+        },
+        "rocketbrain.git.fetchTags": {
+          "type": "string",
+          "enum": ["auto", "sync", "always", "never"],
+          "default": "auto",
+          "description": "Version Control | Git: the tags a fetch brings: as Git is configured, without the ones the remote lost, all of them, or none."
+        },
+        "rocketbrain.git.stashDiff": {
+          "type": "string",
+          "enum": ["local", "parent"],
+          "default": "local",
+          "description": "Version Control | Git: what Show Diff puts beside a stashed file: the file on the disk, or the commit the stash was made on."
+        },
         "rocketbrain.vcs.issueNavigation": {
           "type": "array",
           "default": [],
@@ -4438,6 +4523,34 @@
           "enum": ["ask", "none", "silent"],
           "default": "ask",
           "description": "Version Control | Confirmation: whether a file that is made in a Git project is added to Git: after a question, never, or without a word."
+        },
+        "rocketbrain.vcs.confirm.update": {
+          "type": "boolean",
+          "default": true,
+          "description": "Version Control | Confirmation: Update Project asks how the commits of the remote come in."
+        },
+        "rocketbrain.vcs.confirm.dropCommits": {
+          "type": "boolean",
+          "default": true,
+          "description": "Version Control | Confirmation: ask before commits are dropped."
+        },
+        "rocketbrain.vcs.confirm.patch": {
+          "type": "string",
+          "enum": ["ask", "nothing", "explorer"],
+          "default": "ask",
+          "description": "Version Control | Confirmation: what comes after a patch file was made: a question, a notification, or its folder."
+        },
+        "rocketbrain.vcs.history.limit": {
+          "type": "boolean",
+          "default": true,
+          "description": "Version Control | Confirmation: the History of a file shows only rocketbrain.vcs.history.rows commits."
+        },
+        "rocketbrain.vcs.history.rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50000,
+          "default": 1000,
+          "description": "Version Control | Confirmation: how many commits the History of a file shows."
         },
         "rocketbrain.vcs.shelf.removeApplied": {
           "type": "boolean",

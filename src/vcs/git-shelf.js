@@ -6,7 +6,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-const FOLDER = 'rocketbrain-shelf', SHELF_LIMIT = 500;
+const FOLDER = 'rocketbrain-shelf', WAITING = 'waiting.json', SHELF_LIMIT = 500;
 const unique = list => [...new Set(list)];
 const namesOf = files => unique(files.flatMap(file => file.previous ? [file.previous, file.path] : [file.path]));
 const newId = now => `${now.toString(36)}-${Math.floor(Math.random() * 36 ** 6).toString(36)}`;
@@ -145,6 +145,18 @@ async function rename(git, root, { id, message }) {
   await writeShelf(folder, { ...meta, message: text });
 }
 
+// The shelves with the changes that were put aside for something Git does, with the changelist and the files of each: they come back when it has ended,
+// also when that is after another start of the IDE.
+async function waiting(git, root) {
+  const found = await fs.readFile(path.join(await folderOf(git, root), WAITING), 'utf8').then(JSON.parse).catch(() => []);
+  return (Array.isArray(found) ? found : []).filter(item => safeId(item?.id) && typeof item.list === 'string' && Array.isArray(item.paths));
+}
+async function setWaiting(git, root, items) {
+  const folder = await folderOf(git, root), file = path.join(folder, WAITING);
+  if (!items.length) { await fs.rm(file, { force: true }); return; }
+  await fs.mkdir(folder, { recursive: true }); await fs.writeFile(file, JSON.stringify(items));
+}
+
 // A patch put on a commit in an index of its own, so that the working tree and the index of the repository stay as they are.
 async function withIndex(git, folder, { base, patch, only = [], what }, work) {
   const index = path.join(folder, `index-${process.pid}-${Date.now().toString(36)}`), extra = { GIT_INDEX_FILE: index };
@@ -235,4 +247,4 @@ async function readKept(file) {
   return fs.readFile(file, 'utf8');
 }
 
-module.exports = { FOLDER, list, shelve, unshelve, remove, takeBack, restore, rename, importPatch, shelfPatch, fileOf, patchOf, readKept, namesOf };
+module.exports = { FOLDER, list, shelve, unshelve, remove, takeBack, restore, rename, importPatch, shelfPatch, fileOf, patchOf, readKept, namesOf, waiting, setWaiting };

@@ -9073,14 +9073,11 @@ test('Git Settings Browse and Test use the selected executable while Apply persi
   const button = label => descendants(dialog()).find(element => element.tag === 'button' && element.textContent === label);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'git' });
   assert.equal(field('Path to Git executable').value, '');
-  assert.ok(descendants(dialog()).some(element =>
-    element.className === 'rb-settings-field rb-settings-git-executable-field'),
-    'Git executable field uses the Browse button layout');
-  button('Browse…').click(); await flush();
+  descendants(dialog()).find(element => element.attributes.get('aria-label') === 'Browse Git executable').click(); await flush();
   assert.equal(field('Path to Git executable').value, String.raw`C:\Tools\Git\bin\git.exe`);
   button('Test').click(); await flush();
   assert.deepEqual(checks, [String.raw`C:\Tools\Git\bin\git.exe`]);
-  assert.ok(descendants(dialog()).some(element => element.textContent === 'git version 2.51.0'));
+  assert.ok(descendants(dialog()).some(element => element.textContent === 'Git version is 2.51.0'));
   button('Cancel').click();
   assert.deepEqual(writes, []);
 
@@ -9121,14 +9118,14 @@ test('Git Settings ignores a delayed Test result after the executable path chang
   field().value = String.raw`C:\Tools\GitA\git.exe`; field().listeners.get('input')();
   button('Test').click(); await flush();
   assert.deepEqual(calls, [String.raw`C:\Tools\GitA\git.exe`]);
-  assert.equal(status().textContent, 'Testing Git…');
+  assert.equal(status().textContent, 'Starting Git…');
   field().value = String.raw`C:\Tools\GitB\git.exe`; field().listeners.get('input')();
   assert.equal(status().textContent, '');
   finishFirst({ status: 'available', version: 'git version first path' }); await flush();
   assert.equal(status().textContent, '', 'a previous path must not appear tested');
   button('Test').click(); await flush();
   assert.deepEqual(calls, [String.raw`C:\Tools\GitA\git.exe`, String.raw`C:\Tools\GitB\git.exe`]);
-  assert.equal(status().textContent, 'git version second path');
+  assert.equal(status().textContent, 'Git version is second path');
   button('Cancel').click();
   assert.deepEqual(writes, []);
 });

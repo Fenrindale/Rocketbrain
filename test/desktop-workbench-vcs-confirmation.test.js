@@ -10,7 +10,7 @@ const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 const open = async (mode, stored = {}) => {
-  const writes = [], values = new Map(Object.entries(stored)), known = new Map([['scm.diffDecorations', 'all'], ['rocketbrain.vcs.confirm.created', 'ask']]);
+  const writes = [], values = new Map(Object.entries(stored)), known = new Map([['scm.diffDecorations', 'all'], ['rocketbrain.vcs.confirm.created', 'ask'], ['rocketbrain.vcs.confirm.update', true], ['rocketbrain.vcs.confirm.dropCommits', true], ['rocketbrain.vcs.confirm.patch', 'ask'], ['rocketbrain.vcs.history.limit', true], ['rocketbrain.vcs.history.rows', 1000]]);
   const configurationService = {
     keys: () => ({ default: [...known.keys()] }),
     inspect: key => ({ defaultValue: known.get(key), userValue: values.get(key), value: values.has(key) ? values.get(key) : known.get(key) }),
@@ -32,6 +32,8 @@ const open = async (mode, stored = {}) => {
 
 const gutter = 'Highlight modified lines in the gutter';
 const stripe = 'Highlight modified lines in error stripe on the scrollbar';
+// The rows that do something. The others show what the originals have and cannot be changed.
+const usable = new Set(['When files are created:', 'When patch is created:', 'History rows', 'Update', 'Ask for confirmation to drop commits', 'Limit history to']);
 
 test('Confirmation has the originals\' groups, lists and rows, with the question about new files and the two gutter boxes on', async () => {
   for (const mode of ['intellij', 'datagrip']) {
@@ -43,13 +45,13 @@ test('Confirmation has the originals\' groups, lists and rows, with the question
     const outside = `Apply to files created outside ${mode === 'intellij' ? 'IntelliJ IDEA' : 'DataGrip'}`;
     for (const [label, value] of [['When files are created:', 'ask'], ['When files are deleted:', 'ask'], ['When patch is created:', 'ask'],
       ['Minutes between checks', '60'], ['Days a file stays highlighted', '31'], ['History rows', '1000']]) {
-      assert.equal(page.control(label).value, value, label); assert.equal(Boolean(page.control(label).disabled), label !== 'When files are created:', label);
+      assert.equal(String(page.control(label).value), value, label); assert.equal(Boolean(page.control(label).disabled), !usable.has(label), label);
     }
     for (const [label, checked] of [[outside, false], ['Update', true], ['Ask for confirmation to drop commits', true],
       ['Check for conflicts with the server every', false], ['Highlight files changed in the last', false],
       ['Highlight directories that contain modified files in the Project tree', false], ['Restore workspace when switching branches', true],
       ['Limit history to', true], ['Highlight lines with whitespace-only modifications with a different color', true]]) {
-      assert.equal(page.control(label).checked, checked, label); assert.equal(page.control(label).disabled, true, label);
+      assert.equal(page.control(label).checked, checked, label); assert.equal(page.control(label).disabled, !usable.has(label), label);
     }
     assert.equal(page.control(gutter).checked, true); assert.equal(page.control(gutter).disabled, false);
     assert.equal(page.control(stripe).checked, true); assert.equal(page.control(stripe).disabled, false);

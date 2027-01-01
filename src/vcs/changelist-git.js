@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
+const { gitProgram, missingGit, notStarted } = require('./git-program');
 const { createHash } = require('node:crypto');
 
 const run = promisify(execFile);
@@ -64,7 +65,7 @@ function invokeGit(cwd, args, input, { localOnly = false } = {}) {
     env.GIT_ALLOW_PROTOCOL = '';
   }
   const platform = process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : [];
-  const processRun = run('git', ['--no-optional-locks', '--literal-pathspecs', '-c', 'core.fsmonitor=false',
+  const processRun = run(gitProgram(), ['--no-optional-locks', '--literal-pathspecs', '-c', 'core.fsmonitor=false',
     '-c', 'core.untrackedCache=false', ...platform, ...args],
     { cwd, env, windowsHide:true, encoding:'buffer', timeout:10000, maxBuffer:4 * 1024 * 1024 });
   if (input !== undefined) {
@@ -79,7 +80,7 @@ async function gitRead(cwd, args, options) {
     const { stdout } = await invokeGit(cwd, args, undefined, options);
     return stdout;
   } catch (error) {
-    if (error.code === 'ENOENT') throw Error('Install Git on the extension host PATH to use changelists.');
+    if (notStarted(error)) throw Error(missingGit());
     if (error.killed || error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') throw Error('Git status exceeded its time or size limit.');
     if (args[0] === 'rev-parse' && Buffer.isBuffer(error.stderr) && /not a git repository/i.test(error.stderr.toString('utf8'))) return null;
     throw Error('Git could not inspect this repository. Check the local working tree and permissions.');

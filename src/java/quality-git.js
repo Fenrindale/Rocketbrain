@@ -5,6 +5,7 @@ const path=require('node:path');
 const { execFile }=require('node:child_process');
 const { promisify }=require('node:util');
 const { supportedPath }=require('../vcs/changelist-git');
+const { gitProgram,missingGit,notStarted }=require('../vcs/git-program');
 
 const run=promisify(execFile);
 const objectId=/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
@@ -16,7 +17,7 @@ async function git(repo,args,maxBuffer=maxTree,{signal,acceptNonAncestor=false}=
   const env=Object.fromEntries(Object.entries(process.env).filter(([name])=>!/^GIT_/i.test(name)));
   Object.assign(env,{GIT_TERMINAL_PROMPT:'0',GIT_NO_LAZY_FETCH:'1',LC_ALL:'C'});
   try {
-    const {stdout}=await run('git',['--no-replace-objects','--no-optional-locks','--literal-pathspecs',
+    const {stdout}=await run(gitProgram(),['--no-replace-objects','--no-optional-locks','--literal-pathspecs',
       '-c','core.fsmonitor=false','-c','core.quotePath=false',...args],{
       cwd:repo,env,windowsHide:true,encoding:'buffer',timeout:12000,maxBuffer,signal
     });
@@ -24,7 +25,7 @@ async function git(repo,args,maxBuffer=maxTree,{signal,acceptNonAncestor=false}=
   } catch (error) {
     if (signal?.aborted) throw Error('Java quality scan cancelled.');
     if (acceptNonAncestor && error.code===1) return null;
-    if (error.code==='ENOENT') throw Error('Install Git on PATH to inspect a committed revision.');
+    if (notStarted(error)) throw Error(missingGit());
     if (error.killed || error.code==='ERR_CHILD_PROCESS_STDIO_MAXBUFFER') throw Error('Git exceeded the quality gate time or size limit.');
     throw Error('Git could not read the local repository history. Check the selected commit and fetch depth.');
   }

@@ -16,6 +16,10 @@ const shelf = require('./git-shelf');
 const patches = require('./git-patch');
 const changelists = require('./git-changelists');
 const { createCommitChecks } = require('./commit-checks-vscode');
+const { createGitChecks } = require('./commit-git-checks');
+const { detectedGit, followGitProgram } = require('./git-program');
+const { changeGitSettings, gitSettings } = require('./git-settings');
+const { createSigning } = require('./git-signing');
 
 const REQUEST = 'rocketbrain.gitWindow.request', CHANGED = 'rocketbrain.desktop.gitWindowChanged', VIEW = 'rocketbrain.gitLog';
 const NONE = 'rocketbrain-no-revision', SHELF = 'rocketbrain-shelf', PATCHED = 'rocketbrain-patched';
@@ -43,12 +47,13 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     if (what !== 'console') for (const listener of [...heard]) listener();
     void Promise.resolve(vscode.commands.executeCommand(CHANGED, { what, ...details })).catch(() => {});
   };
-  const actions = createActions({ report: entry => {
+  const settings = () => gitSettings(vscode), actions = createActions({ settings, report: entry => {
     console_.push({ time: stamp(entry.time), root: entry.root, args: entry.args, output: entry.output, failed: entry.code !== 0 });
     if (console_.length > CONSOLE_LIMIT) console_.splice(0, console_.length - CONSOLE_LIMIT);
     notify('console');
   } });
   const checks = createCommitChecks(vscode, { git: (root, args, options) => data.git(root, args, options), isJava: () => getMode() === 'intellij', isDisposed: () => disposed });
+  const gitChecks = createGitChecks({ actions, settings }), signing = createSigning({ actions });
   // The originals write what is typed to the disk before Git works with the files, so that nothing on the screen is missing in a commit, a
   // stash or a shelf. A file of the commit that cannot be saved stops it.
   async function save(root, paths = [], isOverwritten = false) {
@@ -168,13 +173,15 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       const value = name => new RegExp(`^user\\.${name} (.*)$`, 'm').exec(user.out)?.[1]?.trim() ?? '';
       const names = await data.recentBranches(repo.root, refs);
       return { repositories: repositories.map(item => ({ key: item.key, name: path.basename(item.root), root: item.root })), key: repo.key, name: path.basename(repo.root),
-        root: repo.root, ...names, refs, favorites: favorites(repo.root, refs), user: { name: value('name'), email: value('email') }, during: await actions.state(repo.root) };
+        root: repo.root, ...names, refs, favorites: favorites(repo.root, refs), user: { name: value('name'), email: value('email') }, during: await actions.state(repo.root), settings: settings() };
     },
     // Reads the commits of a Log tab with its filters. The rows follow one by one.
     async log({ tab, key, filters = {}, options = {} }) {
       const repo = await repository(key), refs = await data.readRefs(repo.root);
-      const [{ commits, truncated }, inHead, missing, open] = await Promise.all([data.readLog(repo.root, refs, filters, options), data.reachable(repo.root, refs),
-        options.cherry ? data.missing(repo.root, refs, options.cherry) : null, data.rewritable(repo.root, refs)]);
+      // Settings > Version Control > Confirmation: Limit history to, for the History of a file or a folder.
+      const own = settings(), { history = false, ...how } = options; if (history === true && own.limitHistory) how.limit = own.historyRows;
+      const [{ commits, truncated }, inHead, missing, open] = await Promise.all([data.readLog(repo.root, refs, filters, how), data.reachable(repo.root, refs),
+        options.cherry ? data.missing(repo.root, refs, options.cherry) : null, data.rewritable(repo.root, refs, own.protectedBranches)]);
       const graph = data.createGraph(commits, { headRank: data.headRank(refs) });
       const marks = new Map(), mark = (id, value) => marks.set(id, [...(marks.get(id) ?? []), value]);
       if (refs.head && !refs.branch) mark(refs.head, { kind: 'head', name: 'HEAD' });
@@ -312,7 +319,23 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     },
     // The checks around a commit (docs/desktop-04990-git-and-execute.md): before it, after it, the boxes of Show Commit Options, what their
     // links choose from, and the list of what was found.
-    async commitBefore({ key, paths, push }) { const repo = await repository(key); for (const file of paths) absolute(repo.root, file); return checks.before(repo.root, { paths, push }); },
+    // First what Git itself is asked (commit-git-checks.js). Its question about line separators is answered by the window: crlf is what was said then.
+    async commitBefore({ key, paths, push, crlf }) {
+      const repo = await repository(key); for (const file of paths) absolute(repo.root, file);
+      const found = await gitChecks.before(repo.root, { paths, crlf }); return found.question || found.text ? found : checks.before(repo.root, { paths, push });
+    },
+    // The answer to that question. isLast: Don't warn again.
+    async lineSeparators({ key, fix, isLast }) {
+      const repo = await repository(key); if (fix === true) await gitChecks.convertLineSeparators(repo.root);
+      if (isLast === true) await changeGitSettings(vscode, { warnCrlf: false }); return true;
+    },
+    gitOptions({ changes }) { return changeGitSettings(vscode, changes); },
+    // A file that was made anywhere, such as a patch, in the explorer of the system.
+    async showFile({ file }) { if (typeof file !== 'string' || !path.isAbsolute(file)) throw Error('A file with its whole path is needed.'); await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(file)); },
+    // Settings > Version Control > Git: where Git is found by itself, and whether it signs the commits of the project.
+    async gitAbout() { const [repo] = await refreshRepositories(); return { detected: detectedGit(), signing: repo ? await signing.state(repo.root) : null }; },
+    async signingKeys() { const [repo] = await refreshRepositories(); if (!repo) throw Error('This project has no Git repository.'); return { ...await signing.state(repo.root), keys: await signing.keys(repo.root) }; },
+    async setSigning({ on, key }) { if (!(await refreshRepositories()).length) throw Error('This project has no Git repository.'); await signing.set(repositories.map(({ root }) => root), { on: on === true, key }); return signing.state(repositories[0].root); },
     async commitAfter({ key, paths, id, push }) {
       const repo = await repository(key); for (const file of paths) absolute(repo.root, file); return checks.after(repo.root, { paths, id: await actions.commitOf(repo.root, id), push });
     },
@@ -523,7 +546,17 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
   }));
   listeners.push(vscode.commands.registerCommand('rocketbrain.vcs.log.refresh', () => notify('repository')));
   listeners.push(vscode.commands.registerCommand('rocketbrain.vcs.tag.new', () => vscode.commands.executeCommand('rocketbrain.desktop.git', 'newTag')));
-  if (vscode.workspace.onDidChangeConfiguration) listeners.push(vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('rocketbrain.vcs.issueNavigation')) notify('repository'); if (['git.inputValidation', 'git.inputValidationLength', 'git.inputValidationSubjectLength', 'rocketbrain.vcs.commit'].some(key => event.affectsConfiguration(key))) notify('changes'); }));
+  // The Git extension of Code OSS, which marks the changed lines and gives the old texts, starts the same Git the next time, unless another one was chosen for it.
+  const pathOf = () => vscode.workspace.getConfiguration?.('rocketbrain.git')?.get?.('executablePath') || undefined; let gitPath = pathOf();
+  const tellGitExtension = async () => {
+    const own = vscode.workspace.getConfiguration('git'), before = gitPath; gitPath = pathOf(); const kept = own.inspect?.('path')?.globalValue ?? undefined;
+    if (kept === before && gitPath !== before) await own.update('path', gitPath, vscode.ConfigurationTarget?.Global ?? 1);
+  };
+  listeners.push(followGitProgram(vscode, () => notify('repository')));
+  if (vscode.workspace.onDidChangeConfiguration) listeners.push(vscode.workspace.onDidChangeConfiguration(event => {
+    if (event.affectsConfiguration('rocketbrain.git.executablePath')) void tellGitExtension().catch(error => console.error('Path of Git:', error));
+    if (['rocketbrain.git', 'rocketbrain.vcs.confirm', 'rocketbrain.vcs.history'].some(key => event.affectsConfiguration(key))) notify('repository');
+  }), vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('rocketbrain.vcs.issueNavigation')) notify('repository'); if (['git.inputValidation', 'git.inputValidationLength', 'git.inputValidationSubjectLength', 'rocketbrain.vcs.commit'].some(key => event.affectsConfiguration(key))) notify('changes'); }));
 
   // Commits, checkouts and fetches from elsewhere reach the window through the Git extension.
   void (async () => {

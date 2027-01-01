@@ -17,8 +17,8 @@ const shelfActions = createActions(), shelfGit = root => (args, options) => shel
 
 const runtime = browserRuntime();
 const module_ = { exports: {} };
-new Function('module', 'exports', buildSync({ stdin: { contents: "export * from './rocketbrainGitWindow'; export * from './rocketbrainGitDialogs';", resolveDir: path.join(__dirname, '..', 'desktop', 'workbench'), loader: 'ts' },
-  bundle: true, write: false, format: 'cjs', platform: 'node' }).outputFiles[0].text)(module_, module_.exports);
+new Function('module', 'exports', 'require', buildSync({ stdin: { contents: "export * from './rocketbrainGitWindow'; export * from './rocketbrainGitDialogs';", resolveDir: path.join(__dirname, '..', 'desktop', 'workbench'), loader: 'ts' },
+  bundle: true, write: false, format: 'cjs', platform: 'node' }).outputFiles[0].text)(module_, module_.exports, require);
 const { readGitView, gitWhen, gitLogTitle, gitMarkLabels, gitBranchRows, gitFileRows, gitRebaseSteps } = module_.exports;
 
 test('dates, tab names and the labels of references are written like the original', () => {
@@ -612,7 +612,8 @@ test('the Commit tool window commits the checked files, says what is missing, an
     ['Change the app', ['src/App.java', 'src/New.java'], 'D web/index.html\n?? notes/todo.txt']);
   assert.equal((await page.evaluate(() => window.notes.at(-1))).title, '2 files committed: Change the app');
   await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitc-page .rb-gitw-row .rb-gitw-text')].map(node => node.textContent).join() === 'Changes,index.html,Unversioned Files,todo.txt');
-  assert.deepEqual([await checked(), await page.$eval('.rb-gitc-message', node => node.value)], [[], '']);
+  // The message stays for the next commit; Clear initial commit message empties the box (docs/desktop-05810-git-settings.md).
+  assert.deepEqual([await checked(), await page.$eval('.rb-gitc-message', node => node.value)], [[], 'Change the app']);
   // Commit File…, Commit Directory… and Commit…: the window checks what they name.
   await page.evaluate(() => window.committing.open({ under: 'notes' }));
   assert.deepEqual(await checked(), ['unversioned', 'new:notes/todo.txt']);
@@ -627,7 +628,7 @@ test('the Commit tool window commits the checked files, says what is missing, an
   await page.keyboard.press('Escape'); await page.waitForSelector('.rb-gitd-push', { state: 'detached' });
   // Amend Commit without files only changes the message.
   const parent = item.git('rev-parse', 'HEAD~1');
-  await page.waitForFunction(() => !document.querySelector('.rb-gitc-message').value);
+  await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitc-page .rb-gitw-row .rb-gitw-text')].every(node => node.textContent !== 'index.html'));
   await page.click('#rb-gitc-amend'); await page.fill('.rb-gitc-message', 'Take the old page away');
   await page.click('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary');
   await page.waitForFunction(() => window.notes.some(note => note.title === 'Commit amended: Take the old page away'));
@@ -960,7 +961,7 @@ test('Unstash…, Drop and Clear of the Stash tab', { skip: runtime.skip, timeou
   assert.deepEqual([(await texts('.rb-gitc-stash-files .rb-gitw-text')).at(-1), (await texts('.rb-gitc-stash-files .rb-gitw-detail')).at(-1)], ['Index on main', '1 file']);
   await page.click(`${files}:last-child .rb-gitw-twisty`); await page.dblclick(`${files}:last-child`);
   for (let wait = 0; wait < 50 && !calls.some(call => call[0] === 'vscode.diff'); wait++) await new Promise(done => setTimeout(done, 100));
-  const [, , compared] = calls.find(call => call[0] === 'vscode.diff'), index = git('rev-parse', 'stash@{1}^2'); assert.ok([`@${git('rev-parse', 'stash@{1}')}^2`, `@${index}`].some(ref => compared.endsWith(ref)), compared);
+  const [, compared] = calls.find(call => call[0] === 'vscode.diff'), index = git('rev-parse', 'stash@{1}^2'); assert.ok([`@${git('rev-parse', 'stash@{1}')}^2`, `@${index}`].some(ref => compared.endsWith(ref)), compared);
   // Unstash…: a branch name turns the boxes off, the button says what happens, a name that exists isn't taken.
   await click('Two', { button: 'right' }); await entry('Unstash…').click(); await page.waitForSelector(dialog);
   assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await texts(`${dialog} .rb-gitd-label`), await texts(`${dialog} .rb-gitd-value`), await texts(`${dialog} .rb-dialog-choice-label`), await primary(), await page.evaluate(() => document.activeElement.type)],
@@ -983,7 +984,8 @@ test('Git > Patch: Create Patch from Local Changes writes the chosen changes, an
   const item = await project(t), { git } = item, file = path.join(path.dirname(item.root), `${path.basename(item.root)}-made.patch`);
   t.after(() => fs.rmSync(file, { force: true }));
   fs.writeFileSync(path.join(item.root, 'src', 'App.java'), 'class App { int kept; }\n'); fs.writeFileSync(path.join(item.root, 'web', 'index.html'), '<p>later</p>\n');
-  const { page, texts, calls } = await open(t, item);
+  // Without the question about the new file, which test/desktop-git-settings.test.js looks at.
+  const { page, texts, calls } = await open(t, item, { settings: { 'rocketbrain.vcs.confirm.patch': 'nothing' } });
   await page.evaluate(() => { window.committing = gitw.createGitCommitWindow(window.host, window.shown); });
   const primary = () => page.$eval('.rb-gitd .rb-dialog-primary', node => [node.textContent, node.disabled]);
   // The Shelve Changes window as Create Patch: the message may stay empty, and OK goes on to Patch File Settings.

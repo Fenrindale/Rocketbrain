@@ -33,7 +33,7 @@ async function open(t, { mode = 'java', log = false } = {}) {
   // One look at the page: $$eval finds the nodes first and reads them in a second step, when the window may have drawn new ones.
   const texts = selector => page.evaluate(selector => [...document.querySelectorAll(selector)].filter(node => node.getClientRects().length).map(node => node.textContent.trim()), selector);
   // Every row: its name, its count or folder, * when it is bold, [x] or [ ] for its box.
-  const rows = () => page.$$eval('.rb-gitc-page .rb-gitw-row', list => list.map(row => { const box = row.querySelector('.rb-gitw-check'), text = row.querySelector('.rb-gitw-text');
+  const rows = () => page.evaluate(() => [...document.querySelectorAll('.rb-gitc-page .rb-gitw-row')].map(row => { const box = row.querySelector('.rb-gitw-check'), text = row.querySelector('.rb-gitw-text');
     return `${box ? box.checked ? '[x]' : '[ ]' : ''}${Number(getComputedStyle(text).fontWeight) > 500 ? '*' : ''}${text.textContent}${row.querySelector('.rb-gitw-detail') ? ` ${row.querySelector('.rb-gitw-detail').textContent}` : ''}`; }));
   const until = async wanted => { let now; for (let wait = 0; wait < 100; wait++) { now = await rows(); if (JSON.stringify(now) === JSON.stringify(wanted)) return; await page.waitForTimeout(100); } assert.deepEqual(now, wanted); };
   const row = name => page.locator('.rb-gitc-page .rb-gitw-row', { has: page.locator(`.rb-gitw-text span:text-is("${name}")`) }).first();
@@ -164,9 +164,9 @@ test('Commit… takes the active changelist, and its comment is the message', op
   assert.deepEqual([await rows(), await page.$eval('.rb-gitc-page [aria-selected=true] .rb-gitw-text', node => node.textContent), await page.evaluate(() => document.activeElement.selectionEnd - document.activeElement.selectionStart)],
     [['[x]*Rooms 1 file', '[ ]Changes 1 file', '[ ]Lamp.java src', '[ ]Unversioned Files 1 file'], 'Rooms', 10]);
   await page.click('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary');
-  // The list stays without changes and without its message.
+  // The list stays without changes. The message is there for the next commit.
   await until(['*Rooms', '[ ]Changes 1 file', '[ ]Lamp.java src', '[ ]Unversioned Files 1 file']);
-  assert.deepEqual([git('log', '-1', '--format=%s'), git('show', '--name-only', '--format=', 'HEAD'), await message(), await lists()], ['More seats', 'src/Room.java', '', ['*Rooms: ', 'Changes (Watts): src/Lamp.java']]);
+  assert.deepEqual([git('log', '-1', '--format=%s'), git('show', '--name-only', '--format=', 'HEAD'), await message(), await lists()], ['More seats', 'src/Room.java', 'More seats', ['*Rooms (More seats): ', 'Changes (Watts): src/Lamp.java']]);
   // The keys of the window.
   await page.click('.rb-gitc-message'); await page.keyboard.press('Control+KeyO'); assert.ok(await page.$('.rb-gitc-options')); await page.keyboard.press('Escape');
   await page.keyboard.press('Control+KeyM'); assert.ok(await page.$('.rb-gitc-history')); await page.keyboard.press('Escape');

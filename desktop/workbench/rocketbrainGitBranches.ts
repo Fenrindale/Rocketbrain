@@ -2,11 +2,12 @@ import { URI } from '../../base/common/uri.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import { IFileDialogService } from '../../platform/dialogs/common/dialogs.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
-import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitRollbackCount, gitShortId, gitStatusColor, gitThrough, gitTreeLeaves, showGitConfirm, showGitPatch, showGitUnstash } from './rocketbrainGitDialogs.js';
+import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitRollbackCount, gitShortId, gitStatusColor, gitThrough, gitTreeLeaves, showGitConfirm, showGitLineSeparators, showGitPatch, showGitUnstash } from './rocketbrainGitDialogs.js';
 import { createGitChangesWindow } from './rocketbrainGitChanges.js';
 import { askGitListDelete, gitChangesMenu, gitListKey, gitListsOf, showGitChangelistForm } from './rocketbrainGitChangelists.js';
 import type { GitChangelist, GitChangelistChoice, GitChangesActions, GitChangesTarget } from './rocketbrainGitChangelists.js';
 import type { GitFile, GitTreeRow, GitUnstash } from './rocketbrainGitDialogs.js';
+import { gitPatchMade, gitSettingsOf } from './rocketbrainGitMenus.js';
 import type { GitLink, GitMark, GitRepo, GitWindowHost } from './rocketbrainGitMenus.js';
 import type { GitSelectionRequest, GitSelectionRow } from './rocketbrainGitSelectionHistory.js';
 import { createGitShelfPane, gitListTarget, gitPatchName, showGitApplyPatch, showGitShelve } from './rocketbrainGitShelf.js';
@@ -200,7 +201,8 @@ export interface GitCommitLimits { on: boolean; body: number; subject: number | 
 // profile of the project or every TODO.
 export interface GitCommitChecks { reformat: boolean; rearrange: boolean; optimizeImports: boolean; cleanup: boolean; analyze: boolean; todo: boolean; afterCommit: boolean; cleanupProfile: string; analyzeProfile: string; todoFilter: string }
 export interface GitCommitChoices { profiles: { key: string; name: string; current: boolean }[]; filters: string[] }
-interface GitCommitFound { isStopped?: boolean; id?: string; text?: string }
+// question: the files have CRLF, and nobody said yet what to do about it (src/vcs/commit-git-checks.js).
+interface GitCommitFound { isStopped?: boolean; id?: string; text?: string; question?: 'crlf'; files?: string[]; count?: number }
 // conflicts: the files a merge left unmerged; merge: the message Git keeps for the merge that runs (docs/desktop-03830-git-merge-state.md).
 interface GitCommitChanges { files: GitFile[]; unversioned: string[]; ignored?: string[]; totals?: { unversioned: number; ignored?: number }; last: { author: string; message: string } | null; limits?: GitCommitLimits; conflicts?: string[]; merge?: string | null; lists?: GitChangelist[] }
 // The lines of a message past Settings > Version Control > Commit: Limit body line and Limit subject line. Without a limit of its
@@ -247,10 +249,15 @@ function createGitStashPane(host: GitWindowHost, ask: <T>(op: string, details?: 
 		...shown.index?.length ? [{ key: 'index', text: `Index on ${current()?.branch ?? 'HEAD'}`, detail: gitCount(shown.index.length, 'file'), rows: gitFileRows(shown.index, { directory: true, id: 'index:' }) }] : [],
 		...shown.untracked.length ? [{ key: 'untracked', text: `Untracked files on ${current()?.branch ?? 'HEAD'}`, detail: gitCount(shown.untracked.length, 'file'),
 			rows: gitFileRows(shown.untracked.map(path => ({ status: '?', path })), { directory: true, id: 'new:' }) }] : []];
-	// A file of the stash beside the commit the stash was made on; a file Git did not know beside nothing.
+	// A file of the stash beside the one on the disk, or beside the commit the stash was made on, where a file Git did not know was not
+	// (Settings > Version Control > Git, the group Stash).
 	const diff = (chosen: readonly GitFile[], tab = false) => {
 		if (!shown) return; const { id, index, untrackedId } = shown;
-		const request = gitThrough(chosen, firstFiles(), file => { const untracked = file.status === '?'; return { file: untracked ? { status: 'A', path: file.path } : file, left: `${id}^1`, right: untracked ? untrackedId : index?.includes(file) ? `${id}^2` : id, title: name(file.path) }; });
+		const request = gitThrough(chosen, firstFiles(), file => {
+			const untracked = file.status === '?';
+			// The stash stands on the left then, with nothing for a file that it deletes.
+			if (gitSettingsOf(repo()).stashDiff === 'local') return { file: { status: file.status === 'D' ? 'A' : 'M', path: file.path }, left: untracked ? untrackedId : index?.includes(file) ? `${id}^2` : id, local: true, title: name(file.path) };
+			return { file: untracked ? { status: 'A', path: file.path } : file, left: `${id}^1`, right: untracked ? untrackedId : index?.includes(file) ? `${id}^2` : id, title: name(file.path) }; });
 		if (request) void ask('diff', { ...request, tab })
 			.catch(failure => host.notify('error', 'The file could not be compared', (failure as Error).message));
 	};
@@ -355,7 +362,8 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	const commit = gitPart(document, 'button', 'rb-dialog-button rb-dialog-primary', 'Commit'), commitPush = gitPart(document, 'button', 'rb-dialog-button', 'Commit and Push…');
 	let changes: GitCommitChanges = { files: [], unversioned: [], last: null }, strip: HTMLElement | undefined, header: HTMLButtonElement | undefined;
 	let stashes: GitStash[] = [], shelves: GitShelf[] = [], tab: 'commit' | 'shelf' | 'stash' = 'commit', stashFocus = false, shelfFocus: boolean | string = false;
-	let before = new Set<string>(), ticket = 0, drawnTicket = 0, wantsFocus = false, stale = true, waiting = 0, pending: GitCommitOpen | undefined, mergeText: string | undefined, keeping = 0, begun = false, typed = false, given = false;
+	// warned: the files something was found for; the buttons commit them anyway until something changes.
+	let warned: string | undefined, before = new Set<string>(), ticket = 0, drawnTicket = 0, wantsFocus = false, stale = true, waiting = 0, pending: GitCommitOpen | undefined, mergeText: string | undefined, keeping = 0, begun = false, typed = false, given = false;
 	const closed = new Set(['unversioned', 'ignored']), seen = new Set<string>(), all = (row: GitTreeRow): GitTreeRow[] => [row, ...(row.rows ?? []).flatMap(all)], leaves = (row: GitTreeRow) => all(row).filter(item => !item.rows);
 	const name = (file: string) => file.split('/').at(-1)!;
 	// View Options and Show on Double-Click stay with the options of the Git tool window; Author and Sign-off commit stay while the window does.
@@ -433,8 +441,10 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		before = new Set(now); say();
 	};
 	const chosen = () => rows().filter(row => row.data && tree.checked.has(row.key)).map(row => row.data as GitFile);
-	const say = (text = '') => { error.replaceChildren(...text ? [gitPart(document, 'span', 'codicon codicon-error'), gitPart(document, 'span', '', text)] : []); error.hidden = !text; };
+	const say = (text = '', isWarning = false) => { error.replaceChildren(...text ? [gitPart(document, 'span', `codicon codicon-${isWarning ? 'warning' : 'error'}`), gitPart(document, 'span', '', text)] : []); error.classList.toggle('rb-gitc-warning', isWarning); error.hidden = !text; warned = isWarning ? named() : undefined; };
+	const named = () => chosen().map(file => file.path).sort().join('\n');
 	const draw = () => {
+		if (warned !== undefined && warned !== named()) say();
 		const files = chosen(), tracked = files.filter(file => file.status !== '?');
 		// The group can be ticked, but not what it has no rows for.
 		const added = files.length - tracked.length, others = added === changes.unversioned.length && left('unversioned');
@@ -443,7 +453,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	};
 	const press = () => {
 		const amending = amend.checked; amend.disabled = lastLink.disabled = !changes.last; history.disabled = !messages().length;
-		commit.textContent = amending ? 'Amend Commit' : 'Commit'; commitPush.textContent = amending ? 'Amend Commit and Push…' : 'Commit and Push…';
+		const verb = warned === undefined ? amending ? 'Amend Commit' : 'Commit' : `${amending ? 'Amend' : 'Commit'} Anyway`; commit.textContent = verb; commitPush.textContent = `${verb} and Push…`;
 		author.replaceChildren(...amending && changes.last ? [gitPart(document, 'span', '', 'By '), gitPart(document, 'span', 'rb-gitc-name', changes.last.author)] : []); author.hidden = !amending;
 		const problems = gitMessageProblems(message.value, changes.limits), limits = changes.limits, lined = !!limits?.on && limits.show !== false;
 		limit.replaceChildren(...problems.map(item => { const part = gitPart(document, 'span', '', item.text); part.dataset.severity = item.severity; return part; })); limit.hidden = !problems.length;
@@ -481,19 +491,25 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	};
 	const later = () => { view.clearTimeout(waiting); waiting = view.setTimeout(() => void reload(), 300); };
 	// The checked files, the message and Amend go to Git; the unversioned ones are added first.
-	const run = async (push: boolean, isAnyway = false) => {
+	const run = async (push: boolean, isAnyway = warned !== undefined) => {
 		const files = chosen(), text = message.value, amending = amend.checked;
 		if (!text.trim()) { say(files.length || amending ? 'Specify commit message' : 'Select files to commit and specify commit message'); return; }
 		if (!files.length && !amending) { say('Select files to commit'); return; }
-		say(); commit.disabled = commitPush.disabled = true;
+		say(); press(); commit.disabled = commitPush.disabled = true;
 		const paths = files.map(file => file.path), show = (id: string) => void ask('commitFound', { id, show: true }).catch(failure => host.notify('error', 'The results could not be shown', (failure as Error).message));
 		let made: { id?: string; kept?: { conflicts: string[] } } | undefined;
 		try {
 			// What puts the files in order works before the commit, and the checks as well if they are not left for afterwards. A commit that
 			// something was found for waits for the user.
-			const found = isAnyway || !files.length ? undefined : await ask<GitCommitFound>('commitBefore', { paths, push });
+			let found: GitCommitFound | undefined, crlf: 'fixed' | 'kept' | undefined;
+			while (!isAnyway && files.length) {
+				found = await ask<GitCommitFound>('commitBefore', { paths, push, crlf }); if (found.question !== 'crlf' || crlf) break;
+				const answer = await showGitLineSeparators(host, { files: found.files ?? [], count: found.count ?? 1 }); if (!answer) return;
+				await ask('lineSeparators', answer); crlf = answer.fix ? 'fixed' : 'kept';
+			}
 			if (found?.isStopped) return;
 			if (found?.text) {
+				say(found.text, true); press();
 				const { id } = found; let isUsed = false; const once = (work: () => void) => () => { if (!isUsed) { isUsed = true; work(); } };
 				host.notify('warning', amending ? 'Amend checks failed' : 'Commit checks failed', found.text, [{ title: amending ? 'Amend Anyway' : 'Commit Anyway', run: once(() => void run(push, true)) }, ...id ? [{ title: 'Show details', run: () => show(id) }] : []]); return;
 			}
@@ -506,13 +522,14 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		const summary = text.trim().split(/\r?\n/)[0];
 		host.notify('info', files.length ? `${gitCount(files.length, 'file')} committed: ${summary}` : `Commit amended: ${summary}`);
 		// Amend gives the message from before it back; a commit ends the message of the changelist.
-		if (amending) { amend.checked = false; message.value = activeList().comment; } else { message.value = ''; typed = true; await keep(); }
+		// Settings > Version Control > Commit: only Clear initial commit message empties the box for the next one.
+		if (amending) { amend.checked = false; message.value = activeList().comment; } else { if (changes.limits?.clear) message.value = ''; typed = true; await keep(); }
 		window.actions.restored(made); tree.checked.clear(); before = new Set(); await reload();
 		// Nobody waits for these: they tell of themselves when they found something.
 		if (made?.id && paths.length && !isAnyway) void ask<GitCommitFound>('commitAfter', { paths, id: made.id, push }).then(({ id, text: words }) => {
 			if (id) host.notify('warning', 'Commit contains problems', words, [{ title: 'Show details', run: () => show(id) }, { title: 'Ignore', run: () => void ask('commitFound', { id }).catch(() => undefined) }]);
 		}, failure => host.notify('error', 'The commit could not be checked', (failure as Error).message));
-		if (push) await window.actions.push();
+		if (push) await window.actions.push(undefined, undefined, true);
 	};
 	amend.type = 'checkbox'; amend.id = 'rb-gitc-amend'; amendLabel.htmlFor = amend.id; amend.setAttribute('aria-label', 'Amend');
 	lastLink.type = 'button'; lastLink.append(gitPart(document, 'span', 'codicon codicon-chevron-down'));
@@ -647,7 +664,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		event.preventDefault(); event.stopPropagation();
 	});
 	const stash = createGitStashPane(host, ask, () => window.repo(), () => reload());
-	const shelf = createGitShelfPane(host, ask, { lists, module: () => window.repo()?.name, root: () => window.repo()?.root ?? '', option: window.option, when: date => gitWhen(new Date(date).toISOString()),
+	const shelf = createGitShelfPane(host, ask, { lists, module: () => window.repo()?.name, root: () => window.repo()?.root ?? '', repo: () => window.repo(), option: window.option, when: date => gitWhen(new Date(date).toISOString()),
 		remove: value => ask<boolean>('shelfRemove', { value }), done: () => reload() });
 	node.append(page, shelf.node, stash.node); stash.node.hidden = shelf.node.hidden = true; say(); press(); ready();
 	// The message is chosen as a whole, so that typing starts a new one; one that was given stays.
@@ -771,7 +788,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		if (!settings) return;
 		try {
 			if (settings.clipboard) { host.copy(await ask<string>('createPatch', { files: choice.files, reverse: settings.reverse })); host.notify('info', 'The patch is in the clipboard'); return; }
-			await ask('createPatch', { files: choice.files, file: settings.file, reverse: settings.reverse }); host.notify('info', 'Patch created', settings.file);
+			await ask('createPatch', { files: choice.files, file: settings.file, reverse: settings.reverse }); await gitPatchMade(host, window.repo(), settings.file);
 		} catch (failure) { host.notify('error', 'The patch could not be created', (failure as Error).message); }
 	};
 	// Apply Patch…: the file chooser, then Apply Patch; Import to Shelf gives the new shelf, for the Shelf tab. The row of a patch file in

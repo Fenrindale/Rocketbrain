@@ -4156,9 +4156,6 @@
 	align-items: center; gap: 5px 16px; padding: 10px 0;
 	border-top: 1px solid var(--vscode-panel-border, var(--rb-border));
 }
-.monaco-workbench.rb-workbench .rb-settings-git-executable-field {
-	grid-template-columns: minmax(150px, 1fr) minmax(140px, 1.5fr) auto;
-}
 .monaco-workbench.rb-workbench .rb-settings-field-description { grid-column: 1 / -1; font-size: 12px; }
 .monaco-workbench.rb-workbench .rb-settings-input:not([type="checkbox"]) { width: 100%; }
 .monaco-workbench.rb-workbench .rb-settings-input[type="checkbox"] { justify-self: start; width: 16px; height: 16px; }
@@ -9577,6 +9574,14 @@
 .monaco-workbench.rb-workbench .rb-gitd-mark.codicon-warning { color: var(--vscode-editorWarning-foreground); }
 .monaco-workbench.rb-workbench .rb-gitd-error { flex: none; margin-top: 8px; color: var(--vscode-errorForeground); line-height: 17px; overflow-wrap: anywhere; }
 .monaco-workbench.rb-workbench .rb-gitd-text { margin: 0; line-height: 18px; white-space: pre-line; overflow-wrap: anywhere; }
+/* Settings > Version Control > Git (docs/desktop-05810-git-settings.md), and its Configure GPG Key… */
+.monaco-workbench.rb-workbench .rb-dbmisc-page > .rb-gitpage-word { opacity: 1; }
+.monaco-workbench.rb-workbench .rb-gitpage-path { position: relative; padding: 3px; }
+.monaco-workbench.rb-workbench .rb-gitpage-path > .rb-settings-input { box-sizing: border-box; width: 100%; height: 28px; min-height: 0; margin: 0; padding: 0 30px 0 8px; }
+.monaco-workbench.rb-workbench .rb-gitpage-browse { position: absolute; top: 6px; right: 8px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--vscode-icon-foreground); cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-gitpage-browse:hover { background: var(--vscode-toolbar-hoverBackground); }
+.monaco-workbench.rb-workbench .rb-gitpage-status { height: 17px; line-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-gitd select.rb-gitd-keys { width: 100%; height: 104px; margin-top: 6px; }
 .monaco-workbench.rb-workbench .rb-gitd-blocked { height: 150px; margin-top: 10px; padding: 4px 0; box-sizing: border-box; overflow: auto; border: 1px solid var(--rb-border); background: var(--vscode-input-background); }
 .monaco-workbench.rb-workbench .rb-gitd-blocked > div { height: 22px; line-height: 22px; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .monaco-workbench.rb-workbench .rb-gitd-reset { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -9694,6 +9699,8 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-gitc-limit > :is([data-severity="ERROR"], [data-severity="SERVER PROBLEM"]) { color: var(--vscode-editorError-foreground); }
 .monaco-workbench.rb-workbench .rb-gitc-limit > :not([data-severity="ERROR"], [data-severity="WARNING"], [data-severity="SERVER PROBLEM"]) { color: var(--vscode-editorInfo-foreground); }
 .monaco-workbench.rb-workbench .rb-gitc-error { display: flex; align-items: center; gap: 5px; color: var(--vscode-errorForeground); }
+.monaco-workbench.rb-workbench .rb-gitc-error.rb-gitc-warning { align-items: flex-start; color: inherit; white-space: pre-line; overflow-wrap: anywhere; }
+.monaco-workbench.rb-workbench .rb-gitc-error.rb-gitc-warning .codicon { flex: none; color: var(--vscode-editorWarning-foreground); }
 .monaco-workbench.rb-workbench .rb-gitc-buttons { display: flex; align-items: center; gap: 6px; }
 /* The Stash tab: the stashes above, the files of the selected one below its own toolbar, then Apply and Pop. */
 .monaco-workbench.rb-workbench .rb-gitc-stash > :is(.rb-gitc-stash-list, .rb-gitc-stash-files) { flex: 1 1 0; min-height: 60px; display: flex; }

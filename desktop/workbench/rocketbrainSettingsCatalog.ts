@@ -780,7 +780,8 @@ const terminalFields = (): SettingField[] => {
 // .json, orig-dg/settings-vcs-confirmation-0266.png and .json; the three lists in orig-dg/settings-vcs-confirmation-created-,
 // -deleted- and -patch-list-0266.png). The same rows in both, and the first box names the IDE. Only the first two Gutter boxes
 // are the editor's scm.diffDecorations together (all with both, gutter with the first alone, none without the first). The question about
-// new files is src/vcs/file-tracking-vscode.js. The other rows keep the recorded marks.
+// new files is src/vcs/file-tracking-vscode.js; Update, dropped commits, patches and the limit of History are read by src/vcs/git-settings.js.
+// The other rows keep the recorded marks.
 const confirmationFields = (mode: 'java' | 'database'): SettingField[] => {
 	const fixed = (key: string, label: string, value: boolean | string, more: Partial<SettingField> = {}): SettingField =>
 		({ key: `fixed:vcsConfirmation.${key}`, label, kind: 'checkbox', description: '', fixed: value, ...more });
@@ -793,8 +794,8 @@ const confirmationFields = (mode: 'java' | 'database'): SettingField[] => {
 		fixed('deleted', 'When files are deleted:', 'ask', { kind: 'select', section: confirmation, width: 136, spaceBefore: 1,
 			options: [choice('ask', 'Ask'), choice('none', 'Do not remove'), choice('silent', 'Remove silently')] }),
 		fixed('optionsBefore', 'Show options before:', true, { kind: 'caption', section: confirmation, lift: 1.8 }),
-		fixed('update', 'Update', true, { inline: true, section: confirmation }),
-		fixed('dropCommits', 'Ask for confirmation to drop commits', true, { section: confirmation, spaceBefore: 1.2, showDescription: true, description: 'Git only' }),
+		{ key: 'rocketbrain.vcs.confirm.update', label: 'Update', kind: 'checkbox', inline: true, section: confirmation, description: 'Update Project asks how the changes of the remote come in.' },
+		{ key: 'rocketbrain.vcs.confirm.dropCommits', label: 'Ask for confirmation to drop commits', kind: 'checkbox', section: confirmation, spaceBefore: 1.2, showDescription: true, description: 'Git only' },
 		fixed('conflicts', 'Check for conflicts with the server every', false, { section: changes }),
 		fixed('conflictsMinutes', 'Minutes between checks', '60', { kind: 'number', inline: true, bare: true, spinner: true, width: 99,
 			suffix: 'minutes', section: changes }),
@@ -804,18 +805,39 @@ const confirmationFields = (mode: 'java' | 'database'): SettingField[] => {
 		fixed('recentNote', 'Such files are shown in another color in stack traces that come from outside the IDE and while debugging.', true,
 			{ kind: 'caption', comment: true, indent: true, width: 420, lift: 4.8, section: changes }),
 		fixed('directories', 'Highlight directories that contain modified files in the Project tree', false, { section: changes, spaceBefore: 6.1 }),
-		fixed('patch', 'When patch is created:', 'ask', { kind: 'select', width: 140, spaceBefore: 21.6,
-			options: [choice('ask', 'Ask'), choice('nothing', 'Do nothing'), choice('explorer', 'Show in Explorer')] }),
+		{ key: 'rocketbrain.vcs.confirm.patch', label: 'When patch is created:', description: '', kind: 'select', width: 140, spaceBefore: 21.6,
+			options: [choice('ask', 'Ask'), choice('nothing', 'Do nothing'), choice('explorer', 'Show in Explorer')] },
 		fixed('restoreWorkspace', 'Restore workspace when switching branches', true, { showDescription: true,
 			description: 'Each branch keeps its own open files, run configuration and breakpoints, and switching to it brings them back.' }),
-		fixed('limitHistory', 'Limit history to', true),
-		fixed('historyRows', 'History rows', '1000', { kind: 'number', inline: true, bare: true, spinner: true, width: 121, suffix: 'rows' }),
+		{ key: 'rocketbrain.vcs.history.limit', label: 'Limit history to', kind: 'checkbox', description: 'The History of a file shows so many of its newest commits.' },
+		{ key: 'rocketbrain.vcs.history.rows', label: 'History rows', kind: 'number', inline: true, bare: true, spinner: true, width: 121, suffix: 'rows', min: 1, max: 50000, requires: 'rocketbrain.vcs.history.limit', description: '' },
 		{ key: 'scm.diffDecorations', label: 'Highlight modified lines in the gutter', kind: 'checkbox', section: gutter,
 			toggleValues: { enabled: 'all', disabled: 'none' }, description: 'Mark added, changed and removed lines beside the line numbers.' },
 		{ key: 'scm.diffDecorations', label: 'Highlight modified lines in error stripe on the scrollbar', kind: 'checkbox', section: gutter,
 			indent: true, pairValues: { checked: 'all', unchecked: 'gutter' }, requires: 'scm.diffDecorations',
 			description: 'Mark the changed lines on the scrollbar as well.' },
 		fixed('whitespace', 'Highlight lines with whitespace-only modifications with a different color', true, { section: gutter, indent: true }),
+	];
+};
+// Version Control > Git: rocketbrainGitPage.ts draws the page; these name its rows for the search of Settings and take what is changed there.
+const gitFields = (): SettingField[] => {
+	const fixed = (key: string, label: string, value: boolean): SettingField => ({ key: `fixed:git.${key}`, label, kind: 'checkbox', description: '', fixed: value });
+	const box = (key: string, label: string, description = ''): SettingField => ({ key, label, kind: 'checkbox', description }), own = (name: string) => `rocketbrain.git.${name}`;
+	const choice = (key: string, label: string, options: [string, string][]): SettingField => ({ key, label, kind: 'select', description: '', options: options.map(([value, name]) => ({ value, label: name })) });
+	return [
+		{ key: own('executablePath'), label: 'Path to Git executable', kind: 'text', source: 'application', description: 'Leave blank to use the Git on the path. A Git inside WSL is used by Clone for WSL projects only.' },
+		{ key: own('projectExecutablePaths'), label: 'Set this path only for the current project', kind: 'text', source: 'application', description: '' },
+		fixed('excludeIgnored', 'Automatically exclude ignored directories from the analysis', false), fixed('staging', 'Enable staging area', false),
+		box(own('warnCrlf'), 'Warn if CRLF line separators are about to be committed'), box(own('warnDetachedHead'), 'Warn when committing in detached HEAD or during rebase'),
+		box(own('warnLargeFiles'), 'Warn when committing files larger than'), { key: own('largeFileSize'), label: 'Size of a large file in MB', kind: 'number', min: 1, max: 100000, description: '' },
+		box(own('warnFileNames'), 'Warn when committing files with names that might cause issues on other systems'),
+		box(own('cherryPickSuffix'), "Add the 'cherry-picked from <hash>' suffix when picking commits pushed to protected branches"),
+		box(own('updateRejectedPush'), 'Auto-update if push of the current branch was rejected'), box(own('showPushDialog'), 'Show Push dialog for Commit and Push'),
+		box(own('showPushDialogForProtected'), 'Show Push dialog only when committing to protected branches'), { key: own('protectedBranches'), label: 'Protected branches', kind: 'text', description: 'Names or regular expressions, with ; between them.' },
+		fixed('githubRules', 'Load branch protection rules from GitHub', false), choice(own('updateMethod'), 'Update method', [['merge', 'Merge'], ['rebase', 'Rebase']]),
+		choice(own('cleanWorkingTree'), 'Clean working tree using', [['stash', 'Stash'], ['shelve', 'Shelve']]), box('git.autofetch', 'Fetch remote changes automatically'), fixed('incoming', 'Check remote for incoming changes', false),
+		choice(own('fetchTags'), 'Fetch tags', [['auto', 'Auto'], ['sync', 'Sync'], ['always', 'Always'], ['never', 'Never']]), fixed('credentialHelper', 'Use credential helper', false),
+		fixed('combineStashes', 'Combine stashes and shelves in one tab', false), choice(own('stashDiff'), 'Show Diff compares a stashed file', [['local', 'With the local version of a file'], ['parent', 'With the parent commit']]),
 	];
 };
 // Version Control > Changelists as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-vcs-changelists-0267.png and
@@ -1955,10 +1977,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'rocketbrain.vcs.issueNavigation', label: 'Issue navigation patterns', kind: 'text', description: '' },
 	] },
 	{ id: 'vcs-shelf', path: ['Version Control', 'Shelf'], fields: shelfFields() },
-	{ id: 'git', path: ['Version Control', 'Git'], fields: [
-		{ key: 'rocketbrain.git.executablePath', label: 'Path to Git executable', kind: 'text',
-			source: 'application', description: 'Leave blank to detect Git on PATH. WSL Git can be selected for a WSL project.' },
-	] },
+	{ id: 'git', path: ['Version Control', 'Git'], fields: gitFields() },
 	{ id: 'github-accounts', path: ['Version Control', 'GitHub'], mode: 'java', fields: [
 		{ key: 'rocketbrain.github.cloneUsingSsh', label: 'Clone git repositories using ssh',
 			kind: 'checkbox', source: 'application',
