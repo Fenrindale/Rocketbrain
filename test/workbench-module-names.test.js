@@ -6,7 +6,7 @@ const esbuild = require('esbuild'), { freeNames, options } = require('./helpers/
 const folder = path.join(__dirname, '../desktop/workbench'), own = fs.readdirSync(folder).filter(name => name.endsWith('.ts'));
 
 // What the window of the application has by itself: the names of JavaScript, and those of the browser that the modules use.
-const known = new Set([...vm.runInNewContext('Object.getOwnPropertyNames(globalThis)'), ...`AbortController atob Blob CSS
+const known = new Set([...vm.runInNewContext('Object.getOwnPropertyNames(globalThis)'), ...`AbortController atob Blob crypto CSS
  CustomEvent document Element Event HTMLButtonElement HTMLElement HTMLInputElement KeyboardEvent MouseEvent MutationObserver Node ResizeObserver TextEncoder URL
  clearTimeout console navigator queueMicrotask requestAnimationFrame setTimeout structuredClone window`.split(/\s+/u)]);
 test('a name that a module neither has nor imports is found', async () => {
@@ -24,8 +24,9 @@ test('every workbench module imports the names that it uses', async () => {
   assert.deepEqual(missing, []);
 });
 
+// The modules stand beside those of Code OSS, such as ./editor.js, which are not here.
 test('every name that a workbench module imports from another one is exported there', async () => {
-  const outside = { name: 'outside', setup(build) { build.onResolve({ filter: /^\./ }, asked => asked.path.startsWith('./') ? { path: path.join(folder, asked.path.replace(/\.js$/u, '.ts')) } : { path: asked.path, external: true }); } };
+  const outside = { name: 'outside', setup(build) { build.onResolve({ filter: /^\./ }, asked => asked.path.startsWith('./rocketbrain') ? { path: path.join(folder, asked.path.replace(/\.js$/u, '.ts')) } : { path: asked.path, external: true }); } };
   const made = await esbuild.build({ ...options, entryPoints: own.map(name => path.join(folder, name)), plugins: [outside] }).catch(error => error);
   assert.deepEqual([...made.errors, ...made.warnings].map(item => `${item.location?.file.split('/').at(-1)}:${item.location?.line} ${item.text}`), []);
 });

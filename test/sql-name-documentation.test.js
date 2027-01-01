@@ -15,6 +15,9 @@ const catalog = () => ({ dialect: 'mariadb', database: 'home', sqlMode: [], tabl
 const text = 'select l.id, room from lamp l;\nselect lamps, count(*) n from home.lamp_rooms;';
 const at = (word, by = 1) => text.indexOf(word) + by;
 
+// The time limits of the page keep no process running, and Node 22 ends a test that nothing else holds.
+const awake = setInterval(() => {}, 1000); test.after(() => clearInterval(awake));
+
 /** A MariaDB server with the table lamp and the view lamp_rooms in the schema home. `asked` lists what it was sent. */
 function server() {
   const asked = [], held = {
