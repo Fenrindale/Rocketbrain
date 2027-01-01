@@ -360,7 +360,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const defaultServiceSession = (source = frontSource()) => servedSession(source, db => db.getSessionState(db.sharedSessionId));
   const introspectionSession = (source = frontSource()) => servedSession(source, db => db.getMetadataSessionState());
   /** Each source whose tree is connected, with the sessions that belong to no editor (db/services-model.js). */
-  const serviceConnections = () => servedSources().map(source => ({ catalog: sources.identity(source.id), label: source.label,
+  const serviceConnections = () => servedSources().map(source => ({ id: source.id, catalog: sources.identity(source.id), label: source.label,
     // One that was connected without being saved has no name of its own.
     profile: source.connectedProfile ? { ...source.connectedProfile, id: source.id } : undefined,
     mode: { mode: source.db.getSessionControl(), pending: source.db.getPendingSessionControl() },

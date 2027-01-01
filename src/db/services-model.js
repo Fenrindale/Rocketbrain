@@ -22,7 +22,8 @@ function sessionStatus(session) {
 const isSharedSession = id => /^(?:default|source-\d+)$/u.test(id);
 
 /**
- * connections: the sources whose tree is connected, as { profile, label, catalog, mode, defaultSession, introspectionSession }. Without the list the fields of
+ * connections: the sources whose tree is connected, as { id, profile, label, catalog, mode, defaultSession, introspectionSession }. The id is the `sourceId` of
+ * their sessions, also of a source that was connected without being saved and has no profile. Without the list the fields of
  * the same names tell of the only one, which is in front. A session or a table without a `sourceId` is one of the source in front.
  */
 function servicesSnapshot({ profiles = [], activeProfile, activeLabel, activeCatalog, sessions = [],
@@ -30,7 +31,7 @@ function servicesSnapshot({ profiles = [], activeProfile, activeLabel, activeCat
   trusted = false, showInternalSessions = false, activeSessionMode, connections } = {}) {
   const UNSAVED = '@active-catalog', open = new Map();
   for (const one of connections ?? [{ profile: activeProfile, label: activeLabel, catalog: activeCatalog, mode: activeSessionMode, defaultSession, introspectionSession }]) {
-    if (one.catalog) open.set(one.profile?.id || UNSAVED, one);
+    if (one.catalog) open.set(one.id || one.profile?.id || UNSAVED, one);
   }
   const sourceById = new Map();
   for (const row of profiles) {
@@ -43,10 +44,10 @@ function servicesSnapshot({ profiles = [], activeProfile, activeLabel, activeCat
       saved: true, connected: row.connected === true, sessionControl: profile.sessionControl || 'legacy', sessions: []
     });
   }
-  const activeId = activeProfile?.id ?? (activeCatalog ? UNSAVED : undefined);
-  for (const [id, { profile, label, catalog, mode }] of open) {
+  const activeId = activeProfile?.id ?? [...open].find(([, one]) => !one.profile)?.[0];
+  for (const [id, { id: own, profile, label, catalog, mode }] of open) {
     if (!sourceById.has(id)) sourceById.set(id, { id, name: profile?.name || label || (profile ? undefined : catalog.database) || 'Database',
-      schema: profile?.database || catalog.database, activeCatalog: true, catalogToken: catalog, saved: false,
+      schema: profile?.database || catalog.database, activeCatalog: true, catalogToken: catalog, saved: false, ...(own && { openId: own }),
       ...(profile && { sessionControl: profile.sessionControl || 'legacy' }), sessions: [] });
     if (!mode) continue;
     const source = sourceById.get(id);

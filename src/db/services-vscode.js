@@ -175,6 +175,8 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
     const target = activeNode(node);
     const source = target ? currentSource(target) : undefined;
     if (source?.saved) return vscode.commands.executeCommand('rocketbrain.db.files.newConsole', { profileId: source.id });
+    // The command works in the source that is in front.
+    if (source?.openId) database.sources?.bringForward?.(source.openId);
     if (source) return vscode.commands.executeCommand('rocketbrain.openConsole');
     return vscode.commands.executeCommand('rocketbrain.db.files.newConsole');
   }
@@ -230,7 +232,7 @@ function registerDatabaseServices(context, vscode, { database, dbConnections, ge
   }
   async function disconnectSource(node) {
     const source = currentSource(activeNode(node));
-    const result = source.saved ? await database.disconnectProfileSource(source.id, async risk => {
+    const result = source.saved || source.openId ? await database.disconnectProfileSource(source.id, async risk => {
       const impact = [];
       if (risk.inTransaction) impact.push('Uncommitted work will be rolled back.');
       if (risk.outcomeUnknown) impact.push('An interrupted write may already have committed.');

@@ -238,7 +238,7 @@ for (const [engine, start] of engines) test(`managed SQL file opens in ${engine}
           document.version++;
           const parameterReview = await shell.run('rocketbrain.sql.inspectParameters', address);
           assert.deepEqual(parameterReview.rows.map(row => [row.name, row.context, row.displayValue]),
-            [['rb_probe_param', '', '<null>']]);
+            [['rb_probe_param', '_ AS bound_value', '<null>']]);
           assert.equal(await shell.run('rocketbrain.sql.setParameterValue',
             { reviewId: parameterReview.reviewId, key: 'rb_probe_param', value: "'bound-" + engine + "'" }), true);
           assert.equal(await shell.run('rocketbrain.sql.confirmParameters',

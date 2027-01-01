@@ -102,9 +102,11 @@ test('Services reflects distinct real MySQL and MariaDB console, default, and in
       assert.equal(client.table, table.name);
       assert.equal(client.session.connectionId,
         workbench.sessions().find(row => row.id === client.sessionId)?.connectionId);
-      const tableTree = servicesSnapshot({ ...common, sessions: workbench.sessions(),
-        tableClients: workbench.serviceClients(), introspectionSession: workbench.introspectionSession(),
-        defaultSession: workbench.defaultServiceSession() });
+      // As services-vscode.js asks: each connected source stands for itself, also one that was not saved.
+      const tableTree = servicesSnapshot({ trusted: true, showInternalSessions: true, activeProfile: workbench.activeConnectionProfile(),
+        activeCatalog: workbench.liveCatalogIdentity(), connections: workbench.serviceConnections(), sessions: workbench.sessions(),
+        tableClients: workbench.serviceClients() });
+      assert.equal(tableTree.sources.length, 1, engine);
       assert.equal(tableTree.sources[0].sessions.flatMap(row => row.clients)
         .some(row => row.kind === 'table' && row.table === table.name), true, engine);
     } finally {

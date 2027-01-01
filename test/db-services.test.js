@@ -44,6 +44,24 @@ test('Services knows the session a connection shares, also where each connection
   assert.deepEqual(Object.fromEntries(sources[0].sessions.map(({ id, kind }) => [id, kind])), { default: 'shared', 'source-3': 'shared', 'source-x': 'editor', 'console-1': 'editor' });
 });
 
+test('a source that was connected without being saved has its sessions in Services, and its own actions also when another one is in front', async () => {
+  const catalog = { sourceId: 'unsaved:1', connection: 'x', epoch: 1, database: 'app' }, open = { id: 'unsaved:1', label: 'root@127.0.0.1', catalog, introspectionSession: state('meta', { connectionId: 8 }) };
+  const table = { kind: 'table', resultId: 4, table: 'cups', schema: 'app', sourceId: 'unsaved:1', sessionId: 'table-1', session: state('table-1', { connectionId: 9 }) };
+  const rows = { connections: [open], sessions: [state('table-1', { connectionId: 9, sourceId: 'unsaved:1' }), state('console-1', { connectionId: 10, sourceId: 'unsaved:1' })], tableClients: [table] };
+  const { sources } = servicesSnapshot({ trusted: true, activeCatalog: catalog, ...rows, documents: [{ uri: 'untitled:SQL-1', scheme: 'untitled', binding: 'console-1', open: true }] });
+  assert.deepEqual(sources.map(({ id, name, saved, sessions }) => [id, name, saved, sessions.map(one => [one.id, one.clients.map(client => client.label)])]),
+    [['unsaved:1', 'root@127.0.0.1', false, [['console-1', ['Untitled SQL console']], ['table-1', ['app.cups']]]]]);
+
+  const h = host();
+  Object.assign(h.data, { sessions: rows.sessions, profileSessions: [] });
+  Object.assign(h.database, { serviceConnections: () => [{ id: 'one', profile: profile('one', 'One'), catalog: { connection: 'catalog', epoch: 1, database: 'app' } }, open], sources: { bringForward: id => { h.calls.push(['front', id]); } } });
+  registerDatabaseServices({ subscriptions: [] }, h.vscode, { database: h.database, dbConnections: h.dbConnections, getMode: () => 'datagrip' });
+  const node = h.vscode.view.treeDataProvider.getChildren().find(row => row.sourceId === 'unsaved:1');
+  await h.handlers.get('rocketbrain.dbServices.openConsole')(node); await h.handlers.get('rocketbrain.dbServices.disconnectSource')(node);
+  assert.deepEqual(h.calls.filter(([kind, id]) => ['front', 'disconnectSource'].includes(kind) || id?.startsWith?.('rocketbrain.openConsole') || id === 'rocketbrain.disconnect'),
+    [['front', 'unsaved:1'], ['command', 'rocketbrain.openConsole'], ['disconnectSource', 'unsaved:1']]);
+});
+
 test('Services marks uncertain and reconnect-required sessions without claiming they are live', () => {
   const snapshot = servicesSnapshot({ trusted: true, profiles: [{ profile: profile('one', 'One') }],
     activeProfile: profile('one', 'One'), activeCatalog: { database: 'app' },
