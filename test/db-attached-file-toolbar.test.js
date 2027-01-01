@@ -20,8 +20,8 @@ const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench');
 const colors = { foreground: '#dfe1e5', 'menu-background': '#2b2d30', 'panel-border': '#43454a', descriptionForeground: '#868a91',
   disabledForeground: '#6f737a', 'editor-background': '#1e1f22', 'widget-border': '#43454a' };
 
+const runtime = browserRuntime();
 async function toolbarPage(t) {
-  const runtime = browserRuntime();
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } });
@@ -62,7 +62,7 @@ async function toolbarPage(t) {
   return tab;
 }
 
-test('a project SQL file with a data source gets the console bar with the data source at its right end; a console and IntelliJ IDEA mode do not', async t => {
+test('a project SQL file with a data source gets the console bar with the data source at its right end; a console and IntelliJ IDEA mode do not', { skip: runtime.skip }, async t => {
   const tab = await toolbarPage(t);
   const shown = await tab.evaluate(() => {
     state.resource = file('/d:/w/intent.sql'); state.context['rocketbrain.sqlToolbarDataSource'] = 'observe.sqlite'; state.context['rocketbrain.sqlToolbarSchema'] = 'main';
@@ -87,7 +87,7 @@ test('a project SQL file with a data source gets the console bar with the data s
   assert.equal(await tab.evaluate(() => { state.mode = 'database'; state.context.isWorkspaceTrusted = false; bar.refresh(); return read().parts.at(-1); }), 'observe.sqlite (off)');
 });
 
-test('the data source button asks the extension for its list under its left edge', async t => {
+test('the data source button asks the extension for its list under its left edge', { skip: runtime.skip }, async t => {
   const tab = await toolbarPage(t);
   const shown = await tab.evaluate(() => {
     state.resource = file('/d:/w/intent.sql'); state.context['rocketbrain.sqlToolbarDataSource'] = 'observe.sqlite'; bar.refresh(); return read();

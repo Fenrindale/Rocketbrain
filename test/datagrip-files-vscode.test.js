@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const fs = require('node:fs/promises');
+const fs = require('node:fs/promises'), { realpathSync } = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
@@ -25,7 +25,7 @@ class TreeItem { constructor(label, collapsibleState) { this.label = label; this
 
 async function host({ storage, profiles, choose, onCommand, onError, projectAnalysis, blank = false,
   providers = {}, inputValue, fileTypeOverride } = {}) {
-  const root = storage || await fs.mkdtemp(path.join(os.tmpdir(), 'rb-dbfiles-'));
+  const root = storage || await fs.mkdtemp(path.join(realpathSync.native(os.tmpdir()), 'rb-dbfiles-'));
   const project = path.join(root, 'project');
   await fs.mkdir(project, { recursive: true });
   const ownsStorage = !storage;

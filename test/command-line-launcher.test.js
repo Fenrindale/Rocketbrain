@@ -11,7 +11,7 @@ const { buildSync } = require('esbuild');
 const { browserRuntime } = require('./helpers/browser-runtime');
 const { COMMAND, TITLE, launcherOf, registerCommandLineLauncher } = require('../src/command-line-launcher-vscode');
 
-const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench');
+const workbenchDir = path.join(__dirname, '..', 'desktop', 'workbench'), runtime = browserRuntime();
 
 function install(t, { script = true, name = 'rocketbrain-desktop' } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-launcher-'));
@@ -21,7 +21,7 @@ function install(t, { script = true, name = 'rocketbrain-desktop' } = {}) {
   fs.writeFileSync(path.join(app, 'product.json'), JSON.stringify({ applicationName: name }));
   fs.mkdirSync(path.join(root, 'Rocketbrain', 'bin'));
   if (script) fs.writeFileSync(path.join(root, 'Rocketbrain', 'bin', `${name}.cmd`), '@echo off\r\n');
-  return { root, app, bin: path.join(fs.realpathSync(root), 'Rocketbrain', 'bin') };
+  return { root, app, bin: path.join(fs.realpathSync.native(root), 'Rocketbrain', 'bin') };
 }
 
 test('the script is the bin folder\'s file named as the application, beside resources\\app', async t => {
@@ -56,8 +56,7 @@ test('the row shows the message, or says that this copy has no script', async t 
   assert.match(missing.errors[0], /^Configuring Command-Line Launcher: This copy of Rocketbrain has no command-line script/);
 });
 
-test('the message has an information mark, the text and OK alone', async t => {
-  const runtime = browserRuntime();
+test('the message has an information mark, the text and OK alone', { skip: runtime.skip }, async t => {
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true });
   t.after(() => browser.close());
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } });

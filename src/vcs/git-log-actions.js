@@ -41,6 +41,8 @@ function chosenOptions(options, { options: known, apart }) {
 }
 
 /** The files Git names when it does not overwrite them: changes that are not committed, or files it does not know. */
+/** Whether Git tells that the changes it put aside by itself (--autostash) stayed in the stash. Git 2.56 has other words for it than the versions before. */
+const isLeftInStash = text => /autostash resulted in conflicts|however applying them\s+resulted in conflicts|could not apply autostash/iu.test(text);
 function blockedIn(text) {
   const files = new Set(); let isUntracked = false;
   for (const found of String(text).matchAll(/^error: (Your local changes to the following files|The following untracked working tree files) would be (?:overwritten|removed) by \w+:\r?\n((?:\t[^\r\n]*(?:\r?\n|$))+)/gmu)) {
@@ -162,7 +164,7 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000, settings =
     return null;
   }
   /** What Git put aside by itself (--autostash) did not fit any more: it keeps it as a stash then. */
-  const keptBy = async (root, { out = '', err = '' }) => /autostash resulted in conflicts/iu.test(out + err) ? { kept: { conflicts: await unmerged(root).catch(() => []) } } : {};
+  const keptBy = async (root, { out = '', err = '' }) => isLeftInStash(out + err) ? { kept: { conflicts: await unmerged(root).catch(() => []) } } : {};
   // Runs a command that can stop at conflicts; those are an answer, every other failure is one.
   async function stopping(root, args, options) {
     try {
@@ -724,4 +726,4 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000, settings =
   return api;
 }
 
-module.exports = { blockedIn, createActions, GitFailure };
+module.exports = { blockedIn, createActions, GitFailure, isLeftInStash };

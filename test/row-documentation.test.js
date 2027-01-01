@@ -12,6 +12,9 @@ const full = { ...wholeTable('items', 'id', '<note>'), foreignKeys: [{ name: 'it
 full.indexes.push({ name: 'by_note', unique: false, primaryKey: false, type: 'BTREE', columns: [{ name: '<note>', ordinal: 1, prefixLength: null, collation: 'A' }] });
 const servers = { a: { shown: ['shop', 'crm', 'depot'], schemas: { ...TWINS.a.schemas, depot: [full, { name: 'full', kind: 'view', columns: [{ name: 'id', type: 'int', ordinal: 1 }] }, { name: 'count_items', kind: 'procedure' }, { name: 'before_items', kind: 'trigger', table: 'items' }] } }, b: TWINS.b };
 
+// The time limits of the page keep no process running, and Node 22 ends a test that nothing else holds.
+const awake = setInterval(() => {}, 1000); test.after(() => clearInterval(awake));
+
 function start(t, given) {
   const html = { value: '' }, webview = { set html(text) { html.value = text; }, onDidReceiveMessage: () => ({ dispose() {} }), postMessage: async () => true }; let provider, controller;
   const window = rowWindow({ servers, ...given, register(vscode, own) {

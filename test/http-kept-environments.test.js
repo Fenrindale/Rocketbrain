@@ -65,7 +65,7 @@ test('an environment file that comes, goes or moves counts at the next request, 
 
 test('a changed, an unsaved and a broken environment file count at once', async t => {
   const { at, both, disk, hover, names, open } = setup(t); assert.equal(await hover(), 'host = near'); disk.write('http-client.env.json', '{"dev":{"host":"over"}}'); assert.equal(await hover(), 'host = over');
-  fs.writeFileSync(at('http-client.env.json'), '{"dev":{"host":"none"}}'); assert.equal(await hover(), 'host = none', 'also before the editor hears of it');
+  fs.writeFileSync(at('http-client.env.json'), '{"dev":{"host":"none"}}'); fs.utimesSync(at('http-client.env.json'), new Date(), new Date(Date.now() + 2000)); assert.equal(await hover(), 'host = none', 'also before the editor hears of it');
   const environment = open('http-client.env.json'); environment.type('{"dev":{"host":"typed"},"late":{}}'); assert.equal(await hover(), 'host = typed'); await both('dev, late'); environment.type('{"dev":'); assert.match(await names(), /no valid JSON/u); environment.type('{}'); assert.equal(await hover(), undefined); await both('');
 });
 

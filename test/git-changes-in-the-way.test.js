@@ -11,7 +11,7 @@ const { repository } = require('./helpers/git-repository');
 const { fakeVscode, openGitWindow } = require('./helpers/git-window-page');
 const { setting } = require('./helpers/history-setting');
 const { git } = require('../src/vcs/git-log-data');
-const { blockedIn, createActions } = require('../src/vcs/git-log-actions');
+const { blockedIn, createActions, isLeftInStash } = require('../src/vcs/git-log-actions');
 const { registerGitWindow, REQUEST } = require('../src/vcs/git-window-vscode');
 
 const runtime = browserRuntime(), lines = (first, last) => `${first}\n${Array.from({ length: 12 }, (_, index) => `${index}\n`).join('')}${last}\n`;
@@ -25,6 +25,11 @@ const setUp = async t => {
 test('the files Git names are read from its message', () => {
   assert.deepEqual(blockedIn('error: Your local changes to the following files would be overwritten by checkout:\n\ta b.txt\n\t한글.txt\nPlease commit your changes or stash them before you switch branches.\nAborting'), { files: ['a b.txt', '한글.txt'], isUntracked: false });
   assert.deepEqual(blockedIn('error: The following untracked working tree files would be overwritten by merge:\n\tnew.txt\nPlease move or remove them before you merge.\nAborting'), { files: ['new.txt'], isUntracked: true }); assert.equal(blockedIn('fatal: not something we can merge'), undefined);
+});
+
+test('changes that Git left in the stash are known by the words of every version', () => {
+  for (const text of ['Applying autostash resulted in conflicts.\nYour changes are safe in the stash.\n', 'Your local changes are stashed, however applying them\nresulted in conflicts.  You can either resolve the conflicts\n', 'error: could not apply autostash; your changes are safe in the stash\n']) assert.equal(isLeftInStash(text), true, text);
+  for (const text of ['Created autostash: 1a2b3c4\nApplied autostash.\n', 'Autostash exists; creating a new stash entry.\n', '']) assert.equal(isLeftInStash(text), false, text);
 });
 
 test('a checkout puts changes aside, gives them up, or leaves all as it is', async t => {

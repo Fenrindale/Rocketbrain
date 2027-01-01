@@ -37,7 +37,7 @@ test('sources, libraries and classes come from the module and those it uses', ()
 
 const home = [process.env.ROCKETBRAIN_JAVA_HOME, process.env.JAVA_HOME].find(folder => folder && fs.existsSync(path.join(folder, 'bin', process.platform === 'win32' ? 'javadoc.exe' : 'javadoc')));
 function project(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-javadoc test-')); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'rb-javadoc test-')); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const put = (name, text) => { const file = path.join(root, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); return file; };
   const crate = put('src/shop/Crate.java', 'package shop;\n\n/** A crate from 한국. */\npublic class Crate {\n    /** Its lid. @return the lid */\n    public Lid lid() { return null; }\n    void inner() { }\n}\n'); put('src/shop/Lid.java', 'package shop;\n\n/** Covers a crate. */\npublic class Lid { }\n');
   put('test/shop/CrateTest.java', 'package shop;\n\n/** Looks at a crate. */\npublic class CrateTest { }\n'); put('src/module-info.java', 'module shop { exports shop; }\n'); fs.mkdirSync(path.join(root, 'classes')); return { root, crate, put };
@@ -47,8 +47,8 @@ function project(t) {
 function fakes({ root, crate }, answers, replies = []) {
   const Uri = { file: file => ({ scheme: 'file', fsPath: file, toString: () => `file:///${file}` }), parse: text => Uri.file(text) }, seen = { asked: [], runs: [], opened: [], errors: [], questions: [], kept: undefined }; let command;
   const all = folder => fs.readdirSync(folder, { recursive: true }).filter(name => name.endsWith('.java')).map(name => Uri.file(path.join(folder, name)));
-  const vscode = { Uri, RelativePattern: class { constructor(base, pattern) { Object.assign(this, { base, pattern }); } }, env: { async openExternal(uri) { seen.opened.push(uri.fsPath); } },
-    commands: { registerCommand(name, run) { assert.equal(name, COMMAND); command = run; return { dispose() { } }; }, async executeCommand(name, value) { if (name === ASK) { seen.asked.push(value); return answers.shift(); } return name === 'rocketbrain.project.findModules' ? [{ name: 'shop', folder: root }] : undefined; } },
+  const vscode = { Uri, RelativePattern: class { constructor(base, pattern) { Object.assign(this, { base, pattern }); } }, env: {},
+    commands: { registerCommand(name, run) { assert.equal(name, COMMAND); command = run; return { dispose() { } }; }, async executeCommand(name, value) { if (name === 'rocketbrain.editor.openInApplication') { seen.opened.push(value.fsPath); return undefined; } if (name === ASK) { seen.asked.push(value); return answers.shift(); } return name === 'rocketbrain.project.findModules' ? [{ name: 'shop', folder: root }] : undefined; } },
     window: { activeTextEditor: { document: { uri: Uri.file(crate) } }, async showErrorMessage(text) { seen.errors.push(text); }, async showWarningMessage(text, options, ...choices) { seen.questions.push([text, choices]); return replies.shift(); } },
     workspace: { isTrusted: true, name: 'shop', workspaceFolders: [{ name: 'shop', uri: Uri.file(root) }], textDocuments: [], getConfiguration: () => ({ get: (name, usual) => usual }), getWorkspaceFolder: () => ({ uri: Uri.file(root) }), async findFiles(pattern) { return pattern.pattern === '**/*.java' ? all(pattern.base.fsPath ?? pattern.base) : []; } } };
   const snapshot = { projects: [{ id: 'p', uri: 'file:///p', root, name: 'shop', jdk: home, compliance: '17', sourceRoots: [{ path: path.join(root, 'src'), scope: 'main' }, { path: path.join(root, 'test'), scope: 'test' }], outputRoots: [{ path: path.join(root, 'classes') }], libraries: [] }] };
