@@ -4,6 +4,8 @@ const { mysqlChanges } = require('./mysql-table-model');
 const { sqliteModel, sqliteChanges } = require('./sqlite-table-model');
 const { viewChanges } = require('./view-model');
 const { postgresqlChanges, postgresqlViewChanges } = require('./postgresql-table-model');
+const { problemOf } = require('./virtual-objects');
+const { changesOf, renamesOf, windowParts } = require('./virtual-table-parts');
 
 const KINDS = { column: 'columns', key: 'keys', foreignKey: 'foreignKeys', index: 'indexes', check: 'checks', trigger: 'triggers' };
 const fold = name => String(name).toLowerCase();
@@ -48,14 +50,17 @@ function createTableEditor({ execute, newConsole, withProgress, say, templates =
     return sqliteChanges(before, model, { run, recreate, prefix, keysOf: name => keys.get(fold(name)) ?? [], taken: name => taken.has(fold(name)) });
   }
 
-  /** `add` is the kind of a part to begin with, `target` the part of the table that is chosen first. */
-  async function open(source, { schema, name, target, add }) {
-    const read = await once(source, ['table', schema, name, add, target?.kind, target?.name], () => source.tableModel({ schema, name }));
+  /**
+   * `add` is the kind of a part to begin with, `target` the part of the table that is chosen first. `virtual`: the virtual parts of the table, which no statement is written
+   * for (db/virtual-table-parts.js): { address, columns, keys, tables, add, chosen, place(), store(changes) }. With `virtual.model` the table itself can only be looked at.
+   */
+  async function open(source, { schema, name, target, add, virtual }) {
+    const read = virtual?.model ? { model: virtual.model, tables: [], dialect: virtual.model.dialect } : await once(source, ['table', schema, name, add ?? virtual?.add?.kind, target?.kind, target?.name], () => source.tableModel({ schema, name }));
     if (!read) return { state: 'opening' };
     const id = String(++count), before = read.model;
-    const entry = { source, schema, before, facts: read.facts, tables: read.tables, names: read.names, dialect: read.dialect };
+    const entry = { source, schema, before, facts: read.facts, tables: read.tables, names: read.names, dialect: read.dialect, ...(virtual && before && { virtual: { ...virtual, parts: windowParts(virtual, before) } }) };
     return show(entry, id, 'rocketbrain.desktop.tableEditor', { family: familyOf(source), dialect: read.dialect, place: `${schema} [${source.name}]`,
-      model: before, chosen: before && partOf(before, target), add: add && KINDS[add], tables: read.tables, collations: read.collations, ...(read.lists && { lists: read.lists }), templates: templates() });
+      model: before, chosen: before && partOf(before, target), add: add && KINDS[add], ...(entry.virtual && { virtual: { ...entry.virtual.parts, isOnly: Boolean(virtual.model), ...(virtual.add && { add: virtual.add }), ...(virtual.chosen && { chosen: virtual.chosen }) } }), tables: read.tables, collations: read.collations, ...(read.lists && { lists: read.lists }), templates: templates() });
   }
   async function openView(source, { schema, name, materialized = false }) {
     if (familyOf(source) === 'postgresql') {
@@ -68,6 +73,15 @@ function createTableEditor({ execute, newConsole, withProgress, say, templates =
     const before = name === undefined ? undefined : await once(source, ['view', schema, name], () => source.viewModel({ schema, name }));
     if (name !== undefined && !before) return { state: 'opening' };
     return show({ source, schema, before, view: true }, String(++count), 'rocketbrain.desktop.viewEditor', { family: source.family, place: `${schema} [${source.name}]`, name: before?.name ?? 'view_name', definer: before?.definer ?? '', source: before?.source ?? 'select * from my_table' });
+  }
+  /** The window of a virtual view: a name and a query that are kept in the file of the source. `owner`: { schema, address, view, taken, place(), store(changes) }, without `view` for a new one. */
+  const openVirtualView = (source, { schema, view, ...owner }) => show({ source, schema, before: view, virtualView: owner }, String(++count), 'rocketbrain.desktop.viewEditor',
+    { family: 'virtual', place: `${schema} [${source.name}]`, name: view?.name ?? 'virtual_view_name', definer: '', source: view?.query ?? '' });
+  async function storeView({ before, virtualView: { address, taken, place, store } }, model) {
+    const after = { name: String(model.name ?? '').trim(), query: String(model.source ?? '') }; if (before && JSON.stringify(after) === JSON.stringify(before)) return { state: 'unchanged' };
+    const problem = problemOf('view', after, taken); if (problem) throw Error(problem);
+    if (!await place()) return { stays: true };
+    await store([{ kind: 'view', address, ...(before && { before }), after }]); return { state: 'applied' };
   }
   async function show(entry, id, command, request) {
     const { source } = entry;
@@ -82,15 +96,25 @@ function createTableEditor({ execute, newConsole, withProgress, say, templates =
   const answer = run => async request => { try { return await run(request ?? {}); } catch (error) { return { error: error.message }; } };
 
   return {
-    open, openView,
-    preview: answer(({ id, model, settings }) => ({ text: changes(found(id), model, settings).join('\n\n') })),
+    open, openView, openVirtualView,
+    preview: answer(({ id, model, settings }) => { const entry = found(id); return { text: entry.virtual?.model || entry.virtualView ? '' : changes(entry, model, settings).join('\n\n') }; }),
     /** Runs the statements. The window stays open with the message when nothing was changed. */
-    apply: answer(async ({ id, model, settings }) => {
-      const entry = found(id), { source } = entry, list = changes(entry, model, settings, true);
-      if (!list.length) return { state: 'unchanged' };
+    apply: answer(async ({ id, model, settings, virtual }) => {
+      if (found(id).virtualView) return storeView(found(id), model);
+      const entry = found(id), { source } = entry, list = entry.virtual?.model ? [] : changes(entry, model, settings, true);
+      const renames = entry.virtual && list.length ? renamesOf(entry.virtual, entry.before, model) : [], own = entry.virtual && virtual ? changesOf(entry.virtual, entry.before, model, virtual) : [];
+      const store = () => own.length || renames.length ? entry.virtual.store([...renames, ...own]) : undefined;
+      if (!list.length && !own.length) return { state: 'unchanged' };
+      // Where the file goes is asked before a statement runs. Without an answer the window stays as it was, as in the original.
+      if (own.length && !await entry.virtual.place()) return { stays: true };
+      if (!list.length) { await store(); return { state: 'applied' }; }
       source.assertCurrent();
       const outcome = await withProgress(entry.before ? `Modify ${(entry.before.table ?? entry.before).name}` : `Create ${(model.table ?? model).name}`, signal => unannounced(source.id, () => source.run(list, { signal })));
-      if (!outcome.failure) return { state: 'applied' };
+      if (!outcome.failure) {
+        // The table is changed by now, so what goes wrong with the file is told beside the window.
+        try { await store(); } catch (error) { say(`The table was changed, but its virtual objects were not saved: ${error.message}`); }
+        return { state: 'applied' };
+      }
       if (!outcome.completed || WHOLE.has(familyOf(source))) return { error: outcome.failure.message };
       await newConsole(source, `${list.slice(outcome.completed).join('\n\n')}\n`);
       say(`${outcome.failure.message} ${outcome.completed} of ${list.length} statements ran. The others are in a new query console.`);

@@ -655,6 +655,13 @@ const newBindings = [
   ['ctrl+b', 'rocketbrain.db.server.goToDdl', treeRow('server-user')],
   ['ctrl+alt+shift+c', 'rocketbrain.db.server.copyReference', treeRow('server-(?:user|collation)')],
   ...['ctrl+shift+c', 'ctrl+alt+shift+g'].map(key => [key, 'rocketbrain.db.server.copyDdl', treeRow('server-user')]),
+  // Virtual columns, foreign keys and views: virtual-key, virtual-columns and so on (docs/desktop-05920-virtual-objects.md).
+  ['ctrl+shift+q', 'rocketbrain.db.virtual.newConsole', treeRow('virtual-\\w+')],
+  ['delete', 'rocketbrain.db.virtual.drop', treeRow('virtual-(?:column|key|view)s?')],
+  ['ctrl+f6', 'rocketbrain.db.virtual.modify', treeRow('virtual-(?:(?:column|key|view)\\b|\\w+\\.one)')],
+  ['f4', 'rocketbrain.db.virtual.editData', treeRow('virtual-(?:column|key|view)')],
+  ['ctrl+b', 'rocketbrain.db.virtual.goToDdl', treeRow('virtual-(?:column|key)')],
+  ['ctrl+alt+shift+c', 'rocketbrain.db.virtual.copyReference', treeRow('virtual-(?:column|key|view)')],
   // What a driver only names: names-routine, names-sequences and the like (docs/desktop-05670-engine-row-menus.md).
   ['ctrl+shift+q', 'rocketbrain.db.names.newConsole', treeRow('names-\\w+')],
   ['ctrl+alt+shift+c', 'rocketbrain.db.names.copyReference', treeRow('names-(?:routine|sequence|type|synonym|constant|package|rule)')],

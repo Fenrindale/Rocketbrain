@@ -317,4 +317,4 @@ function linkedCatalog(metadata, links) {
 const logicalKey = 'rocketbrain.schemaDiagram.logical.v1';
 
 module.exports = { tableInventory, buildDiagram, linkedCatalog, defaultLayout, normalizeLayout, parseLayout, card, nodeSize, edgeRoute, labelPlace, logicalKey,
-  maxPosition, maxLayoutBytes, maxLogical, digest, exact, label, scopeKey, logicalRelation, logicalEdges };
+  maxPosition, maxLayoutBytes, maxLogical, digest, exact, label, scopeKey, logicalRelation, logicalEdges, sameMapping };

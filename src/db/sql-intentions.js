@@ -4,6 +4,7 @@
 // An edit may hold NAME, the place of a new name that the user can type over, and CARET, where the caret goes.
 const { parseSql, childrenOf, walk, mysqlLike } = require('./sql-tree');
 const { plainName, quoteName, writeName, sameName } = require('./sql-names');
+const { realPairs } = require('./virtual-objects');
 
 const NAME = '\u0001', CARET = '\u0002', LINE = 120;
 const MIRROR = { '>': '<', '<': '>', '>=': '<=', '<=': '>=' };
@@ -182,7 +183,7 @@ function sqlIntentions(text, caret, options = {}) {
   runRow();
   const around = path.findLast(node => node.kind === 'select' || node.kind === 'query' && node.body.kind === 'select'); if (around) selectRows(around.kind === 'query' ? around.body : around);
   if (tree.kind === 'insert') insertRows();
-  conditionRows(); joinRows(); flipRows(); stringRow();
+  conditionRows(); joinRows(); if (options.relations) relationRow(); flipRows(); stringRow();
   return found;
 
   // The lines of a query that moves into parentheses go with it; what is inside a string or a comment stays as it is.
@@ -360,6 +361,23 @@ function sqlIntentions(text, caret, options = {}) {
       if (shared && !crossed && sameNames(shared, used)) offer('Replace USING with NATURAL JOIN', natural(join.usingToken));
       if (on) offer('Replace USING with ON', [{ start: join.usingToken.start, end: join.usingEnd, text: `${word('on')} ${on}` }]);
     }
+  }
+
+  // A condition of two tables that no foreign key says yet, neither one of the server nor one of the project (docs/desktop-05920-virtual-objects.md).
+  function relationRow() {
+    const equals = path.findLast(node => node.kind === 'binary' && node.operator === '='); if (!equals) return;
+    const sideOf = column => {
+      if (column.kind !== 'column') return undefined;
+      const relation = column.parts.length > 1 ? names.qualifier(column) : names.owners(column)?.length === 1 ? names.owners(column)[0] : undefined, node = relation?.node;
+      const table = node?.kind === 'table' && !names.cte(node) ? names.lookup(node.parts) : undefined, own = table && !table.script ? options.relations.find(item => item.name === table.name && (!item.schema || !table.schema || sameName(item.schema, table.schema))) : undefined;
+      const found = own?.columns?.find(item => sameName(item.name, lastOf(column.parts).value)); return found && { node, schema: table.schema, table: own, column: found.name };
+    };
+    const one = sideOf(equals.left), other = sideOf(equals.right); if (!one || !other || one.node === other.node || one.table === other.table && one.column === other.column) return;
+    const says = (from, to) => (from.table.foreignKeys ?? []).some(key => { const [columns, there] = realPairs(key), at = columns.findIndex(name => sameName(name, from.column)); return at >= 0 && sameName(key.referencedTable ?? key.table ?? '', to.table.name) && sameName(there[at] ?? '', to.column); });
+    if (says(one, other) || says(other, one)) return;
+    // The side with the key of its table is the one that is referred to.
+    const isKey = ({ table, column }) => { const keys = table.columns.filter(item => item.primaryKey); return keys.length === 1 && keys[0].name === column; }, [from, to] = isKey(one) && !isKey(other) ? [other, one] : [one, other];
+    offer('Store table relation', [], { relation: { schema: from.schema, table: from.table.name, from: [from.column], targetSchema: to.schema, target: to.table.name, to: [to.column] } });
   }
 
   function flipRows() {

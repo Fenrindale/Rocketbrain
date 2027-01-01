@@ -4,7 +4,7 @@ const { createTreeRows } = require('./source-tree');
 const { defaults } = require('./explorer-view-options');
 const { mysqlDetail } = require('./mysql-tree-detail');
 const { isSourceRow } = require('./row-source');
-const { treePlace, placeValue, guardMark, serverPlace, namePlace, nameValue, upwards } = require('./tree-place');
+const { treePlace, placeValue, guardMark, serverPlace, namePlace, nameValue, virtualValue, upwards } = require('./tree-place');
 const { createRowColors } = require('./data-source-colors');
 const { catalogBinding, createKeptRows } = require('./kept-rows');
 const { addressOf } = require('./live-row');
@@ -164,6 +164,7 @@ class SchemaTree {
     // The names of routines, sequences and types, and their folders, have menus of their own where these are known.
     const name = this.state.desktop && !place && ['source-name', 'source-folder', 'source-element'].includes(item?.kind) && [...upwards(item)].find(row => row.kind === 'source-schema')?.isCurrent ? namePlace(item) : undefined;
     if (name) place = nameValue(name);
+    if (this.state.desktop && !place) place = virtualValue(item);
     // A routine or a saved column has no DDL or data actions of its own.
     if (this.state.desktop && !place && (item?.kind === 'source-name' || item?.kind === 'source-element')) {
       const path = [...upwards(item)], schema = path.find(row => row.kind === 'source-schema');
@@ -171,6 +172,8 @@ class SchemaTree {
           (schema?.outlineTicket || item.kind === 'source-name' && schema?.isCurrent)) place = 'rocketbrain.jdbcDocumentation';
     }
     const guard = this.state.desktop && (place || serverPlace(item)) ? guardMark(item, this.isReadOnlySource) : ''; if (guard) place = `${place || item.contextValue}${guard}`;
+    // Tools > Edit External Objects File is there where the source has such a file.
+    if (place && this.virtualMark(item)) place += '.external';
     // Introspection Level: the menu of the desktop marks the level of a row, and the row may show it.
     const level = this.state.desktop && this.kept?.levelMark?.(item); if (level && (place || item.contextValue)) place = `${place || item.contextValue}${level}`;
     // The tooltip of a data source is the number of its connections; one without a connection has none, not even its name.
@@ -181,6 +184,10 @@ class SchemaTree {
     const resourceUri = this.state.desktop && place ? this.addressOf?.(item) : undefined;
     return place || connections || open ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, place && { contextValue: place }, connections, open, resourceUri && { resourceUri }) : item;
   }
+  /** The mark of a row whose source has a file of external objects, or ''. */
+  virtualMark(item) { return this.virtualObjects?.hasFile(item) ? '.external' : ''; }
+  /** What the user added without the server: { belowRow, hasFile, onDidChange } of db/virtual-objects-vscode.js. */
+  attachVirtualObjects(objects) { this.virtualChanges?.dispose(); this.virtualObjects = objects; this.virtualChanges = objects.onDidChange(({ sourceId }) => { if (sourceId !== undefined) this.refresh(); }); this.refresh(); }
   getParent(item) { return item.parent; }
   setQuickStartVisible(visible) {
     if (this.quickStartVisible === visible) return;
@@ -618,7 +625,7 @@ class SchemaTree {
     }) })];
   }
   getChildren(parent) {
-    const found = this.childrenOf(parent);
+    const below = this.childrenOf(parent), found = this.virtualObjects && parent ? this.virtualObjects.belowRow(this.rows, parent, below) : below;
     if (!/profile$/u.test(parent?.kind ?? '') || !parent.profileId || parent.command?.title === 'Connect' || parent.connectCommand) return found;
     const files = this.queryFileRows(parent);
     return !files.length ? found : typeof found?.then === 'function' ? found.then(rows => [...rows, ...files]) : [...found, ...files];
@@ -751,7 +758,7 @@ class SchemaTree {
   dispose() {
     if (this.quickStartVisible) this.setQuickStartVisible(false);
     for (const changes of this.viewChanges ?? []) changes?.dispose?.();
-    this.connectionChanges?.dispose(); this.workspaceChanges?.dispose(); this.catalogChanges?.dispose(); this.sourceChanges?.dispose(); this.trustChanges?.dispose(); this.events.dispose();
+    this.connectionChanges?.dispose(); this.workspaceChanges?.dispose(); this.catalogChanges?.dispose(); this.sourceChanges?.dispose(); this.trustChanges?.dispose(); this.virtualChanges?.dispose(); this.events.dispose();
   }
 }
 

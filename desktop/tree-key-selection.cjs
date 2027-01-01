@@ -72,7 +72,7 @@ function patchTreePlace(source) {
     "if (this.id === 'rocketbrain.databases') {",
     '\tconst tellPlace = (isChosenNow: boolean) => {',
     "\t\tconst rows = this.tree?.getSelection() ?? [], row = this.tree?.getFocus()[0] ?? rows[0], value = (row?.contextValue ?? '').split('#')[0];",
-    "\t\tconst place = value.startsWith('rocketbrain.tree.') ? value.slice(17) : value.startsWith('rocketbrain.server.') ? 'server-' + value.slice(19) : value.startsWith('rocketbrain.names.') ? 'names-' + value.slice(18) : '';",
+    "\t\tconst place = value.startsWith('rocketbrain.tree.') ? value.slice(17) : value.startsWith('rocketbrain.server.') ? 'server-' + value.slice(19) : value.startsWith('rocketbrain.names.') ? 'names-' + value.slice(18) : value.startsWith('rocketbrain.virtual.') ? 'virtual-' + value.slice(20) : '';",
     '\t\tif (!rows.length || !isChosenNow && (!place || !this.visible)) {',
     '\t\t\treturn;',
     '\t\t}',

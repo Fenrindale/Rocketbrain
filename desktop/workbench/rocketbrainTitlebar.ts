@@ -42,7 +42,7 @@ import { createAppearanceListPage, createTrustedLocationsPage } from './rocketbr
 import { accessibilityRows, dataEditorAppearanceRows, dataSharingRows, editorFontName, fontAvailable, fontChoices, grammarBundles, naturalLanguageRows,
 	readerModeRows, spellingRows, textMateRows, emmetRows, emmetCssRows, emmetHtmlRows, emmetJsxRows, copyrightRows, copyrightFormattingRows, duplicatesRows, grammarStyleRows, injectionGrammars, todoRows,
 	languageInjectionRows, dateFormatRows, dateFormatSample, kerberosRows, languageRegionRows, passwordRows, processElevationRows, serverCertificateRows } from './rocketbrainSystemSettingsPages.js';
-import { createDatabaseMiscPage, csvSample, keepTableFocus, databaseAiToolsRows, presentationAssistantRows, createDialectPage, databaseExplorerRows, databaseOtherRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
+import { createDatabaseMiscPage, csvSample, keepTableFocus, databaseAiToolsRows, presentationAssistantRows, createDialectPage, databaseExplorerRows, virtualRuleRows, databaseScopeRows } from './rocketbrainDatabaseMiscPages.js';
 import { createMenusToolbarsController } from './rocketbrainMenusToolbars.js';
 import { createQuickListsPage } from './rocketbrainQuickListsPage.js';
 import { assignKeymapKeys, createKeymapPage, keymapAbbreviationRows, keymapAbbreviationsKey, keymapCategories, keymapCategory, keymapFinds, KeymapStore, showKeymapFind } from './rocketbrainKeymapPage.js';
@@ -15239,7 +15239,8 @@ class RocketbrainWorkbench {
 			update: text => { message = text ?? ''; updateFooter(); } });
 		const databaseScopesPage = createDatabaseMiscPage(this, { content, title: 'Database › SQL Resolution Scopes', className: 'rb-dbmisc-scopes', height: 540,
 			rows: () => databaseScopeRows(configuration.inspect<unknown>('rocketbrain.sql.analysis.resolutionScopes')?.value) });
-		const databaseOtherPage = createDatabaseMiscPage(this, { content, title: 'Database › Other', rows: databaseOtherRows, className: 'rb-dbmisc-other', height: 740 });
+		const databaseOtherPage = createDatabaseMiscPage(this, { content, title: 'Database › Other', className: 'rb-dbmisc-other', height: 740,
+			rows: virtualRuleRows(() => this.fileActionsHost(), { content, value: stagedValue, stage: stageValue, redraw: () => databaseOtherPage.render(), check: (rule, example) => this.commands.executeCommand('rocketbrain.db.virtual.checkRule', rule, example) }) });
 		// '' takes a customization setting out; one the user never had goes back to its default, so nothing stays to apply.
 		const stageCustomization = (key: string, value: unknown) => {
 			const inspected = configuration.inspect<unknown>(key);

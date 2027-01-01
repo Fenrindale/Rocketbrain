@@ -1936,7 +1936,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const tree = !live && session && !session.readOnly && !refusal && isSynced && changesSchema(executionSql) &&
       (dedicated ? sourceOf({ sourceId: owner?.profile.id }) : sources.front());
     const afterDdl = tree && mysqlConsoleChange(tree, dedicated ? owner?.routeKey : tree.tableLayoutConnection, session.database ?? tree.database, executionSql);
-    const gridConsole = dedicated && db.gridTable ? { service: db, sessionId: binding.id, dialect: live ?? 'mysql', sql: executionSql, current: sameConsole, isReadOnly: () => isReadOnlySource(owner?.profile.id),
+    const gridConsole = dedicated && db.gridTable ? { service: db, sessionId: binding.id, sourceId: owner?.profile?.id, dialect: live ?? 'mysql', sql: executionSql, current: sameConsole, isReadOnly: () => isReadOnlySource(owner?.profile.id),
       openDefinition: live ? owner?.openDefinition : desktop && owner?.profile ? object => openConsoleDefinition(owner.profile, object, owner.place?.target ?? owner.server) : undefined,
       openRelated: live ? owner?.openRelated : desktop && owner?.profile ? (object, where) => openMysqlData(owner, object, where) : undefined } : undefined;
     // Without the focus, and once for all statements of a run: what is typed meanwhile belongs to the editor.
@@ -3245,6 +3245,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     attachDdlSource(source) { schemaTree.attachDdlSource(source); },
     /** `addressOf(row)`: the address of the definition of a row while that has changes that were not submitted. Its name gets the colour of the tab then. */
     attachRowAddress(addressOf) { schemaTree.addressOf = addressOf; },
+    /** Virtual foreign keys, columns and views (db/virtual-objects-vscode.js), for Database Explorer and Related Rows. */
+    attachVirtualObjects(objects) { schemaTree.attachVirtualObjects(objects); liveGrid.attachVirtualObjects(objects); },
     attachDuckDbSource(source) { schemaTree.attachDuckDbSource(source); },
     attachWorkspaceDataSource(source) { schemaTree.attachWorkspaceSource(source); },
     attachWorkspaceQueryRunner(runner) { workspaceQueryRunner = runner; },

@@ -2,6 +2,8 @@
 
 const { quoteName, writable } = require('./db/grid-statements');
 const { suggestSql } = require('./db/sql-suggest');
+const { runsAgain } = require('./db/run-again');
+const { lexemeAt } = require('./db/sql-lexis');
 
 // How an engine takes the page into the statement. The driver skips the rows of the others.
 const limited = (rows, skip) => [`LIMIT ${rows}`, skip > 0 && `OFFSET ${skip}`];
@@ -18,8 +20,44 @@ function selectList(dialect, columns = [], naming) {
   return columns.map(column => { const name = quoteName(column.name, dialect, naming); return isWritten(column) ? `${written('t.' + name)} AS ${name}` : `t.${name}`; }).join(', ');
 }
 
-/** The statement that reads one page of a table, in the lines DataGrip writes it. One row more tells whether another page follows. */
-function tableStatement({ name, dialect, list = 't.*' }, { where, order, limit, skip = 0 }) {
+/** An expression or a query in brackets. A comment at its end must not take the bracket with it. */
+const inBrackets = text => `(${text}${/--|#/u.test(text) ? '\n' : ''})`;
+/** The virtual columns of a table behind its own (docs/desktop-05920-virtual-objects.md). The server only works their expressions out. */
+const withVirtual = (list, virtual, dialect, naming) => [list, ...virtual.map(({ name, expression }) => `${inBrackets(expression)} AS ${quoteName(name, dialect, naming)}`)].join(', ');
+/** Whether a condition may name one of these columns. A WHERE does not know the names that its own SELECT gives. */
+const names = (text, columns) => columns.some(({ name }) => text.toLowerCase().includes(name.toLowerCase()));
+/** Whether a text is one piece: every quote and bracket in it is closed, and nothing ends it to go on with something else. */
+function isOnePiece(text, dialect) {
+  let depth = 0;
+  for (let at = 0; at < text.length;) {
+    // What stands in such a comment runs in MySQL and MariaDB.
+    if (/^\/\*M?!/u.test(text.slice(at, at + 4))) { at += 3; continue; }
+    const lexeme = lexemeAt(text, at, dialect); if (lexeme) { if (!lexeme.closed) return false; at = lexeme.end; continue; }
+    const sign = text[at++]; if (sign === ';' || sign === ')' && --depth < 0) return false; if (sign === '(') depth++;
+  }
+  return depth === 0;
+}
+/** Whether an expression is one, and only read. */
+function isExpression(expression, dialect) {
+  return isOnePiece(expression, dialect) && runsAgain(`SELECT ${inBrackets(expression)}`, dialect);
+}
+/** The query of a virtual view as one statement that only reads. What stands in the file of a project is run by opening it, so nothing else is taken. */
+function viewQuery(query, dialect) {
+  const text = String(query ?? '').trim().replace(/;\s*$/u, '');
+  if (!text || !isOnePiece(text, dialect) || !runsAgain(text, dialect)) throw Error('The query of a virtual view has to be one statement that only reads rows. Change it with Modify Virtual View….');
+  return text;
+}
+
+/**
+ * The statement that reads one page of a table, in the lines DataGrip writes it. One row more tells whether another page follows. `virtual` are the virtual columns of the table.
+ * A `query` stands for itself as long as nothing is asked of its rows, as not every engine takes every query into brackets.
+ */
+function tableStatement({ name, dialect, list = 't.*', virtual = [], naming, query }, { where, order, limit, skip = 0 }) {
+  if (query !== undefined && !where && !order) return query;
+  if (virtual.length) {
+    list = withVirtual(list, virtual, dialect, naming);
+    if (where && names(where, virtual)) { name = `(SELECT ${list} FROM ${name} t)`; list = 't.*'; }
+  }
   return [`SELECT ${list}`, `FROM ${name} t`, where && `WHERE ${where}`, order && `ORDER BY ${order}`,
     ...(limit && PAGED.get(dialect)?.(limit + 1, skip) || [])].filter(Boolean).join('\n');
 }
@@ -71,6 +109,7 @@ class LiveTables {
   constructor({ results, grid, trusted = () => true, pageSize = () => 500, memory = { read: () => undefined, write: () => {} }, sessionsChanged = () => {}, isReadOnly = () => false }) {
     Object.assign(this, { results, grid, trusted, pageSize, memory, sessionsChanged, isReadOnly });
     this.tables = new Map(); this.kept = new Map(); this.disposed = false; this.chosen = 0;
+    if (grid) grid.virtualChanged = sourceId => { void this.virtualChanged(sourceId).catch(() => {}); };
   }
   has(id) { return this.tables.has(id); }
 
@@ -80,6 +119,7 @@ class LiveTables {
    * `openDefinition` opens its DDL, `openRelated(object, where)` another table, `changed` is called after rows were written.
    * `where` replaces the WHERE the tab has. `column` chooses the first cell of that column, once.
    * `checkOpening` verifies the DDL and its originating console until the first page is ready. The tab then owns its rows.
+   * `query`: the rows are those of a virtual view, which only this statement knows.
    */
   async open(request) {
     if (this.disposed || !this.trusted()) throw Error('Trust this workspace to open table data.');
@@ -97,7 +137,8 @@ class LiveTables {
     return this._open(request);
   }
   /** Shows the tab of a table, opens the one again that was closed with an open transaction, or makes a new one. */
-  async _open({ key, server, source, table, schema, kind, dialect, createService, openDefinition, openRelated, changed = () => {}, where, column, address, panel, waits = false, checkOpening }) {
+  async _open({ key, server, source, table, schema, kind, dialect, createService, openDefinition, openRelated, changed = () => {}, where, column, address, panel, waits = false, checkOpening, query }) {
+    if (query !== undefined) query = viewQuery(query, dialect);
     const existing = this.results.tableRecord(key);
     if (existing) {
       // The table was opened anew before its tab of the last window was shown.
@@ -106,7 +147,8 @@ class LiveTables {
       this.results.openTablePanel(existing.id);
       checkOpening?.();
       const item = this.tables.get(existing.id);
-      if (item && where !== undefined) await this._apply(item, { where }, true);
+      if (item && query !== undefined && query !== item.query) { this._ask(item, query); this.results.forgetCount(existing); await this._apply(item, {}); }
+      else if (item && where !== undefined) await this._apply(item, { where }, true);
       // One without rows, as its server did not answer or it waits, is asked for once more.
       else if (item && existing.state === 'error') {
         if (!checkOpening) await this._apply(item, {});
@@ -132,8 +174,10 @@ class LiveTables {
     if (where !== undefined) item.where = where;
     if (source) item.source = source;
     Object.assign(item, { total: undefined, limit: this.pageSize(), name: item.name ?? quoteName(item.table, item.dialect) });
+    if (query !== undefined) this._ask(item, query);
     item.counter = () => {
-      const sql = ['SELECT COUNT(*)', `FROM ${item.name} t`, item.where && `WHERE ${item.where}`].filter(Boolean).join('\n') + '\n';
+      const { virtual = [] } = item, from = item.where && names(item.where, virtual) ? `(SELECT ${withVirtual('t.*', virtual, item.dialect, item.naming)} FROM ${item.name} t)` : item.name;
+      const sql = ['SELECT COUNT(*)', `FROM ${from} t`, item.where && `WHERE ${item.where}`].filter(Boolean).join('\n') + '\n';
       return { sql, run: () => this._reading(item, async () => { const result = await item.service.query(sql, { sessionId: SESSION, maxRows: 1 }); item.total = Number(result.rows[0]?.[0]); return result; }) };
     };
     const sql = this._statement(item, 0, item.limit);
@@ -163,6 +207,23 @@ class LiveTables {
   // The page chooses the cell when it draws the rows; `at` tells one request from the next.
   _choose(id, column) { if (typeof column === 'string' && column) this.results.editState(id, { chosenColumn: { name: column, at: ++this.chosen } }); }
   _record(id) { return this.results.history.find(record => record.id === id); }
+  _ask(item, query) { Object.assign(item, { query, name: inBrackets(query), total: undefined }); }
+  /** The virtual columns that the project has for a table now. Those that are no expressions stay out, and what cannot be read of the project keeps nobody from the table. */
+  async _virtualOf(item) {
+    if (item.query !== undefined || !item.source?.id) return [];
+    const found = await Promise.resolve(this.grid.virtualObjects?.columnsOf?.(item.source.id, { schema: item.schema, table: item.table })).catch(() => undefined) ?? [];
+    return found.filter(({ name, expression }) => name && expression?.trim() && isExpression(expression, item.dialect));
+  }
+  /** The file of the project was changed: an open table shows its virtual columns as they are now. One with changes, or at work, does so when it is read again. */
+  async virtualChanged(sourceId) {
+    for (const item of [...this.tables.values()]) if (item.connected && item.query === undefined && (sourceId === undefined || item.source.id === sourceId)) {
+      const virtual = await this._virtualOf(item), record = this._record(item.id);
+      if (this.tables.get(item.id) !== item || JSON.stringify(virtual) === JSON.stringify(item.known ?? [])) continue;
+      if (hasChanges(record) || record.state !== 'done' || item.applying || this.results.isBusy(record) || this._state(item)?.inTransaction) { item.isStale = true; continue; }
+      Object.assign(item, { virtual, known: virtual, isStale: false }); await this._apply(item, {});
+      if (virtual.length && record.gridError) { item.virtual = []; this.results.editState(item.id, { gridError: { ...record.gridError, message: `The virtual columns of this table are not shown: ${record.gridError.message}` } }); }
+    }
+  }
   _statement(item, skip, limit) { return tableStatement(item, { where: item.where, order: item.order, limit, skip }); }
   _show(item) {
     const result = this._record(item.id)?.result, columns = result?.edit?.columns ?? result?.columns?.map(name => ({ name })) ?? [], names = JSON.stringify(columns.map(({ name, type, primaryKey }) => [name, type, primaryKey]));
@@ -178,8 +239,13 @@ class LiveTables {
 
   async _connect(item) {
     if (item.connected) return;
-    const { database } = await item.service.openSession(SESSION, { readOnly: false });
-    Object.assign(item, { connected: true, database }); this.sessionsChanged();
+    let { database, connectionId } = await item.service.openSession(SESSION, { readOnly: false });
+    // The query of a virtual view means the tables of the schema it stands in. SQL Server has no current schema to choose.
+    if (item.query !== undefined && item.schema && item.schema !== database && item.dialect !== 'sqlserver' && item.service.setConsoleSchema && !item.service.isShared) {
+      await item.service.setConsoleSchema(item.schema, { sessionId: SESSION, expectedConnectionId: connectionId, expectedDatabase: database }); database = item.schema;
+    }
+    Object.assign(item, { connected: true, database, naming: item.service.naming }); this.sessionsChanged();
+    if (item.query !== undefined) return;
     // A table of another schema than the connection's own needs its schema in the statements, and so does one whose session a console can take to another
     // schema at any time. How names are written is known now as well.
     item.name = [item.schema && (item.service.needsSchema || database && item.schema !== database) && item.schema, item.table].filter(Boolean).map(name => quoteName(name, item.dialect, item.service.naming)).join('.');
@@ -195,7 +261,7 @@ class LiveTables {
   }
   _read(item, skip, limit) { return this._reading(item, () => this._page(item, skip, limit)); }
   async _page(item, skip, limit) {
-    const paged = PAGED.has(item.dialect), sql = this._statement(item, skip, limit);
+    const paged = PAGED.has(item.dialect) && (item.query === undefined || Boolean(item.where || item.order)), sql = this._statement(item, skip, limit);
     const result = await item.service.query(sql, { sessionId: SESSION, maxRows: limit, skipRows: paged ? 0 : skip });
     // A statement that holds the page is a result of its own, and Output counts its rows from 1.
     if (paged) delete result.startRow;
@@ -207,7 +273,7 @@ class LiveTables {
     return result;
   }
   _console(item) {
-    return { service: item.service, sessionId: SESSION, dialect: item.dialect, sql: '', table: { table: item.table, schema: item.schema }, openRelated: item.openRelated, run: action => action(SESSION, item.service), isReadOnly: () => this.isReadOnly(item.source?.id),
+    return { service: item.service, sessionId: SESSION, sourceId: item.source?.id, dialect: item.dialect, sql: '', ...(item.query === undefined && { table: { table: item.table, schema: item.schema } }), ...(item.virtual?.length && { virtualColumns: item.virtual.map(column => column.name) }), openRelated: item.openRelated, run: action => action(SESSION, item.service), isReadOnly: () => this.isReadOnly(item.source?.id),
       changed: change => { item.total = undefined; return item.changed(change); },
       current: () => { if (this.tables.get(item.id) !== item) throw Error('This table is closed. Open it again.'); } };
   }
@@ -221,15 +287,23 @@ class LiveTables {
       if (this.tables.get(id) !== item) return;
       checkOpening?.();
       if (WRITTEN[item.dialect]) item.list = selectList(item.dialect, (await Promise.resolve(item.service.gridTable({ table: item.table, schema: item.schema }, SESSION)).catch(() => undefined))?.columns, item.service.naming);
+      item.virtual = item.known = await this._virtualOf(item);
       if (this.tables.get(id) !== item) return;
-      const record = this._record(id), sql = this._statement(item, 0, item.limit);
+      const record = this._record(id); let sql = this._statement(item, 0, item.limit), left;
       this.results.queryCancellations.set(record, () => item.service.cancel(SESSION));
-      const log = this.results.logLiveTable(record, sql);
+      let log = this.results.logLiveTable(record, sql);
       let result;
       try {
         result = await this._read(item, 0, item.limit);
         checkOpening?.();
-      } catch (error) { log(undefined, error); throw error; }
+      } catch (error) {
+        log(undefined, error);
+        // A virtual column that the server cannot work out keeps nobody from the rows of the table.
+        if (!item.virtual.length || error?.code === 'ROCKETBRAIN_CANCELLED' || this.tables.get(id) !== item) throw error;
+        item.virtual = []; sql = this._statement(item, 0, item.limit); log = this.results.logLiveTable(record, sql);
+        try { result = await this._read(item, 0, item.limit); checkOpening?.(); } catch (again) { log(undefined, again); throw again; }
+        left = error;
+      }
       log(result);
       if (this.tables.get(id) !== item) return;
       record.sql = sql;
@@ -237,6 +311,7 @@ class LiveTables {
       this.results.finish(id, result);
       this.grid.bind(id, this._console(item));
       this._show(item);
+      if (left) this.results.editState(id, { gridError: { message: `The virtual columns of this table are not shown: ${left.message}` } });
       this.memory.write(item.key, { where: item.where, order: item.order });
     } catch (error) {
       if (this.tables.get(id) !== item) return;
@@ -258,7 +333,11 @@ class LiveTables {
     this.results.editState(item.id, { sessionState: { ...state, needsReconnect: false }, ...(told && { gridError: { message: told } }) });
   }
   /** After a page was read: the grid can be changed again, and the heads show the sort. */
-  paged(id) { const item = this.tables.get(id); if (item) { this.grid.bind(id, this._console(item)); this._show(item); } }
+  paged(id) {
+    const item = this.tables.get(id); if (!item) return;
+    this.grid.bind(id, this._console(item)); this._show(item);
+    if (item.isStale) void this.results.whenIdle(this._record(id)).then(() => this.tables.get(id) === item && this.virtualChanged(item.source.id)).catch(() => {});
+  }
 
   /** Reads the table with another condition or order. The connection runs one statement at a time: what is asked for meanwhile runs behind it, the last of several. */
   async _apply(item, change, isGiven = false) {
@@ -382,4 +461,4 @@ class LiveTables {
   async dispose() { this.disposed = true; await this.closeSource(); }
 }
 
-module.exports = { LiveTables, selectList, tableStatement, sortColumns, fieldChoices };
+module.exports = { LiveTables, selectList, tableStatement, sortColumns, fieldChoices, viewQuery };

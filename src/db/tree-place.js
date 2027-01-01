@@ -116,4 +116,10 @@ function namePlace(node) {
 /** rocketbrain.names.<place>.<engine>, then .function for a routine that is one, .one for a folder of one, .noRename where the engine has no statement for another name and .fixed as above. */
 const nameValue = found => found && `rocketbrain.names.${found.place}.${found.engine}${found.type === 'function' ? '.function' : ''}${found.one ? '.one' : ''}${found.noRename ? '.noRename' : ''}${found.fixed ? '.fixed' : ''}`;
 
-module.exports = { treePlace, placeValue, guardMark, serverPlace, namePlace, nameValue, dialectOf, upwards };
+/**
+ * The rows of what the user added to a table or a schema without the server (src/db/virtual-objects-vscode.js): rocketbrain.virtual.<key|column|view>, with an s for their folder and
+ * .one for a folder of one. They have no place in treePlace, so nothing that works on the objects of a server takes them.
+ */
+const virtualValue = node => node?.virtualKind ? `rocketbrain.virtual.${node.virtualKind}${node.kind === 'virtual-object' ? '' : `s${isOfOne(node) ? '.one' : ''}`}` : undefined;
+
+module.exports = { virtualValue, treePlace, placeValue, guardMark, serverPlace, namePlace, nameValue, dialectOf, upwards };

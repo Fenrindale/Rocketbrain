@@ -26,6 +26,15 @@ class LiveGrid {
     this.grids = new Map();
     this.links = new WeakMap();
   }
+  /** The keys that only the project knows count for Related Rows as well: linksOf(sourceId, { schema, table }) of db/virtual-objects-vscode.js. */
+  attachVirtualObjects(objects) {
+    this.virtualObjects = objects; this.virtualChanges?.dispose();
+    this.virtualChanges = objects.onDidChange(({ sourceId } = {}) => {
+      this.virtualChanged?.(sourceId);
+      this.links = new WeakMap();
+      for (const [id, console] of this.grids) { const record = this.results.history.find(item => item.id === id); if (record?.result?.edit) void this._related(record, console); }
+    });
+  }
   has(id) { return this.grids.has(id); }
   forget(id) { this.grids.delete(id); }
 
@@ -55,7 +64,9 @@ class LiveGrid {
       if (!source) return;
       const base = { modelId: randomUUID(), direct: true, rowIds: result.rows.map(() => randomUUID()) };
       const table = source.joined ? undefined : await console.service.gridTable(source, console.sessionId);
-      const columns = table && source.columns.map(name => table.columns.find(column => column.name === name) ?? table.columns.find(column => !source.checked && column.name.toLowerCase() === name.toLowerCase()));
+      // The virtual columns stand behind those of the table (live-table.js). They are looked at only, and no statement names them.
+      const virtual = console.virtualColumns ?? [], firstVirtual = (source.columns?.length ?? 0) - virtual.length;
+      const columns = table && source.columns.map((name, at) => at >= firstVirtual ? { name, type: '', kind: 'text', nullable: true, generated: true, virtual: true } : table.columns.find(column => column.name === name) ?? table.columns.find(column => !source.checked && column.name.toLowerCase() === name.toLowerCase()));
       if (!source.joined && !columns && !source.checked) return;
       if (!columns?.every(Boolean)) {
         result.edit = { ...base, table: source.table, canEdit: false, columns: result.columns.map(name => ({ name, type: '', kind: 'text', nullable: true, editable: false, insertable: false })) };
@@ -107,8 +118,14 @@ class LiveGrid {
     return console.openDefinition({ schema, name: table });
   }
 
-  _links({ service, sessionId }, { table, schema, catalog }) {
-    const links = Promise.resolve(service.gridLinks({ table, schema, catalog }, sessionId)), known = this.links.get(service) ?? new Map();
+  /** Those of the server, then those of the project that say something else. What cannot be read of the project keeps nobody from a real key. */
+  async _linksOf({ service, sessionId, sourceId }, place) {
+    const real = await service.gridLinks(place, sessionId), added = sourceId === undefined ? [] : await this.virtualObjects?.linksOf(sourceId, place).catch(() => []) ?? [];
+    const said = link => JSON.stringify([link.incoming, link.table, link.columns.map((name, at) => `${name}=${link.referenced[at]}`).sort()]).toLowerCase(), known = new Set(real.map(said));
+    return added.length ? [...real, ...added.filter(link => !known.has(said(link)))] : real;
+  }
+  _links(console, { table, schema, catalog }) {
+    const { service } = console, links = this._linksOf(console, { table, schema, catalog }), known = this.links.get(service) ?? new Map();
     this.links.set(service, known.set(JSON.stringify([catalog, schema, table]), links));
     return links;
   }

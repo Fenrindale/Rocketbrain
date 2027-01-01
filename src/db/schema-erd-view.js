@@ -1,17 +1,21 @@
 'use strict';
 
 const { card, maxPosition, nodeSize, edgeRoute, labelPlace } = require('./schema-erd');
+const { diagramMenu } = require('./schema-erd-menu');
 
 // The diagram editor as DataGrip 2026.3 lays it out (observed 2026-12-20, docs/desktop-04310-diagram-editor.md): a row of icon
 // buttons over a canvas with a grid. A node shows its table name, the columns that are not in the primary key, a line, and the key
 // columns. A foreign key is a line that ends in an arrow at the referenced table and carries "<columns>:<referenced columns>".
-function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
+// The context menus are those of schema-erd-menu.js. Drawing a virtual foreign key from column to column is ours, the original has none (docs/desktop-05920-virtual-objects.md).
+function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace, menus }) {
   const vscode = acquireVsCodeApi();
   const byId = id => document.getElementById(id);
   const canvas = byId('diagram'), context = canvas.getContext('2d'), viewport = byId('viewport');
   const status = byId('status'), notice = byId('notice'), exportMenu = byId('export-menu');
-  const shown = { keys: true, columns: true, virtual: true };
+  const shown = { keys: true, columns: true, virtual: true, grid: true, labels: true, fitAfter: false };
   const family = getComputedStyle(document.body).fontFamily || 'system-ui';
+  // picked: the id of the chosen line. hidden: the boxes Delete took out of the picture, until Refresh. can: what the menus can do with the rows of Database Explorer.
+  let picked = null, hidden = new Set(), isRefreshed = false, can = {}, lines = [], link;
   let current, layout, selected = null, drag, zoom = 1, positioned = new Map(), sizes = new Map(), extent = { width: 1, height: 1 };
 
   function send(type, more = {}) {
@@ -40,6 +44,8 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
     plain: shown.columns ? node.columns.filter(column => !column.primaryKey) : [],
     keyed: shown.keys ? node.columns.filter(column => column.primaryKey) : []
   });
+  const nodeOf = name => current.diagram.nodes.find(node => node.name === name);
+  const nodesShown = () => current.diagram.nodes.filter(node => !hidden.has(node.name));
   const rect = name => {
     const at = positioned.get(name), size = sizes.get(name);
     return at && size ? { x: at.x, y: at.y, width: size.width, height: size.height } : undefined;
@@ -102,21 +108,28 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
     for (const column of keyed) row(column, true);
   }
 
+  // The rows of a box as drawNode puts them: { column, y } with the upper edge of each.
+  function rowsOf(node) {
+    const box = rect(node.name), { plain, keyed } = groups(node), start = box.y + card.header + 3, split = plain.length && keyed.length ? card.split : 0;
+    return [...plain, ...keyed].map((column, at) => ({ column: column.name, y: start + at * card.row + (at < plain.length ? 0 : split) }));
+  }
+  const columnAt = (name, y) => rowsOf(nodeOf(name)).find(row => y >= row.y && y < row.y + card.row);
+
   // The points of an edge and of its label (edgeRoute in schema-erd.js), going round the other nodes in its way.
   function route(edge, spread) {
     const from = rect(edge.child), to = rect(edge.parent);
     if (!from || !to) return undefined;
-    const others = current.diagram.nodes.filter(node => node.name !== edge.child && node.name !== edge.parent).map(node => rect(node.name)).filter(Boolean);
+    const others = nodesShown().filter(node => node.name !== edge.child && node.name !== edge.parent).map(node => rect(node.name)).filter(Boolean);
     return edgeRoute(from, to, spread, others, edge.child === edge.parent);
   }
 
   // Draws the line and its arrow, and gives back what draws its label, which comes after the nodes so that none covers it.
   // The label keeps clear of the other lines and the nodes (labelPlace in schema-erd.js).
   function drawEdge(target, edge, path, palette, scale, others) {
-    const active = selected && (edge.child === selected || edge.parent === selected);
+    const isPicked = edge.id === picked, active = isPicked || selected && (edge.child === selected || edge.parent === selected);
     const color = edge.kind === 'logical' ? palette.virtual : active ? palette.current : palette.line;
     target.strokeStyle = color; target.fillStyle = color;
-    target.lineWidth = (active ? 2 : 1) / scale;
+    target.lineWidth = (isPicked ? 3 : active ? 2 : 1) / scale;
     target.setLineDash(edge.kind === 'logical' ? [6, 4] : []);
     const points = path.points;
     target.beginPath(); target.moveTo(...points[0]);
@@ -129,7 +142,7 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
     target.lineTo(ex - 9 * Math.cos(angle - 0.4), ey - 9 * Math.sin(angle - 0.4));
     target.lineTo(ex - 9 * Math.cos(angle + 0.4), ey - 9 * Math.sin(angle + 0.4));
     target.closePath(); target.fill();
-    if (scale < 0.35) return undefined;
+    if (scale < 0.35 || !shown.labels) return undefined;
     return () => {
       const text = edge.pairs.map(pair => pair.child).join(', ') + ':' + edge.pairs.map(pair => pair.parent).join(', ');
       target.font = `11px ${family}`; target.fillStyle = palette.muted; target.textBaseline = 'middle';
@@ -142,7 +155,7 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
 
   function measure() {
     positioned = new Map(layout.positions.map(position => [position.name, position]));
-    sizes = new Map(current.diagram.nodes.map(node => [node.name, nodeSize(node, shown)]));
+    sizes = new Map(nodesShown().map(node => [node.name, nodeSize(node, shown)]));
     extent = { width: 1, height: 1 };
     for (const [name, size] of sizes) {
       const at = positioned.get(name);
@@ -153,7 +166,7 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
   }
 
   function edgesShown() {
-    const edges = current.diagram.edges.filter(edge => edge.childInDiagram && edge.parentInDiagram && (shown.virtual || edge.kind !== 'logical'));
+    const edges = current.diagram.edges.filter(edge => edge.childInDiagram && edge.parentInDiagram && !hidden.has(edge.child) && !hidden.has(edge.parent) && (shown.virtual || edge.kind === 'physical'));
     const out = new Map(), into = new Map();
     for (const edge of edges) {
       out.set(edge.child, [...out.get(edge.child) || [], edge]);
@@ -175,10 +188,11 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
     }
     target.save(); target.scale(scale, scale);
     const routed = edgesShown().map(item => ({ ...item, path: route(item.edge, item.spread) })).filter(item => item.path);
-    const boxes = current.diagram.nodes.map(node => rect(node.name)).filter(Boolean);
+    lines = routed.map(({ edge, path }) => ({ edge, points: path.points }));
+    const boxes = nodesShown().map(node => rect(node.name)).filter(Boolean);
     const labels = routed.map(({ edge, path }, index) => drawEdge(target, edge, path, palette, scale,
       () => ({ lines: routed.filter((_, other) => other !== index).map(item => item.path.points), boxes }))).filter(Boolean);
-    for (const node of current.diagram.nodes) drawNode(target, node, palette, scale);
+    for (const node of nodesShown()) drawNode(target, node, palette, scale);
     for (const label of labels) label();
     target.restore();
   }
@@ -192,9 +206,11 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
     canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
     canvas.style.width = width + 'px'; canvas.style.height = height + 'px';
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    paint(context, zoom, width, height, colors(), true);
+    paint(context, zoom, width, height, colors(), shown.grid);
     canvas.dataset.zoom = String(Math.round(zoom * 1000) / 1000);
     canvas.dataset.selected = selected || '';
+    canvas.dataset.line = picked || '';
+    showEnds();
     byId('actual-size').setAttribute('aria-pressed', String(Math.abs(zoom - 1) < 0.001));
   }
 
@@ -225,6 +241,55 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
     return box && x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
   });
 
+  // The line at a place: the nearest one, at most 6 pixels away on the screen.
+  function lineAt({ x, y }) {
+    const away = ([ax, ay], [bx, by]) => { const length = (bx - ax) ** 2 + (by - ay) ** 2, share = length ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / length)) : 0; return Math.hypot(x - ax - share * (bx - ax), y - ay - share * (by - ay)); };
+    let found, best = 6 / zoom;
+    for (const { edge, points } of lines) for (let at = 1; at < points.length; at++) { const distance = away(points[at - 1], points[at]); if (distance <= best) { best = distance; found = edge; } }
+    return found;
+  }
+  const pickedEdge = () => picked === null ? undefined : current?.diagram.edges.find(edge => edge.id === picked);
+  function choose(at) {
+    const found = hit(at);
+    selected = found?.name || null; picked = found ? null : lineAt(at)?.id ?? null;
+    return found;
+  }
+
+  // ----- A virtual foreign key is drawn from a point at the edge of the row under the pointer to another column
+  const ends = [byId('end-left'), byId('end-right')], linkArea = byId('link'), linkLine = linkArea.firstElementChild, aim = byId('aim');
+  let over;
+  const inPixels = (element, { x, y, width, height }) => { const { style } = element; style.left = x * zoom + 'px'; style.top = y * zoom + 'px'; if (width !== undefined) { style.width = width * zoom + 'px'; style.height = height * zoom + 'px'; } };
+  function showEnds() {
+    const box = over && !drag && rect(over.name), row = box && rowsOf(nodeOf(over.name)).find(item => item.column === over.column);
+    for (const [at, end] of ends.entries()) { end.hidden = !row; if (row) inPixels(end, { x: at ? box.x + box.width : box.x, y: row.y + card.row / 2 }); }
+  }
+  const canDraw = () => can.draw === true && !current.popup;
+  /** The column whose row is at a place, and at which of its two points the place is, if at one. */
+  function endAt(at) {
+    const reach = 7 / zoom;
+    for (const item of [...layout.positions].reverse()) {
+      const box = rect(item.name); if (!box || at.x < box.x - reach || at.x > box.x + box.width + reach || at.y < box.y || at.y > box.y + box.height) continue;
+      const row = columnAt(item.name, at.y); if (!row) return undefined;
+      const side = Math.abs(at.x - box.x) <= reach ? box.x : Math.abs(at.x - box.x - box.width) <= reach ? box.x + box.width : undefined;
+      return { name: item.name, column: row.column, ...(side !== undefined && { x: side, y: row.y + card.row / 2 }) };
+    }
+    return undefined;
+  }
+  function follow(at) {
+    const found = current && layout && canDraw() && zoom >= 0.35 ? endAt(at) : undefined;
+    canvas.style.cursor = found?.x === undefined ? '' : 'crosshair';
+    if (found?.name === over?.name && found?.column === over?.column) return;
+    over = found; showEnds();
+  }
+  function drawLink(at) {
+    const box = hit(at), row = box && columnAt(box.name, at.y), isSame = row && box.name === link.name && row.column === link.column;
+    link.to = row && !isSame ? { name: box.name, column: row.column } : undefined;
+    linkArea.style.width = canvas.style.width; linkArea.style.height = canvas.style.height; linkArea.removeAttribute('hidden');
+    for (const [name, value] of Object.entries({ x1: link.x, y1: link.y, x2: at.x, y2: at.y })) linkLine.setAttribute(name, String(value * zoom));
+    aim.hidden = !link.to; if (link.to) { const frame = rect(box.name); inPixels(aim, { x: frame.x, y: row.y, width: frame.width, height: card.row }); }
+  }
+  function endLink() { link = undefined; linkArea.setAttribute('hidden', ''); aim.hidden = true; }
+
   function setPosition(name, x, y) {
     const position = layout.positions.find(item => item.name === name);
     if (!position) return;
@@ -235,23 +300,31 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
 
   canvas.addEventListener('pointerdown', event => {
     if (!current || event.button !== 0) return;
-    viewport.focus();
-    const at = point(event), found = hit(at);
-    selected = found?.name || null;
+    viewport.focus(); notice.hidden = true;
+    const at = point(event), end = canDraw() && zoom >= 0.35 ? endAt(at) : undefined;
+    if (end?.x !== undefined) { link = end; canvas.setPointerCapture(event.pointerId); return; }
+    const found = choose(at);
     draw();
     if (!found || current.popup) return;
     drag = { name: found.name, dx: at.x - found.x, dy: at.y - found.y, x: at.x, y: at.y };
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener('pointermove', event => {
-    if (!drag) return;
+    if (link) { if (current) drawLink(point(event)); return; }
+    if (!drag) { follow(point(event)); return; }
     const { x, y } = point(event);
     if (drag.moved || Math.abs(x - drag.x) + Math.abs(y - drag.y) >= 4) {
       drag.moved = true;
       setPosition(drag.name, x - drag.dx, y - drag.dy);
     }
   });
-  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { drag = undefined; });
+  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => {
+    drag = undefined;
+    if (!link) return;
+    const { name: child, column, to } = link; endLink();
+    if (type === 'pointerup' && to) send('drawKey', { child, column, parent: to.name, target: to.column });
+  });
+  canvas.addEventListener('pointerleave', () => { if (!link && over) { over = undefined; showEnds(); } });
   // My own choice: a double click on a table opens it, as the side panel's Open Table Preview did before.
   canvas.addEventListener('dblclick', event => {
     const found = current && hit(point(event));
@@ -260,11 +333,13 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
 
   // ----- Toolbar
   const toggles = { 'key-columns': 'keys', columns: 'columns', 'virtual-keys': 'virtual' };
-  for (const [id, key] of Object.entries(toggles)) byId(id).addEventListener('click', () => {
+  function toggle(key) {
     shown[key] = !shown[key];
-    byId(id).setAttribute('aria-pressed', String(shown[key]));
+    const id = Object.keys(toggles).find(item => toggles[item] === key); if (id) byId(id).setAttribute('aria-pressed', String(shown[key]));
+    if (key === 'virtual' && !shown.virtual && pickedEdge() && pickedEdge().kind !== 'physical') picked = null;
     draw();
-  });
+  }
+  for (const [id, key] of Object.entries(toggles)) byId(id).addEventListener('click', () => toggle(key));
   byId('zoom-in').addEventListener('click', () => zoomTo(zoom * 1.25));
   byId('zoom-out').addEventListener('click', () => zoomTo(zoom / 1.25));
   byId('actual-size').addEventListener('click', () => zoomTo(1));
@@ -272,10 +347,10 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
   function applyLayout() {
     if (!current || current.popup) return;
     layout = structuredClone(current.defaultLayout);
-    draw();
+    if (shown.fitAfter) fit(); else draw();
   }
   byId('apply-layout').addEventListener('click', applyLayout);
-  byId('refresh').addEventListener('click', () => send('refresh'));
+  byId('refresh').addEventListener('click', () => { isRefreshed = true; send('refresh'); });
 
   // Export Diagram opens a list under its button, as in the original. Only Export to Image… does something here.
   function closeExport(focusButton) {
@@ -307,8 +382,7 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
   });
   // A press or a key beside this page is not told to it. The focus is somewhere else by then and stays there.
   window.addEventListener('blur', () => closeExport(false));
-  byId('export-image').addEventListener('click', () => {
-    closeExport(true);
+  function exportImage() {
     if (!current) return;
     const token = current.token, image = document.createElement('canvas');
     measure();
@@ -323,16 +397,106 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
       });
       reader.readAsDataURL(blob);
     }, 'image/png');
+  }
+  byId('export-image').addEventListener('click', () => { closeExport(true); exportImage(); });
+
+  // ----- The context menus of the canvas, a box and a line (schema-erd-menu.js)
+  const levels = [];
+  const placeNow = () => selected ? nodeOf(selected)?.kind === 'view' ? 'view' : 'table' : picked === null ? 'canvas' : 'line';
+  /** A row can be off for this source, this box or this line. One that has rows below it opens all the same, as in the original. */
+  const isOn = ({ c, s }) => Boolean(s) || Boolean(c) && (c === 'edge.remove' ? ['virtual', 'logical'].includes(pickedEdge()?.kind) : c.startsWith('page.') || (can[selected ? placeNow() : 'canvas'] || []).includes(c.slice(4)));
+  function run(command) {
+    if (!current) return;
+    const what = command.slice(command.indexOf('.') + 1);
+    if (command === 'edge.remove') send('removeKey', { id: picked });
+    else if (command.startsWith('row.')) send('row', { act: what, ...(selected && { name: selected }) });
+    else if (what === 'layout') applyLayout();
+    else if (what === 'image') exportImage();
+    else if (what === 'hide') { hidden.add(selected); selected = null; over = undefined; draw(); }
+    else toggle(what);
+  }
+  function closeMenus(from = 0, takeFocus = false) {
+    if (levels.length <= from) return;
+    for (const { box, owner } of levels.splice(from)) { box.remove(); owner?.setAttribute('aria-expanded', 'false'); }
+    if (takeFocus) viewport.focus({ preventScroll: true });
+  }
+  const usable = box => [...box.children].filter(item => item.dataset.on === 'true');
+  function openMenu(rows, at, owner, name) {
+    const depth = levels.length, box = document.createElement('div');
+    box.className = 'rows'; box.tabIndex = -1; box.setAttribute('role', 'menu'); box.setAttribute('aria-label', name);
+    for (const row of rows) {
+      const item = document.createElement(row === '-' ? 'div' : 'button');
+      box.append(item);
+      if (row === '-') { item.className = 'line'; item.setAttribute('role', 'separator'); continue; }
+      const on = isOn(row), isMarked = row.on !== undefined, below = () => openMenu(row.s, undefined, item, row.t);
+      item.type = 'button'; item.tabIndex = -1; item.dataset.on = String(on); item.setAttribute('role', isMarked ? 'menuitemcheckbox' : 'menuitem');
+      if (isMarked) item.setAttribute('aria-checked', String(shown[row.on]));
+      if (!on) item.setAttribute('aria-disabled', 'true');
+      if (row.s) { item.setAttribute('aria-haspopup', 'menu'); item.setAttribute('aria-expanded', 'false'); }
+      for (const [part, text] of [['mark', isMarked && shown[row.on] ? '✓' : ''], ['label', row.t], ['key', row.k || ''], ['more', row.s ? '›' : '']]) { const span = document.createElement('span'); span.className = part; span.textContent = text; if (part !== 'label') span.setAttribute('aria-hidden', 'true'); item.append(span); }
+      item.addEventListener('pointerenter', () => { closeMenus(depth + 1); if (on) item.focus({ preventScroll: true }); else box.focus({ preventScroll: true }); if (row.s) below(); });
+      item.addEventListener('click', event => {
+        if (row.s) { if (levels.length === depth + 1) below(); if (event.detail === 0) (usable(levels[depth + 1].box)[0] ?? levels[depth + 1].box).focus(); }
+        else if (on) { closeMenus(0, true); run(row.c); }
+      });
+    }
+    document.body.append(box); owner?.setAttribute('aria-expanded', 'true'); levels.push({ box, owner });
+    const { width, height } = box.getBoundingClientRect(), from = owner?.getBoundingClientRect(), fits = value => Math.max(0, Math.min(value, window.innerHeight - height));
+    box.style.left = Math.max(0, from ? from.right + width <= window.innerWidth ? from.right : from.left - width : Math.min(at.x, window.innerWidth - width)) + 'px';
+    box.style.top = fits(from ? from.top - 5 : at.y) + 'px';
+    box.addEventListener('keydown', event => {
+      const items = usable(box), now = items.indexOf(document.activeElement); let isMine = true;
+      // The keys of the window around the page go on to it.
+      if (event.ctrlKey || event.altKey || event.metaKey) return;
+      if (event.key === 'ArrowDown') items[(now + 1) % items.length]?.focus();
+      else if (event.key === 'ArrowUp') items[(now <= 0 ? items.length : now) - 1]?.focus();
+      else if (event.key === 'ArrowRight') { if (items[now]?.getAttribute('aria-haspopup')) items[now].click(); }
+      else if (event.key === 'ArrowLeft' || event.key === 'Escape') { if (owner) { closeMenus(depth); owner.focus(); } else if (event.key === 'Escape') closeMenus(0, true); }
+      else if (event.key === 'Enter' || event.key === ' ') items[now]?.click();
+      else isMine = event.key === 'Tab';
+      if (isMine) { event.preventDefault(); event.stopPropagation(); }
+    });
+    return box;
+  }
+  function showMenu(at) {
+    closeExport(false); closeMenus();
+    if (!current || current.popup) return;
+    openMenu(menus[placeNow()], at, undefined, 'Diagram').focus({ preventScroll: true });
+  }
+  // The frame of the workbench has a menu of its own for a page that does not answer.
+  document.addEventListener('contextmenu', event => {
+    event.preventDefault();
+    if (!current || event.target !== canvas && event.target !== viewport || link) return;
+    drag = undefined; choose(point(event)); draw();
+    showMenu({ x: event.clientX, y: event.clientY });
   });
+  document.addEventListener('pointerdown', event => { if (levels.length && !levels.some(({ box }) => box.contains(event.target))) closeMenus(); });
+  window.addEventListener('blur', () => closeMenus());
+  /** Where the menu of what is chosen opens for a key: at its box or in the middle of its line, else in the upper left corner of what is in view. */
+  function menuPlace() {
+    const area = viewport.getBoundingClientRect(), box = selected && rect(selected), points = lines.find(({ edge }) => edge.id === picked)?.points, half = points && points.length >> 1;
+    const at = box ? { x: box.x + 20, y: box.y + card.header } : points && { x: (points[half - 1][0] + points[half][0]) / 2, y: (points[half - 1][1] + points[half][1]) / 2 };
+    const inside = (value, low, length) => Math.max(low, Math.min(low + length - 20, value));
+    return at ? { x: inside(area.left + at.x * zoom - viewport.scrollLeft, area.left, area.width), y: inside(area.top + at.y * zoom - viewport.scrollTop, area.top, area.height) } : { x: area.left + 20, y: area.top + 20 };
+  }
+  const flat = rows => rows.flatMap(row => row === '-' ? [] : row.s ? flat(row.s) : [row]);
+  const keyName = ({ key, ctrlKey, altKey, shiftKey }) => [...ctrlKey ? ['Ctrl'] : [], ...altKey ? ['Alt'] : [], ...shiftKey ? ['Shift'] : [], key.length === 1 ? key.toUpperCase() : key].join('+');
 
   // The keys of the original's diagram keymap: = and - zoom, Shift+F5 applies the layout.
   viewport.addEventListener('keydown', event => {
     if (!current) return;
     if ((event.key === '=' || event.key === '+') && !event.ctrlKey && !event.altKey) { event.preventDefault(); zoomTo(zoom * 1.25); }
     else if (event.key === '-' && !event.ctrlKey && !event.altKey) { event.preventDefault(); zoomTo(zoom / 1.25); }
-    else if (event.key === 'F5' && event.shiftKey) { event.preventDefault(); applyLayout(); }
+    else if (event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey) { event.preventDefault(); showMenu(menuPlace()); }
+    else if (!event.repeat && !current.popup) {
+      // The other keys are those the menu shows. The letter of a key does not depend on the language of the keyboard.
+      const name = keyName({ key: /^Key[A-Z]$/.test(event.code) ? event.code.slice(3) : event.key, ctrlKey: event.ctrlKey, altKey: event.altKey, shiftKey: event.shiftKey });
+      const row = flat(menus[placeNow()]).find(item => item.k === name && isOn(item));
+      if (row) { event.preventDefault(); run(row.c); }
+    }
   });
   window.addEventListener('keydown', event => {
+    if (link && event.key === 'Escape') { event.preventDefault(); endLink(); return; }
     if (current?.popup && event.key === 'Escape' && exportMenu.hidden) {
       event.preventDefault();
       send('closePopup');
@@ -344,8 +508,11 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
     if (message?.type === 'diagram') {
       const focusPreview = message.popup && !current && document.activeElement === document.body;
       const preserve = message.keepPositions && layout?.diagram === message.diagram.identity;
-      const previous = preserve ? selected : null;
-      current = message;
+      const previous = preserve ? selected : null, line = preserve ? picked : null;
+      if (!preserve || isRefreshed) hidden = new Set();
+      if (!current || current.popup !== message.popup) can = {};
+      isRefreshed = false; over = undefined; closeMenus(); endLink();
+      current = message; picked = message.diagram.edges.some(edge => edge.id === line) ? line : null;
       if (!preserve) layout = structuredClone(message.layout);
       selected = previous && message.diagram.nodes.some(node => node.name === previous) ? previous : null;
       notice.hidden = true;
@@ -358,6 +525,9 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
       // webview before the first click. Leave toolbar focus alone on updates.
       if (focusPreview) viewport.focus({ preventScroll: true });
       if (preserve) draw(); else requestAnimationFrame(fit);
+    } else if (current && message?.token === current.token && message.type === 'menu') {
+      can = message.can;
+      viewport.dataset.menu = 'ready';
     } else if (message?.token === current?.token && message.type === 'layout') {
       layout = structuredClone(message.layout);
       draw(); status.textContent = 'Layout imported';
@@ -367,7 +537,7 @@ function diagramClient({ card, maxPosition, nodeSize, edgeRoute, labelPlace }) {
       if (!notice.hidden) notice.textContent = message.text;
     }
     else if (message?.type === 'stale') {
-      current = undefined;
+      current = undefined; over = undefined; closeMenus(); endLink(); showEnds();
       byId('last-known').hidden = true;
       byId('toolbar').classList.add('stale');
       notice.textContent = message.text;
@@ -424,6 +594,14 @@ function diagramHtml(nonce) {
 #export-menu [role=menuitem]{display:flex;align-items:center;gap:8px;width:100%;height:24px;padding:0 8px;border:0;border-radius:4px;color:inherit;background:transparent;font:inherit;text-align:left}
 #export-menu [role=menuitem] .label{flex:1}#export-menu [aria-disabled=true]{opacity:.45}
 #export-menu [role=menuitem]:not([aria-disabled=true]):focus,#export-menu [role=menuitem]:not([aria-disabled=true]):hover{outline:none;background:var(--vscode-menu-selectionBackground,#2e436e)}
+.rows{position:fixed;z-index:6;min-width:190px;max-width:100vw;max-height:100vh;overflow:auto;padding:4px;border:1px solid var(--vscode-menu-border,var(--vscode-widget-border,#43454a));border-radius:6px;outline:none;background:var(--vscode-menu-background,#2b2d30);color:var(--vscode-menu-foreground,#dfe1e5);box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.rows button{display:flex;align-items:center;gap:8px;width:100%;height:24px;padding:0 8px 0 4px;border:0;border-radius:4px;color:inherit;background:transparent;font:inherit;text-align:left;white-space:nowrap}
+.rows .mark{width:14px;text-align:center}.rows .label{flex:1}.rows .key{padding-left:18px;color:var(--vscode-descriptionForeground,#868a91)}.rows .more{width:8px;text-align:right}
+.rows [aria-disabled=true]{opacity:.45}.rows button:focus,.rows button[aria-expanded=true]{outline:none;background:var(--vscode-menu-selectionBackground,#2e436e)}
+.rows .line{height:1px;margin:4px 6px;background:var(--vscode-menu-separatorBackground,var(--vscode-widget-border,#43454a))}
+.end{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border:1.5px solid var(--vscode-focusBorder,#3574f0);border-radius:50%;background:var(--vscode-editor-background,#1e1f22);pointer-events:none}
+#aim{position:absolute;border:1.5px solid var(--vscode-focusBorder,#3574f0);border-radius:3px;pointer-events:none}.end[hidden],#aim[hidden],#link[hidden]{display:none}
+#link{position:absolute;left:0;top:0;pointer-events:none}#link line{stroke:var(--vscode-focusBorder,#3574f0);stroke-width:2}
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 <div id="toolbar" role="toolbar" aria-label="Diagram">
@@ -444,13 +622,14 @@ ${button('refresh', 'Refresh Data Model', icons.refresh)}${button('diagram-setti
 <button id="export-image" type="button" role="menuitem" tabindex="-1"><span class="label">Export to Image…</span></button>
 <button type="button" role="menuitem" aria-disabled="true" tabindex="-1"><span class="label">Print…</span></button>
 </div>
-<div id="viewport" tabindex="0" aria-label="Diagram canvas"><canvas id="diagram" aria-hidden="true"></canvas><p id="notice" hidden></p><p id="last-known" hidden></p></div>
+<div id="viewport" tabindex="0" aria-label="Diagram canvas"><canvas id="diagram" aria-hidden="true"></canvas><i id="end-left" class="end" hidden></i><i id="end-right" class="end" hidden></i><i id="aim" hidden></i><svg id="link" aria-hidden="true" hidden><line/></svg><p id="notice" hidden></p><p id="last-known" hidden></p></div>
 <p id="status" class="visually-hidden" role="status" aria-live="polite"></p>
 <script nonce="${nonce}">const card = ${JSON.stringify(card)}, maxPosition = ${maxPosition};
 const nodeSize = ${nodeSize.toString()};
 const edgeRoute = ${edgeRoute.toString()};
 const labelPlace = ${labelPlace.toString()};
-(${diagramClient.toString()})({ card, maxPosition, nodeSize, edgeRoute, labelPlace });</script></html>`;
+const menus = ${JSON.stringify(Object.fromEntries(['canvas', 'line', 'table', 'view'].map(at => [at, diagramMenu(at)])))};
+(${diagramClient.toString()})({ card, maxPosition, nodeSize, edgeRoute, labelPlace, menus });</script></html>`;
 }
 
 module.exports = { diagramHtml };

@@ -54,7 +54,7 @@ const STATEMENT_WAIT = 1000;
 const escapeHtml = value => String(value).replace(/[&<>"']/gu, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
-function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections, sized } = {}) {
+function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections, sized, virtualObjects } = {}) {
   let view, viewMessages, closed = false, generation = 0, asked = 0, waiting, rowWaiting;
   const disposables = [];
   const tabs = createDocumentationTabs(vscode, { keys: 'rocketbrain.sql.documentation', render: () => render(), hasView: () => Boolean(view) });
@@ -107,8 +107,8 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
   const documentationOf = database?.sources && createRowDocumentation({ sources: database.sources, wait: STATEMENT_WAIT, previews });
   /** Quick Documentation of a row of a MySQL or MariaDB source, for the popup below it: that of the chosen one without an argument. Undefined for other rows, which the window of a SQLite file asks for itself. */
   async function rowDocumentation(item) {
-    if (closed || !vscode.workspace.isTrusted || !documentationOf) return;
-    const row = item ?? database.selectedDatabaseExplorerItem?.();
+    if (closed || !vscode.workspace.isTrusted) return;
+    const row = item ?? database?.selectedDatabaseExplorerItem?.(), added = row?.virtualKind ? virtualObjects?.documentationOf(row) : undefined; if (added || !documentationOf) return added;
     const current = () => !closed && vscode.workspace.isTrusted && (item !== undefined || database.selectedDatabaseExplorerItem?.() === row);
     const page = await documentationOf(row, current);
     if (current()) return page;

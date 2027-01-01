@@ -1,4 +1,4 @@
-import { gitDialog, gitPart } from './rocketbrainGitDialogs.js';
+import { gitDialog, gitInput, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 
 // BEGIN ROCKETBRAIN DATABASE MISC PAGES
@@ -7,7 +7,7 @@ import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 // and .json, the lower half of Other read from the same .json). Rocketbrain's Database Explorer has no filter, and its data source
 // colors are never painted over the editor itself, so those two boxes keep their values (docs/desktop-03510-data-source-colors.md);
 // its database agents only run reviewed read-only tasks, and its consoles, schema dialogs and
-// code generation have none of the Other page's options, so every row keeps the value DataGrip showed and is disabled. The SQL
+// code generation have none of the Other page's options, so every row keeps the value DataGrip showed and is disabled, but the rules of Virtual Foreign Keys. The SQL
 // Resolution Scopes table lists Rocketbrain's own rules (rocketbrain.sql.analysis.resolutionScopes), which tie a SQL file or folder
 // to a database in a local DDL file; they are edited in settings.json.
 // A Rocketbrain setting behind a box: true or false (or the reverse), or one value against the rest, read from one property of an
@@ -110,13 +110,68 @@ export const databaseOtherRows: MiscRow[] = [
 	{ kind: 'heading', text: 'Code Generation', top: 263 },
 	{ kind: 'combo', text: 'Generate context templates:', top: 289, value: 'Append to existing console', at: 177, width: 199 },
 	{ kind: 'heading', text: 'Virtual Foreign Keys', top: 352 },
-	{ kind: 'table', top: 389, columns: ['Column pattern', 'Target column pattern'], rows: [['(.*)_(?i)id', '$1##.(?i)id']],
+	{ kind: 'table', top: 389, columns: ['Column pattern', 'Target column pattern'], rows: [['(.*)_(?i)id', '$1\\\\.(?i)id']],
 		tools: ['Add rule', 'Remove rule', 'Check...'] },
 	{ kind: 'heading', text: 'SQL Resolution', top: 579 },
 	{ kind: 'combo', text: 'Default resolve mode for consoles:', top: 605, value: 'Playground', at: 214, width: 113 },
 	{ kind: 'heading', text: 'Editor', top: 668 },
 	{ kind: 'field', text: 'Statement delimiter:', top: 694, at: 136, width: 204 },
 ];
+
+// Virtual Foreign Keys of Database > Other: a column whose whole name fits the first pattern leads to the column that the second one becomes with its groups. The patterns are those of
+// Java, so the extension tells what they find (src/db/virtual-objects.js, docs/desktop-05920-virtual-objects.md).
+export const virtualRulesKey = 'rocketbrain.database.virtualForeignKeys';
+export type VirtualRule = { column: string; target: string };
+type RuleSteps = { column?: string; target?: string; source?: string; generated: string; aim?: string };
+export function virtualRuleRows(host: () => Pick<GitDialogHost, 'root' | 'layer' | 'closeDialog' | 'focusBack'>, ctx: { content: HTMLElement; value: (key: string) => unknown; stage: (key: string, value: unknown) => void; redraw: () => void;
+	check: (rule: VirtualRule, example: { source: string; aim: string }) => Promise<unknown> }): () => MiscRow[] {
+	const label = 'Virtual Foreign Keys'; let selected = 0;
+	const document = ctx.content.ownerDocument, rules = () => { const value = ctx.value(virtualRulesKey); return (Array.isArray(value) ? value : []).filter((rule): rule is VirtualRule => typeof rule?.column === 'string' && typeof rule.target === 'string').map(({ column, target }) => ({ column, target })); };
+	const table = () => ctx.content.querySelector<HTMLElement>(`.rb-dbmisc-table[aria-label="${label}"]`), focus = () => { table()?.focus(); table()?.querySelector<HTMLElement>('.rb-dbmisc-selected')?.scrollIntoView?.({ block: 'nearest' }); };
+	const store = (next: VirtualRule[], at = selected) => { selected = Math.max(0, Math.min(at, next.length - 1)); ctx.stage(virtualRulesKey, next); ctx.redraw(); focus(); };
+	const edit = (index: number, column = 0) => { const field = table()?.querySelectorAll<HTMLInputElement>('.rb-dbmisc-row')[index]?.querySelectorAll<HTMLInputElement>('input')[column]; field?.focus(); field?.select(); };
+	const cell = (index: number, part: keyof VirtualRule, name: string) => {
+		const field = gitInput(document, rules()[index]?.[part], `${name} ${index + 1}`);
+		field.className = 'rb-dbmisc-cell'; field.style.cssText = 'min-width:0;height:100%;box-sizing:border-box;border:0;outline-offset:-1px;background:transparent;color:inherit;font:inherit'; field.maxLength = 500; field.tabIndex = index === selected ? 0 : -1;
+		field.addEventListener('input', () => { const next = rules(); next[index] = { ...next[index], [part]: field.value }; ctx.stage(virtualRulesKey, next); });
+		field.addEventListener('dblclick', event => event.stopPropagation());
+		field.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); focus(); } else if (event.key !== 'Escape' && event.key !== 'Tab' && !event.altKey) event.stopPropagation(); });
+		return field;
+	};
+	const debug = async (index: number) => {
+		const rule = rules()[index]; if (!rule) return;
+		const changed = await gitDialog<VirtualRule>(host(), { title: 'Rule debugger', width: 560 }, (body, frame) => {
+			const marks = new Map<string, HTMLElement>(), fields = new Map<string, HTMLInputElement>(); let turn = 0;
+			const group = (name: string) => { const part = gitPart(document, 'div', '', name); part.style.cssText = 'margin:8px 0 2px;font-weight:600'; body.append(part); };
+			const line = (key: string, caption: string, value: string) => {
+				const row = gitPart(document, 'label'), mark = gitPart(document, 'span', 'codicon'), input = gitInput(document, value, caption); row.style.cssText = 'display:grid;grid-template-columns:16px 160px 1fr;align-items:center;gap:8px;min-height:32px';
+				input.maxLength = 500; mark.setAttribute('role', 'img'); row.append(mark, gitPart(document, 'span', '', caption), input); body.append(row); marks.set(key, mark); fields.set(key, input); input.addEventListener('input', () => void test());
+			};
+			const text = (key: string) => fields.get(key)!.value, read = () => ({ column: text('column'), target: text('target') });
+			const test = async () => {
+				const now = ++turn, steps = await ctx.check(read(), { source: text('source'), aim: text('aim') }).catch(() => undefined) as RuleSteps | undefined; if (now !== turn) return;
+				if (!steps || typeof steps !== 'object') { frame.accept.disabled = true; frame.say('The rule could not be checked. Open a trusted local project first.'); return; }
+				fields.get('generated')!.value = steps.generated;
+				for (const [key, problem] of [['column', steps.column], ['target', steps.target], ['source', steps.source], ['generated', steps.target ?? steps.source], ['aim', steps.aim]] as const) {
+					const mark = marks.get(key)!; mark.className = `codicon codicon-${problem ? 'error' : 'pass'}`; mark.style.color = `var(--vscode-${problem ? 'errorForeground' : 'testing-iconPassed'})`; mark.setAttribute('aria-label', problem ?? 'Fits'); mark.title = problem ?? '';
+				}
+				frame.accept.disabled = Boolean(steps.column ?? steps.target); frame.say(steps.column ?? steps.target);
+			};
+			group('Rule'); line('column', 'Column pattern:', rule.column); line('target', 'Target column pattern:', rule.target);
+			group('Example'); line('source', 'Source column:', 'table_column'); line('generated', 'Generated pattern:', ''); line('aim', 'Target table.column:', 'table.column'); fields.get('generated')!.readOnly = true;
+			void test();
+			return { focus: fields.get('column'), read };
+		});
+		if (changed && JSON.stringify(changed) !== JSON.stringify(rule)) { const next = rules(); next[index] = changed; store(next, index); } else focus();
+	};
+	return () => databaseOtherRows.map((row): MiscRow => {
+		if (row.kind !== 'table') return row;
+		const list = rules(); selected = Math.max(0, Math.min(selected, list.length - 1));
+		const add = list.length < 50 ? () => { store([...list, { column: '', target: '' }], list.length); edit(selected); } : undefined, remove = list.length ? () => store(list.filter((_, index) => index !== selected)) : undefined;
+		return { ...row, rows: list.map(rule => [rule.column || ' ', rule.target || ' ']), selected: list.length ? selected : undefined, scroll: true, live: { label, select: index => { selected = index; }, open: index => edit(index), editCell: index => edit(index),
+			first: index => cell(index, 'column', 'Column pattern'), cell: index => cell(index, 'target', 'Target column pattern'), tools: { 'Add rule': add, 'Remove rule': remove, 'Check...': list.length ? () => void debug(selected) : undefined, Add: add, Remove: remove } } };
+	});
+}
 
 // AI Tools: the five permissions, each with DataGrip's Ask every time and a line of Rocketbrain's own about what it covers.
 export const databaseAiToolsRows: MiscRow[] = [

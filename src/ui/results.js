@@ -2957,6 +2957,7 @@
   function refusalOf(record, index) {
     const { edit } = record.result;
     if (edit?.isProtected) return ['The data source is read-only.'];
+    if (edit?.canEdit && edit.columns[index]?.virtual) return ['This is a virtual column. Only its expression can be changed, with Modify Virtual Column….'];
     if (edit?.canEdit && edit.columns[index] && !record.readOnly) return [`The database calculates ${edit.columns[index].name} itself.`];
     // Without a type the grid does not know the table of a column.
     return ['Result set is read-only.', ...!edit || edit.columns.every(column => !column.type) ? ['One or more columns are not associated with any table'] : []];

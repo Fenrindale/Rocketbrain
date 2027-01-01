@@ -677,9 +677,10 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
   // The command is over: a console that waits for its connection does not wait until the notice is closed.
   void vscode.window.showErrorMessage('Rocketbrain: '+message);}}));
  // Only a row still selected when the answer arrives owns the popup.
- command('rocketbrain.db.sourceDocumentation',async()=>{const item=database.selectedDatabaseExplorerItem?.();
-  if(!item||!vscode.workspace.isTrusted||closed)return;
-  const selected=()=>!closed&&vscode.workspace.isTrusted&&database.selectedDatabaseExplorerItem?.()===item;
+ // A row that is handed over, as by a diagram, need not be the chosen one.
+ command('rocketbrain.db.sourceDocumentation',async given=>{const item=given??database.selectedDatabaseExplorerItem?.();
+  if(!item||item.virtualKind||!vscode.workspace.isTrusted||closed)return;
+  const selected=()=>!closed&&vscode.workspace.isTrusted&&(given!==undefined||database.selectedDatabaseExplorerItem?.()===item);
   const page=await sqliteTree?.rowDocumentation(item)??await jdbcDocumentation.row(item,selected).catch(()=>undefined);
   return selected()?page:undefined;});
  // Search Everywhere reads the saved SQLite files and the current or last known JDBC names.

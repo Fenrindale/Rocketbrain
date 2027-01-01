@@ -11,6 +11,7 @@ const { readOutline, readScript, readTable } = require('./sqlite-profile-tree');
 const { sqliteObjectSource } = require('./sqlite-object-editor-vscode');
 const { postgresqlEditing, readPostgresql } = require('./definition-editing');
 const { createTableEditor, sqliteTableModel } = require('./table-editor-vscode');
+const { createVirtualRows, ownerOf } = require('./virtual-rows-vscode');
 const { readPostgresqlTable, readPostgresqlView } = require('./postgresql-table-model');
 const { codeStyleOf, nameTemplates } = require('./sql-code-style');
 const { createDataTransfer } = require('./data-transfer-vscode');
@@ -56,9 +57,9 @@ const plain = ({ kind, schema, name, table, columns, primary, unique, text, name
 
 /**
  * The actions of the rows below a data source in Database Explorer, for every engine. `renames` is registerSchemaRename, `usages()` what src/db/sql-usages-vscode.js gives for Rename, and `speakers(uri)` the ids of
- * the data sources that speak the dialect of an SQL file, or undefined where none is set for it.
+ * the data sources that speak the dialect of an SQL file, or undefined where none is set for it. `virtualObjects`: those of db/virtual-objects-vscode.js.
  */
-function createTreeObjects(vscode, { database, dbConnections, objectSources, renames, memory, scripts = () => undefined, usages = () => undefined, speakers = () => undefined, generator, subscriptions }) {
+function createTreeObjects(vscode, { database, dbConnections, objectSources, renames, memory, scripts = () => undefined, usages = () => undefined, speakers = () => undefined, generator, subscriptions, virtualObjects }) {
   const execute = (command, ...values) => vscode.commands.executeCommand(command, ...values), sources = sourcesOf(database);
   const trusted = () => { if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using the database connection.'); };
   const live = () => dbConnections.liveConsoles, children = async row => await database.databaseExplorerChildren(row) ?? [];
@@ -562,6 +563,8 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
 
   const editors = createTableEditor({ execute, newConsole, withProgress, say: message => { void vscode.window.showErrorMessage(message); }, templates: () => nameTemplates(codeStyleOf(vscode)),
     unannounced: (id, work) => dbConnections.toldFailures?.unannounced?.(id, work) ?? work() });
+  /** The Modify window of a table, with the virtual columns and foreign keys the project has for it. What gets another name there gets it in their file as well. */
+  async function openTable(source, options) { const virtual = await virtualObjects?.windowOf(source.id, options); return editors.open(source, virtual ? { ...options, virtual } : options); }
   /** The Create window, or the Modify window of the table a row stands for or is in. `add` is the kind of a part it begins with. */
   async function editObject(item, { create, add } = {}) {
     const row = selected(item), whole = sourceOf(row), target = targetOf(row);
@@ -572,7 +575,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (!add && target?.kind === 'view') return editors.openView(source, { schema, name: target.name });
     const owner = target?.table ?? (target?.kind === 'table' ? target.name : around.map(node => treePlace(node) && targetOf(node)).find(found => found?.kind === 'table')?.name);
     if (!owner || target?.tableKind === 'view') throw Error('Select a table in Database Explorer.');
-    return editors.open(source, { schema, name: owner, add, target: target?.table ? target : undefined });
+    return openTable(source, { schema, name: owner, add, target: target?.table ? target : undefined });
   }
   /** The MySQL or MariaDB source for a name in an editor, and the schema a bare name is in. An editor with a data source of its own gets
    * that one, over the connection of Database Explorer or of its console: another server can have a table of the same name. */
@@ -606,12 +609,12 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       if (typeof table !== 'string' || !table) throw Error('Put the caret on a table, view or column of the data source.');
       const source = writtenSource(mine), name = schemaOfEditor(source, schema);
       if (view) return editors.openView(source, { schema: name, name: table });
-      return editors.open(source, { schema: name, name: table, target: column ? { kind: 'column', name: column, table } : undefined });
+      return openTable(source, { schema: name, name: table, target: column ? { kind: 'column', name: column, table } : undefined });
     }
     if (typeof table !== 'string' || !table) throw Error('Put the caret on a table or a column of the connected database.');
     const { source: whole, current, isView } = await mysqlOf(file), own = schema || current, source = inSchema(whole, own);
     if (view || isView(own, table)) return editors.openView(source, { schema: own, name: table });
-    return editors.open(source, { schema: own, name: table, target: column ? { kind: 'column', name: column, table } : undefined });
+    return openTable(source, { schema: own, name: table, target: column ? { kind: 'column', name: column, table } : undefined });
   }
 
   /** File ▸ New ▸ Column, Index, Table or View from an editor: the Create window of a table or view in the schema of the object at
@@ -630,7 +633,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (kind === 'view') return editors.openView(source, { schema: own });
     if (kind === 'table') return editors.open(source, { schema: own });
     if (typeof table !== 'string' || !table) throw Error('Put the caret on a table of the data source.');
-    return editors.open(source, { schema: own, name: table, add: kind });
+    return openTable(source, { schema: own, name: table, add: kind });
   }
   /** Edit Data (F4) for a name in an editor: the data tab of that table or view, with the first cell of a named column chosen. */
   async function editDataNamed({ schema, table, column, view, uri } = {}) {
@@ -803,6 +806,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       trusted(); source.assertCurrent();
       const result = await run(source, writer(answer.name), 'Rename', options);
       if (java && result.state === 'applied' && !await java.write()) void vscode.window.showWarningMessage(`SQL in Java files of the project still uses the name '${target.name}'.`);
+      if (result.state === 'applied') await virtualObjects?.renamed(source.id, target, answer.name);
       if (result.state === 'applied' && row) await selectRenamed(row, answer.name).catch(() => undefined);
       return result;
     };
@@ -924,13 +928,17 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   // A data source has no place in this tree; its Refresh is the one of the source.
   /** What is refreshed for each of the chosen rows is for that command to say. */
   const refresh = (item, items) => {
-    const all = items?.length > 1 ? items : !item && database.selectedDatabaseExplorerItems?.() || [], [, ...kinds] = ACTIONS.refresh, row = item ?? database.selectedDatabaseExplorerItem?.();
+    const real = (items?.length > 1 ? items : !item && database.selectedDatabaseExplorerItems?.() || []).map(row => row?.virtualKind ? ownerOf(row) : row), all = [...new Set(real)], [, ...kinds] = ACTIONS.refresh, given = item ?? database.selectedDatabaseExplorerItem?.(), row = given?.virtualKind ? ownerOf(given) : given;
+    // The external objects file is read again with the source, also where nobody saw that it changed.
+    for (const id of new Set([row, ...all].filter(Boolean).map(at => virtualObjects?.idOf(at)))) if (id !== undefined) void virtualObjects.refresh(id);
     // The multi-source Explorer knows which table owns a key or trigger.
     // Replacing the selection with ancestors here loses that information.
     if (database.sources && row) return execute(ACTIONS.refresh[0], row, ...(all.length > 1 && all.includes(row) ? [all] : []));
     const whole = node => treePlace(node)?.family === 'mysql' ? [...upwards(node)].find(({ kind }) => kinds.includes(kind)) ?? node : node;
-    return all.length > 1 && all.includes(row) ? execute(ACTIONS.refresh[0], whole(row), all.map(whole)) : treePlace(row) ? passed.refresh(item) : execute(ACTIONS.refresh[0], ...(item ? [item] : []));
+    return all.length > 1 && all.includes(row) ? execute(ACTIONS.refresh[0], whole(row), all.map(whole)) : treePlace(row) ? passed.refresh(item && row) : execute(ACTIONS.refresh[0], ...(item ? [row] : []));
   };
+  const virtualRows = createVirtualRows(vscode, { virtualObjects, execute, editors, sourceOf, inSchema, several, copy,
+    isWritten: (source, row) => !source.isReadOnly && !treePlace(row).fixed && (source.family !== 'jdbc' || isPostgresql(source.item)) });
   const adds = Object.fromEntries(Object.entries({ newColumn: 'column', newKey: 'key', newForeignKey: 'foreignKey', newIndex: 'index', newCheck: 'check', newTrigger: 'trigger' }).map(([name, add]) => [name, item => editObject(item, { add })]));
   // Find Usages of a table, a view or a column, in every engine (docs/desktop-04580-sql-find-usages.md).
   // SQL Generator of a schema, a folder of tables or views, a table or a view opens its tool window (docs/desktop-04640-sql-generator.md).
@@ -1024,7 +1032,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       return { error: `Only one MySQL or MariaDB data source can be connected at a time, so the rows of ${sources.record(ids[0]).profile?.name} cannot be copied to ${sources.record(ids[1]).profile?.name}.` };
     return transfer.answer(request);
   }
-  const actions = { ...passed, ...adds, sqlGenerator, refreshView, dumpDdl: item => execute('rocketbrain.db.ddl.dump', ...(item ? [item] : [])), findUsages: item => execute('rocketbrain.sql.findUsages', usable(item)), showUsages: item => execute('rocketbrain.sql.showUsages', usable(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), newMaterializedView: item => editObject(item, { create: 'materializedView' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: answerTransfer, exportData, copyTable, importFiles, dropInto, importIntoEditor, runScript, refresh, editData, goToDdl, copyNames, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+  const actions = { ...passed, ...adds, ...virtualRows.tree, sqlGenerator, refreshView, dumpDdl: item => execute('rocketbrain.db.ddl.dump', ...(item ? [item] : [])), findUsages: item => execute('rocketbrain.sql.findUsages', usable(item)), showUsages: item => execute('rocketbrain.sql.showUsages', usable(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), newMaterializedView: item => editObject(item, { create: 'materializedView' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: answerTransfer, exportData, copyTable, importFiles, dropInto, importIntoEditor, runScript, refresh, editData, goToDdl, copyNames, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
     viewDefinition: item => write('viewDefinition', item),
     copyDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items))), copyOriginalDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items, { original: true }))),
@@ -1035,7 +1043,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       try { return { text: statements(preview(String(name))) }; } catch (error) { return { error: error.message }; }
     } };
   // Not commands: the data sources, for the other windows that work on them, and the Export Data window of a grid.
-  return Object.defineProperties(actions, { places: { value: places }, dumpOf: { value: dumpOf }, definitionText: { value: row => ddlOf(row) },
+  return Object.defineProperties(actions, { places: { value: places }, virtualRows: { value: virtualRows.rows }, dumpOf: { value: dumpOf }, definitionText: { value: row => ddlOf(row) },
     // What src/db/name-rows-vscode.js needs for the rows that the driver only names.
     stored: { value: { goTo: stored.goTo, openNamed: stored.openNamed, textNamed: stored.textNamed, textOf: storedText, drop: dropStored, rename: renameStored, copy, toConsole: async (row, text) => newConsole(liveSource(live().ofNode(row), 'jdbc'), text) } },
     // The console of Generate DDL to Query Console for a row that has no place in a schema (db/server-objects-vscode.js).
@@ -1061,8 +1069,8 @@ function registerTreeObjects(context, vscode, dependencies) {
       return run(item, items ?? (item && chosen.length > 1 && chosen.includes(item) ? chosen : undefined), ...more);
     };
   }
-  for (const [name, action] of Object.entries(actions)) {
-    const id = `rocketbrain.db.tree.${name}`, run = NO_ROW.has(name) ? action : onRows(id, action);
+  for (const [id, name, action] of [...Object.entries(actions).map(([name, action]) => [`rocketbrain.db.tree.${name}`, name, action]), ...Object.entries(actions.virtualRows).map(([name, action]) => [`rocketbrain.db.virtual.${name}`, name, action])]) {
+    const run = NO_ROW.has(name) ? action : onRows(id, action);
     context.subscriptions.push(vscode.commands.registerCommand(id, async (...values) => {
       const told = dbConnections?.toldFailures, before = told?.mark?.();
       try { return await run(...values); } catch (error) {

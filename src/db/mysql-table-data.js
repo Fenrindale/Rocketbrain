@@ -75,13 +75,13 @@ function createMysqlTableData({ state, sources, desktop, liveTables, mysqlTables
    * `quiet`: nobody asked for this tab, so the first attempt opens no window and takes no connection from another source. `tab`: { panel, waits } of a tab that was brought back
    * (restored-tables.js). `address` is what the page keeps for that; the table of an unsaved connection has none.
    */
-  function openMysqlData({ db, profile, ...given }, { name, schema, kind }, where, { column, quiet = false, tab, checkOpening } = {}) {
+  function openMysqlData({ db, profile, ...given }, { name, schema, kind, query }, where, { column, quiet = false, tab, checkOpening } = {}) {
     const place = schema || profile.database, now = sources.has(profile.id) ? sources.record(profile.id) : undefined, isTree = Boolean(now?.db) && now.db === db;
     const server = isTree ? treeServer(now) : given.place?.target ?? (Object.hasOwn(given, 'server') ? given.server : targetOf(profile)), owner = { db, profile, server };
     // A source that is connected in Database Explorer by now is the one to read from, while that connection leads to the same server.
     if (now?.db && server !== undefined && treeServer(now) === server) owner.db = now.db;
     // A tab that waits is asked for by the press on Load Data.
-    let isAsked = !quiet || tab?.waits === true; const key = JSON.stringify(['mysql', profile.id, place, name]);
+    let isAsked = !quiet || tab?.waits === true; const isVirtual = query !== undefined, key = JSON.stringify(['mysql', profile.id, place, name, ...isVirtual ? ['virtual'] : []]);
     const connect = async signal => {
       if (isAsked) return connectOwner(owner, { signal });
       const own = { isWanted: false }; isAsked = true; quietly.set(key, own);
@@ -92,9 +92,9 @@ function createMysqlTableData({ state, sources, desktop, liveTables, mysqlTables
     // The user opens the table himself while its tab still tries without asking anything: that attempt may end without rows, but not his.
     if (!quiet && quietly.has(key)) quietly.get(key).isWanted = true;
     return liveTables.open({ ...tab, key, server, source: { id: profile.id, name: now?.profile?.name ?? profile.name }, table: name, schema: place, kind, dialect: 'mysql', where, column, checkOpening,
-      address: now?.profile ? { sourceId: now.id, schema: place, name, kind } : undefined,
+      ...(isVirtual && { query }), address: now?.profile && !isVirtual ? { sourceId: now.id, schema: place, name, kind } : undefined,
       createService: () => owner.db ? mysqlTables.service(owner.db) : mysqlTables.later(connect),
-      openDefinition: () => openConsoleDefinition(profile, { schema: place, name }, server), openRelated: (object, filter) => openMysqlData(owner, object, filter) });
+      openDefinition: isVirtual ? undefined : () => openConsoleDefinition(profile, { schema: place, name }, server), openRelated: (object, filter) => openMysqlData(owner, object, filter) });
   }
   /** The rows of any table or view of a source, by default the one Database Explorer shows. A source without a connection gets one behind the tab. */
   function openMysqlObjectData(object, where, { sourceId, ...options } = {}) {

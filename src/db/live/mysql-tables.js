@@ -2,7 +2,7 @@
 
 const SHARED = new Set(['single-shared', 'shared-introspection']);
 // What a table asks of its connection once it has one.
-const PASSED = ['query', 'readRows', 'gridTable', 'gridLinks', 'submitRows', 'getSessionState', 'setAutocommit', 'commit', 'rollback'];
+const PASSED = ['query', 'readRows', 'gridTable', 'gridLinks', 'submitRows', 'getSessionState', 'setAutocommit', 'commit', 'rollback', 'setConsoleSchema'];
 const cancelled = text => Object.assign(Error(text), { code: 'ROCKETBRAIN_CANCELLED' }), closed = () => cancelled('This table is closed. Open it again.');
 
 /**
@@ -24,12 +24,19 @@ class MysqlTables {
   service(db) {
     const id = db.clientSessionId('table', 'live-table-' + ++this.sequence), shared = SHARED.has(db.getSessionControl());
     const own = (options = {}) => ({ ...options, sessionId: id });
-    let open = true, hasSchema = false;
+    let open = true, hasSchema = false, place;
     this.users.set(db, (this.users.get(db) ?? 0) + 1);
     // A cancelled statement ends its connection. The next read makes another.
-    const ready = async () => { if (db.getSessionState(id).needsReconnect) await db.reconnect(id); };
+    const ready = async () => {
+      if (!db.getSessionState(id).needsReconnect) return;
+      await db.reconnect(id); if (place === undefined) return;
+      // The query of a virtual view goes on in its schema. A new connection begins in that of the data source.
+      const { database, connectionId } = db.getSessionState(id); if (database !== place) await db.setConsoleSchema(place, own({ expectedConnectionId: connectionId, expectedDatabase: database ?? '' }));
+    };
     return {
       get needsSchema() { return shared || !hasSchema; },
+      // Another schema would be one for the consoles of the source as well.
+      isShared: shared, setConsoleSchema: async (schema, options) => { const state = await db.setConsoleSchema(schema, own({ ...options, expectedDatabase: options.expectedDatabase ?? '' })); place = schema; return state; },
       async openSession() {
         const readOnly = Boolean(db.getSessionState('default').writeProtection?.connectionReadOnly);
         let before;
@@ -68,7 +75,7 @@ class MysqlTables {
     const now = () => { if (!inner) throw Error('This table is not connected to its data source yet.'); return inner; };
     const drop = () => { const left = inner; inner = undefined; return left?.dispose(); };
     return {
-      isLate: true, get needsSchema() { return inner?.needsSchema; }, ...Object.fromEntries(PASSED.map(name => [name, (...given) => now()[name](...given)])),
+      isLate: true, get needsSchema() { return inner?.needsSchema; }, get isShared() { return inner?.isShared; }, ...Object.fromEntries(PASSED.map(name => [name, (...given) => now()[name](...given)])),
       openSession: async () => {
         if (isClosed) throw closed();
         if (inner) return inner.openSession();

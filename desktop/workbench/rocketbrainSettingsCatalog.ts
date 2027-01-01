@@ -2018,7 +2018,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	{ id: 'database-other', path: ['Database', 'Other'], mode: 'database', fields: [
 		{ key: 'fixed:databaseOther.confirm', label: 'Confirm cancellation for dialogs that modify schema', kind: 'checkbox', fixed: true, description: '' },
 		{ key: 'fixed:databaseOther.templates', label: 'Generate context templates:', kind: 'caption', fixed: true, description: '' },
-		{ key: 'fixed:databaseOther.virtualKeys', label: 'Virtual Foreign Keys', kind: 'caption', fixed: true, description: '' },
+		{ key: 'rocketbrain.database.virtualForeignKeys', label: 'Virtual Foreign Keys', kind: 'list', bare: true, source: 'application', description: '' },
 		{ key: 'fixed:databaseOther.resolve', label: 'Default resolve mode for consoles:', kind: 'caption', fixed: true, description: '' },
 		{ key: 'fixed:databaseOther.delimiter', label: 'Statement delimiter:', kind: 'caption', fixed: true, description: '' },
 	] },

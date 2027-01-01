@@ -153,8 +153,8 @@ test('the menu of Compare Data goes with the focus and leaves it where it went',
   await goes(t, view, [['Settings', '#menu', ({ frame }) => frame.click('#settings')]]);
 });
 
-test('the export menu of a diagram goes with the focus and leaves it where it went', options, async t => {
+test('the menus of a diagram go with the focus and leave it where it went', options, async t => {
   const diagram = buildDiagram({ database: 'fixture', tables: [{ name: 'parent', kind: 'table', columns: [{ name: 'id', type: 'int', primaryKey: true, nullable: false }] }], views: [], coverage: { foreignKeys: 'loaded' } }, {}), layout = defaultLayout(diagram);
   const view = await open(t, diagramHtml('testlocaldiagram'), async ({ frame, tell }) => { await tell({ type: 'diagram', token: 'test', diagram, layout, defaultLayout: layout, logicalAvailable: false }); await frame.locator('#export').waitFor(); });
-  await goes(t, view, [['Export Diagram', '#export-menu', ({ frame }) => frame.click('#export')]]);
+  await goes(t, view, [['Export Diagram', '#export-menu', ({ frame }) => frame.click('#export')], ['the menu of the canvas', '.rows', ({ frame }) => frame.locator('#diagram').click({ button: 'right', position: { x: 6, y: 6 } })]]);
 });

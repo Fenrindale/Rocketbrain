@@ -1,15 +1,17 @@
 'use strict';
 
 const { randomBytes, randomUUID } = require('node:crypto');
-const { tableInventory, buildDiagram, linkedCatalog, defaultLayout, normalizeLayout, parseLayout, maxLayoutBytes,
+const { tableInventory, buildDiagram, linkedCatalog, defaultLayout, normalizeLayout, parseLayout, maxLayoutBytes, sameMapping: sameRelation,
   digest, scopeKey, maxLogical, logicalRelation, logicalEdges, logicalKey } = require('./schema-erd');
 const { diagramHtml } = require('./schema-erd-view');
+const { offered } = require('./schema-erd-menu');
 const { crossLogicalKey, maxCrossLogical, maxPairs, compatibleColumns, sameMapping, readSaved } = require('./cross-schema-logical');
 const { diagramSubject } = require('./live/console-completion');
 const { outlineDiagram } = require('./outline-diagram');
 const { switchOf } = require('./live/jdbc-source');
-const { upwards } = require('./tree-place');
+const { guardMark, placeValue, treePlace, upwards } = require('./tree-place');
 const { kindOf } = require('./source-tree');
+const { sourceDocumentationText } = require('./sql-documentation-vscode');
 const { rowAction } = require('./row-action');
 const { mysqlDiagrams } = require('./mysql-diagram');
 const { endedByUser } = require('./source-failure');
@@ -36,7 +38,11 @@ function parseDiagramPng(value) {
   return { data, width, height };
 }
 
-function registerSchemaDiagrams(context, vscode, { database, live = () => undefined }) {
+/** The commands of Database Explorer that change something on the server: the diagram is read again after them. */
+const CHANGES = new Set(['modify', 'rename', 'newTable', 'newView', 'newMaterializedView', 'newColumn', 'newKey', 'newForeignKey', 'newIndex', 'newCheck']);
+
+/** explorerRows: those of explorer-rows.js, for the menus of a diagram. virtualObjects: those of virtual-objects-vscode.js. Without them their rows are off and only real keys are drawn. */
+function registerSchemaDiagrams(context, vscode, { database, live = () => undefined, explorerRows, virtualObjects }) {
   const mysql = mysqlDiagrams(database);
   let epoch, generation = 0, disposed = false, pending, refreshing = false;
   // One editor tab for each subject, a table or a whole data source, as in DataGrip 2026.3 (_local/qa-0344/observed.md).
@@ -85,6 +91,13 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     return revision;
   }
 
+  // The keys the project adds to those of the server are drawn like them. Where there is no room for all, those by the rules are left out first: nobody has made them one by one.
+  function draw(catalog, focus, logical, keys) {
+    const added = keys.filter(edge => !logical.some(other => sameRelation(other, edge)));
+    try { return buildDiagram(catalog, { focus, logical: [...logical, ...added] }); }
+    catch (error) { if (error.code !== 'ROCKETBRAIN_DIAGRAM_SIZE' || !added.some(edge => edge.kind === 'rule')) throw error; return buildDiagram(catalog, { focus, logical: [...logical, ...added.filter(edge => edge.kind !== 'rule')] }); }
+  }
+
   // A source belongs to the diagram, independently of the front connection.
   // The plain extension can also draw its active catalog without a saved source.
   function capture(focus, source) {
@@ -94,7 +107,7 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     const profileScope = source ? source.profileScope ?? null : scopeKey(catalog, database.activeConnectionProfile?.());
     const savedRelations = profileScope ? getRecord(logicalKey, profileScope) : undefined;
     const records = savedRelations?.value || [];
-    const diagram = buildDiagram(catalog, { focus, logical: logicalEdges(catalog, records) });
+    const diagram = draw(catalog, focus, logicalEdges(catalog, records), source && virtualObjects ? virtualObjects.edgesOf(source.id, catalog) : []);
     if (source?.lastKnown) Object.assign(diagram, { lastKnown: true, partial: Boolean(source.partial) });
     const layoutScope = source && !source.mysql ? digest(['live-v1', source.key, diagram.identity]) : digest([profileScope ?? source?.key, diagram.identity]);
     const savedLayout = getRecord(layoutsKey, layoutScope), placement = defaultLayout(diagram);
@@ -134,6 +147,63 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
   function publish(current, keepPositions = false) {
     post(tabOf(current.token), { type: 'diagram', token: current.token, diagram: current.diagram, layout: current.layout, defaultLayout: current.placement,
       keepPositions, logicalAvailable: Boolean(current.profileScope) });
+    void offer(current).catch(() => {});
+  }
+
+  // ----- The menus: what they can do depends on the rows of Database Explorer the boxes and the schema stand for
+  /** The row of a box, or that of the schema without a name; undefined where the tree does not show it. */
+  async function rowOf({ source, catalog, diagram }, name) {
+    if (!source || !explorerRows) return undefined;
+    const { database: schema } = catalog; if (name === undefined) return explorerRows.schema(source.id, schema);
+    const { kind } = diagram.nodes.find(node => node.name === name) ?? {}, row = kind && await explorerRows.object(source.id, { schema, name, kind });
+    // It gives the row of the data source for an object that is not shown.
+    return treePlace(row)?.place === kind ? row : undefined;
+  }
+  const actsOn = row => row ? offered(placeValue(treePlace(row)) + guardMark(row, id => database.isReadOnlySource?.(id) === true)) : [];
+  /** Tells the page what can be done. The tables of one schema can all do the same, so one of them is looked up, and one of the views. */
+  async function offer(current) {
+    if (!explorerRows && !virtualObjects) return;
+    const { diagram, source } = current, first = kind => diagram.nodes.find(node => node.kind === kind)?.name, [table, view] = ['table', 'view'].map(first);
+    const [whole, ofTable, ofView] = await Promise.all([rowOf(current), table && rowOf(current, table), view && rowOf(current, view)]);
+    const can = { canvas: actsOn(whole), table: actsOn(ofTable), view: actsOn(ofView), draw: Boolean(source && virtualObjects?.sourceOf(source.id)) };
+    if (!can.draw) can.canvas = can.canvas.filter(act => act !== 'newVirtualView');
+    if (tabOf(current.token)?.frame === current) post(tabOf(current.token), { type: 'menu', token: current.token, can });
+  }
+  async function documentation(row) {
+    const run = (command, ...values) => vscode.commands.executeCommand(command, ...values);
+    const found = treePlace(row).family === 'mysql' ? await run('rocketbrain.sql.rowDocumentation', row) : await run('rocketbrain.db.sourceDocumentation', row);
+    if (!found) throw Error('There is no documentation of this object. Connect its data source first.');
+    return run('rocketbrain.sql.documentationPage', { key: found.title, label: found.title, text: sourceDocumentationText(found), found });
+  }
+  /** A row of the menus that works on a row of Database Explorer. Its window can stay open for long, so it holds up no other action of a diagram. */
+  async function onRow(tab, { token, act, name }) {
+    const current = active(token), kind = name === undefined ? 'schema' : current.diagram.nodes.find(node => node.name === name)?.kind; if (!kind) return;
+    const row = await rowOf(current, name); if (!row) throw Error(`Database Explorer does not show ${name ?? current.catalog.database}. Refresh it, or look at its filters.`);
+    if (typeof act !== 'string' || !actsOn(row).includes(act)) throw Error('This cannot be done with this data source.');
+    if (act === 'reveal') return explorerRows.reveal(row);
+    if (act === 'documentation') return documentation(row);
+    // The list stands for what may be chosen in the tree besides, which this has nothing to do with.
+    await vscode.commands.executeCommand(`rocketbrain.db.tree.${act}`, row, [row]);
+    // The diagrams of MySQL and MariaDB hear of a change by themselves. The others are read again when their source was.
+    const { source } = current; if (!CHANGES.has(act) || source.mysql || tab.frame !== current || !source.item.active() || live()?.catalogKey?.(source.id) === source.catalogKey) return;
+    await pending?.catch(() => {});
+    if (tab.frame === current) await exclusive(() => refresh(current));
+  }
+
+  // ----- Drawing and removing a virtual foreign key
+  async function drawKey(current, { child, column, parent, target }) {
+    const has = (name, own) => current.diagram.nodes.find(node => node.name === name)?.columns.some(item => item.name === own);
+    if (!current.source || !virtualObjects || !has(child, column) || !has(parent, target) || child === parent && column === target) return;
+    if (current.diagram.edges.some(edge => edge.kind !== 'rule' && sameRelation(edge, { child, parent, pairs: [{ child: column, parent: target }] }))) throw Error(`${child}.${column} refers to ${parent}.${target} already.`);
+    const schema = current.catalog.database; await virtualObjects.storeRelation(current.source.id, { schema, table: child, from: [column], targetSchema: schema, target: parent, to: [target] });
+  }
+  async function removeKey(current, id) {
+    const edge = current.diagram.edges.find(item => item.id === id);
+    if (edge?.kind === 'logical') return await vscode.window.showWarningMessage('Remove this workspace relationship?', { modal: true }, 'Remove Relationship') === 'Remove Relationship' ? removeRelation(current.token, id) : undefined;
+    const gone = edge?.kind === 'virtual' && await virtualObjects?.removeEdge(current.source.id, current.catalog, id);
+    if (!gone) throw Error('Only a virtual foreign key can be removed here, and this one is not in the file any more.');
+    void Promise.resolve(vscode.window.showInformationMessage(`The virtual foreign key${gone.name ? ` ${gone.name}` : ''} was removed. The server was not changed.`, 'Undo')).then(answer => answer === 'Undo' ? gone.restore() : undefined)
+      .catch(error => { void vscode.window.showErrorMessage(error.message); });
   }
 
   function focusFromExplorer(item) {
@@ -196,6 +266,7 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
 
   async function openDiagram({ focus, allowPrompt = false, source, title } = {}) {
     return exclusive(async () => {
+      if (source) await virtualObjects?.ready(source.id).catch(() => {});
       const current = await selectFocus(focus, allowPrompt, source);
       if (!current) return;
       trusted();
@@ -236,6 +307,7 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
 
   async function openPopup({ focus, allowPrompt = false, source, title } = {}) {
     return exclusive(async () => {
+      if (source) await virtualObjects?.ready(source.id).catch(() => {});
       const current = await selectFocus(focus, allowPrompt, source);
       if (!current) return;
       trusted();
@@ -540,6 +612,7 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     if (disposed || !message || typeof message.type !== 'string' || tabs.get(tab.key) !== tab) return;
     if (message.type === 'ready') { if (tab.frame) publish(tab.frame); return; }
     try {
+      if (message.type === 'row') { await onRow(tab, message); return; }
       await exclusive(async () => {
         const current = active(message.token, message.type === 'refresh');
         if (tab.frame !== current) return;
@@ -550,6 +623,8 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
           case 'importLayout': return importLayoutFile(current.token);
           case 'exportPng': return exportPng(current.token, message.image);
           case 'logical': return chooseRelation(current);
+          case 'drawKey': return drawKey(current, message);
+          case 'removeKey': return removeKey(current, message.id);
           case 'openTable':
             if (current.diagram.nodes.some(node => node.kind === 'table' && node.name === message.name)) {
               if (current.source?.mysql) return database.openMysqlObjectData({ name: message.name, kind: 'table', schema: current.catalog.database }, undefined, { sourceId: current.source.id });
@@ -594,6 +669,15 @@ function registerSchemaDiagrams(context, vscode, { database, live = () => undefi
     };
     if (differs(popupFrame)) popupPanel?.dispose();
     for (const tab of tabs.values()) if (differs(tab.frame)) recapture(tab);
+  }));
+  // The file of the virtual foreign keys or the rules were changed. A diagram whose catalog is no longer the one it was drawn from stays as it is until its Refresh.
+  if (virtualObjects) subscriptions.push(virtualObjects.onDidChange(({ sourceId }) => {
+    if (disposed || !vscode.workspace.isTrusted) return;
+    for (const tab of tabs.values()) {
+      const { frame } = tab; if (!frame?.source || sourceId !== undefined && frame.source.id !== sourceId) continue;
+      try { const next = capture(tab.focus, frame.source.mysql ? mysql.snapshot(frame.source.mysql) : frame.source); if (digest(next.diagram.edges) === digest(frame.diagram.edges) && next.diagram.identity === frame.diagram.identity) continue; tab.frame = next; publish(next, true); }
+      catch { /* Its Refresh tells what is wrong. */ }
+    }
   }));
   // ----- Data sources with a connection of their own (SQLite, PostgreSQL, JDBC)
   // A disconnected source can show its last known structure. Only an explicit

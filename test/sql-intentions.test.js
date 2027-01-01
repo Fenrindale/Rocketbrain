@@ -13,6 +13,20 @@ function at(marked, options = {}) {
   const caret = marked.indexOf('|'), text = marked.slice(0, caret) + marked.slice(caret + 1);
   return { text, list: sqlIntentions(text, caret, { dialect: 'mysql', catalog, ...options }) };
 }
+test('Store table relation is there for a condition that no foreign key says yet', () => {
+  const key = (name, ...columns) => ({ name, schema: 'shop', columns: columns.map((column, at) => ({ name: column, primaryKey: at === 0 })), foreignKeys: [] }), tables = [key('shelf', 'id', 'label'), { ...key('loan', 'nr', 'shelf_id', 'days'), foreignKeys: [{ columns: ['days'], referencedTable: 'shelf', referencedColumns: ['label'] }] }];
+  const own = { database: 'shop', views: [], tables }, of = (marked, relations = tables) => at(marked, { catalog: own, ...(relations && { relations }) }).list.filter(item => item.title === 'Store table relation').map(item => item.relation);
+  const relation = { schema: 'shop', table: 'loan', from: ['shelf_id'], targetSchema: 'shop', target: 'shelf', to: ['id'] };
+  // The key of a table is what is referred to, on whichever side it stands.
+  assert.deepEqual(of('select * from loan l join shelf s on l.shelf_id |= s.id;'), [relation]); assert.deepEqual(of('select * from loan l join shelf s on s.id |= l.shelf_id;'), [relation]);
+  assert.deepEqual(of('select * from loan, shelf where shelf_i|d = id;'), [relation]);
+  for (const marked of ['select * from loan l join shelf s on l.days |= s.label;', 'select * from loan l join shelf s on s.label |= l.days;', 'select * from loan l where l.nr |= l.days;', 'select * from loan l join shelf s on l.shelf_id |= 4;',
+    'select * from loan l join shelf s on l.shelf_id |> s.id;', 'with shelf as (select 1 id) select * from loan l join shelf s on l.shelf_id |= s.id;', 'select * from loan l join nobody n on l.shelf_id |= n.id;']) assert.deepEqual(of(marked), [], marked);
+  // Without a data source there is nowhere to store it.
+  assert.deepEqual(of('select * from loan l join shelf s on l.shelf_id |= s.id;', null), []);
+  assert.deepEqual(of('select * from loan one join loan other on one.shelf_id |= other.nr;'), [{ ...relation, target: 'loan', to: ['nr'] }]);
+});
+
 const titles = (marked, options) => at(marked, options).list.map(item => item.title);
 function write(title, marked, options) {
   const { text, list } = at(marked, options), item = list.find(candidate => candidate.title === title);

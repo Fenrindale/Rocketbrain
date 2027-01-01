@@ -17,7 +17,9 @@ const menus = new Map(databaseTreeMenus(sources).map(menu => [menu.place.replace
 // What is off in the original is off here. More rows are off here, so `~` is compared in that direction only.
 // Of the first rows of Introspection Level the one shows that a schema under Auto select has.
 const levelKey = 'rocketbrain.introspectionLevel', isShown = (item, level = '0.0.0') => !item.w?.startsWith(levelKey) || new RegExp(/ =~ \/(.+)\/$/u.exec(item.w)[1], 'u').test(level);
-const line = (items, off) => items.filter(item => item.w !== 'rocketbrain.databaseTreeSeveral' && isShown(item)).map(item => item === '-' ? '|' : (off.has(item.t) ? '~' : '') + item.t + (item.s ? '>' : '') + (item.k ? ` [${item.k}]` : '')).join('; ');
+// The sources of the recorded menus had no file of external objects (docs/desktop-05920-virtual-objects.md).
+const ofFile = 'viewItem =~ /\\.external/';
+const line = (items, off) => items.filter(item => item.w !== 'rocketbrain.databaseTreeSeveral' && item.w !== ofFile && isShown(item)).map(item => item === '-' ? '|' : (off.has(item.t) ? '~' : '') + item.t + (item.s ? '>' : '') + (item.k ? ` [${item.k}]` : '')).join('; ');
 const offIn = text => new Set([...text.matchAll(/(?:^|; )~([^;[>]+?)(?= \[|>|;|$)/gu)].map(found => found[1]));
 
 test('the menus of Database Explorer have the recorded rows in the recorded order', () => {
@@ -41,6 +43,16 @@ test('Introspection Level is changed at a schema and only shown below it', () =>
   assert.deepEqual(at('mysql.schema', '0.0.3').map(item => [item.c, item.a]), [0, 1, 2, 3].map(level => ['rocketbrain.connections.introspectionLevel', level]));
   for (const place of ['mysql.table', 'server.user']) assert.ok(at(place, '0.0.0').length === 4 && at(place, '0.0.0').every(item => !item.c), place);
   for (const [place, menu] of menus) if (!/^(?:mysql|server)\./u.test(place)) assert.ok(!menu.items.some(item => item.t === 'Introspection Level' && item.s?.some(row => row.c)), place);
+});
+
+test('Edit External Objects File is there only for a source that has such a file, and its rows keep their own menu', () => {
+  const pattern = text => new RegExp(/ =~ \/(.+)\/$/u.exec(text)[1], 'u'), stands = value => [...menus].filter(([, { scope }]) => { const [, one, exact] = /viewItem (?:=~ \/(.+)\/|== (\S+))$/u.exec(scope); return one ? new RegExp(one, 'u').test(value) : value === exact; }).map(([place]) => place);
+  for (const place of ['mysql.schema', 'mysql.table', 'sqlite.table', 'virtual.key', 'virtual.view']) {
+    const menu = [...menus].find(([name]) => name === place || name === place.replace('.', '-'))?.[1]; assert(menu, place);
+    const found = menu.items.find(item => item.t === 'Tools').s.filter(item => item.t === 'Edit External Objects File'); assert.deepEqual(found.map(({ c, w }) => [c, w]), [['rocketbrain.db.tree.externalFile', ofFile]], place);
+  }
+  assert.deepEqual(['rocketbrain.tree.mysql.table', 'rocketbrain.tree.mysql.table.external', 'rocketbrain.virtual.key.external'].map(value => pattern(ofFile).test(value)), [false, true, true]);
+  for (const value of ['rocketbrain.tree.mysql.schema', 'rocketbrain.tree.mysql.table', 'rocketbrain.tree.mysql.column', 'rocketbrain.tree.mysql.view', 'rocketbrain.virtual.key', 'rocketbrain.virtual.keys.one']) { const own = stands(value); assert.equal(own.length, 1, value); assert.deepEqual(stands(`${value}.external`), own, value); }
 });
 
 test('each menu stands at its own rows of the tree', () => {

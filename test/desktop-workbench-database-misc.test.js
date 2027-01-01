@@ -18,7 +18,8 @@ const body = /^\/\/ BEGIN ROCKETBRAIN DATABASE MISC PAGES\r?\n([\s\S]+?)^\/\/ EN
 const pages = new Function(`${transformSync(body.replace(/^export /gm, ''), { loader: 'ts', target: 'es2022' }).code}
 return { databaseExplorerRows, databaseOtherRows, databaseAiToolsRows, databaseDialectRows, databaseScopeRows };`)();
 
-const open = async (page, values = {}) => {
+const rule = { column: '(.*)_(?i)id', target: '$1\\\\.(?i)id' }, rulesKey = 'rocketbrain.database.virtualForeignKeys';
+const open = async (page, values = { [rulesKey]: [rule] }) => {
   const writes = [];
   const configurationService = { keys: () => ({ default: [] }), inspect: key => key in values ? { value: values[key], userValue: values[key] } : {}, getValue: () => undefined,
     async updateValue(...args) { writes.push(args); } };
@@ -57,7 +58,7 @@ test('Database Explorer shows the filter and color boxes with DataGrip\'s values
   assert.deepEqual(page.writes.map(write => write.slice(0, 2)), [['rocketbrain.database.colors.editorTabs', false]]);
 });
 
-test('Other shows its groups, the Beta mark, the two choices, the rule table and the delimiter field, all disabled', async () => {
+test('Other shows its groups, the Beta mark, the two choices and the delimiter field, all disabled, and the rules by name', async () => {
   const page = await open('database-other');
   assert.equal(page.all().find(element => element.className === 'rb-settings-heading').textContent, 'Database › Other');
   assert.deepEqual(page.boxes(), [['Confirm cancellation for dialogs that modify schema', true, true],
@@ -67,13 +68,19 @@ test('Other shows its groups, the Beta mark, the two choices, the rule table and
   assert.deepEqual(page.all().filter(element => element.tag === 'select').map(select => [select.attributes.get('aria-label'), select.children.map(option => option.textContent), select.disabled]),
     [['Generate context templates:', ['Append to existing console'], true], ['Default resolve mode for consoles:', ['Playground'], true]]);
   assert.deepEqual(page.of('rb-dbmisc-tool').map(tool => [tool.attributes.get('aria-label'), tool.disabled]),
-    [['Add rule', true], ['Remove rule', true], ['Check...', true]]);
+    [['Add rule', false], ['Remove rule', false], ['Check...', false]]);
   assert.deepEqual(page.of('rb-dbmisc-column').map(item => item.textContent), ['Column pattern', 'Target column pattern']);
-  assert.deepEqual(page.of('rb-dbmisc-row').map(row => row.children.map(cell => cell.textContent)), [['(.*)_(?i)id', '$1##.(?i)id']]);
+  const table = () => page.of('rb-dbmisc-row').map(row => row.children.map(cell => cell.value)); assert.deepEqual(table(), [[rule.column, rule.target]]);
+  assert.deepEqual(pages.databaseOtherRows.find(row => row.kind === 'table').rows, [[rule.column, rule.target]]);
   const field = page.all().find(element => element.tag === 'input' && element.attributes.get('aria-label') === 'Statement delimiter:');
   assert.equal(field.disabled, true);
   assert.equal(page.button('Apply').disabled, true);
   assert.deepEqual(page.writes, []);
+  // A new rule is written, and one without rules has none.
+  const tool = name => page.of('rb-dbmisc-tool').find(item => item.attributes.get('aria-label') === name); tool('Add rule').click(); assert.deepEqual(table(), [[rule.column, rule.target], ['', '']]);
+  for (const [at, value] of [[0, 'ref_(.*)'], [1, '$1\\\\.id']]) { const cell = page.of('rb-dbmisc-row')[1].children[at]; cell.value = value; cell.listeners.get('input')(); }
+  page.button('Apply').click(); await flush(); assert.deepEqual(JSON.parse(JSON.stringify(page.writes.map(write => write.slice(0, 2)))), [[rulesKey, [rule, { column: 'ref_(.*)', target: '$1\\\\.id' }]]]);
+  for (let count = 0; count < 2; count++) tool('Remove rule').click(); assert.deepEqual([table(), tool('Remove rule').disabled, tool('Check...').disabled, tool('Add rule').disabled], [[], true, true, false]);
 });
 
 test('AI Tools shows the five permissions at Ask every time, each with its line, all disabled', async () => {

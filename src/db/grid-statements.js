@@ -111,7 +111,7 @@ function given(input, column, dialect, isCopy) {
  */
 function locators({ columns, keySize }) {
   const key = columns.filter(column => column.primaryKey);
-  return key.length && key.length === (keySize ?? key.length) ? key : columns;
+  return key.length && key.length === (keySize ?? key.length) ? key : columns.filter(column => !column.virtual);
 }
 
 /**

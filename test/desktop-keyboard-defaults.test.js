@@ -1318,6 +1318,14 @@ test('DB tree and text editor shortcuts have disjoint scope and preserve results
   }
 });
 
+test('the keys of a virtual row go to its own commands, and those of the objects of a server leave it alone', () => {
+  const bindings = evaluateProfile(false), holds = (when, place) => [...when.matchAll(/(!\()?rocketbrain\.databaseTreePlace =~ \/(.*?)\/(?=\)| |$)/gu)].every(([, not, pattern]) => new RegExp(pattern, 'u').test(place) === !not);
+  const at = (chord, place) => bindings.filter(([key, , when]) => key === chord && /databaseTreePlace =~/u.test(when) && holds(when, place)).map(([, command]) => command.replace('rocketbrain.db.', ''));
+  for (const place of ['virtual-key', 'virtual-column.external', 'virtual-view', 'virtual-keys.one.external']) assert.deepEqual([at('delete', place), at('ctrl+f6', place), at('shift+f6', place)], [['virtual.drop'], ['virtual.modify'], []], place);
+  assert.deepEqual([at('ctrl+f6', 'virtual-keys'), at('delete', 'virtual-keys'), at('f4', 'virtual-keys'), at('ctrl+b', 'virtual-view'), at('ctrl+b', 'virtual-key')], [[], ['virtual.drop'], [], [], ['virtual.goToDdl']]);
+  assert.deepEqual(at('ctrl+f5', 'virtual-view'), ['tree.refresh']); assert.deepEqual(at('delete', 'mysql.table.external'), ['tree.drop']);
+});
+
 test('Database F4 survives a delayed saved-profile selection context update', () => {
   const bindings = evaluateProfile(false).filter(([chord]) => chord === 'f4');
   const tree = bindings.filter(([, , clause]) => /(?:^| && )listFocus(?: && |$)/.test(clause) &&
@@ -1330,6 +1338,8 @@ test('Database F4 survives a delayed saved-profile selection context update', ()
     'rocketbrain.db.tree.editData',
     // A file of the Files window opens with the focus in the editor.
     'rocketbrain.desktop.tree.open',
+    // A virtual column or foreign key opens the rows of its table, a virtual view its own.
+    'rocketbrain.db.virtual.editData',
   ]);
   assert.match(tree[0][2], /rocketbrain\.db\.explorer\.consoleSourceSelected/);
   const clause = tree[1][2];

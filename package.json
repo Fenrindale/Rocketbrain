@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.592.163",
+  "version": "0.593.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -5833,6 +5833,17 @@
             "pattern": { "type": "string", "maxLength": 500, "description": "A regular expression. Its first group is the name of the parameter; without a group each place is asked for." },
             "scripts": { "type": "boolean", "default": true, "description": "Used in consoles and SQL files." }, "literals": { "type": "boolean", "default": true, "description": "Used in the strings of another language." },
             "languages": { "type": "array", "description": "Where it is used; without a list everywhere. sql is every dialect.", "items": { "type": "string", "enum": ["sql","go","groovy","java","javascript","kotlin","php","python","ruby","scala","typescript","xml","derby","clickhouse","cockroach","duckdb","firebird","generic","h2","hsqldb","mariadb","sqlserver","mysql","oracle","postgresql","sqlite"] } }
+          } }
+        },
+        "rocketbrain.database.virtualForeignKeys": {
+          "type": "array",
+          "scope": "application",
+          "maxItems": 50,
+          "default": [{ "column": "(.*)_(?i)id", "target": "$1\\\\.(?i)id" }],
+          "description": "Database | Other | Virtual Foreign Keys: the rules by which a column leads to one of another table although no foreign key says so. An empty list has none.",
+          "items": { "type": "object", "required": ["column", "target"], "additionalProperties": false, "properties": {
+            "column": { "type": "string", "maxLength": 500, "description": "A regular expression as Java writes it, which the whole name of the column fits." },
+            "target": { "type": "string", "maxLength": 500, "description": "What table.column has to fit, with $1 for the first group of the column pattern. Two backslashes stand for one." }
           } }
         },
         "rocketbrain.externalTools": {

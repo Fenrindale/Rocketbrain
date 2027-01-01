@@ -43,6 +43,15 @@ function createExplorerRows(vscode, { database, dbConnections }) {
     };
     return await look(await childrenOf(top)) ?? top;
   }
+  /** The row of a schema, that of its one schema for an engine without any; undefined where the tree does not show it. */
+  async function schema(id, name) {
+    if (database.sources?.has?.(id)) return database.liveRows?.rowOf({ sourceId: id, schema: name, kind: 'schema', name });
+    const top = await source(id), look = async (rows, depth = 0) => {
+      for (const row of rows) if (treePlace(row)?.place === 'schema') { if (row.schemaName === '' || same(targetOf(row)?.name, name)) return row; } else if (depth < 1 && row.kind === 'source-folder' && !row.objectKind) { const inside = await look(await childrenOf(row), depth + 1); if (inside) return inside; }
+      return undefined;
+    };
+    return top && look(await childrenOf(top));
+  }
   /** Opens Database Explorer when it is closed, and chooses the row there. */
   async function reveal(row) {
     if (!row || await database.revealDatabaseTreeItem?.(row)) return Boolean(row);
@@ -64,7 +73,7 @@ function createExplorerRows(vscode, { database, dbConnections }) {
     const ddl = uri.scheme === 'file' && dbConnections.ddlSources?.store?.list().find(item => item.files.some(file => contained(file, uri.fsPath)));
     return ddl ? source(ddl.id) : undefined;
   }
-  return { object, ofEditor, reveal, revealSource: async id => reveal(await source(id)), source };
+  return { object, schema, ofEditor, reveal, revealSource: async id => reveal(await source(id)), source };
 }
 
 function registerScrollFromEditor(vscode, rows) {

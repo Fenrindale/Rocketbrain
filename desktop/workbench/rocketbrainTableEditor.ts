@@ -8,32 +8,41 @@ import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 // fields of the chosen one at the right and the statements below. The window holds the table as it should be; the extension writes
 // the statements that lead there (src/db/mysql-table-model.js, src/db/postgresql-table-model.js, src/db/sqlite-table-model.js) and runs them.
 
-export type TablePartKind = 'columns' | 'keys' | 'foreignKeys' | 'indexes' | 'checks' | 'triggers';
+type RealPartKind = 'columns' | 'keys' | 'foreignKeys' | 'indexes' | 'checks' | 'triggers';
+// What the server does not know of (docs/desktop-05920-virtual-objects.md). These parts are sent apart from the table, so no statement is written for them.
+type VirtualPartKind = 'virtualColumns' | 'virtualKeys';
+export type TablePartKind = RealPartKind | VirtualPartKind;
 interface KeyColumn { column?: string; text?: string; order?: string; target?: string; collate?: string; length?: string; opclass?: string }
 interface TablePart { id: string; name: string; columns?: KeyColumn[]; [field: string]: unknown }
 type TableFields = { name: string } & Record<string, unknown>;
 type TableFamily = 'mysql' | 'sqlite' | 'postgresql';
 // What a PostgreSQL server has besides tables: the names of its types, roles, tablespaces and access methods.
 type ServerLists = Partial<Record<'type' | 'role' | 'space' | 'method' | 'access', readonly string[]>>;
-export type TableModel = { family: TableFamily; dialect: string; table: TableFields } & Record<TablePartKind, TablePart[]> & Record<string, unknown>;
+export type TableModel = { family: TableFamily; dialect: string; table: TableFields } & Record<RealPartKind, TablePart[]> & Record<string, unknown>;
+type VirtualParts = Record<VirtualPartKind, TablePart[]>;
+/** `isOnly`: the table itself can only be looked at. `targets`: the tables a key can lead to. */
+interface VirtualRequest extends VirtualParts { isOnly?: boolean; targets: readonly { name: string; columns: readonly string[] }[]; add?: { kind: VirtualPartKind; columns?: readonly string[] }; chosen?: { kind: VirtualPartKind; id: string } }
 export interface TableEditorRequest {
-	title: string; family: TableFamily; dialect: string; place: string; model?: TableModel; chosen?: { kind: TablePartKind; id: string }; add?: TablePartKind;
+	title: string; family: TableFamily; dialect: string; place: string; model?: TableModel; chosen?: { kind: TablePartKind; id: string }; add?: TablePartKind; virtual?: VirtualRequest;
 	tables: readonly { name: string; key: readonly string[]; columns?: readonly string[] }[]; collations?: readonly string[]; collation?: string; lists?: ServerLists;
 	// Editor > Code Style > SQL > Code Generation: the names that aren't the usual ones.
 	templates?: Partial<Record<TablePartKind, string>>;
 }
-export interface ViewEditorRequest { title: string; place?: string; family: TableFamily; name: string; definer: string; source: string; materialized?: boolean; lists?: ServerLists; comment?: string; owner?: string; checkOption?: string; options?: string; tablespace?: string }
+/** The family 'virtual': a view that is kept in a file of the project (docs/desktop-05920-virtual-objects.md). It has a query, and no statement is written for it. */
+export interface ViewEditorRequest { title: string; place?: string; family: TableFamily | 'virtual'; name: string; definer: string; source: string; materialized?: boolean; lists?: ServerLists; comment?: string; owner?: string; checkOption?: string; options?: string; tablespace?: string }
 export interface StatementSettings { qualify: string; recreate: boolean }
 export interface TableEditorActions {
 	preview(model: unknown, settings: StatementSettings): Promise<{ text?: string; error?: string }>;
-	apply(model: unknown, settings: StatementSettings): Promise<{ state?: string; error?: string }>;
+	apply(model: unknown, settings: StatementSettings, virtual?: VirtualParts): Promise<{ state?: string; error?: string; stays?: boolean }>;
 }
 export interface TableEditorAnswer { state?: string; console?: boolean; text?: string }
 
 const partKinds: Record<TablePartKind, { folder: string; one: string; icon: string }> = {
 	columns: { folder: 'columns', one: 'Column', icon: 'symbol-field' }, keys: { folder: 'keys', one: 'Unique Key', icon: 'key' }, foreignKeys: { folder: 'foreign keys', one: 'Foreign Key', icon: 'references' },
-	indexes: { folder: 'indexes', one: 'Index', icon: 'list-ordered' }, checks: { folder: 'checks', one: 'Check', icon: 'checklist' }, triggers: { folder: 'triggers', one: 'Trigger', icon: 'zap' }
+	indexes: { folder: 'indexes', one: 'Index', icon: 'list-ordered' }, checks: { folder: 'checks', one: 'Check', icon: 'checklist' }, triggers: { folder: 'triggers', one: 'Trigger', icon: 'zap' },
+	virtualColumns: { folder: 'virtual columns', one: 'Virtual Column', icon: 'symbol-field' }, virtualKeys: { folder: 'virtual foreign keys', one: 'Virtual Foreign Key', icon: 'references' }
 };
+const isVirtual = (kind?: TablePartKind): kind is VirtualPartKind => kind === 'virtualColumns' || kind === 'virtualKeys';
 const columnTypes: Record<string, readonly string[]> = {
 	sqlite: ['integer', 'real', 'text', 'blob', 'numeric', 'varchar(255)', 'decimal(10, 2)', 'boolean', 'date', 'datetime'],
 	postgresql: ['bigint', 'bit', 'boolean', 'box', 'bytea', 'char(1)', 'cidr', 'circle', 'date', 'double precision', 'inet', 'integer', 'interval', 'json', 'jsonb', 'line', 'lseg', 'macaddr', 'money', 'numeric', 'numeric(10,2)', 'path', 'point', 'polygon', 'real', 'smallint', 'text', 'time', 'time with time zone', 'timestamp', 'timestamp with time zone', 'tsquery', 'tsvector', 'uuid', 'varchar(255)', 'xml'],
@@ -65,7 +74,8 @@ function emptyPostgresqlPart(kind: TablePartKind): { name: string } & Record<str
 		default: return { name: 'check_name', ...emptyConstraint, predicate: '', noInherit: false };
 	}
 }
-function emptyPart(kind: TablePartKind, sqlite: boolean): { name: string } & Record<string, unknown> {
+const emptyVirtualPart = (kind: VirtualPartKind): { name: string } & Record<string, unknown> => kind === 'virtualColumns' ? { name: 'virtual_column_name', expression: '' } : { name: 'virtual_foreign_key_name', table: '', columns: [] };
+function emptyPart(kind: RealPartKind, sqlite: boolean): { name: string } & Record<string, unknown> {
 	switch (kind) {
 		case 'columns': return { name: 'column_name', type: sqlite ? 'integer' : 'int', notNull: false, counted: false, kind: 'NORMAL', expression: '', collation: '', ...sqlite ? { conflict: '' } : { comment: '', hidden: false, onUpdate: '', before: [], after: [] } };
 		case 'keys': return { name: '', primary: false, columns: [], ...sqlite ? { conflict: '' } : { using: '', more: [] } };
@@ -123,14 +133,16 @@ export const loseChangesStorageKey = 'rocketbrain.workbench.tableEditor.loseChan
 // What OK, Cancel and Escape do in both windows. It stays open with the message while nothing could be applied.
 // DataGrip 2026.3 asks before a window with changes closes, a window that makes a new object or part included, and its box
 // stops the question (docs/desktop-04710-lose-changes.md).
-function finishing(host: GitDialogHost, frame: { readonly accept: HTMLButtonElement; finish(value?: TableEditorAnswer): void; say(text?: string): void }, options: { changed(): boolean; apply(): Promise<{ state?: string; error?: string }>; store?: TableEditorStore }) {
+function finishing(host: GitDialogHost, frame: { readonly accept: HTMLButtonElement; finish(value?: TableEditorAnswer): void; say(text?: string): void }, options: { changed(): boolean; apply(): Promise<{ state?: string; error?: string; stays?: boolean }>; store?: TableEditorStore }) {
 	let working = false;
 	const apply = async () => {
 		if (working) return;
 		const pressed = frame.accept.ownerDocument.activeElement === frame.accept;
 		working = true; frame.accept.disabled = true; frame.say();
-		const answer = await options.apply().catch(error => ({ state: undefined, error: error instanceof Error ? error.message : String(error) }));
+		const answer: { state?: string; error?: string; stays?: boolean } = await options.apply().catch(error => ({ error: error instanceof Error ? error.message : String(error) }));
 		working = false; frame.accept.disabled = false;
+		// A question behind the window was cancelled, so nothing was changed yet.
+		if (!answer.error && answer.stays) { if (pressed) frame.accept.focus(); return; }
 		if (!answer.error) { frame.finish({ state: answer.state }); return; }
 		// A button that is switched off loses the focus, and Escape would no longer reach the window.
 		frame.say(answer.error); if (pressed) frame.accept.focus();
@@ -148,7 +160,10 @@ function finishing(host: GitDialogHost, frame: { readonly accept: HTMLButtonElem
 export function showTableEditor(host: GitDialogHost, request: TableEditorRequest, actions: TableEditorActions, store?: TableEditorStore): Promise<TableEditorAnswer | undefined> {
 	const document = host.root.ownerDocument, sqlite = request.family === 'sqlite', postgres = request.family === 'postgresql', serverLists = request.lists ?? {};
 	return gitDialog<TableEditorAnswer>(host, { title: request.title, width: 800, height: 800, help: true, free: true }, (body, frame) => {
-		const model = structuredClone(request.model ?? emptyTable(request.family, request.dialect)), first = structuredClone(model), kinds: TablePartKind[] = ['columns', 'keys', 'foreignKeys', 'indexes', 'checks', ...sqlite || postgres ? [] : ['triggers' as const]];
+		const { virtual } = request, isOnly = virtual?.isOnly === true, model: TableModel & VirtualParts = Object.assign(structuredClone(request.model ?? emptyTable(request.family, request.dialect)), { virtualColumns: structuredClone(virtual?.virtualColumns ?? []), virtualKeys: structuredClone(virtual?.virtualKeys ?? []) }), first = structuredClone(model);
+		const kinds: TablePartKind[] = [...isOnly ? ['columns' as const] : ['columns', 'keys', 'foreignKeys', 'indexes', 'checks', ...sqlite || postgres ? [] : ['triggers' as const]] as const, ...virtual ? ['virtualColumns', 'virtualKeys'] as const : []];
+		// The table without what its server does not know of.
+		const real = () => { const { virtualColumns: _columns, virtualKeys: _keys, ...rest } = model; return rest; }, canChange = (kind?: TablePartKind) => !isOnly || isVirtual(kind);
 		const before = (kind: TablePartKind, id: string) => first[kind].find(part => part.id === id), part = (kind: TablePartKind, id: string) => model[kind].find(item => item.id === id), columnName = (id?: string) => id === undefined ? undefined : part('columns', id)?.name;
 		// The names that follow the table and the columns, until one is typed.
 		const automatic = new Set<string>(), lists = new Map<string, string>();
@@ -168,6 +183,7 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 		const detail = (kind: TablePartKind, item: TablePart) => {
 			if (kind === 'columns') return `${item.type}${item.counted ? ' (auto increment)' : ''}${item.expression ? ` = ${item.expression}` : ''}`;
 			if (kind === 'keys') return item.columns?.length ? keyWords(item) : '';
+			if (kind === 'virtualColumns') return 'unknown';
 			if (kind === 'indexes') return `${item.columns?.length ? keyWords(item) : '(???)'}${item.unique ? ' UNIQUE' : ''}${item.where ? ` where ${item.where}` : ''}`;
 			return kind === 'triggers' ? `${item.turn} ${item.events}`.toLowerCase() : '';
 		};
@@ -181,12 +197,12 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 		const tree = createGitTree(document, { label: 'Structure', select: ([row], user) => { if (row && (follow || !user)) choose(row.key, user); else if (row) { chosen = row.key; tools(); } },
 			key: (event, [row]) => { if (event.key !== 'Enter' || !row || event.ctrlKey) return false; open(); return true; }, menu: (_rows, point) => add(point) });
 		const rows = (): GitTreeRow[] => {
-			const virtual = (text: string): GitTreeRow => ({ key: `virtual:${text}`, text, icon: 'folder' });
+			const empty = (text: string): GitTreeRow => ({ key: `virtual:${text}`, text, icon: 'folder' });
 			return [{ key: 'table', text: model.table.name, icon: 'table', detail: request.place, pieces: [{ text: model.table.name, className: request.model ? look(model.table, first.table) : 'rb-te-new' }], rows: [...kinds.map((kind): GitTreeRow => {
 				const extra = kind === 'indexes' ? brought() : [], count = model[kind].length + extra.length;
 				return { key: `folder:${kind}`, text: partKinds[kind].folder, icon: 'folder', ...(count ? { detail: String(count), rows: [...extra.map((key): GitTreeRow => ({ key: `brought:${key.id}`, text: String(key.index), icon: partKinds.indexes.icon, detail: `${keyWords(key)}${key.exclusion === undefined ? ' UNIQUE' : ''}` })),
 					...model[kind].map((item): GitTreeRow => ({ key: `${kind}:${item.id}`, text: item.name, icon: iconOf(kind, item), detail: detail(kind, item), pieces: [{ text: item.name, className: look(item, before(kind, item.id)) }] }))] } : {}) };
-			}), virtual('virtual columns'), virtual('virtual foreign keys')] }];
+			}), ...virtual ? [] : [empty('virtual columns'), empty('virtual foreign keys')]] }];
 		};
 		const place = () => { const [head, id] = chosen.split(':'); return { head, id, kind: head === 'folder' ? id as TablePartKind : head in partKinds ? head as TablePartKind : undefined, part: head in partKinds ? part(head as TablePartKind, id) : undefined }; };
 		// Something was changed: the tree, the marks beside the fields and the statements follow.
@@ -207,8 +223,10 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 		};
 
 		// What the buttons above the tree do.
-		const insert = (kind: TablePartKind, from?: TablePart, primary = false) => {
-			const id = `n${++number}`, item: TablePart = { ...(from ? structuredClone(from) : postgres ? emptyPostgresqlPart(kind) : emptyPart(kind, sqlite)), id };
+		const insert = (kind: TablePartKind, from?: TablePart, primary = false, columns: readonly string[] = []) => {
+			if (!canChange(kind)) return;
+			const id = `n${++number}`, item: TablePart = { ...(from ? structuredClone(from) : isVirtual(kind) ? emptyVirtualPart(kind) : postgres ? emptyPostgresqlPart(kind) : emptyPart(kind, sqlite)), id };
+			if (columns.length) item.columns = columns.flatMap(name => { const found = model.columns.find(column => column.name === name) ?? model.columns.find(column => sameText(column.name, name)); return found ? [{ column: found.id, target: '' }] : []; });
 			// The index of a key, the columns a check reads and the sequence of a counter belong to what is in the database.
 			delete item.index; delete item.uses; if (from && postgres && kind === 'columns' && item.sequence !== undefined) { delete item.sequence; item.start = item.min = item.max = ''; if (!item.generated) item.expression = ''; }
 			if (kind === 'keys') item.primary = primary;
@@ -216,20 +234,20 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 			model[kind].push(item); tree.closed.delete(`folder:${kind}`); changed(); choose(`${kind}:${id}`, false); nameField?.focus(); nameField?.select();
 		};
 		const add = (point: { x: number; y: number }) => {
-			const { kind } = place(), one = (name: TablePartKind): RecordedMenuEntry => ({ title: partKinds[name].one, run: () => insert(name) });
+			const { kind } = place(), one = (name: TablePartKind): RecordedMenuEntry => ({ title: partKinds[name].one, ...canChange(name) && (virtual || !isVirtual(name)) ? { run: () => insert(name) } : {} });
 			// A table that has no primary key yet can get one.
 			const keys: RecordedMenuEntry[] = [...model.keys.some(key => key.primary) ? [] : [{ title: 'Primary Key', run: () => insert('keys', undefined, true) }], one('keys')];
 			if (kind === 'keys' && keys.length > 1) { host.menu(point, 'New', keys); return; }
-			if (kind) { insert(kind); return; }
-			host.menu(point, 'New', [...kinds.flatMap(name => name === 'keys' ? keys : [one(name)]), '-', { title: 'Virtual Column' }, { title: 'Virtual Foreign Key' }]);
+			if (kind && canChange(kind)) { insert(kind); return; }
+			host.menu(point, 'New', [...kinds.filter(name => !isVirtual(name)).flatMap(name => name === 'keys' ? keys : [one(name)]), '-', one('virtualColumns'), one('virtualKeys')]);
 		};
 		const remove = () => {
 			const { kind, part: item } = place();
-			if (!kind || !item) return;
+			if (!kind || !item || !canChange(kind)) return;
 			const list = model[kind], index = list.indexOf(item), next = list[index + 1] ?? list[index - 1];
 			list.splice(index, 1); automatic.delete(item.id);
 			// A column leaves the keys and indexes it was in, and takes those with it that have no other.
-			if (kind === 'columns') for (const other of ['keys', 'foreignKeys', 'indexes'] as const) model[other] = model[other].filter(key => {
+			if (kind === 'columns') for (const other of ['keys', 'foreignKeys', 'indexes', 'virtualKeys'] as const) model[other] = model[other].filter(key => {
 				if (!key.columns?.some(column => column.column === item.id)) return true;
 				key.columns = key.columns.filter(column => column.column !== item.id); return key.columns.length > 0;
 			});
@@ -246,8 +264,8 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 			up: gitButton(document, 'arrow-up', 'Up', () => move(-1)), down: gitButton(document, 'arrow-down', 'Down', () => move(1)), edit: gitButton(document, 'edit', 'Edit', () => open()), follow: gitButton(document, 'go-to-file', 'Edit On Selection', target => { follow = !follow; target.setAttribute('aria-pressed', String(follow)); if (follow) choose(chosen); tools(); }), back: gitButton(document, 'arrow-left', 'Back', () => step(-1)), forward: gitButton(document, 'arrow-right', 'Forward', () => step(1)) };
 		button.follow.setAttribute('aria-pressed', 'true');
 		const tools = () => {
-			const { head, part: item } = place();
-			button.add.disabled = head === 'virtual' || head === 'brought'; button.remove.disabled = button.copy.disabled = !item; button.remove.hidden = head === 'folder' || head === 'virtual'; button.edit.hidden = follow; button.up.disabled = !neighbour(-1); button.down.disabled = !neighbour(1); button.back.disabled = at <= 0; button.forward.disabled = at >= history.length - 1;
+			const { head, kind, part: item } = place();
+			button.add.disabled = head === 'virtual' || head === 'brought'; button.remove.disabled = button.copy.disabled = !item || !canChange(kind); button.remove.hidden = head === 'folder' || head === 'virtual'; button.edit.hidden = follow; button.up.disabled = !neighbour(-1); button.down.disabled = !neighbour(1); button.back.disabled = at <= 0; button.forward.disabled = at >= history.length - 1;
 		};
 		bar.append(button.add, button.remove, button.copy, button.up, button.down, button.edit, button.follow, gitPart(document, 'span', 'rb-te-gap'), button.back, button.forward);
 		left.append(bar, tree.node); right.append(tab, fields);
@@ -268,7 +286,7 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 		};
 		const page = () => {
 			const { head, id, kind, part: item } = place(), owner: Record<string, unknown> | undefined = head === 'table' ? model.table : head === 'brought' ? { ...part('keys', id), name: part('keys', id)?.index, unique: part('keys', id)?.exclusion === undefined, comment: '', type: '', where: '', method: 'btree' } : item;
-			const old: Record<string, unknown> | undefined = head === 'table' ? request.model && first.table : kind && item ? before(kind, item.id) : undefined, fixed = head === 'brought';
+			const old: Record<string, unknown> | undefined = head === 'table' ? request.model && first.table : kind && item ? before(kind, item.id) : undefined, fixed = head === 'brought' || !canChange(kind);
 			marks = []; nameField = undefined; fields.scrollTop = 0; fields.className = 'rb-te-page';
 			if (head === 'folder' && kind) { fields.classList.add('rb-te-grid-page'); fields.replaceChildren(folderPage(kind)); return; }
 			if (!owner) { fields.replaceChildren(); return; }
@@ -293,7 +311,7 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 			};
 			const ticks = (...choices: HTMLElement[]) => { const row = gitPart(document, 'div', 'rb-te-ticks'); row.append(...choices); grid.append(row); };
 			const code = (caption: string, name: string) => { const area = gitPart(document, 'textarea', 'rb-te-code'); area.value = String(owner[name] ?? ''); area.spellcheck = false; area.setAttribute('aria-label', caption); area.addEventListener('input', () => set(name, area.value)); grid.append(wide(label(caption, name)), wide(area)); };
-			const columns = (kindOf: 'keys' | 'foreignKeys' | 'indexes') => { if (fixed) owner.columns = structuredClone(owner.columns); grid.append(wide(label('Columns', 'columns')), wide(columnList(kindOf, owner as TablePart, locked))); };
+			const columns = (kindOf: 'keys' | 'foreignKeys' | 'indexes' | 'virtualKeys') => { if (fixed) owner.columns = structuredClone(owner.columns); grid.append(wide(label('Columns', 'columns')), wide(columnList(kindOf, owner as TablePart, locked))); };
 
 			/** The boxes of a constraint of PostgreSQL in two rows. What is initially deferred can be deferred. */
 			const whenLooked = () => [[tick('Deferrable', 'deferrable', on => { if (!on) { owner.deferred = false; page(); } }), tick('Defined With Period', 'period')], [tick('Initially Deferred', 'deferred', on => { if (on) { owner.deferrable = true; page(); } }), tick('Not Enforced', 'notEnforced'), tick('Not Validated', 'notValidated')]];
@@ -306,7 +324,12 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 			}
 			name.addEventListener('input', () => { if (follows) automatic.delete(follows.id); set('name', name.value); }); const more = gitButton(document, 'kebab-vertical', 'More', () => undefined); more.disabled = true; holder.append(more); line('Name', 'name', holder);
 
-			if (head === 'table') {
+			if (kind === 'virtualColumns') text('Expression', 'expression');
+			else if (kind === 'virtualKeys') {
+				// A table of another schema is written with it. Other target columns belong to another table.
+				const input = text('Target Table', 'table', virtual?.targets.map(table => table.name)); input.addEventListener('change', () => page()); columns('virtualKeys');
+			} else if (isOnly) { if (kind === 'columns') text('Data Type', 'type'); }
+			else if (head === 'table') {
 				if (postgres) {
 					text('Comment', 'comment'); pick('Persistence', 'persistence', persistences); ticks(offTick('With OIDs'));
 					// The partition of another table is made by a statement of its own, and a table that is there keeps what it was divided by.
@@ -364,12 +387,13 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 			list.setAttribute('aria-label', caption); list.append(...all.map(([name, text]) => { const option = gitPart(document, 'option', '', text); option.value = name; return option; })); list.value = value; return list;
 		};
 		// The columns of a key, a foreign key or an index: the list at the left, the fields of the chosen one at the right.
-		const columnList = (kind: 'keys' | 'foreignKeys' | 'indexes', owner: TablePart, off: boolean) => {
+		const columnList = (kind: 'keys' | 'foreignKeys' | 'indexes' | 'virtualKeys', owner: TablePart, off: boolean) => {
 			const list = owner.columns ??= [], box = gitPart(document, 'div', 'rb-te-columns'), side = gitPart(document, 'div', 'rb-te-columns-list'), head = gitPart(document, 'div', 'rb-te-bar'), names = gitPart(document, 'div', 'rb-te-columns-rows'), own = gitPart(document, 'div', 'rb-te-fields');
 			let here = list.length ? 0 : -1;
+			const leads = kind === 'foreignKeys' || kind === 'virtualKeys', wordsOf = (column: KeyColumn) => { const word = columnName(column.column) ?? column.text ?? ''; return leads ? `${word} → ${column.target || (kind === 'virtualKeys' ? '<none>' : '')}` : [word, column.order].filter(Boolean).join(' '); };
 			const draw = () => {
 				names.replaceChildren(...list.map((column, index) => {
-					const word = columnName(column.column) ?? column.text ?? '', row = gitPart(document, 'button', 'rb-te-columns-row', kind === 'foreignKeys' ? `${word} → ${column.target ?? ''}` : [word, column.order].filter(Boolean).join(' '));
+					const row = gitPart(document, 'button', 'rb-te-columns-row', wordsOf(column));
 					row.type = 'button'; row.setAttribute('aria-pressed', String(index === here)); row.addEventListener('click', () => { here = index; draw(); }); return row;
 				}), ...list.length ? [] : [gitPart(document, 'div', 'rb-te-none', 'No Columns')]);
 				plus.disabled = off; minus.disabled = off || here < 0; up.disabled = off || here < 1; down.disabled = off || here < 0 || here >= list.length - 1;
@@ -379,15 +403,16 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 				if (column.column === undefined && column.text !== undefined) { const input = gitInput(document, column.text, 'Column Name'); line('Column Name', input, () => undefined); input.disabled = true; }
 				else line('Column Name', choices('Column Name', [['', ''], ...model.columns.map(item => [item.id, item.name] as const)], column.column ?? ''), value => { if (value) column.column = value; else delete column.column; delete column.length; });
 				if (kind === 'foreignKeys') { const table = request.tables.find(item => sameText(item.name, String(owner.table))), target = sameText(String(owner.table), model.table.name) ? model.columns.map(item => item.name) : table?.columns ?? table?.key ?? []; line('Target Name', choices('Target Name', [['', ''], ...target.map(name => [name, name] as const)], column.target ?? ''), value => { column.target = value; }); }
+				if (kind === 'virtualKeys') { const input = gitInput(document, column.target ?? '', 'Target Name'), table = String(owner.table ?? ''); suggest(input, virtual?.targets.find(item => sameText(item.name, table))?.columns ?? []); line('Target Name', input, value => { column.target = value.trim(); }); }
 				if (kind === 'indexes') line('Order', choices('Order', indexOrders, column.order ?? ''), value => { column.order = value; });
 				if (kind === 'indexes' && postgres) { const field = (caption: string, name: 'collate' | 'opclass') => line(caption, gitInput(document, column[name] ?? '', caption), value => { if (value.trim()) column[name] = value.trim(); else delete column[name]; }); field('Collation', 'collate'); field('Operator Class', 'opclass'); }
 				if (kind === 'keys' && postgres) { const input = gitInput(document, '', 'Exclude operator'); line('Exclude operator', input, () => undefined); input.disabled = true; input.title = unsupported; }
 				if (kind === 'indexes' && sqlite) line('Collate:', gitInput(document, column.collate ?? '', 'Collate'), value => { if (value.trim()) column.collate = value.trim(); else delete column.collate; });
 			};
 			// The words of the rows follow while the fields at the right keep the focus.
-			const refresh = () => { [...names.querySelectorAll('button')].forEach((row, index) => { const column = list[index], word = columnName(column.column) ?? column.text ?? ''; row.textContent = kind === 'foreignKeys' ? `${word} → ${column.target ?? ''}` : [word, column.order].filter(Boolean).join(' '); }); };
+			const refresh = () => { [...names.querySelectorAll('button')].forEach((row, index) => { row.textContent = wordsOf(list[index]); }); };
 			const shift = (by: number) => { const [item] = list.splice(here, 1); here += by; list.splice(here, 0, item); changed(); draw(); };
-			const plus = gitButton(document, 'add', 'Add', () => { list.push(kind === 'foreignKeys' ? { target: '' } : { order: '' }); here = list.length - 1; changed(); draw(); own.querySelector<HTMLElement>('select')?.focus(); });
+			const plus = gitButton(document, 'add', 'Add', () => { list.push(leads ? { target: '' } : { order: '' }); here = list.length - 1; changed(); draw(); own.querySelector<HTMLElement>('select')?.focus(); });
 			const minus = gitButton(document, 'remove', 'Remove', () => { list.splice(here, 1); here = Math.min(here, list.length - 1); changed(); draw(); }), up = gitButton(document, 'arrow-up', 'Up', () => shift(-1)), down = gitButton(document, 'arrow-down', 'Down', () => shift(1));
 			head.append(plus, minus, up, down); side.append(head, names); box.append(side, own); draw(); return box;
 		};
@@ -398,7 +423,7 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 			const comment: [string, (item: TablePart) => string][] = sqlite ? [] : [['Comment', word('comment')]], own: Record<TablePartKind, [string, (item: TablePart) => string][]> = {
 				columns: postgres ? [...comment, ['Data Type', word('type')], ['Not Null', yes('notNull')], ['Default Expression', word('expression')], ['Identity', yes('counted')], ['Collation', word('collation')]] : [...comment, ['Data Type', word('type')], ['Not Null', yes('notNull')], ['Auto Increment', yes('counted')], ['Column Kind', word('kind')], ['Default Expression', word('expression')], ...sqlite ? [] : [['Hidden', yes('hidden')] as [string, (item: TablePart) => string], ['On Update', word('onUpdate')] as [string, (item: TablePart) => string]], ['Collation', word('collation')]],
 				keys: [['Primary', yes('primary')]], foreignKeys: [['Target Table', word('table')], ['On Delete', word('onDelete')], ['On Update', word('onUpdate')]], indexes: [...comment, ['Unique', yes('unique')], ...sqlite ? [] : [[postgres ? 'Access Method' : 'Type', word(postgres ? 'method' : 'type')] as [string, (item: TablePart) => string]]],
-				checks: [['Predicate', word('predicate')]], triggers: [['Definer', word('definer')], ['Events', word('events')], ['Turn', item => `${item.turn}_ROW`]] };
+				virtualColumns: [['Expression', word('expression')]], virtualKeys: [['Target Table', word('table')]], checks: [['Predicate', word('predicate')]], triggers: [['Definer', word('definer')], ['Events', word('events')], ['Turn', item => `${item.turn}_ROW`]] };
 			const heads: [string, (item: TablePart) => string][] = [['Name', word('name')], ...own[kind]], table = gitPart(document, 'table', 'rb-te-grid'), top = gitPart(document, 'tr'), by = heads.find(([name]) => name === sorted?.name);
 			const items = [...kind === 'indexes' ? brought().map(key => ({ ...key, name: String(key.index), unique: key.exclusion === undefined })) : [], ...model[kind]]; if (by) items.sort((one, other) => by[1](one).localeCompare(by[1](other), undefined, { numeric: true }) * (sorted!.down ? -1 : 1));
 			top.append(gitPart(document, 'th'), ...heads.map(([name]) => { const cell = gitPart(document, 'th', '', name), mark = gitPart(document, 'span', `codicon codicon-${by?.[0] === name ? sorted!.down ? 'arrow-down' : 'arrow-up' : 'fold'}`); cell.append(mark);
@@ -407,17 +432,17 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 			return table;
 		};
 
-		const statements = statementsPart(host, frame.dialog, { recreate: sqlite, write: settings => actions.preview(model, settings), done: error => { frame.say(error); frame.accept.disabled = !!error; }, open: text => frame.finish({ console: true, text }) });
+		const statements = statementsPart(host, frame.dialog, { recreate: sqlite, write: settings => actions.preview(real(), settings), done: error => { frame.say(error); frame.accept.disabled = !!error; }, open: text => frame.finish({ console: true, text }) });
 		const upper = gitPart(document, 'div', 'rb-te-upper'); upper.append(left, right); body.classList.add('rb-te'); body.append(upper, statements.node); frame.dialog.classList.add('rb-te-window');
 
 		// The folders stay closed around the part that was asked for.
-		const start = request.chosen && part(request.chosen.kind, request.chosen.id) ? request.chosen : undefined;
+		const asked = virtual?.chosen ?? request.chosen, start = asked && part(asked.kind, asked.id) ? asked : undefined;
 		if (start) for (const kind of kinds) if (kind !== start.kind) tree.closed.add(`folder:${kind}`);
 		tree.show(rows()); choose(start ? `${start.kind}:${start.id}` : 'table', false);
-		if (request.add && kinds.includes(request.add)) insert(request.add);
+		if (request.add && kinds.includes(request.add)) insert(request.add); else if (virtual?.add) insert(virtual.add.kind, undefined, false, virtual.add.columns);
 		void statements.write();
-		const ending = finishing(host, frame, { changed: () => !request.model || !same(model, first), apply: () => actions.apply(model, statements.settings), store });
-		return { focus: request.add || !request.model ? nameField : tree.node, ...ending };
+		const ending = finishing(host, frame, { changed: () => !request.model || !same(model, first), apply: () => actions.apply(real(), statements.settings, virtual && { virtualColumns: model.virtualColumns, virtualKeys: model.virtualKeys }), store });
+		return { focus: request.add || virtual?.add || !request.model ? nameField : tree.node, ...ending };
 	});
 }
 let listCount = 0;
@@ -427,7 +452,8 @@ export function showViewEditor(host: GitDialogHost, request: ViewEditorRequest, 
 	return gitDialog<TableEditorAnswer>(host, { title: request.place ? `${request.title} ${request.place}` : request.title, width: 800, height: 800, help: true, free: true }, (body, frame) => {
 		const name = gitInput(document, request.name, 'Name'), definer = gitInput(document, request.definer, 'Definer'), source = gitPart(document, 'textarea', 'rb-te-code'), fields = gitPart(document, 'div', 'rb-te-fields'), upper = gitPart(document, 'div', 'rb-te-view');
 		const line = (caption: string, control: HTMLElement) => { const row = gitPart(document, 'label', 'rb-te-line'); row.append(gitPart(document, 'span', 'rb-te-label', caption), control); fields.append(row); };
-		source.value = request.source; source.spellcheck = false; source.setAttribute('aria-label', 'Source Text');
+		const isVirtualView = request.family === 'virtual', caption = isVirtualView ? 'Query' : 'Source Text';
+		source.value = request.source; source.spellcheck = false; source.setAttribute('aria-label', caption);
 		line('Name', name); if (request.family === 'mysql') line('Definer', definer);
 		// A view of PostgreSQL has a comment and an owner; a materialized one lies in a tablespace and has options, the other one looks at what is written through it.
 		const own = new Map<string, HTMLInputElement | HTMLSelectElement>();
@@ -440,9 +466,9 @@ export function showViewEditor(host: GitDialogHost, request: ViewEditorRequest, 
 		}
 		const read = () => ({ name: name.value.trim(), ...(request.family === 'postgresql' ? Object.fromEntries([...own].map(([key, control]) => [key, control.value.trim()])) : { definer: definer.value.trim() }), source: source.value }), first = read();
 		const statements = statementsPart(host, frame.dialog, { recreate: false, write: settings => actions.preview(read(), settings), done: error => { frame.say(error); frame.accept.disabled = !!error; }, open: text => frame.finish({ console: true, text }) });
-		for (const control of [name, definer, source, ...own.values()]) control.addEventListener(control.matches('select') ? 'change' : 'input', statements.later);
-		upper.append(fields, gitPart(document, 'div', 'rb-te-label', 'Source Text'), source); body.classList.add('rb-te'); body.append(upper, statements.node); frame.dialog.classList.add('rb-te-window');
-		void statements.write();
+		if (!isVirtualView) for (const control of [name, definer, source, ...own.values()]) control.addEventListener(control.matches('select') ? 'change' : 'input', statements.later);
+		upper.append(fields, gitPart(document, 'div', 'rb-te-label', caption), source); body.classList.add('rb-te'); body.append(upper, ...isVirtualView ? [] : [statements.node]); frame.dialog.classList.add('rb-te-window');
+		if (!isVirtualView) void statements.write();
 		return { focus: name, ...finishing(host, frame, { changed: () => request.title === 'Create' || !same(read(), first), apply: () => actions.apply(read(), statements.settings), store }) };
 	});
 }
@@ -456,8 +482,8 @@ export interface TableEditorWorkbench {
 export function connectTableEditor({ dialogs, run, command, store }: TableEditorWorkbench): void {
 	const host: GitDialogHost = { root: dialogs.root, get closeDialog() { return dialogs.closeDialog; }, set closeDialog(value) { dialogs.closeDialog = value; }, focusBack: dialogs.focusBack, menu: dialogs.menu, pickFile: async () => undefined, pickFolder: async () => undefined };
 	const actions = (id: unknown): TableEditorActions => {
-		const ask = async (name: string, model: unknown, settings: StatementSettings) => { const answer = await run(`rocketbrain.db.tree.${name}`, { id, model, settings }); return (typeof answer === 'object' && answer !== null ? answer : { error: 'The database extension did not answer.' }) as { text?: string; state?: string; error?: string }; };
-		return { preview: (model, settings) => ask('editorPreview', model, settings), apply: (model, settings) => ask('editorApply', model, settings) };
+		const ask = async (name: string, model: unknown, settings: StatementSettings, virtual?: VirtualParts) => { const answer = await run(`rocketbrain.db.tree.${name}`, { id, model, settings, ...virtual ? { virtual } : {} }); return (typeof answer === 'object' && answer !== null ? answer : { error: 'The database extension did not answer.' }) as { text?: string; state?: string; error?: string; stays?: boolean }; };
+		return { preview: (model, settings) => ask('editorPreview', model, settings), apply: (model, settings, virtual) => ask('editorApply', model, settings, virtual) };
 	};
 	const opens = <T extends { id?: unknown }>(id: string, show: (request: T) => Promise<TableEditorAnswer | undefined>) => command(id, request => typeof request === 'object' && request !== null && !dialogs.closeDialog ? show(request as T) : undefined);
 	opens<TableEditorRequest & { id?: unknown }>('rocketbrain.desktop.tableEditor', request => showTableEditor(host, request, actions(request.id), store));

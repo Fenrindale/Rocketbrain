@@ -35,20 +35,28 @@ function holds(condition, keys) {
 const shown = keys => rows.filter(row => row !== '-' && /^rocketbrain\.lastPlace /u.test(row.w ?? '') && holds(row.w, keys))
   .map(row => (row.c ? '' : '~') + row.t).join(', ');
 const tree = (place, row = 'other') => ({ 'rocketbrain.lastPlace': 'databases', 'rocketbrain.databaseTreePlace': place, 'rocketbrain.databaseTreeRow': row, editorIsOpen: true });
-const sqliteTable = 'Query Console, Query File…, Column, Index, Table, View, ~Virtual Column, ~Virtual Foreign Key, ~Virtual View';
-const mysqlTable = 'Query Console, Query File…, Column, Unique Key, Foreign Key, Index, Check, Trigger, Table, View, ~Sequence, Schema, ~User, ~Role, ~Virtual Column, ~Virtual Foreign Key, ~Virtual View';
+const sqliteTable = 'Query Console, Query File…, Column, Index, Table, View, Virtual Column, Virtual Foreign Key, Virtual View';
+// The rows of the caret of an editor make nothing virtual.
+const atCaret = text => text.replaceAll('Virtual', '~Virtual');
+const mysqlTable = 'Query Console, Query File…, Column, Unique Key, Foreign Key, Index, Check, Trigger, Table, View, ~Sequence, Schema, ~User, ~Role, Virtual Column, Virtual Foreign Key, Virtual View';
 
 test('after Database Explorer, File > New has the rows of the chosen row', () => {
   for (const place of ['sqlite.table', 'sqlite.columns', 'sqlite.column', 'sqlite.keys', 'sqlite.key']) assert.equal(shown(tree(place)), sqliteTable, place);
-  for (const place of ['sqlite.schema', 'sqlite.tables']) assert.equal(shown(tree(place)), 'Query Console, Query File…, Table, View, ~Virtual View', place);
-  assert.equal(shown(tree('sqlite.views')), 'Query Console, Query File…, View, Table, ~Virtual View');
-  assert.equal(shown(tree('sqlite.view')), 'Query Console, Query File…, View, Table, ~Virtual Column, ~Virtual Foreign Key, ~Virtual View');
+  for (const place of ['sqlite.schema', 'sqlite.tables']) assert.equal(shown(tree(place)), 'Query Console, Query File…, Table, View, Virtual View', place);
+  assert.equal(shown(tree('sqlite.views')), 'Query Console, Query File…, View, Table, Virtual View');
+  assert.equal(shown(tree('sqlite.view')), 'Query Console, Query File…, View, Table, Virtual Column, Virtual Foreign Key, Virtual View');
+  for (const place of ['virtual-keys.one', 'virtual-column.external']) assert.equal(shown(tree(place)), 'Query Console, Query File…, Table, View, Virtual Column, Virtual Foreign Key, Virtual View', place);
+  for (const place of ['virtual-view', 'virtual-views.one']) assert.equal(shown(tree(place)), 'Query Console, Query File…, Table, View, Virtual View', place);
+  // A virtual row is none of the server's: Table and View are off there.
+  for (const row of rows.filter(row => row !== '-' && ['Table', 'View'].includes(row.t) && /databaseTreePlace/u.test(row.e ?? ''))) assert.equal(holds(row.e, tree('virtual-key')), false, row.t);
   for (const place of ['mysql.table', 'mysql.columns']) assert.equal(shown(tree(place)), mysqlTable, place);
-  for (const place of ['mysql.schema', 'mysql.tables']) assert.equal(shown(tree(place)), 'Query Console, Query File…, Table, View, ~Sequence, Schema, ~User, ~Role, ~Virtual View', place);
+  for (const place of ['mysql.schema', 'mysql.tables']) assert.equal(shown(tree(place)), 'Query Console, Query File…, Table, View, ~Sequence, Schema, ~User, ~Role, Virtual View', place);
 });
 
 test('a data source, a folder of data sources and a row without objects have their own rows', () => {
-  assert.equal(shown(tree('', 'source')), 'Query Console, Query File…, ~Virtual View, ~Folder');
+  assert.equal(shown(tree('', 'source')), 'Query Console, Query File…, Virtual View, ~Folder');
+  // A source has no schema to put it in. DataGrip makes it in the current one.
+  const source = rows.find(row => row !== '-' && row.t === 'Virtual View' && row.c); assert.equal(holds(source.e, tree('', 'source')), false);
   assert.equal(shown(tree('', 'folder')), 'Folder');
   assert.equal(shown(tree('', 'other')), 'Query Console, Query File…');
 });
@@ -61,8 +69,10 @@ test('the row of its own kind comes first, as in the context menu of the tree', 
 });
 
 test('rows that change nothing stay off below a read-only or another engine’s row', () => {
-  assert.equal(shown(tree('sqlite.table.fixed')), 'Query Console, Query File…, Column, Index, Table, View, ~Virtual Column, ~Virtual Foreign Key, ~Virtual View');
-  const fixed = rows.filter(row => row !== '-' && /databaseTreePlace/u.test(row.w ?? '') && row.c);
+  assert.equal(shown(tree('sqlite.table.fixed')), 'Query Console, Query File…, Column, Index, Table, View, Virtual Column, Virtual Foreign Key, Virtual View');
+  const made = rows.filter(row => row !== '-' && /databaseTreePlace/u.test(row.w ?? '') && row.c), virtual = made.filter(row => row.t.startsWith('Virtual')), fixed = made.filter(row => !virtual.includes(row));
+  // What is virtual changes a file of the project and nothing of the source.
+  for (const value of ['sqlite.table.fixed', 'mysql.table.guarded', 'jdbc.table']) assert.deepEqual(virtual.map(row => [row.t, holds(row.e, tree(value))]), [['Virtual Column', true], ['Virtual Foreign Key', true], ['Virtual View', true]], value);
   for (const row of fixed) assert.equal(holds(row.e, tree('sqlite.table.fixed')), false, row.t);
   for (const row of fixed) assert.equal(holds(row.e, tree('jdbc.table')), false, row.t);
   for (const row of fixed) assert.equal(holds(row.e, tree('sqlite.table')), row.t !== 'Materialized View', row.t);
@@ -72,7 +82,7 @@ test('rows that change nothing stay off below a read-only or another engine’s 
 
 test('after the editor, File > New keeps the rows of the caret and none of the tree', () => {
   const editor = at => ({ 'rocketbrain.lastPlace': 'editor', 'rocketbrain.databaseTreePlace': 'mysql.table', 'rocketbrain.databaseTreeRow': 'other', editorIsOpen: true, 'rocketbrain.sql.modifyAtCaret': at });
-  assert.equal(shown(editor('table')), sqliteTable);
+  assert.equal(shown(editor('table')), atCaret(sqliteTable));
   assert.equal(shown(editor('view')), 'Query Console, Query File…, View, Table, ~Virtual Column, ~Virtual Foreign Key, ~Virtual View');
   assert.equal(shown(editor('')), 'Query Console, Query File…');
   assert.equal(shown({ ...editor(''), 'rocketbrain.sqlToolbarDataSource': true }), 'Query Console, Query File…, ~Virtual View');
@@ -101,7 +111,7 @@ test('below PostgreSQL, Oracle, SQL Server and H2 File > New has the rows of New
       const value = `jdbc.${isMaterialized ? place.replace('materializedV', 'v') : place}.${engine}${isMaterialized ? '.materialized' : ''}`;
       assert.deepEqual(shown(tree(value)).replaceAll('~', '').split(', '), own(`database-${engine}-${place}`), value); count++;
       // What the menu of a PostgreSQL row makes, File > New makes too. The other engines have no window for it.
-      const makes = engine === 'postgresql' ? menus.get(`database-${engine}-${place}`).items[0].s.filter(row => /^rocketbrain\.db\.tree\.new(?!Console)/u.test(row.c ?? '')).map(row => [row.t, row.c]) : [];
+      const makes = menus.get(`database-${engine}-${place}`).items[0].s.filter(row => (engine === 'postgresql' || /^Virtual/u.test(row.t)) && /^rocketbrain\.db\.tree\.new(?!Console)/u.test(row.c ?? '')).map(row => [row.t, row.c]);
       assert.deepEqual(rows.filter(row => row !== '-' && /databaseTreePlace/u.test(row.w ?? '') && row.c && holds(row.w, tree(value)) && holds(row.e, tree(value))).map(row => [row.t, row.c]), makes, value);
     }
     for (const place of bundled.namePlaces) { const value = `names-${place}.${engine}`; assert.deepEqual(shown(tree(value)).replaceAll('~', '').split(', '), own(`database-${engine}-${place}`), value); count++;
@@ -115,7 +125,7 @@ test('below PostgreSQL, Oracle, SQL Server and H2 File > New has the rows of New
 test('Alt+Insert in Database Explorer lists what File > New shows for the chosen row', () => {
   assert.equal(drawn(popup(tree('', 'source'))), `~Project…, | SQL File, | New Scratch File, Query Console, Query File…, | ~Virtual View, | ${sources}, | ~Create a New Folder, Driver`);
   assert.equal(drawn(popup(tree('', 'folder'))), `~Project…, | SQL File, | New Scratch File, | ${sources}, | Create a New Folder, Driver`);
-  assert.equal(drawn(popup(tree('sqlite.schema'))), `~Project…, | SQL File, | New Scratch File, Query Console, Query File…, | Table, View, ~Virtual View, | ${sources}, | Driver`);
+  assert.equal(drawn(popup(tree('sqlite.schema'))), `~Project…, | SQL File, | New Scratch File, Query Console, Query File…, | Table, View, Virtual View, | ${sources}, | Driver`);
   assert.equal(drawn(popup(tree('', 'other'))), `~Project…, | SQL File, | New Scratch File, Query Console, Query File…, | ${sources}, | Driver`);
 });
 

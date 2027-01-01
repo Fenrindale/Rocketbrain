@@ -292,7 +292,13 @@ async function activate(context) {
   const tableTransfer=require('./db/table-transfer-vscode').registerTableTransfer(context,vscode,{database,backgroundTasks});
   activeTableTransfer=tableTransfer;
   context.subscriptions.push(tableTransfer);
-  const schemaDiagrams = require('./db/schema-erd-vscode').registerSchemaDiagrams(context, vscode, { database, live: () => dbConnections?.liveConsoles });
+  // Virtual foreign keys, columns and views: what the project knows of a data source and its server does not (docs/desktop-05920-virtual-objects.md).
+  const virtualObjects = desktop && localProject ? require('./db/virtual-objects-vscode').createVirtualObjects(vscode, { sources: database.sources, live: () => dbConnections?.liveConsoles, memento: context.workspaceState, folder: () => firstFolder?.fsPath,
+    openQuery: (id, view) => { const object = { ...view, kind: 'virtual view' }, item = dbConnections.liveConsoles.find(id); return item ? dbConnections.liveConsoles.openTable(item, object) : database.openMysqlObjectData(object, undefined, { sourceId: id }); } }) : undefined;
+  if (virtualObjects) { context.subscriptions.push(virtualObjects); database.attachVirtualObjects(virtualObjects); }
+  // Settings | Database | Other tries a rule before it is kept. The patterns are those of Java, which the window cannot read.
+  if (desktop) context.subscriptions.push(vscode.commands.registerCommand('rocketbrain.db.virtual.checkRule', (rule, example) => require('./db/virtual-objects').checkRule(rule ?? {}, example)));
+  const schemaDiagrams = require('./db/schema-erd-vscode').registerSchemaDiagrams(context, vscode, { database, live: () => dbConnections?.liveConsoles, virtualObjects, ...(desktop && { explorerRows }) });
   activeSchemaDiagrams = schemaDiagrams;
   context.subscriptions.push(schemaDiagrams);
   const schemaDdlExport = require('./db/schema-ddl-export-vscode').registerSchemaDdlExport(context, vscode, { database, objectSources });
@@ -439,11 +445,11 @@ async function activate(context) {
     { database, objectSources, dbConnections, schemaCatalog, sqlAnalysis, dbAuthoring,
       dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)) }));
   if (desktop) context.subscriptions.push(require('./db/sql-documentation-vscode').registerSqlDocumentation(vscode, sqlAnalysis,
-    { database, dbConnections, sized: database.sendDocumentationSize }));
+    { database, dbConnections, sized: database.sendDocumentationSize, virtualObjects }));
   if (desktop) context.subscriptions.push(require('./db/sql-intentions-vscode').registerSqlIntentions(vscode, { database, sources: database.sources,
     consoleCatalog: sqlAnalysis.consoleCatalog, sqliteCatalog: () => sqlite.intentionCatalog(), readOnly: sqlAnalysis.analysisOnly,
-    consoleDialect: uri => dbConnections?.liveConsoles?.ofFile(uri)?.dialect }));
-  if (desktop) context.subscriptions.push(require('./db/sql-suggest-vscode').registerSqlSuggestions(vscode, { globalState: context.globalState, folder: vscode.Uri.joinPath(context.globalStorageUri, 'sql-structures'), catalogOf: sqlAnalysis.catalogOf, idOf: document => database.consoleSourceId?.(document), contents: activeSourceContents, profileOf: savedProfileOf,
+    consoleDialect: uri => dbConnections?.liveConsoles?.ofFile(uri)?.dialect, virtualObjects }));
+  if (desktop) context.subscriptions.push(require('./db/sql-suggest-vscode').registerSqlSuggestions(vscode, { globalState: context.globalState, folder: vscode.Uri.joinPath(context.globalStorageUri, 'sql-structures'), catalogOf: document => { const catalog = sqlAnalysis.catalogOf(document); return virtualObjects ? virtualObjects.withKeys(catalog, database.consoleSourceId?.(document)) : catalog; }, idOf: document => database.consoleSourceId?.(document), contents: activeSourceContents, profileOf: savedProfileOf,
     otherSchemas: require('./db/other-schemas').createOtherSchemas({ sources: database.sources, reader: database.profileCatalog }),
     knownOf: require('./db/known-names').knownOfFiles({ dataSources: dataGripFiles.dataSources, sources: database.sources, live: () => dbConnections?.liveConsoles, dialectIdFor: uri => sqlFileDialect(uri),
       hasSource: document => Boolean(database.consoleSourceId?.(document) || database.describeEditorFile(document.uri) || database.liveConsoleDialect(document) || database.isManagedSql?.(document)), isDatabaseMode: () => workspaceMode === 'datagrip' }),
@@ -478,7 +484,7 @@ async function activate(context) {
   const schemaRename=require('./db/schema-vscode').registerSchemaRename(context,vscode,{database,sqlAnalysis});
   activeSchemaRename=schemaRename;context.subscriptions.push(schemaRename);
   let scriptRuns, sqlUsages;
-  const treeObjects = desktop && require('./db/tree-objects-vscode').registerTreeObjects(context, vscode, { database, dbConnections, objectSources, renames: () => schemaRename, memory: context.globalState, scripts: () => scriptRuns, usages: () => sqlUsages?.forRename,
+  const treeObjects = desktop && require('./db/tree-objects-vscode').registerTreeObjects(context, vscode, { database, dbConnections, objectSources, virtualObjects, renames: () => schemaRename, memory: context.globalState, scripts: () => scriptRuns, usages: () => sqlUsages?.forRename,
     speakers: uri => { const id = sqlFileDialect(uri), engines = require('./db/attach-data-source-vscode').enginesOfDialect(id) ?? []; return id ? dataGripFiles.dataSources().filter(({ engine }) => engines.includes(engine)).map(source => source.id) : undefined; } });
   if (desktop) database.attachRowExport(treeObjects.exportGrid, treeObjects.copyGrid);
   if (desktop) dbConnections.attachSearchTabs?.({ stored: treeObjects.stored });

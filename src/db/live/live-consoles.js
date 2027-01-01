@@ -106,9 +106,9 @@ function createLiveConsoles({ execute, database, sources, sqliteTree, sqliteAdap
     if (typeof object?.name !== 'string' || !object.name) throw Error('Select a table or view in Database Explorer.');
     const connect = await connector(item), schema = object.schema || object.catalog || (item.engine === 'sqlite' ? 'main' : undefined);
     if (!connect) return undefined;
-    return database.openLiveTable({ key: JSON.stringify([item.engine, item.id, schema ?? '', object.name]), server: item.server, source: { id: item.id, name: item.name }, table: object.name, schema, kind: object.kind,
+    return database.openLiveTable({ key: JSON.stringify([item.engine, item.id, schema ?? '', object.name, ...object.query === undefined ? [] : ['virtual']]), ...(object.query !== undefined && { query: object.query }), server: item.server, source: { id: item.id, name: item.name }, table: object.name, schema, kind: object.kind,
       dialect: item.dialect, createService: reporters => serviceOf(item, connect, reporters), changed: change => changed(item, change), where, column, openRelated: (other, filter) => openTable(item, other, filter),
-      ...(item.engine === 'sqlite' && { openDefinition: () => openDefinition(item, object.name, object.kind) }) });
+      ...(item.engine === 'sqlite' && object.query === undefined && { openDefinition: () => openDefinition(item, object.name, object.kind) }) });
   }
   // What a data source holds, for its consoles that have no connection yet; read again after a change that was made here.
   const changes = new Map(), pending = new Map();

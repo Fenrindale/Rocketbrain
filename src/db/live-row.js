@@ -25,6 +25,7 @@ const KINDS = {
     db.tree.newConsole db.tree.selectSchema db.tree.refresh db.tree.documentation db.tree.copyNames db.tree.copyReference db.tree.findUsages db.tree.showUsages db.tree.selectAll db.tree.selectFirst
     db.tree.insertRows db.tree.updateRows db.tree.deleteRows db.tree.runScript db.tree.key.definition db.tree.key.newWindow db.tree.key.selectIn db.tree.key.refactorThis db.tree.key.properties db.tree.key.jump db.tree.key.usageSettings
     db.tree.key.bookmark db.tree.key.assignBookmark db.tree.key.bookmarkWith db.tree.key.openBookmark db.tree.key.showSource db.searchRows
+    db.virtual.modify db.virtual.drop db.virtual.editData db.virtual.goToDdl db.virtual.copyReference db.virtual.refresh db.virtual.newConsole db.tree.newVirtualView db.tree.externalFile
     db.names.newConsole db.names.runScript db.names.copyReference db.names.goToDdl db.names.copyDdl db.names.ddlToConsole db.names.findUsages db.names.showUsages db.names.drop db.names.rename
     db.server.goToDdl db.server.copyReference db.server.copyDdl db.server.ddlToConsole db.server.newConsole db.server.newSchema db.server.selectSchema db.server.runScript
     db.copyObjectReference db.forceRefreshMetadata sql.rowDocumentation sql.documentationFromExplorer desktop.sourceDocumentation desktop.newQueryFile openTable openSelectedTable
@@ -33,7 +34,7 @@ const KINDS = {
     connections.newFolder connections.renameFolder connections.connect connections.edit connections.copyReference connections.duplicate connections.duplicateSelectedSource connections.editSelectedSource connections.remove connections.test connections.reviewTlsTrust connections.selectSchema
     connections.disconnect connections.disconnectSelectedSource connections.selectSourceConsole connections.createSourceConsole connections.openSelectedConsole connections.openDedicatedConsole connections.openFocusedDatabaseObject connections.refresh
     schemaCatalog.select schemaCatalog.refresh schemaCatalog.introspectSchema schemaCatalog.loadMoreNamespaces`,
-  read: `db.tree.viewDefinition db.tree.copyDdl db.tree.copyOriginalDdl db.tree.ddlToConsole db.tree.sqlGenerator
+  read: `db.tree.newVirtualColumn db.tree.newVirtualForeignKey db.tree.openVirtual db.tree.viewDefinition db.tree.copyDdl db.tree.copyOriginalDdl db.tree.ddlToConsole db.tree.sqlGenerator
     db.tree.exportData db.tree.copyTable db.tree.dumpDdl db.inspectViewImpact db.findCatalogUsages`,
   write: `db.explorer.newView db.explorer.newSchema db.explorer.newDatabase db.tree.newTable db.tree.newView db.tree.newMaterializedView db.tree.newSchema db.tree.newColumn db.tree.newKey db.tree.newForeignKey db.tree.newIndex db.tree.newCheck
     db.tree.newTrigger db.tree.modify db.tree.rename db.tree.drop db.tree.dropPrimaryKey db.tree.truncate db.tree.refreshView db.tree.importFiles db.tree.dropInto`,

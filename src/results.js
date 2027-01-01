@@ -1144,6 +1144,8 @@ class ResultsView {
   /** The table whose tab is in front: { sourceId, schema, name, kind }. */
   frontTable() {
     const id = this.locatedTable?.id, record = id === undefined ? undefined : this.history.find(item => item.id === id);
+    // A virtual view is none of the server, so it is no table for those who ask.
+    if (record?.tableKind === 'virtual view') return undefined;
     return record && { sourceId: this.sourceIdOf?.(record), schema: schemaOfTable(record) || undefined, name: record.tableName, kind: /view/iu.test(record.tableKind ?? '') ? 'view' : 'table' };
   }
 
