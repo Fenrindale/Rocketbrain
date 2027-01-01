@@ -14,7 +14,7 @@ const { overlaps, placeOfName, without } = require('./project-rename');
 const { Stopped, createSafeDeleteSearch } = require('./safe-delete-vscode');
 const { changed, smallChange } = require('./java/introduce');
 const { wordsOf } = require('./java/rename-guard');
-const { offsetAt, pointAt } = require('./java/usage-target');
+const { offsetAt, packageOf, pointAt } = require('./java/usage-target');
 const { placeOfRow } = require('./db/files-rows');
 
 const DIALOG = 'rocketbrain.desktop.projectItemDialog', REFUSE = 'rocketbrain.desktop.refusalDialog', CLIPBOARD = 'rocketbrain.desktop.fileClipboard';
@@ -23,7 +23,7 @@ const FILE = 'rocketbrain.project.file', DIRECTORY = 'rocketbrain.project.direct
 const FILES_ROW = /^rocketbrain\.dbFiles\.(?:file(?:\.typed)?|directory|excludedFile|excludedDirectory)$/u, FILES_ROOT = /^rocketbrain\.dbFiles\.(?:projectRoot|attachedRoot|defaultAttachedRoot)$/u;
 const MAX_SOURCES = 5000;
 // The searches that were chosen: one class shares them with Safe Delete of the editor (src/java/refactoring-flows.js).
-const EDITOR_SEARCHES = 'rocketbrain.java.refactoring', SEARCHES = 'rocketbrain.project.safeDelete', RENAME_SEARCHES = 'rocketbrain.project.rename';
+const EDITOR_SEARCHES = 'rocketbrain.java.refactoring', SEARCHES = 'rocketbrain.project.safeDelete', RENAME_SEARCHES = 'rocketbrain.project.rename', FOLLOWERS = ['tests', 'inheritors', 'variables'];
 const localUri = uri => uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment && path.isAbsolute(uri.fsPath);
 
 /** The moves the Java engine has already given its edits for: the editor asks it again on every rename, and must not. */
@@ -171,11 +171,15 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   /** What the window of a rename offers. The searches belong to the desktop build. */
   async function searchesFor(target) {
     const { files } = java.refactoringWindows ?? {}; if (!files) return undefined;
-    return { kept: context.globalState?.get(RENAME_SEARCHES)?.[renameKind(target)], scopes: ((await files.scopes().catch(() => undefined)) ?? [{ id: 'project', label: 'Project Files' }]).map(({ id, label, off }) => ({ id, label, ...off && { off } })) };
+    const shared = target.kind === 'type' ? context.globalState?.get(EDITOR_SEARCHES)?.rename : undefined;
+    return { kept: { ...context.globalState?.get(RENAME_SEARCHES)?.[renameKind(target)], ...Object.fromEntries(FOLLOWERS.filter(id => shared?.[id] !== undefined).map(id => [id, shared[id]])) }, scopes: ((await files.scopes().catch(() => undefined)) ?? [{ id: 'project', label: 'Project Files' }]).map(({ id, label, off }) => ({ id, label, ...off && { off } })) };
   }
   async function keepSearches(target, form, { checks = [] }) {
     if (!form.scopes) return;
-    await context.globalState?.update(RENAME_SEARCHES, { ...context.globalState.get(RENAME_SEARCHES), [renameKind(target)]: Object.fromEntries(form.checks.filter(item => !item.off).map(({ id }) => [id, checks.includes(id)])) });
+    const chosen = form.checks.filter(item => !item.off).map(({ id }) => [id, checks.includes(id)]), isShared = ([id]) => FOLLOWERS.includes(id), all = context.globalState?.get(EDITOR_SEARCHES);
+    await context.globalState?.update(RENAME_SEARCHES, { ...context.globalState.get(RENAME_SEARCHES), [renameKind(target)]: Object.fromEntries(chosen.filter(item => !isShared(item))) });
+    // The names that follow a class are asked about in the editor as well.
+    if (chosen.some(isShared)) await context.globalState?.update(EDITOR_SEARCHES, { ...all, rename: { ...all?.rename, ...Object.fromEntries(chosen.filter(isShared)) } });
   }
   /**
    * The places outside of code that change with a name: { uri, range, newText, isWord }. A path that leads to the file is as good as code; a word is not.
@@ -250,30 +254,38 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
       if (!texts.size) throw Error(`The Java engine cannot rename ${target.name} now. Wait until it has read the project.`);
     } else if (target.directory) texts = await movedTexts(moves, roots);
     texts = await inWords(texts);
-    const { files } = java.refactoringWindows ?? {}, found = files ? await namedPlaces(target, name, checks, folder) : []; if (!found) return;
-    const idOf = uri => vscode.Uri.parse(uri).toString(), own = vscode.Uri.file(target.file).toString(), byId = new Map([...texts].map(([uri, edits]) => [idOf(uri), edits]));
+    const { files } = java.refactoringWindows ?? {}, idOf = uri => vscode.Uri.parse(uri).toString(), own = vscode.Uri.file(target.file).toString(), byId = new Map([...texts].map(([uri, edits]) => [idOf(uri), edits]));
+    const along = target.kind === 'type' && files?.follow && checks.some(id => FOLLOWERS.includes(id)) ? await files.follow(await classTarget(target, name, byId), checks) : { edits: new Map(), moves: [], declared: new Set(), rows: [] }; if (!along) return;
+    for (const [uri, edits] of along.edits) { const id = idOf(uri), had = byId.get(id) ?? []; byId.set(id, [...had, ...edits.filter(edit => !had.some(one => overlaps(one.range, edit.range)))]); }
+    const declared = new Set([own, ...[...along.declared].map(idOf)]); moves.push(...along.moves.map(({ oldUri, newUri }) => [vscode.Uri.parse(oldUri).fsPath, vscode.Uri.parse(newUri).fsPath]).filter(([from]) => !moves.some(([other]) => same(other, from))));
+    const found = files ? await namedPlaces(target, name, checks, folder) : []; if (!found) return;
     const inScope = files && within && within !== 'project' ? await files.filesOf({ id: within }, vscode.Uri.file(target.file), [...byId.keys(), ...found.map(item => item.uri.toString())].map(uri => vscode.Uri.parse(uri))) : () => true;
     // What the renamed row says about itself changes in every scope, or it would not compile.
-    for (const uri of [...byId.keys()]) if (uri !== own && !target.directory && !inScope(vscode.Uri.parse(uri))) byId.delete(uri);
+    for (const uri of [...byId.keys()]) if (!declared.has(uri) && !target.directory && !inScope(vscode.Uri.parse(uri))) byId.delete(uri);
     const extra = found.filter(item => inScope(item.uri) && !(byId.get(item.uri.toString()) ?? []).some(edit => overlaps(edit.range, item.range)));
-    const isOwnName = (uri, { range }) => target.kind === 'type' && uri === own && offsetAt(target.text, range.start) === target.at;
+    const isOwnName = (uri, { range }) => target.kind === 'type' && (uri === own && offsetAt(target.text, range.start) === target.at || along.rows.some(row => idOf(row.uri) === uri && offsetAt(row.text, range.start) === row.start));
     const finish = async (left = []) => {
       const next = new Map([...byId].map(([uri, edits]) => [uri, [...edits]]));
       for (const { uri, range, newText } of extra) next.set(uri.toString(), [...next.get(uri.toString()) ?? [], { range, newText }]);
       for (const [uri, edits] of next) { const kept = without(edits, left.filter(item => item.uri === uri).map(item => ({ start: { line: item.line - 1, character: item.column - 1 }, end: { line: item.endLine - 1, character: item.endColumn - 1 } }))); if (kept.length) next.set(uri, kept); else next.delete(uri); }
       await change(next, moves); await reveal(moves[0][1]);
-      return { renamed: moves.length, files: next.size, folder };
+      return { renamed: places.length, files: next.size, folder };
     };
     // Words that are no code are shown first, as in the editor.
     if (action !== 'preview' && !extra.some(item => item.isWord)) return finish();
     const code = [...byId].flatMap(([uri, edits]) => edits.filter(edit => !isOwnName(uri, edit)).map(({ range }) => ({ uri: vscode.Uri.parse(uri), range }))), paths = extra.filter(item => !item.isWord), label = `${target.word[0].toUpperCase()}${target.word.slice(1)}`;
     await files.preview({ caption: `${label} to be renamed to ${name}`, name: target.kind === 'package' ? target.packageName : target.name, detail: target.kind === 'type' && target.packageName ? `of ${target.packageName}` : undefined, icon: target.kind === 'type' ? 'symbol-class' : target.directory ? 'folder' : 'file',
-      heading: `References in code to ${target.word} ${target.name}`, code: [...code, ...paths], what: 'type', words: extra.filter(item => item.isWord) }, async left => {
+      ...along.rows.length && { also: along.rows.map(files.alsoOf) }, heading: `References in code to ${target.word} ${target.name}`, code: [...code, ...paths], what: 'type', words: extra.filter(item => item.isWord) }, async left => {
       if (disposed || !vscode.workspace.isTrusted) throw Error('The project was closed in the meantime, so nothing was renamed.');
       for (const place of places) if (!await exists(place)) throw Error(`'${path.basename(place)}' is not there any more, so nothing was renamed.`);
       const problem = await taken(target, places, name); if (problem) { await refuse('Cannot Rename', problem); return; }
       await finish(left);
     });
+  }
+  /** What the names that follow a class are found with: where the class is declared, and where code names it. */
+  async function classTarget(target, name, byId) {
+    const places = []; for (const [uri, edits] of byId) if (/\.java$/iu.test(uri)) { const text = (await textOf(vscode.Uri.parse(uri).fsPath)).replace(/^\ufeff/u, ''); places.push([uri, edits.map(edit => [offsetAt(text, edit.range.start), offsetAt(text, edit.range.end)]).filter(([start, end]) => text.slice(start, end) === target.name).map(([start]) => start)]); }
+    return { uri: vscode.Uri.file(target.file).toString(), position: pointAt(target.text, target.at), old: target.name, next: name, packageName: packageOf(target.text), places };
   }
   /** The file of a row or of the editor. A class that is named after its file gets the new name too, or it would no longer compile. */
   async function renameFile(item) {

@@ -386,6 +386,44 @@ test('a class takes its file along, and another language asks its own provider',
   assert.equal(two.texts[id], 'select x.a from t x'); assert.deepEqual(asked, ['firstRocketbrain', 'x']); assert.deepEqual(two.kinds(), []);
 });
 
+const BOX = 'file:///p/Box.java', TALL = 'file:///p/TallBox.java', ROOM = 'file:///p/Room.java', boxes = {
+  [BOX]: 'package p;\nclass Box {\n}\n', [TALL]: 'package p;\nclass TallBox extends Box {\n}\n', [ROOM]: 'package p;\nclass Room {\n    Box box = new Box(); // a box\n    TallBox tall;\n}\n'
+};
+/** An engine that gives a word another name wherever it stands, with the file that is called after it. */
+const words = files => params => { const text = files[params.textDocument.uri], at = offsetAt(text, params.position), old = /\w*$/u.exec(text.slice(0, at))[0] + /^\w*/u.exec(text.slice(at))[0], next = params.newName, moved = Object.keys(files).find(uri => uri.endsWith(`/${old}.java`));
+  return { documentChanges: [...Object.keys(files).filter(uri => new RegExp(`\\b${old}\\b`, 'u').test(files[uri])).map(uri => ({ textDocument: { uri }, edits: uses(uri, files[uri], old, uri === ROOM && old === 'box' ? [1] : []).map(({ range }) => ({ range, newText: next })) })), ...moved ? [{ kind: 'rename', oldUri: moved, newUri: moved.replace(old, next) }] : []] }; };
+const itemAt = (uri, name) => ({ name, uri, selectionRange: uses(uri, boxes[uri], name)[0].range });
+const wholeBox = { 'textDocument/rename': words(boxes), 'textDocument/prepareTypeHierarchy': [itemAt(BOX, 'Box')], 'typeHierarchy/subtypes': ({ item }) => item.name === 'Box' ? [itemAt(TALL, 'TallBox')] : [] };
+/** Every row of the windows for the names that follow, or those that are wanted. */
+const taking = (wanted = () => true) => request => ({ action: 'refactor', values: { names: request.items.at(-1).rows.filter(wanted).map(({ id, next }) => ({ id, next })) } });
+
+test('the names that follow a class are asked about when it gets its name in the editor', async () => {
+  const engine = wholeBox, one = app({ files: boxes, engine, answers: { 'vscode.prepareRename': { placeholder: 'Box' }, [INPLACE]: { action: 'done', name: 'Crate', options: [] }, [WINDOW]: taking() } });
+  one.caret('class Box', 7); await one.run('rename');
+  assert.deepEqual(one.seen[WINDOW].map(item => [item.title, item.items.at(-1).rows.map(row => [row.name, row.next])]), [['Rename Inheritors', [['p.TallBox', 'TallCrate']]], ['Rename Variables', [['Room.box', 'crate']]]]);
+  assert.deepEqual([one.texts[BOX], one.texts[TALL], one.texts[ROOM]], ['package p;\nclass Crate {\n}\n', 'package p;\nclass TallCrate extends Crate {\n}\n', 'package p;\nclass Room {\n    Crate crate = new Crate(); // a box\n    TallCrate tall;\n}\n']);
+  assert.deepEqual(one.state.renamed, [[BOX, 'file:///p/Crate.java'], [TALL, 'file:///p/TallCrate.java']]);
+
+  // Nothing chosen: the class alone. A method has no such windows.
+  const none = app({ files: boxes, engine, answers: { 'vscode.prepareRename': { placeholder: 'Box' }, [INPLACE]: { action: 'done', name: 'Crate', options: [] } } }); none.caret('class Box', 7); await none.run('rename');
+  assert.deepEqual([none.seen[WINDOW].length, none.texts[TALL], none.state.renamed], [2, 'package p;\nclass TallBox extends Crate {\n}\n', [[BOX, 'file:///p/Crate.java']]]);
+  const method = app({ engine: naming, answers: { ...prepared, [INPLACE]: { action: 'done', name: 'sumOf', options: [] } } }); method.caret('total(4)', 2); await method.run('rename'); assert.equal(method.seen[WINDOW].length, 0);
+});
+
+test('the Rename window of a class has a box for each kind of name, and they stay as they were left', async () => {
+  const first = request => request.title === 'Rename' ? pressing('preview', { name: 'Crate', inheritors: false })(request) : taking()(request);
+  const one = app({ files: boxes, engine: wholeBox, answers: { 'vscode.prepareRename': { placeholder: 'Box' }, [INPLACE]: { action: 'more', name: 'Box', options: [] }, [WINDOW]: first } }); one.caret('class Box', 7); await one.run('rename');
+  const [window] = one.seen[WINDOW], checks = window.items.flatMap(item => item.items ?? [item]).filter(item => item.kind === 'check').map(({ label, on, off }) => [label, off ? 'off' : on]);
+  assert.deepEqual(checks, [['Search in comments and strings', false], ['Search for text occurrences', false], ['Rename tests', true], ['Rename inheritors', true], ['Rename variables', true]]);
+  assert.deepEqual(one.seen[WINDOW].map(item => item.title), ['Rename', 'Rename Variables']); assert.deepEqual(one.store.get('rocketbrain.java.refactoring').rename, { comments: false, texts: false, tests: true, inheritors: false, variables: true });
+  // The preview has the names that follow above the references, and nothing is changed yet.
+  const [tab] = one.seen[TAB]; assert.deepEqual([tab.caption, tab.also, tab.places.length, one.texts[ROOM]], ['Class to be renamed to Crate', [{ name: 'Room.box', detail: '(field) to be renamed to crate' }], 3, boxes[ROOM]]);
+  await one.handlers.get(tab.actions[0].command)(...tab.actions[0].args, []); assert.equal(one.texts[ROOM], 'package p;\nclass Room {\n    Crate crate = new Crate(); // a box\n    TallBox tall;\n}\n');
+  // The next rename asks as the boxes were left.
+  const again = app({ files: boxes, engine: wholeBox, answers: { 'vscode.prepareRename': { placeholder: 'Box' }, [INPLACE]: { action: 'done', name: 'Crate', options: [] } } }); again.store.set('rocketbrain.java.refactoring', { rename: { inheritors: false, variables: false, tests: false } }); again.caret('class Box', 7); await again.run('rename'); assert.equal(again.seen[WINDOW].length, 0);
+  assert.equal(again.texts[BOX], 'package p;\nclass Crate {\n}\n');
+});
+
 test('a slow engine doesn\'t keep Rename waiting', async () => {
   const marks = text => uses(TILL, text, 'total').map(({ range }) => ({ range })), slow = { 'textDocument/rename': params => new Promise(resolve => { setTimeout(resolve, 900, { changes: renamed(params.newName) }); }) }; let began;
   const start = Date.now(), answers = { ...prepared, 'vscode.executeDocumentHighlights': () => [...marks(till), { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 5 } } }], [INPLACE]: () => { began = Date.now() - start; return { action: 'done', name: 'sumOf' }; } };

@@ -291,11 +291,15 @@ export type RefactorItem =
 	| { kind: 'group'; title: string; items: RefactorItem[]; width?: number }
 	// fill: as high as the window leaves room for, at least the height.
 	| { kind: 'members'; id: string; rows: RefactorMember[]; second?: string; height: number; fill?: boolean }
+	// Names that follow another one, with the part of the file in which each is declared.
+	| { kind: 'renames'; id: string; head: string; rows: RefactorRename[]; height: number }
 	// A line with a button that the check shows when there is something to say. The button asks the check with its id as "pressed".
 	| { kind: 'notice'; id: string; button: string }
 	| { kind: 'accessors'; id: string; rows: RefactorAccessor[]; height: number }
 	// many: several rows can be chosen. classes: whether their rows can be hidden. missing: whether what has to be written can be hidden. empty: OK without a chosen row.
 	| { kind: 'tree'; id: string; label: string; groups: RefactorTreeGroup[]; chosen: string[]; many?: boolean; classes?: boolean; missing?: boolean; empty?: boolean };
+// word: what it is, as "class" or "parameter". first: the number of the first line of the text, in which the name stands from start to end.
+export interface RefactorRename { id: string; word: string; name: string; next: string; file: string; first: number; text: string; start: number; end: number }
 export interface RefactorParameter { from: number; type: string; name: string; value?: string }
 // from: which of the class's parameters it was, or -1 for a new one. value: what the code that uses the class gets for a new one.
 export interface RefactorTypeParameter { from: number; name: string; bound: string; value?: string }
@@ -533,6 +537,38 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 			read.set(item.id, () => isFields ? made.map(({ row, take, names }) => ({ id: row.id, on: take.checked, getter: names[0].value.trim(), setter: names[1].value.trim() })) : { on: made.filter(({ take }) => take.checked).map(({ row }) => row.id), second: made.filter(({ take, other }) => take.checked && other?.checked).map(({ row }) => row.id) });
 			focus.set(item.id, box); return box;
 		};
+		// What is ticked gets the name beside it, which can be written over. Below the table stands the file of the chosen row.
+		const renames = (item: Extract<RefactorItem, { kind: 'renames' }>) => {
+			const outside = gitPart(document, 'div', 'rb-rf-renames'), box = gitPart(document, 'div', 'rb-rf-list rb-rf-members'), table = gitPart(document, 'table', 'rb-rf-table'), head = gitPart(document, 'thead'), inner = gitPart(document, 'tbody'), line = gitPart(document, 'tr'); let current = -1, anchor = -1;
+			line.append(gitPart(document, 'th'), gitPart(document, 'th', '', item.head), gitPart(document, 'th', '', 'Rename to')); head.append(line); table.append(head, inner); box.append(table); box.style.height = `${item.height}px`; box.tabIndex = 0; box.setAttribute('role', 'group'); box.setAttribute('aria-label', item.head);
+			const file = gitPart(document, 'div', 'rb-rf-renames-file'), code = gitPart(document, 'div', 'rb-rf-code rb-rf-renames-code'), numbers = gitPart(document, 'pre', 'rb-rf-renames-numbers'), text = gitPart(document, 'pre', 'rb-rf-renames-text'); numbers.setAttribute('aria-hidden', 'true'); code.tabIndex = 0; code.setAttribute('role', 'group'); code.setAttribute('aria-label', 'Preview'); code.append(numbers, text);
+			const show = (row: RefactorRename) => {
+				const mark = gitPart(document, 'span', 'rb-rf-renames-mark', row.text.slice(row.start, row.end)); file.textContent = row.file; numbers.textContent = row.text.split('\n').map((_, index) => row.first + index).join('\n');
+				text.replaceChildren(...refactorCode(document, row.text.slice(0, row.start)), mark, ...refactorCode(document, row.text.slice(row.end))); code.scrollLeft = 0; code.scrollTop = Math.max(0, mark.offsetTop - code.clientHeight / 2 + mark.offsetHeight / 2);
+			};
+			const made = item.rows.map((row, index) => {
+				const tr = gitPart(document, 'tr'), take = gitPart(document, 'input', 'rb-dialog-choice-input'), name = gitPart(document, 'span', 'rb-rf-renames-name'), next = textOf(row.next, `New name of ${row.name}`), cell = (part: HTMLElement) => { const td = gitPart(document, 'td'); td.append(part); return td; };
+				take.type = 'checkbox'; take.tabIndex = -1; take.setAttribute('aria-label', row.name); name.append(document.createTextNode(`${row.word} `), gitPart(document, 'b', 'rb-rf-mono', row.name)); name.title = `${row.word} ${row.name}`; tr.append(cell(take), cell(name), cell(next)); inner.append(tr);
+				take.addEventListener('change', changed); next.addEventListener('focus', () => select(index, false, true));
+				tr.addEventListener('mousedown', event => { if ((event.target as HTMLElement).matches('input[type="text"]')) return; select(index, event.shiftKey, true); if (!(event.target as HTMLElement).matches('input')) event.preventDefault(); box.focus({ preventScroll: true }); });
+				return { row, tr, take, next };
+			});
+			const select = (index: number, isMore = false, isSeen = false) => { const before = current; current = Math.max(0, Math.min(made.length - 1, index)); if (!isMore || anchor < 0) anchor = current; made.forEach(({ tr }, at) => { const isIn = at >= Math.min(anchor, current) && at <= Math.max(anchor, current); tr.classList.toggle('rb-selected', isIn); tr.setAttribute('aria-selected', String(isIn)); }); if (!isSeen) made[current]?.tr.scrollIntoView?.({ block: 'nearest' }); if (current !== before && made[current]) show(made[current].row); };
+			box.addEventListener('focus', () => { if (current < 0 && made.length) select(0); });
+			box.addEventListener('keydown', event => {
+				if ((event.target as HTMLElement).matches('input[type="text"]') || event.altKey || !made.length) return;
+				if (event.key === 'ArrowDown' || event.key === 'ArrowUp') select(current + (event.key === 'ArrowDown' ? 1 : -1), event.shiftKey);
+				else if (event.key === 'Home') select(0, event.shiftKey); else if (event.key === 'End') select(made.length - 1, event.shiftKey);
+				else if (event.key === 'PageDown' || event.key === 'PageUp') select(current + (event.key === 'PageDown' ? 5 : -5), event.shiftKey);
+				else if (event.key === 'a' && event.ctrlKey) { anchor = 0; select(made.length - 1, true); }
+				else if (event.key === ' ') { const chosen = made.filter(({ tr }) => tr.classList.contains('rb-selected')), on = chosen.some(({ take }) => !take.checked); for (const one of chosen) one.take.checked = on; changed(); }
+				else if (event.key === 'F2') { made[current]?.next.focus(); made[current]?.next.select(); }
+				else return;
+				event.preventDefault(); event.stopPropagation();
+			});
+			const feet = gitPart(document, 'div', 'rb-rf-renames-tools'), all = (label: string, on: boolean) => { const button = gitPart(document, 'button', 'rb-dialog-button', label); button.type = 'button'; button.addEventListener('click', () => { for (const { take } of made) take.checked = on; changed(); }); return button; }; feet.append(all('Select all', true), all('Unselect all', false));
+			read.set(item.id, () => made.filter(({ take }) => take.checked).map(({ row, next }) => ({ id: row.id, next: next.value.trim() }))); focus.set(item.id, box); outside.append(box, feet, file, code); return outside;
+		};
 		// Members under their classes, to choose those that something is written for.
 		const treeOf = (item: Extract<RefactorItem, { kind: 'tree' }>) => {
 			const box = gitPart(document, 'div', 'rb-rf-tree'), bar = gitPart(document, 'div', 'rb-rf-tree-tools'), on = { sorted: false, classes: true, missing: true };
@@ -599,6 +635,7 @@ export function showRefactorWindow(outer: RefactorWindowHost, request: RefactorW
 				case 'row': { const box = gitPart(document, 'div', 'rb-rf-line'); if (item.gap !== undefined) box.style.gap = `${item.gap}px`; box.append(...item.items.map(build)); return box; }
 				case 'group': { const box = gitPart(document, 'div', 'rb-rf-group'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', item.title); box.append(gitPart(document, 'div', 'rb-pd-scope', item.title), ...item.items.map(build)); return width(box, item.width); }
 				case 'members': case 'accessors': return members(item);
+				case 'renames': return renames(item);
 				case 'notice': {
 					const line = gitPart(document, 'div', 'rb-rf-notice'), text = gitPart(document, 'span', 'rb-rf-notice-text'), button = gitPart(document, 'button', 'rb-dialog-button', item.button); button.type = 'button'; line.hidden = true; line.setAttribute('role', 'status');
 					notices.set(item.id, notice => { line.hidden = !notice; text.textContent = notice?.text ?? ''; text.title = text.textContent; button.disabled = notice?.isBusy === true; button.hidden = notice?.hasButton === false; });

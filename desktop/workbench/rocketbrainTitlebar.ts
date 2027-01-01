@@ -16029,12 +16029,12 @@ class RocketbrainWorkbench {
 			const radioValues = new Map<string, () => string>();
 			const radioRefresh = new Map<string, () => void>();
 			// Check boxes other rows depend on, and the rows to update when one changes (Show sticky lines while scrolling).
-			const requiredBoxes = new Map<string, HTMLInputElement>();
+			const requiredBoxes = new Map<string, HTMLInputElement | HTMLSelectElement>();
 			const dependents = new Map<string, (() => void)[]>();
 			const depend = (field: SettingField, sync: (off: boolean) => void) => {
 				if (!field.requires) return;
-				const update = () => sync(requiredBoxes.get(field.requires!)?.checked === false);
-				dependents.set(field.requires, [...dependents.get(field.requires) ?? [], update]); update();
+				const [key, wanted] = field.requires.split('='), update = () => { const box = requiredBoxes.get(key); sync(wanted === undefined ? (box as HTMLInputElement | undefined)?.checked === false : box?.value !== wanted); };
+				dependents.set(key, [...dependents.get(key) ?? [], update]); update();
 			};
 			// A group with a right column lays its rows out in two columns; a row followed by inline rows starts a line.
 			let columns: HTMLElement[] | undefined;
@@ -16484,7 +16484,7 @@ class RocketbrainWorkbench {
 					(field.terminalFont !== undefined && !terminalFonts?.shown.supported) ||
 					(field.key === 'rocketbrain.workbench.editorTabPlacement' &&
 						configuration.inspect('workbench.editor.showTabs')?.policyValue !== undefined);
-				if (field.kind === 'checkbox' && !field.override && !field.pairValues) requiredBoxes.set(field.key, control as HTMLInputElement);
+				if (['checkbox', 'select'].includes(field.kind) && !field.override && !field.pairValues && !requiredBoxes.has(field.key)) requiredBoxes.set(field.key, control as HTMLInputElement | HTMLSelectElement);
 				const usable = !control.disabled;
 				depend(field, off => {
 					control.disabled = !usable || off; row.classList.toggle('rb-settings-field-off', off);
@@ -16506,7 +16506,7 @@ class RocketbrainWorkbench {
 					if (draftBaselines.get(draftKey) === next) drafts.delete(draftKey);
 					else drafts.set(draftKey, { field: draftField, value: next, target: fieldTarget, override: field.override });
 					message = ''; updateFooter();
-					if (field.kind === 'checkbox' && !field.override) for (const sync of dependents.get(field.key) ?? []) sync();
+					if (['checkbox', 'select'].includes(field.kind) && !field.override) for (const sync of dependents.get(field.key) ?? []) sync();
 				};
 				// A text field also redraws the preview of its template (Query Files and Consoles).
 				control.addEventListener(field.kind === 'number' || field.kind === 'text' ? 'input' : 'change', () => {

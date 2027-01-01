@@ -10,7 +10,7 @@ const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 const open = async (mode, stored = {}) => {
-  const writes = [], values = new Map(Object.entries(stored)), known = new Map([['scm.diffDecorations', 'all'], ['rocketbrain.vcs.confirm.created', 'ask'], ['rocketbrain.vcs.confirm.update', true], ['rocketbrain.vcs.confirm.dropCommits', true], ['rocketbrain.vcs.confirm.patch', 'ask'], ['rocketbrain.vcs.history.limit', true], ['rocketbrain.vcs.history.rows', 1000]]);
+  const writes = [], values = new Map(Object.entries(stored)), known = new Map([['scm.diffDecorations', 'all'], ['rocketbrain.vcs.confirm.created', 'ask'], ['rocketbrain.vcs.confirm.createdOutside', false], ['rocketbrain.vcs.confirm.deleted', 'ask'], ['rocketbrain.vcs.confirm.update', true], ['rocketbrain.vcs.confirm.dropCommits', true], ['rocketbrain.vcs.confirm.patch', 'ask'], ['rocketbrain.vcs.history.limit', true], ['rocketbrain.vcs.history.rows', 1000]]);
   const configurationService = {
     keys: () => ({ default: [...known.keys()] }),
     inspect: key => ({ defaultValue: known.get(key), userValue: values.get(key), value: values.has(key) ? values.get(key) : known.get(key) }),
@@ -33,7 +33,7 @@ const open = async (mode, stored = {}) => {
 const gutter = 'Highlight modified lines in the gutter';
 const stripe = 'Highlight modified lines in error stripe on the scrollbar';
 // The rows that do something. The others show what the originals have and cannot be changed.
-const usable = new Set(['When files are created:', 'When patch is created:', 'History rows', 'Update', 'Ask for confirmation to drop commits', 'Limit history to']);
+const usable = new Set(['When files are created:', 'When files are deleted:', 'When patch is created:', 'History rows', 'Update', 'Ask for confirmation to drop commits', 'Limit history to']);
 
 test('Confirmation has the originals\' groups, lists and rows, with the question about new files and the two gutter boxes on', async () => {
   for (const mode of ['intellij', 'datagrip']) {
@@ -42,7 +42,7 @@ test('Confirmation has the originals\' groups, lists and rows, with the question
     assert.deepEqual(page.control('When files are created:').children.map(option => option.textContent), ['Ask', 'Do not add', 'Add silently']);
     assert.deepEqual(page.control('When files are deleted:').children.map(option => option.textContent), ['Ask', 'Do not remove', 'Remove silently']);
     assert.deepEqual(page.control('When patch is created:').children.map(option => option.textContent), ['Ask', 'Do nothing', 'Show in Explorer']);
-    const outside = `Apply to files created outside ${mode === 'intellij' ? 'IntelliJ IDEA' : 'DataGrip'}`;
+    const outside = 'Apply to files created outside Rocketbrain';
     for (const [label, value] of [['When files are created:', 'ask'], ['When files are deleted:', 'ask'], ['When patch is created:', 'ask'],
       ['Minutes between checks', '60'], ['Days a file stays highlighted', '31'], ['History rows', '1000']]) {
       assert.equal(String(page.control(label).value), value, label); assert.equal(Boolean(page.control(label).disabled), !usable.has(label), label);
@@ -56,6 +56,13 @@ test('Confirmation has the originals\' groups, lists and rows, with the question
     assert.equal(page.control(gutter).checked, true); assert.equal(page.control(gutter).disabled, false);
     assert.equal(page.control(stripe).checked, true); assert.equal(page.control(stripe).disabled, false);
   }
+});
+
+test('files of other programs count only while new files are added without a question', async () => {
+  const page = await open('intellij'), outside = 'Apply to files created outside Rocketbrain', choose = (label, value) => { const list = page.control(label); list.value = value; list.listeners.get('change')(); };
+  choose('When files are created:', 'none'); assert.equal(page.control(outside).disabled, true); choose('When files are created:', 'silent'); assert.equal(page.control(outside).disabled, false); page.click(outside); choose('When files are deleted:', 'none'); assert.equal(page.writes.length, 0);
+  await page.apply(); assert.deepEqual(page.writes.map(([key, value]) => [key, value]).sort(), [['rocketbrain.vcs.confirm.created', 'silent'], ['rocketbrain.vcs.confirm.createdOutside', true], ['rocketbrain.vcs.confirm.deleted', 'none']]);
+  const saved = await open('datagrip', { 'rocketbrain.vcs.confirm.created': 'silent', 'rocketbrain.vcs.confirm.createdOutside': true }); assert.deepEqual([saved.control(outside).checked, saved.control(outside).disabled], [true, false]);
 });
 
 test('the gutter boxes stage the editor\'s change marks: gutter alone, then none', async () => {

@@ -11296,6 +11296,17 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-rf-members td { height: 28px; padding-block: 0; }
 .monaco-workbench.rb-workbench .rb-rf-members .rb-rf-second { width: 93px; padding-inline: 4px; text-align: center; white-space: nowrap; }
 .monaco-workbench.rb-workbench .rb-rf-members .rb-dialog-choice-input { margin: 0; vertical-align: middle; }
+.monaco-workbench.rb-workbench .rb-rf-renames { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.monaco-workbench.rb-workbench .rb-rf-renames .rb-rf-members :is(th, td) + :is(th, td) { border-left: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-rf-renames .rb-rf-members td { height: 21px; }
+.monaco-workbench.rb-workbench .rb-rf-renames .rb-rf-members .rb-dialog-input { display: block; width: 100%; height: 21px; min-height: 21px; padding: 0 6px; border-radius: 0; box-sizing: border-box; }
+.monaco-workbench.rb-workbench .rb-rf-renames-name { display: block; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-rf-renames-tools { flex: none; display: flex; justify-content: flex-end; gap: 6px; padding: 4px 0; }
+.monaco-workbench.rb-workbench .rb-rf-renames-file { flex: none; height: 21px; line-height: 21px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-rf .rb-rf-renames-code { flex: 1 1 0; position: relative; display: flex; align-items: flex-start; min-height: 0; padding: 0; }
+.monaco-workbench.rb-workbench .rb-rf-renames-code > pre { flex: none; margin: 0; padding: 4px 8px; font: inherit; white-space: pre; }
+.monaco-workbench.rb-workbench .rb-rf-renames-code > .rb-rf-renames-numbers { position: sticky; left: 0; z-index: 1; min-width: 26px; box-sizing: border-box; text-align: right; background: var(--vscode-editor-background); color: var(--vscode-editorLineNumber-foreground); user-select: none; }
+.monaco-workbench.rb-workbench .rb-rf-renames-mark { border-radius: 2px; background: var(--vscode-editor-wordHighlightStrongBackground, var(--vscode-editor-findMatchHighlightBackground)); }
 .monaco-workbench.rb-workbench .rb-rf-member { display: flex; align-items: center; min-width: 0; }
 .monaco-workbench.rb-workbench .rb-rf-member > .codicon { flex: none; width: 18px; font-size: 14px; text-align: center; }
 .monaco-workbench.rb-workbench .rb-rf-member > .rb-rf-visibility { width: 16px; font-size: 11px; opacity: .8; }

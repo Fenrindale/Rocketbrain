@@ -158,6 +158,7 @@ export interface SettingField {
 	// What a pattern gives stands behind the value (rocketbrainFormatSample.ts); fonts offers the fonts of a grid.
 	sample?: 'number' | 'date' | 'time' | 'timeZone' | 'datetime' | 'datetimeZone'; fonts?: boolean;
 	// The check box on the page the row depends on: the row is usable only while that box is checked (Maximum number of lines).
+	// With "key=value" it is a list, and the row is usable only while that value is chosen (Apply to files created outside).
 	requires?: string;
 	// Rows that follow each other with cells share one grid, filled column by column with this many rows (the language boxes).
 	cells?: number;
@@ -778,9 +779,9 @@ const terminalFields = (): SettingField[] => {
 };
 // Version Control > Confirmation as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-vcs-confirmation-0266.png and
 // .json, orig-dg/settings-vcs-confirmation-0266.png and .json; the three lists in orig-dg/settings-vcs-confirmation-created-,
-// -deleted- and -patch-list-0266.png). The same rows in both, and the first box names the IDE. Only the first two Gutter boxes
-// are the editor's scm.diffDecorations together (all with both, gutter with the first alone, none without the first). The question about
-// new files is src/vcs/file-tracking-vscode.js; Update, dropped commits, patches and the limit of History are read by src/vcs/git-settings.js.
+// -deleted- and -patch-list-0266.png). The same rows in both, and the first box, which names the IDE there. Only the first two Gutter boxes
+// are the editor's scm.diffDecorations together (all with both, gutter with the first alone, none without the first). What Git is told of
+// new and deleted files is src/vcs/file-tracking-vscode.js; Update, dropped commits, patches and the limit of History are read by src/vcs/git-settings.js.
 // The other rows keep the recorded marks.
 const confirmationFields = (mode: 'java' | 'database'): SettingField[] => {
 	const fixed = (key: string, label: string, value: boolean | string, more: Partial<SettingField> = {}): SettingField =>
@@ -790,9 +791,9 @@ const confirmationFields = (mode: 'java' | 'database'): SettingField[] => {
 	return [
 		{ key: 'rocketbrain.vcs.confirm.created', label: 'When files are created:', description: '', kind: 'select', section: confirmation, width: 115, sectionGap: 13, spaceBefore: 1.6,
 			options: [choice('ask', 'Ask'), choice('none', 'Do not add'), choice('silent', 'Add silently')] },
-		fixed('outside', `Apply to files created outside ${mode === 'java' ? 'IntelliJ IDEA' : 'DataGrip'}`, false, { inline: true, section: confirmation }),
-		fixed('deleted', 'When files are deleted:', 'ask', { kind: 'select', section: confirmation, width: 136, spaceBefore: 1,
-			options: [choice('ask', 'Ask'), choice('none', 'Do not remove'), choice('silent', 'Remove silently')] }),
+		{ key: 'rocketbrain.vcs.confirm.createdOutside', label: 'Apply to files created outside Rocketbrain', kind: 'checkbox', inline: true, section: confirmation, requires: 'rocketbrain.vcs.confirm.created=silent', description: 'A file that another program makes in the project is added to Git as well.' },
+		{ key: 'rocketbrain.vcs.confirm.deleted', label: 'When files are deleted:', description: '', kind: 'select', section: confirmation, width: 136, spaceBefore: 1,
+			options: [choice('ask', 'Ask'), choice('none', 'Do not remove'), choice('silent', 'Remove silently')] },
 		fixed('optionsBefore', 'Show options before:', true, { kind: 'caption', section: confirmation, lift: 1.8 }),
 		{ key: 'rocketbrain.vcs.confirm.update', label: 'Update', kind: 'checkbox', inline: true, section: confirmation, description: 'Update Project asks how the changes of the remote come in.' },
 		{ key: 'rocketbrain.vcs.confirm.dropCommits', label: 'Ask for confirmation to drop commits', kind: 'checkbox', section: confirmation, spaceBefore: 1.2, showDescription: true, description: 'Git only' },

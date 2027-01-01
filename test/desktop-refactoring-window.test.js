@@ -526,6 +526,26 @@ test('Pull Members Up, Push Members Down, Move and Encapsulate Fields stand as r
   const { values } = await r.done(); assert.deepEqual(values.fields.filter(item => item.on).map(({ getter, setter }) => [getter, setter]), [['label', 'setLabel']]); assert.equal(values.method, 'protected');
 });
 
+test('names that follow a class are ticked in a table above the file they stand in', options, async t => {
+  const r = await open(t, text), { page, see, settle } = r, lines = Array.from({ length: 81 }, (_, index) => index === 40 ? 'class TallCrate extends Crate {' : `// line ${index + 20}`), source = lines.join('\n'), start = source.indexOf('TallCrate');
+  const row = (id, word, name, next, file, more) => ({ id, word, name, next, file, first: 1, text: `package demo;\n\nclass ${name.split('.').at(-1)} {\n}\n`, start: 21, end: 21 + name.split('.').at(-1).length, ...more });
+  const request = { title: 'Rename Inheritors', width: 750, height: 525, ok: 'OK', focus: 'names', help: false, check: 'say', token: '1', items: [{ kind: 'label', text: 'Rename inheritors with the following names to:' }, { kind: 'renames', id: 'names', head: 'Inheritor name', height: 156, rows: [row('0', 'class', 'demo.OldCrate', 'OldTrunk', 'OldCrate.java'), row('1', 'class', 'demo.TallCrate', 'TallTrunk', 'TallCrate.java', { first: 20, text: source, start, end: start + 9 }), ...Array.from({ length: 8 }, (_, index) => row(String(index + 2), 'interface', `demo.Crate${index}`, `Trunk${index}`, `Crate${index}.java`))] }] };
+  await r.window(request, {}); const rows = page.locator('.rb-rf-renames tbody tr'), file = page.locator('.rb-rf-renames-file'), mark = page.locator('.rb-rf-renames-mark'), ticked = () => page.locator('.rb-rf-renames input[type="checkbox"]').evaluateAll(list => list.map(item => item.checked)); await r.shot('rename-inheritors');
+  assert.deepEqual([await page.locator('.rb-rf-renames th').allTextContents(), await rows.count(), (await ticked()).some(Boolean), await rows.nth(0).locator('.rb-rf-renames-name').textContent(), await file.textContent(), await mark.textContent()], [['', 'Inheritor name', 'Rename to'], 10, false, 'class demo.OldCrate', 'OldCrate.java', 'OldCrate']);
+  assert.equal(await page.getByRole('group', { name: 'Inheritor name' }).evaluate(box => box === document.activeElement), true);
+  // The next row shows its own file, with the name in the middle and the numbers of its lines.
+  await page.keyboard.press('ArrowDown'); await settle(); assert.deepEqual([await file.textContent(), await mark.textContent(), (await page.locator('.rb-rf-renames-numbers').textContent()).split('\n').slice(0, 2)], ['TallCrate.java', 'TallCrate', ['20', '21']]); await r.shot('rename-inheritors-second');
+  assert.equal(await see(() => { const box = document.querySelector('.rb-rf-renames-code').getBoundingClientRect(), own = document.querySelector('.rb-rf-renames-mark').getBoundingClientRect(); return own.top > box.top + 20 && own.bottom < box.bottom - 20 && own.left > box.left && box.bottom <= document.querySelector('.rb-rf').getBoundingClientRect().bottom - 40; }), true);
+  await page.keyboard.press(' '); assert.deepEqual((await ticked()).slice(0, 3), [false, true, false]);
+  // Its new name can be written over, and what is no name is told.
+  await page.keyboard.press('F2'); await page.keyboard.type('HighTrunk'); await settle(); assert.deepEqual((await see(() => ran.at(-1))).at(-1).names, [{ id: '1', next: 'HighTrunk' }]);
+  await see(() => { window.state = { error: "'1x' can't be a name in Java.", block: true }; }); await page.keyboard.type('!'); await settle(); assert.equal(await page.getByRole('button', { name: 'OK', exact: true }).isDisabled(), true); await see(() => { window.state = {}; }); await page.keyboard.press('Backspace'); await settle();
+  await page.getByRole('button', { name: 'Select all', exact: true }).click(); assert.equal((await ticked()).every(Boolean), true); await page.getByRole('button', { name: 'Unselect all', exact: true }).click(); assert.equal((await ticked()).some(Boolean), false);
+  await rows.nth(0).locator('input[type="checkbox"]').check(); await rows.nth(1).locator('input[type="checkbox"]').check(); await settle(); assert.equal(await file.textContent(), 'TallCrate.java'); await page.getByRole('button', { name: 'OK', exact: true }).click();
+  assert.deepEqual((await r.done()).values.names, [{ id: '0', next: 'OldTrunk' }, { id: '1', next: 'HighTrunk' }]);
+  await r.window(request, {}); await page.keyboard.press('Escape'); assert.equal(await r.done(), undefined);
+});
+
 test('Make Static, Convert To Instance Method and Invert Boolean stand as recorded', options, async t => {
   const r = await open(t, text), { page, see, settle } = r, part = (name, selector) => page.locator(selector).filter({ hasText: name });
   await r.window(await asked(t, 'makeStatic', { caret: 'doubled(int', from: 1 }), { off: ['slots'] }); await settle(); assert.equal(await sized(page), 314); await r.shot('make-static');

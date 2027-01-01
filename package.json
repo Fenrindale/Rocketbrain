@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.586.163",
+  "version": "0.587.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -4531,6 +4531,17 @@
           "enum": ["ask", "none", "silent"],
           "default": "ask",
           "description": "Version Control | Confirmation: whether a file that is made in a Git project is added to Git: after a question, never, or without a word."
+        },
+        "rocketbrain.vcs.confirm.createdOutside": {
+          "type": "boolean",
+          "default": false,
+          "description": "Version Control | Confirmation: files that other programs make in a Git project are added to Git as well, when new files are added without a word."
+        },
+        "rocketbrain.vcs.confirm.deleted": {
+          "type": "string",
+          "enum": ["ask", "none", "silent"],
+          "default": "ask",
+          "description": "Version Control | Confirmation: whether a file that is deleted in Rocketbrain leaves the index of Git. With Git it does so without a question unless this is none, as in IntelliJ IDEA."
         },
         "rocketbrain.vcs.confirm.update": {
           "type": "boolean",

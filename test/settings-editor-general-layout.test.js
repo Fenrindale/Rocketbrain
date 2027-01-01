@@ -882,8 +882,8 @@ test('Version Control > Confirmation places its groups and rows where the origin
     'Highlight modified lines in the gutter': 657.5, 'Highlight modified lines in error stripe on the scrollbar': 686.5,
     'Highlight lines with whitespace-only modifications with a different color': 715.5,
   };
-  await check(t, 'intellij', 'vcs-confirmation-java', { ...shared, 'Apply to files created outside IntelliJ IDEA': 90.5 });
-  await check(t, 'datagrip', 'vcs-confirmation-datagrip', { ...shared, 'Apply to files created outside DataGrip': 90.5 });
+  await check(t, 'intellij', 'vcs-confirmation-java', { ...shared, 'Apply to files created outside Rocketbrain': 90.5 });
+  await check(t, 'datagrip', 'vcs-confirmation-datagrip', { ...shared, 'Apply to files created outside Rocketbrain': 90.5 });
 });
 
 test('HTTP Proxy places its three choices and the rows under them where the originals do', { skip: runtime.skip }, async t => {

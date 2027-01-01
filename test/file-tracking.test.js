@@ -13,12 +13,15 @@ const { registerFileTracking } = require('../src/vcs/file-tracking-vscode');
 
 const setUp = async (t, files, answer) => {
   const repo = await repository(t); await repo.commit('Start', files); const settings = {}, vscode = fakeVscode(repo.root, [], settings), asked = [], heard = {}; let next = answer;
-  for (const name of ['onDidCreateFiles', 'onDidRenameFiles']) vscode.workspace[name] = run => { heard[name] = run; return { dispose() {} }; };
+  for (const name of ['onDidCreateFiles', 'onDidRenameFiles', 'onDidDeleteFiles', 'onDidChangeConfiguration']) vscode.workspace[name] = run => { heard[name] = run; return { dispose() {} }; };
   vscode.workspace.getWorkspaceFolder = uri => uri.fsPath.toLowerCase().startsWith(repo.root.toLowerCase()) ? {} : undefined; vscode.commands.registerCommand('rocketbrain.desktop.question', request => { asked.push(request); return next; });
+  const watchers = []; vscode.workspace.createFileSystemWatcher = (...given) => { const own = { given, onDidCreate: run => { own.tell = run; }, dispose: () => { own.isOver = true; } }; watchers.push(own); return own; };
   const tracking = registerFileTracking(vscode, { delay: 10, note: error => { throw error; } }); t.after(() => tracking.dispose()); const uri = name => vscode.Uri.file(path.join(repo.root, name));
   const write = (name, text = 'x\n') => { fs.mkdirSync(path.dirname(path.join(repo.root, name)), { recursive: true }); fs.writeFileSync(path.join(repo.root, name), text); };
   const status = async () => (await git(repo.root, ['status', '--porcelain', '-uall'])).split('\n').filter(Boolean);
-  return { repo, vscode, settings, asked, status, write, uri, tracking, answer: value => { next = value; },
+  return { repo, vscode, settings, asked, status, write, uri, tracking, watchers,
+    async remove(...names) { for (const name of names) fs.rmSync(path.join(repo.root, name), { recursive: true }); heard.onDidDeleteFiles({ files: names.map(uri) }); await tracking.settled(); },
+    answer: value => { next = value; },
     async make(...names) { for (const name of names) write(name); heard.onDidCreateFiles({ files: names.map(uri) }); await tracking.settled(); },
     async move(from, to) { fs.mkdirSync(path.dirname(path.join(repo.root, to)), { recursive: true }); fs.renameSync(path.join(repo.root, from), path.join(repo.root, to)); heard.onDidRenameFiles({ files: [{ oldUri: uri(from), newUri: uri(to) }] }); await tracking.settled(); }, heard };
 };
@@ -36,6 +39,27 @@ test('a new file is asked about, and the answer can be remembered', async t => {
   await view.make('e.txt'); assert.deepEqual([view.asked.length, (await view.status()).includes('A  e.txt')], [4, true]);
   view.settings.created = 'none'; await view.make('f.txt'); assert.deepEqual([view.asked.length, (await view.status()).includes('?? f.txt')], [4, true]);
   view.settings.created = 'ask'; view.answer({ isAccepted: false, again: false }); await view.make('g.txt'); assert.equal(view.settings.created, 'none'); view.settings.created = 'ask'; view.answer(false); await view.make('h.txt'); assert.equal(view.settings.created, 'ask', 'Escape remembers nothing');
+});
+
+test('a file that is deleted leaves the index without a question, and comes back with it', async t => {
+  const view = await setUp(t, { 'a.txt': 'a\n', 'b.txt': 'b\n', 'c.txt': 'c\n', 'e.txt': 'e\n', 'kit/one.txt': '1\n', 'kit/two.txt': '2\n', '.gitignore': '*.log\n' }, { isAccepted: true, again: true });
+  await view.remove('a.txt'); assert.deepEqual([view.asked.length, await view.status()], [0, ['D  a.txt']]);
+  // A folder is the files in it. What Git never had, and one that was only added, leave nothing behind.
+  view.write('loose.txt'); view.write('trace.log'); view.write('new.txt'); await git(view.repo.root, ['add', 'new.txt']); await view.remove('kit', 'loose.txt', 'trace.log', 'new.txt'); assert.deepEqual(await view.status(), ['D  a.txt', 'D  kit/one.txt', 'D  kit/two.txt']);
+  // Undo makes the file again: it is no new one.
+  await view.make('a.txt'); assert.deepEqual([view.asked.length, (await view.status()).find(line => line.includes('a.txt'))], [0, 'M  a.txt']); await view.make('other.txt'); assert.equal(view.asked.length, 1);
+  view.settings.deleted = 'none'; await view.remove('b.txt'); assert.ok((await view.status()).includes(' D b.txt')); view.settings.deleted = 'silent'; await view.remove('c.txt'); assert.ok((await view.status()).includes('D  c.txt'));
+  // It stands there again, or it is elsewhere.
+  view.heard.onDidDeleteFiles({ files: [view.uri('e.txt'), view.vscode.Uri.file(path.join(path.dirname(view.repo.root), 'beside.txt'))] }); await view.tracking.settled(); assert.ok(!(await view.status()).some(line => line.endsWith(' e.txt')));
+  view.settings.created = 'none'; await view.make('c.txt'); assert.ok((await view.status()).includes('M  c.txt'), 'also where new files are left alone');
+});
+
+test('files of other programs are added only where new files are, and when it is wanted', async t => {
+  const view = await setUp(t, { 'a.txt': 'a\n', '.gitignore': '*.log\n' }, undefined), change = settings => { Object.assign(view.settings, settings); view.heard.onDidChangeConfiguration({ affectsConfiguration: key => key === 'rocketbrain.vcs.confirm' }); }, rest = () => new Promise(resolve => setTimeout(resolve, 90));
+  assert.equal(view.watchers.length, 0); change({ createdOutside: true }); assert.equal(view.watchers.length, 0, 'new files are still asked about'); change({ created: 'silent' }); const [watcher] = view.watchers; assert.deepEqual([view.watchers.length, watcher.given], [1, ['**/*', false, true, true]]);
+  for (const name of ['one.txt', 'deep/two.txt', 'trace.log', '.git/x']) { view.write(name); watcher.tell(view.uri(name)); } watcher.tell(view.uri('gone.txt')); await rest(); await view.tracking.settled(); assert.deepEqual([await view.status(), view.asked.length], [['A  deep/two.txt', 'A  one.txt'], 0]);
+  change({ created: 'ask' }); assert.equal(watcher.isOver, true); view.write('three.txt'); watcher.tell(view.uri('three.txt')); await rest(); await view.tracking.settled(); assert.ok((await view.status()).includes('?? three.txt'));
+  change({ created: 'silent' }); assert.equal(view.watchers.length, 2); view.tracking.dispose(); assert.equal(view.watchers[1].isOver, true);
 });
 
 test('a file Git knows stays the same file when it moves', async t => {

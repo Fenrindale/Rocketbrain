@@ -1,8 +1,10 @@
 'use strict';
 
 // The refactorings of the desktop build that are asked for in the editor or in a window, and Rename, which works in every language
-// with a rename provider (docs/desktop-03200-refactoring-windows.md). The windows are drawn by desktop/workbench/rocketbrainRefactoring.ts.
+// with a rename provider (docs/desktop-03200-refactoring-windows.md). With a class, names that hold its name can go along
+// (docs/desktop-05860-rename-and-delete.md). The windows are drawn by desktop/workbench/rocketbrainRefactoring.ts.
 
+const fs = require('node:fs/promises');
 const { changed, declarationAt, isName } = require('./introduce');
 const { createIntroduce } = require('./introduce-vscode');
 const { javaFile, partsAround } = require('./java-syntax');
@@ -20,15 +22,17 @@ const { createMoveWindows } = require('./move-windows');
 const { createObjectWindows } = require('./object-windows');
 const { createRefactorThis } = require('./refactor-this');
 const { Hint, createRefactoringTools } = require('./refactoring-flows');
+const { createRenameFollowers, isMet } = require('./rename-followers');
 const { realPlace } = require('./rename-guard');
 const { createSignatureWindows } = require('./signature-window');
+const { createTestFinder } = require('./test-finder');
 const { createTestWindows } = require('./test-windows');
 const { createTypeWindows } = require('./type-windows');
 const { usageKinds } = require('./usage-kind');
 const { declaredAt, isOutput, offsetAt, packageOf, pointAt } = require('./usage-target');
 
 /** How long Rename waits for the engine before it begins with the places that are marked in the file. */
-const SOON = 300, FIXED = 'This name can\'t be changed here.', LEFT_BY_LOMBOK = 'Names that Lombok makes are not changed everywhere. Build the project to find the rest.';
+const FOLLOWERS = ['tests', 'inheritors', 'variables'], SOON = 300, FIXED = 'This name can\'t be changed here.', LEFT_BY_LOMBOK = 'Names that Lombok makes are not changed everywhere. Build the project to find the rest.';
 /** After so long a rename shows that it is at work, and can be stopped. */
 const SLOW = 1000;
 const RENAME = 'rocketbrain.refactoring.rename', SUPERCLASS = 'rocketbrain.java.extractSuperclass';
@@ -47,6 +51,8 @@ const OF_TYPES = { typeMigration: 'rocketbrain.java.typeMigration', useInterface
 const DELEGATE = 'rocketbrain.java.delegateMethods';
 /** The refactorings of a class file in the project tree. */
 const OF_FILES = { extractInterface: 'rocketbrain.project.refactor.extractInterface', extractSuperclass: 'rocketbrain.project.refactor.extractSuperclass', pullUp: 'rocketbrain.project.refactor.pullUpMembers', pushDown: 'rocketbrain.project.refactor.pushDownMembers', encapsulate: 'rocketbrain.project.refactor.encapsulateFields', extractDelegate: 'rocketbrain.project.refactor.extractDelegate', useInterface: 'rocketbrain.project.refactor.useInterface', delegation: 'rocketbrain.project.refactor.replaceInheritanceWithDelegation' };
+/** A name that changes with that of its class, in the tree of the preview. */
+const alsoOf = row => ({ name: row.shown, detail: `(${row.word}) to be renamed to ${row.next}` });
 /** Where the class of a file has its name. */
 function classOffset(text, fileName) {
   const types = javaFile(text).parts.filter(node => node.type === 'type' && !node.parent), nameOf = node => text.slice(...node.name);
@@ -118,6 +124,9 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
       return isSlow ? await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (_, token) => Promise.race([done, new Promise(resolve => token.onCancellationRequested(() => { source.cancel(); resolve(); }))])) : await done;
     } finally { done.catch(() => {}); source.dispose(); }
   }
+  const isOwn = id => { const uri = vscode.Uri.parse(id); return uri.scheme === 'file' && !!vscode.workspace.getWorkspaceFolder(uri) && !isOutput(vscode.workspace.asRelativePath(uri, false)); };
+  const followers = createRenameFollowers({ request, read: uri => tools.read(vscode.Uri.parse(uri)), ask, finder: createTestFinder(vscode), isOwn, patiently, exists: uri => fs.lstat(vscode.Uri.parse(uri).fsPath).then(() => true, () => false), accept: unsure => acceptConflicts(vscode, unsure, tools.read),
+    tell: async (title, message) => (await execute('rocketbrain.desktop.question', { title, message, ok: 'Continue', cancel: 'Cancel', width: 480 }))?.isAccepted === true });
   async function rename() {
     const at = place({ language: null }), isJava = at.document.languageId === 'java', position = at.editor.selection.active, nothing = 'There is no name at the caret that can be changed.';
     // The engine refuses the methods that Lombok makes, but not the class of a builder and the constants of the names. Whoever wants another name for
@@ -163,10 +172,10 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
   }
   async function renameWindow(name, value, isJava, target) {
     const saved = settings().rename ?? {}, scopes = await usages.scopes().catch(() => undefined) ?? [{ id: 'project', label: 'Project Files' }];
-    const heading = !target || target.heading === 'Symbol' ? 'symbol' : lowerFirst(target.heading), off = !isJava;
+    const heading = !target || target.heading === 'Symbol' ? 'symbol' : lowerFirst(target.heading), off = !isJava, isType = isJava && ['class', 'interface'].includes(target?.kind), box = (id, label) => ({ kind: 'check', id, label, on: saved[id] !== false });
     return ask({ title: 'Rename', width: 430, preview: true, focus: 'name', items: [{ kind: 'label', text: `Rename ${heading} '${target?.title ?? name}' and its usages to:` }, { kind: 'field', id: 'name', value },
       { kind: 'row', gap: 10, items: [{ kind: 'check', id: 'comments', label: 'Search in comments and strings', on: !off && saved.comments === true, off }, { kind: 'check', id: 'texts', label: 'Search for text occurrences', on: !off && saved.texts === true, off }] },
-      { kind: 'check', id: 'tests', label: 'Rename test method', off: true }, { kind: 'line', text: 'Scope' }, { kind: 'list', id: 'scope', value: 'project', options: scopes.map(item => ({ id: item.id, label: item.label, off: item.off === true })), more: true }] },
+      ...isType ? [{ kind: 'row', gap: 10, items: [box('tests', 'Rename tests'), box('inheritors', 'Rename inheritors')] }, box('variables', 'Rename variables')] : [{ kind: 'check', id: 'method', label: 'Rename test method', off: true }], { kind: 'line', text: 'Scope' }, { kind: 'list', id: 'scope', value: 'project', options: scopes.map(item => ({ id: item.id, label: item.label, off: item.off === true })), more: true }] },
     values => { const now = values.name.trim(), wrong = !now ? 'A name is missing.' : isJava && !isName(now) ? `'${now}' can't be a name in Java.` : undefined; return { error: wrong, block: !!wrong }; });
   }
   async function renameTo(at, position, name, { action, values }, isJava, found) {
@@ -176,14 +185,27 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
     const plan = await patiently(`Renaming '${name}'`, token => planFor(at, position, next, isJava, { token })); if (!plan) return; const { files } = plan;
     // The name was typed over the marked places before the engine had an answer.
     if (!files.length) throw new Hint(FIXED);
+    // The engine changes a name also where the new one means something else.
+    if (found && ['symbol', 'local', 'parameter', 'field'].includes(target.kind) && files.some(file => isJavaFile(file.uri) && isMet(file.before, placesOf(file.before, file.edits, name, next).map(([start]) => start), next))) throw new Hint(`A method that uses '${name}' has another '${next}'. Nothing was renamed.`);
     if (!await acceptConflicts(vscode, plan.unsure, tools.read)) return;
-    if (values.comments !== undefined) await keep('rename', { comments: values.comments, texts: values.texts });
+    if (values.comments !== undefined) await keep('rename', { comments: values.comments, texts: values.texts, ...Object.fromEntries(FOLLOWERS.filter(id => values[id] !== undefined).map(id => [id, values[id]])) });
+    // In the place of the name the windows come as they were wanted the last time.
+    let along; if (isJava && found && ['class', 'interface'].includes(target.kind)) {
+      const saved = settings().rename ?? {}, places = files.filter(file => isJavaFile(file.uri)).map(file => [file.uri.toString(), file.edits.filter(one => file.before.slice(one.start, one.end) === name).map(one => one.start)]);
+      along = await followers.follow({ uri: found.uri.toString(), position: pointAt(found.text, found.offset), old: name, next, packageName: packageOf(found.text), places }, FOLLOWERS.filter(id => (values[id] ?? saved[id]) !== false)); if (!along) return;
+    }
     const scope = values.scope && values.scope !== 'project' ? await usages.filesOf({ id: values.scope }, at.uri, files.map(file => file.uri)) : undefined;
     const isDeclaration = (file, one) => found && file.uri.toString() === found.uri.toString() && one.start === found.offset;
     if (scope) for (const file of files) if (!scope(file.uri)) file.edits = file.edits.filter(one => isDeclaration(file, one));
+    const isFollower = (file, one) => along?.rows.some(row => row.uri === file.uri.toString() && row.start === one.start) === true;
+    for (const [id, edits] of along?.edits ?? []) {
+      const uri = vscode.Uri.parse(id); let file = files.find(item => item.uri.toString() === uri.toString()); if (scope && !scope(uri) && !along.declared.has(id)) continue;
+      if (!file) files.push(file = { uri, before: await tools.read(uri), edits: [] }); file.edits.push(...offsetEdits(file.before, edits).filter(one => !file.edits.some(other => other.start < one.end && one.start < other.end)));
+    }
+    plan.resources.push(...(along?.moves ?? []).map(move => ({ kind: 'rename', ...move })));
     // Methods that override the renamed one are declarations too: they stand above the references.
     const also = found ? files.flatMap(file => isJavaFile(file.uri) ? file.edits.filter(one => !isDeclaration(file, one)).flatMap(one => { const other = declaredAt(file.before, one.start); return other && other.kind === target.kind && ['method', 'constructor'].includes(other.kind) && declarationAt(file.before, one.start)?.name?.[0] === one.start ? [{ file, one, other }] : []; }) : []) : [];
-    const places = files.flatMap(file => file.edits.filter(one => !isDeclaration(file, one) && !also.some(item => item.one === one)).map(one => ({ uri: file.uri, range: { start: pointAt(file.before, one.start), end: pointAt(file.before, one.end) } })));
+    const places = files.flatMap(file => file.edits.filter(one => !isDeclaration(file, one) && !isFollower(file, one) && !also.some(item => item.one === one)).map(one => ({ uri: file.uri, range: { start: pointAt(file.before, one.start), end: pointAt(file.before, one.end) } })));
     const words = [], hits = values.comments || values.texts ? (await usages.words(name, at.uri, { comments: values.comments, texts: values.texts })).filter(item => !scope || scope(item.uri)) : [];
     for (const word of hits) {
       const { uri, range } = word; let file = files.find(item => item.uri.toString() === uri.toString());
@@ -202,7 +224,7 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
     };
     // Words that are no code are shown first.
     if (action === 'refactor' && !words.length) return apply();
-    return preview({ caption: `${target?.heading ?? 'Symbol'} to be renamed to ${next}`, name: target?.name ?? name, detail: target?.detail, also: also.map(({ other }) => ({ name: other.name, detail: other.detail })), icon: ICONS[target?.kind] ?? 'symbol-variable', heading: `References in code to ${target ? `${lowerFirst(target.heading)} ${target.name}` : name}`,
+    return preview({ caption: `${target?.heading ?? 'Symbol'} to be renamed to ${next}`, name: target?.name ?? name, detail: target?.detail, also: [...also.map(({ other }) => ({ name: other.name, detail: other.detail })), ...(along?.rows ?? []).map(alsoOf)], icon: ICONS[target?.kind] ?? 'symbol-variable', heading: `References in code to ${target ? `${lowerFirst(target.heading)} ${target.name}` : name}`,
       places: [...await shown(places, target ? whatOf(target) : 'field'), ...words.map(item => pointOf(item, undefined, true))] }, apply);
   }
 
@@ -238,6 +260,7 @@ function registerRefactoringWindows(vscode, { java, request, state, usages }) {
   /** For a rename that begins in a tree of files: words that are no code, the scopes, and the preview of { code, what, words } with its heading. */
   const files = {
     nesting: moves.nesting,
+    follow: (target, checks) => followers.follow(target, checks.filter(id => FOLLOWERS.includes(id))), alsoOf,
     words: (title, word, uri, options) => patiently(title, token => usages.words(word, uri, options, token)), scopes: () => usages.scopes(), filesOf: (...given) => usages.filesOf(...given),
     preview: async ({ code, what, words, ...shape }, apply) => preview({ ...shape, places: [...await shown(code, what), ...words.map(item => pointOf(item, undefined, true))] }, apply)
   };

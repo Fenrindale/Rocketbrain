@@ -17,7 +17,7 @@ const shortPath = (root, file) => `..${path.sep}${path.relative(root, file)}`;
 const COMMENTS = { id: 'comments', label: 'Search in comments and strings', off: true }, OCCURRENCES = { id: 'occurrences', label: 'Search for text occurrences', off: true };
 const REFERENCES = { id: 'references', label: 'Search for references', off: true };
 // The boxes of Rename as they stand the first time (orig-idea/pages-0306).
-const RENAME_BOXES = { type: { comments: false, occurrences: true }, package: { comments: false, occurrences: true }, file: { references: true, comments: true } };
+const RENAME_BOXES = { type: { comments: false, occurrences: true, tests: true, inheritors: true, variables: true }, package: { comments: false, occurrences: true }, file: { references: true, comments: true } };
 const renameKind = target => ['type', 'package'].includes(target.kind) ? target.kind : 'file';
 const qualified = target => target.packageName ? `${target.packageName}.${target.name}` : target.name;
 

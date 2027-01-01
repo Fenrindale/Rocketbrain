@@ -34,7 +34,7 @@ test('an edit goes away with the place that was left out', () => {
 test('the boxes start as in the original, and stay as they were chosen', () => {
   const boxes = (target, more) => Object.fromEntries(renameForm(target, 'x', more).checks.map(({ id, checked, off }) => [id, off ? 'off' : checked])), scopes = [{ id: 'project', label: 'Project Files' }];
   const type = { kind: 'type', word: 'class', name: 'Calc', packageName: 'demo' };
-  assert.deepEqual(boxes(type, { scopes }), { comments: false, occurrences: true, tests: 'off', inheritors: 'off', variables: 'off' });
+  assert.deepEqual(boxes(type, { scopes }), { comments: false, occurrences: true, tests: true, inheritors: true, variables: true });
   assert.deepEqual([boxes({ kind: 'package', word: 'package', name: 'demo', packageName: 'demo' }, { scopes }), boxes({ kind: 'file', word: 'file', name: 'a.txt' }, { scopes })], [{ comments: false, occurrences: true }, { references: true, comments: true }]);
   assert.deepEqual([boxes(type, { scopes, kept: { comments: true, occurrences: false } }).comments, renameForm(type, 'x').preview, renameForm(type, 'x', { scopes }).preview, boxes(type).comments], [true, 'off', 'on', 'off']);
 });
@@ -81,6 +81,26 @@ test('Rename of a class looks for its whole name in other files, keeps to the sc
   view.answers.set('textDocument/rename', () => ({ documentChanges: [{ textDocument: { uri: view.link('src/demo/Sums.java') }, edits: [{ range: rangeAt(CALC, 'Calc'), newText: 'More' }] }] }));
   view.steps.push(ok({ name: 'More', action: 'preview' })); await view.run('rename', view.row('src/demo/Sums.java')); assert.equal(look.shown.length, 2); await fs.writeFile(view.at('src/demo/More.java'), '');
   await look.shown[1].apply(); assert.deepEqual(view.refusals, [['Cannot Rename', "'More.java' is already there."]]);
+});
+
+test('the names that follow a class go along with their files, in one change', async t => {
+  const view = await host(t), look = searches(view), told = []; view.java.refactoringWindows = look.windows;
+  look.windows.files.alsoOf = row => ({ name: row.shown }); let plan;
+  look.windows.files.follow = async (target, checks) => { told.push([target.old, target.next, target.packageName, target.position, checks, target.places.map(([uri, starts]) => [uri.split('/').at(-1), starts.length])]); return plan; };
+  const test = 'package demo;\nclass CalcTest { Calc calc; }\n'; await fs.writeFile(view.at('src/demo/CalcTest.java'), test);
+  const answer = () => ({ documentChanges: [{ textDocument: { uri: view.link('src/demo/Calc.java') }, edits: [{ range: rangeAt(CALC, 'Calc'), newText: 'Sums' }] }, { textDocument: { uri: view.link('src/demo/CalcTest.java') }, edits: [{ range: rangeAt(test, 'Calc calc'.slice(0, 4), test.indexOf('Calc calc')), newText: 'Sums' }] }] }); view.answers.set('textDocument/rename', answer);
+  const id = view.link('src/demo/CalcTest.java'), row = (name, next) => ({ uri: id, text: test, start: test.indexOf(name), shown: name, next });
+  plan = { edits: new Map([[id, [{ range: rangeAt(test, 'CalcTest'), newText: 'SumsTest' }, { range: rangeAt(test, 'calc;'.slice(0, 4), test.indexOf('calc;')), newText: 'sums' }]]]), moves: [{ oldUri: id, newUri: view.link('src/demo/SumsTest.java') }], declared: new Set([id]), rows: [row('CalcTest', 'SumsTest'), row('calc;', 'sums')] };
+  // The search that is stopped changes nothing. A preview shows the names above the references.
+  const kept = plan; plan = undefined; view.steps.push(ok({ name: 'Sums', checks: ['tests', 'variables'] })); assert.equal(await view.run('rename', view.row('src/demo/Calc.java')), undefined); assert.equal(await view.read('src/demo/Calc.java'), CALC); plan = kept;
+  view.steps.push(ok({ name: 'Sums', checks: ['tests', 'variables'], action: 'preview' })); await view.run('rename', view.row('src/demo/Calc.java')); assert.deepEqual([look.shown[0].also, look.shown[0].code.length], [[{ name: 'CalcTest' }, { name: 'calc;' }], 1]);
+  view.steps.push(ok({ name: 'Sums', checks: ['tests', 'variables'] })); const { renamed } = await view.run('rename', view.row('src/demo/Calc.java')); assert.equal(renamed, 1);
+  assert.deepEqual([await view.read('src/demo/Sums.java'), await view.read('src/demo/SumsTest.java')], [CALC.replace('Calc', 'Sums'), 'package demo;\nclass SumsTest { Sums sums; }\n']);
+  assert.deepEqual(told.at(-1), ['Calc', 'Sums', 'demo', rangeAt(CALC, 'Calc').start, ['tests', 'variables'], [['Calc.java', 1], ['CalcTest.java', 1]]]);
+  // The boxes are those of the editor too. Without them nobody is asked.
+  assert.deepEqual([view.kept.get('rocketbrain.project.rename').type, view.kept.get('rocketbrain.java.refactoring').rename], [{ comments: false, occurrences: false }, { tests: true, inheritors: false, variables: true }]);
+  view.vscode.workspace.textDocuments = []; told.length = 0; view.answers.set('textDocument/rename', () => ({ documentChanges: [{ textDocument: { uri: view.link('src/demo/Sums.java') }, edits: [{ range: rangeAt(CALC, 'Calc'), newText: 'More' }] }] }));
+  view.steps.push(form => { assert.deepEqual(form.checks.map(({ id: name, checked }) => [name, checked]), [['comments', false], ['occurrences', false], ['tests', true], ['inheritors', false], ['variables', true]]); return ok({ name: 'More', checks: [] }); }); await view.run('rename', view.row('src/demo/Sums.java')); assert.deepEqual(told, []);
 });
 
 test('a comment between two usages changes too when the engine answers with one piece for the file', async t => {
