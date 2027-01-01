@@ -1172,7 +1172,7 @@
 	display: none;
 }
 
-.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide) {
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide, .rb-database-header-action) {
 	flex: 0 0 28px;
 	align-self: center;
 	width: 28px;
@@ -1186,13 +1186,13 @@
 	cursor: default;
 }
 
-.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide):hover,
-.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide):focus-visible {
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide, .rb-database-header-action):hover,
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide, .rb-database-header-action):focus-visible {
 	background: var(--vscode-toolbar-hoverBackground, var(--rb-hover));
 	outline: 1px solid var(--vscode-focusBorder);
 }
 
-.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide)[hidden] {
+.monaco-workbench.rb-workbench .pane-composite-part > .composite.title > :is(.rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide, .rb-database-header-action)[hidden] {
 	display: none;
 }
 
@@ -6001,7 +6001,7 @@
 /* A left or right tool window shows its header buttons only while it is the active one (rocketbrain.desktop marks it
    rb-tool-window-active) or under the mouse, as in IntelliJ IDEA and DataGrip. A tool window split below another has its own
    header; the part header belongs to the top one. Bottom tool windows always show theirs. */
-.monaco-workbench.rb-workbench .part:is(.sidebar, .auxiliarybar):not(.rb-tool-window-active):not(:has(> .composite.title:hover)):not(:has(.monaco-pane-view .split-view-container > .split-view-view:first-child:hover)) > .composite.title > :is(.title-actions, .global-actions, .rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide, .rb-left-top-actions, .rb-files-header-actions, .rb-files-action) {
+.monaco-workbench.rb-workbench .part:is(.sidebar, .auxiliarybar):not(.rb-tool-window-active):not(:has(> .composite.title:hover)):not(:has(.monaco-pane-view .split-view-container > .split-view-view:first-child:hover)) > .composite.title > :is(.title-actions, .global-actions, .rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide, .rb-database-header-action, .rb-left-top-actions, .rb-files-header-actions, .rb-files-action) {
 	visibility: hidden;
 }
 

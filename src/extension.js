@@ -213,9 +213,11 @@ async function activate(context) {
       { defaultProject: defaultDataGripProject, getMode: () => workspaceMode });
   const ideaDirectoryMappings = desktop && require('./vcs/idea-directory-mappings-vscode')
     .registerIdeaDirectoryMappings(context, vscode, { getMode: () => workspaceMode });
+  const { createExplorerRows, registerScrollFromEditor } = require('./db/explorer-rows'), explorerRows = createExplorerRows(vscode, { database, dbConnections });
+  if (desktop) context.subscriptions.push(registerScrollFromEditor(vscode, explorerRows));
   const dataGripFiles = require('./db/datagrip-files-vscode').registerDataGripFiles(context, vscode,
     { database, dbConnections, defaultProject: defaultDataGripProject,
-      isDataGripMode: () => workspaceMode === 'datagrip', projectAnalysis: dataGripProjectAnalysis,
+      isDataGripMode: () => workspaceMode === 'datagrip', projectAnalysis: dataGripProjectAnalysis, revealSource: id => explorerRows.revealSource(id),
       fileTypeOverride: file => database?.fileTypeOverridden?.(file) === true });
   refreshDataGripFiles = () => dataGripFiles.refresh();
   database?.onFileTypesChange?.(() => dataGripFiles.refresh());
@@ -363,10 +365,10 @@ async function activate(context) {
   if (desktop) database.setProjectJavaScratchSource(javaUtilities);
   if (desktop && database.projectTree?.()) context.subscriptions.push(require('./project-new-elements').registerNewElements(context, vscode,
     { ...database.projectTree(), getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java', filesSelection: dataGripFiles.selectedItem,
-      copyrightHeader: javaUtilities.defaultCopyrightHeader, refreshFiles: dataGripFiles.refresh }));
+      copyrightHeader: javaUtilities.defaultCopyrightHeader, refreshFiles: dataGripFiles.refresh, otherPlaces: dataGripFiles.otherPlaces }));
   if (desktop && database.projectTree?.()) context.subscriptions.push(require('./project-files-vscode').registerProjectFiles(context, vscode,
     { ...database.projectTree(), java, getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java', filesSelection: dataGripFiles.selectedItems,
-      refreshFiles: dataGripFiles.refresh }));
+      refreshFiles: dataGripFiles.refresh, otherPlaces: dataGripFiles.otherPlaces }));
   // The dialect a file has from SQL Dialects, for Extract Routine below.
   let sqlFileDialect = () => undefined;
   // Reformat Code on a file or directory row of the Files window (src/project-reformat-vscode.js).
@@ -495,7 +497,7 @@ async function activate(context) {
   if (desktop) {
     const usages = require('./db/sql-usages-vscode').registerSqlUsages(vscode, { context, database, live: () => dbConnections.liveConsoles, sources: database.sources }), definitions = require('./db/definition-popup-vscode').registerDefinitionPopup(vscode);
     context.subscriptions.push(usages, definitions, require('./db/sql-quick-definition-vscode').registerSqlQuickDefinition(vscode, { lookUp: usages.underCaret, treeObjects, definitions }),
-      require('./db/tree-keys-vscode').registerTreeKeys(vscode, { database, dbConnections, treeObjects, definitions }),
+      require('./db/tree-keys-vscode').registerTreeKeys(vscode, { database, dbConnections, treeObjects, definitions, revealSource: explorerRows.revealSource }),
       ...database.sources ? [require('./db/server-objects-vscode').registerServerObjects(vscode, { database, objectSources, openConsole: treeObjects.openConsole })] : [],
       require('./db/name-rows-vscode').registerNameRows(vscode, { database, treeObjects, namesOf: row => treeObjects.places.ofId(dbConnections.liveConsoles.ofNode(row)?.id).names }));
   }

@@ -84,6 +84,7 @@ async function host({ storage, profiles, choose, onCommand, onError, projectAnal
         vscode.window.activeTextEditor = { document };
         vscode.window.tabGroups.all = [{ tabs: [{ input: { uri: document.uri } }] }];
       },
+      async showInformationMessage(message) { calls.told = message; },
       async showErrorMessage(message) { calls.errors.push(message); return onError?.(message); }
     },
     commands: { registerCommand(id, action) { handlers.set(id, action); return { dispose: () => handlers.delete(id) }; },
@@ -101,7 +102,7 @@ async function host({ storage, profiles, choose, onCommand, onError, projectAnal
   const defaultProject = blank ? createDefaultProject(root) : undefined;
   const api = registerDataGripFiles({ globalStorageUri: uri(root) }, vscode,
     { database, dbConnections, defaultProject, projectAnalysis, isDataGripMode: () => true, fileTypeOverride });
-  return { root, project, vscode, api, database, dbConnections, calls, rows, handlers, defaultProject,
+  return { root, project, vscode, api, database, dbConnections, calls, rows, handlers, defaultProject, selection: events.activeItem,
     choose(value) { pick = value; },
     async dispose() { api.dispose(); if (ownsStorage) await fs.rm(root, { recursive: true, force: true }); } };
 }
@@ -807,4 +808,98 @@ test('several chosen rows are told together, and the keys work on all of them', 
   await assert.rejects(fs.access(made[1].fsPath), { code: 'ENOENT' }); await fs.access(made[2].fsPath);
   // The menu of a third one is for that alone, although two are chosen.
   assert.deepEqual(await h.api.deleteConsole(rows[2]), { state: 'deleted', uri: made[2].toString() }); assert.deepEqual(h.calls.errors, []);
+});
+
+test('New SQL File and Directory make their file where the row stands, beside a console too', async t => {
+  const h = await host({ inputValue: 'orders' }); t.after(() => h.dispose());
+  const source = h.api.managed.profileDirectory(profileId), run = (name, ...args) => h.handlers.get(commands[name])(...args);
+  const file = await run('newSqlFile', { kind: 'consoleSource', profileId, resourceUri: uri(source) });
+  assert.equal(file.fsPath, path.join(source, 'orders.sql')); assert.equal(await fs.readFile(file.fsPath, 'utf8'), ''); assert.equal(h.calls.shown.at(-1), file.toString());
+  // A name that is there is said, and its file stays as it is.
+  await fs.writeFile(file.fsPath, 'SELECT 1;'); await run('newSqlFile', { kind: 'console', profileId, resourceUri: file });
+  assert.match(h.calls.errors.at(-1), /'orders\.sql' is already there/); assert.equal(await fs.readFile(file.fsPath, 'utf8'), 'SELECT 1;');
+  const directory = await run('newDirectory', { kind: 'console', profileId, resourceUri: file }); assert.equal(directory.fsPath, path.join(source, 'orders'));
+  await run('newSqlFile', { kind: 'consoleDirectory', profileId, resourceUri: directory }); assert.equal(h.calls.shown.at(-1), uri(path.join(directory.fsPath, 'orders.sql')).toString());
+  await run('newSqlFile', { kind: 'consoles' }); assert.match(h.calls.errors.at(-1), /Choose a data source/);
+  await run('newSqlFile', { kind: 'consoleSourceOrphan', profileId: 'b7d1ff34-90a9-4df5-9d1f-0f4a2b0d9a11', resourceUri: uri(source) }); assert.match(h.calls.errors.at(-1), /Choose a data source/);
+});
+
+test('Delete on a folder of consoles deletes the consoles in it and the directories that are empty then', async t => {
+  const h = await host(); t.after(() => h.dispose());
+  const { managed } = h.api, remove = (row, items) => h.handlers.get(commands.deleteConsoles)(row, items), there = file => fs.stat(file).then(() => true, () => false);
+  const own = managed.profileDirectory(profileId), other = managed.profileDirectory(secondId), row = (kind, directory, id = profileId) => ({ kind, profileId: id, resourceUri: uri(directory) });
+  const make = async () => { for (const [id, names] of [[profileId, ['console.sql', 'daily/a.sql', 'daily/late/b.sql', 'empty/']], [secondId, ['console.sql']]]) for (const name of names) {
+    const file = path.join(managed.profileDirectory(id), ...name.split('/')); await fs.mkdir(name.endsWith('/') ? file : path.dirname(file), { recursive: true }); if (!name.endsWith('/')) await fs.writeFile(file, 'SELECT 1;'); } };
+  await make(); h.vscode.window.showWarningMessage = async (message, options, label) => { h.calls.warnings.push([message, options.detail]); return h.answer === undefined ? label : undefined; };
+  h.answer = 'no'; assert.equal(await remove(row('consoleDirectory', path.join(own, 'daily'))), undefined); assert.equal(await there(path.join(own, 'daily', 'late', 'b.sql')), true);
+  h.answer = undefined; assert.deepEqual(await remove(row('consoleDirectory', path.join(own, 'daily'))), { state: 'deleted', consoles: 2 });
+  assert.equal(h.calls.warnings.at(-1)[0], 'Delete 2 query consoles and 2 directories?'); assert.match(h.calls.warnings.at(-1)[1], /belong to Local\./);
+  assert.equal(await there(path.join(own, 'daily')), false); assert.equal(await there(path.join(own, 'console.sql')), true); assert.equal(h.calls.released.length, 2);
+  // A file the tree does not show keeps its directory.
+  await make(); await fs.writeFile(path.join(own, 'daily', 'notes.txt'), 'mine');
+  assert.deepEqual(await remove(row('consoleSource', own)), { state: 'deleted', consoles: 3 }); assert.deepEqual(await fs.readdir(path.join(own, 'daily')), ['notes.txt']); assert.equal(await there(path.join(own, 'empty')), false);
+  assert.equal(await there(path.join(other, 'console.sql')), true);
+  // Several chosen rows count every console once. Database Consoles is all of them.
+  await fs.rm(path.join(own, 'daily', 'notes.txt')); await make();
+  assert.equal((await remove(undefined, [row('consoleSource', own), row('consoleDirectory', path.join(own, 'daily')), { ...row('console', path.join(own, 'console.sql')) }])).consoles, 3);
+  await make(); assert.equal((await remove({ kind: 'consoles' })).consoles, 4); assert.match(h.calls.warnings.at(-1)[1], /Local, Second|Second, Local/);
+  assert.equal(await there(path.join(other, 'console.sql')), false);
+  assert.deepEqual(await remove({ kind: 'consoles' }), { state: 'empty' }); assert.equal(h.calls.told, 'There is no query console here.');
+  // An open transaction stops it, and what stands before it is gone already.
+  await make(); h.database.managedConsoleSession = file => file.fsPath.endsWith('b.sql') ? { inTransaction: true } : null;
+  assert.equal(await remove(row('consoleSource', own)), undefined); assert.match(h.calls.errors.at(-1), /Commit or roll back/); assert.equal(await there(path.join(own, 'daily', 'late', 'b.sql')), true);
+  // Delete… of a console with a folder chosen beside it is for both.
+  h.database.managedConsoleSession = () => null; await h.handlers.get(commands.deleteConsole)(undefined, [row('console', path.join(other, 'console.sql'), secondId), row('consoleDirectory', path.join(own, 'daily'))]);
+  assert.equal(await there(path.join(own, 'daily')), false); assert.equal(await there(path.join(other, 'console.sql')), false);
+});
+
+test('Select In, Refactor This, New and the preview work on the chosen row of Files', async t => {
+  const asked = [], sources = [], h = await host({ onCommand: (id, request) => { if (id === 'rocketbrain.desktop.refactoring.choose') { asked.push(request); return h.pick?.(request); } return undefined; } }); t.after(() => h.dispose());
+  const again = require('../src/db/datagrip-files-vscode').registerDataGripFiles({ globalStorageUri: uri(h.root) }, h.vscode, { database: h.database, dbConnections: h.dbConnections, isDataGripMode: () => true, revealSource: id => { sources.push(id); } }); t.after(() => again.dispose());
+  const choose = title => ({ rows }) => { const at = rows.findIndex(row => row.label === title); assert.ok(at >= 0 && !rows[at].off, title); return at; }, key = name => h.handlers.get(commands.rowKey)(name);
+  const names = ({ rows }) => rows.filter(row => !row.off).map(row => row.label), ran = () => h.calls.executed.at(-1);
+  const file = path.join(h.project, 'load.sql'); await fs.writeFile(file, 'SELECT 1;');
+  const console = uri(path.join(h.api.managed.profileDirectory(profileId), 'console.sql')); await fs.mkdir(path.dirname(console.fsPath), { recursive: true }); await fs.writeFile(console.fsPath, 'SELECT 2;');
+  h.vscode.view.activeItem = { kind: 'console', contextValue: 'rocketbrain.dbFiles.console', profileId, resourceUri: console };
+  h.pick = choose('Database Explorer'); await key('selectIn'); assert.deepEqual(sources, [profileId]);
+  assert.deepEqual(names(asked.at(-1)), ['Files View', 'File Structure', 'Database Explorer', 'Navigation Bar', 'Show in Explorer', 'Terminal']);
+  h.pick = choose('Move File…'); await key('refactorThis'); assert.equal(ran().id, commands.moveConsole); assert.deepEqual(names(asked.at(-1)), ['Rename…', 'Move File…', 'Copy File…', 'Safe Delete…']);
+  h.vscode.view.activeItem = { kind: 'file', contextValue: 'rocketbrain.dbFiles.file', resourceUri: uri(file) };
+  h.pick = choose('Terminal'); await key('selectIn'); assert.deepEqual(ran(), { id: 'workbench.action.terminal.newWithCwd', argument: { cwd: h.project } }); assert.ok(!names(asked.at(-1)).includes('Database Explorer'));
+  h.pick = choose('Copy File…'); await key('refactorThis'); assert.deepEqual(ran(), { id: commands.copyItem, argument: { source: 'files' } });
+  await h.handlers.get(commands.preview)(); assert.deepEqual([h.calls.shown.at(-1), h.calls.shownOptions.at(-1)], [uri(file).toString(), { preview: true, preserveFocus: true }]);
+  // A folder of the project can only be copied, and the folder of a data source has nothing.
+  h.vscode.view.activeItem = { kind: 'directory', contextValue: 'rocketbrain.dbFiles.projectRoot', resourceUri: uri(h.project) }; h.pick = undefined; await key('refactorThis'); assert.deepEqual(names(asked.at(-1)), ['Copy Directory…']);
+  h.vscode.view.activeItem = { kind: 'consoleSource', contextValue: 'rocketbrain.dbFiles.consoleSource', profileId, resourceUri: uri(path.dirname(console.fsPath)) }; await key('refactorThis'); assert.deepEqual(asked.at(-1).rows, [{ label: 'Nothing here', off: true }]);
+  const before = asked.length; h.vscode.view.activeItem = { kind: 'special', contextValue: 'rocketbrain.dbFiles.special' }; await key('selectIn'); await key('refactorThis'); assert.equal(asked.length, before);
+  // Alt+Insert there offers what New holds, and only what works at the row.
+  const lists = [], execute = h.vscode.commands.executeCommand; h.vscode.commands.executeCommand = async (id, request, ...more) => { if (id !== 'rocketbrain.desktop.newListPopup') return execute(id, request, ...more); lists.push(request.rows.map(row => row.label)); return h.newId; };
+  h.vscode.view.activeItem = { kind: 'consoleSource', contextValue: 'rocketbrain.dbFiles.consoleSource', profileId, resourceUri: uri(path.dirname(console.fsPath)) }; h.newId = 'newConsole'; await key('new');
+  assert.deepEqual(lists, [['SQL File', 'New Scratch File', 'Directory', 'Query Console', 'Query File…']]); assert.match(h.calls.shown.at(-1), /console_1\.sql$/);
+  h.vscode.view.activeItem = { kind: 'consoles', contextValue: 'rocketbrain.dbFiles.consoles' }; h.newId = undefined; await key('new'); assert.deepEqual(lists.at(-1), ['New Scratch File', 'Query Console', 'Query File…']);
+});
+
+test('the keys are told what the chosen rows are', async t => {
+  const h = await host(), told = new Map(); t.after(() => h.dispose()); h.selectionHandlers = h.selection.handlers;
+  h.vscode.commands.executeCommand = async (id, key, value) => { if (id === 'setContext') told.set(key.replace('rocketbrain.dbFiles.', ''), value); };
+  const [projectRow, special] = await h.api.provider.getChildren(), [scratches, consoles] = await h.api.provider.getChildren(special); await fs.writeFile(path.join(h.project, 'load.sql'), ''); await h.api.newConsole({ profileId });
+  const [file] = await h.api.provider.getChildren(projectRow), source = (await h.api.provider.getChildren(consoles)).find(row => row.profileId === profileId), [console] = await h.api.provider.getChildren(source);
+  const keys = ['consoleSelected', 'consoleFolderSelected', 'consolePlaceSelected', 'fileSelected', 'rootSelected', 'takesFiles', 'placeSelected'], on = (...rows) => { h.vscode.view.selection = rows; h.vscode.view.activeItem = rows[0] ?? null; h.publish(); return keys.filter(key => told.get(key)); };
+  h.publish = () => { for (const handler of h.selectionHandlers) handler(); };
+  assert.deepEqual(on(), []); assert.deepEqual(on(projectRow), ['rootSelected', 'takesFiles', 'placeSelected']); assert.deepEqual(on(file), ['fileSelected', 'takesFiles', 'placeSelected']);
+  assert.deepEqual(on(special), []); assert.deepEqual(on(scratches), ['takesFiles', 'placeSelected']); assert.deepEqual(on(consoles), ['consoleFolderSelected', 'consolePlaceSelected', 'placeSelected']);
+  assert.deepEqual(on(source), ['consoleFolderSelected', 'consolePlaceSelected', 'placeSelected']); assert.deepEqual(on(console), ['consoleSelected', 'consolePlaceSelected', 'placeSelected']);
+  assert.deepEqual(on(console, source), ['consolePlaceSelected', 'placeSelected']); assert.deepEqual(on(console, file), ['placeSelected']);
+});
+
+test('Copy File… copies a console and a whole folder of the project, and a scratch file to where one chooses', async t => {
+  const h = await host({ onCommand: (id, request) => { if (id !== 'rocketbrain.desktop.copyProjectFileDialog') return undefined; asked.push(request); return { action: 'copy', values: { newName: request.name, directory: h.to, openInEditor: false } }; } }), asked = []; t.after(() => h.dispose());
+  const copy = row => h.handlers.get(commands.copyItem)(row), console = await h.api.newConsole({ profileId }); await fs.writeFile(console.fsPath, 'SELECT 3;'); h.to = h.project;
+  await copy({ kind: 'console', contextValue: 'rocketbrain.dbFiles.console', profileId, resourceUri: console }); assert.equal(await fs.readFile(path.join(h.project, 'console.sql'), 'utf8'), 'SELECT 3;');
+  assert.equal(asked.at(-1).directory, os.homedir()); assert.equal(asked.at(-1).isDirectory, false);
+  h.to = path.join(h.root, 'elsewhere'); await fs.mkdir(h.to);
+  await copy({ kind: 'directory', contextValue: 'rocketbrain.dbFiles.projectRoot', resourceUri: uri(h.project) }); assert.equal(await fs.readFile(path.join(h.to, 'project', 'console.sql'), 'utf8'), 'SELECT 3;');
+  assert.equal(asked.at(-1).directory, h.root); assert.equal(asked.at(-1).isDirectory, true);
+  const scratch = await h.api.newScratch(); await fs.writeFile(scratch.fsPath, 'SELECT 4;'); h.to = h.project;
+  await copy({ kind: 'file', contextValue: 'rocketbrain.dbFiles.file', resourceUri: scratch }); assert.equal(await fs.readFile(path.join(h.project, path.basename(scratch.fsPath)), 'utf8'), 'SELECT 4;'); assert.deepEqual(h.calls.errors, []);
 });

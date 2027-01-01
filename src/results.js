@@ -56,8 +56,11 @@ function singleTable(result, sql) {
 const NAME = '(?:"(?:[^"]|"")*"|`(?:[^`]|``)*`|\\[(?:[^\\]]|\\]\\])*\\]|[^\\s.;"`\\[\\]]+)', FROM = new RegExp(`\\bfrom\\s+(${NAME}(?:\\s*\\.\\s*${NAME})*)`, 'iu');
 /** The place of an open table in its data source, as the path below the editor names it. */
 function tablePath({ sql, sourceLabel, tableName, tableSchema, tableKind }) {
+  return ['Database', sourceLabel, schemaOfTable({ sql, tableSchema }), /view/iu.test(tableKind) ? 'views' : 'tables', tableName].filter(Boolean);
+}
+function schemaOfTable({ sql, tableSchema }) {
   const names = [...(FROM.exec(sql)?.[1] ?? '').matchAll(new RegExp(NAME, 'gu'))].map(([name]) => /^["`[]/u.test(name) ? name.slice(1, -1).replace(/(["`\]])\1/gu, '$1') : name);
-  return ['Database', sourceLabel, names.at(-2) ?? tableSchema, /view/iu.test(tableKind) ? 'views' : 'tables', tableName].filter(Boolean);
+  return names.at(-2) ?? tableSchema;
 }
 function outputClientLabel(queryEditor, table, source) {
   if (typeof table === 'string' && table) return table.slice(0, 100);
@@ -1138,6 +1141,12 @@ class ResultsView {
   }
   tableTitle(record) { return this.nameTableTab?.({ id: record.id, source: record.sourceLabel, schema: record.tableSchema, name: record.tableName }) ?? `${record.tableName} [${record.sourceLabel}]`; }
   titleTable(id, title) { const panel = this.tablePanels.get(id)?.panel; if (panel && panel.title !== title) panel.title = title; }
+  /** The table whose tab is in front: { sourceId, schema, name, kind }. */
+  frontTable() {
+    const id = this.locatedTable?.id, record = id === undefined ? undefined : this.history.find(item => item.id === id);
+    return record && { sourceId: this.sourceIdOf?.(record), schema: schemaOfTable(record) || undefined, name: record.tableName, kind: /view/iu.test(record.tableKind ?? '') ? 'view' : 'table' };
+  }
+
   /** `given`: the tab a table had in the window before. */
   openTablePanel(id, given) {
     const record = this.history.find(item => item.id === id && item.surface === 'table' && !item.closing);

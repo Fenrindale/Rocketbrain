@@ -27,7 +27,7 @@ const missingImports = document => document.languageId !== 'java' && engineOf(do
 const CODE = /\.(?:java|kt|scala|sql|dsql|ddl|fnc|pck|pk[bs]|pls|prc|tp[bs]|trg|vw)$/iu;
 const ROWS = new Set(['rocketbrain.project.file', 'rocketbrain.project.directory']);
 // A file row of the Files window says ".typed" when its file type is overridden (docs/desktop-04030-files-override-file-type.md).
-const FILES_ROWS = new Set(['rocketbrain.dbFiles.file', 'rocketbrain.dbFiles.file.typed', 'rocketbrain.dbFiles.directory']);
+const { placeOfRow } = require('./db/files-rows');
 const localUri = uri => uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment &&
   typeof uri.fsPath === 'string' && path.isAbsolute(uri.fsPath);
 
@@ -60,11 +60,9 @@ function createProjectReformat(vscode, { project, projectView, isDisposed }) {
 /** Reformat Code on the rows of the Files window: files and directories of the project (src/db/datagrip-files-vscode.js). */
 function createFilesReformat(vscode, { filesSelection, isDisposed }) {
   function rows(item) {
-    const all = [filesSelection()].flat(), chosen = !item?.resourceUri || all.includes(item) ? all : [item];
-    if (isDisposed() || !chosen.length || chosen.some(row => !FILES_ROWS.has(row?.contextValue) || !localUri(row.resourceUri) || !vscode.workspace.getWorkspaceFolder?.(row.resourceUri))) {
-      throw Error('Select a local file or directory of the project in Files.');
-    }
-    return chosen.map(row => ({ uri: row.resourceUri, directory: row.contextValue === 'rocketbrain.dbFiles.directory' }));
+    const all = [filesSelection()].flat(), chosen = !item?.contextValue || all.includes(item) ? all : [item];
+    if (isDisposed() || !chosen.length || chosen.some(row => !placeOfRow(row))) throw Error('Select a file or a directory in Files.');
+    return chosen.map(placeOfRow);
   }
   // DataGrip offers *.sql as the mask of a directory; its "Reformat Code" was 574 wide there.
   return createReformat(vscode, { rows, isDisposed, mask: '*.sql', width: 574 });

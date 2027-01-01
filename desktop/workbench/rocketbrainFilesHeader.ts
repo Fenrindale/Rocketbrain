@@ -17,6 +17,29 @@ export async function openDatabaseFiles(views: IViewsService, focus = true): Pro
 	}
 }
 
+/**
+ * Opens every row of a tree down to the last one. The pinned workbench attaches children to its rendered root; asking the extension for the root again would replace
+ * its handles while the old rows are visible. A window that hears of a change while its rows are read draws them anew, so it goes through the rows as they are then once
+ * more, until nothing is left to open. A row whose children don't come is asked three times.
+ */
+export async function expandWholeTree(treeOf: () => ITreeView | undefined, isCurrent: () => boolean): Promise<void> {
+	const asked = new Map<string, number>();
+	for (let isNew = true; isNew;) {
+		isNew = false;
+		const rows = [...(treeOf() as (ITreeView & { root?: ITreeItem }) | undefined)?.root?.children ?? []];
+		for (const item of rows) {
+			const tree = treeOf(), times = asked.get(item.handle) ?? 0;
+			if (!isCurrent() || !tree?.visible) return;
+			if (!item.collapsibleState) continue;
+			if (!times || !item.children && times < 3) {
+				asked.set(item.handle, times + 1); isNew = true;
+				try { await tree.expand(item); } catch { continue; /* It was drawn anew. */ }
+			}
+			rows.push(...item.children ?? []);
+		}
+	}
+}
+
 const filesHeaderState = new WeakMap<HTMLButtonElement, {
 	setEnabled(trusted: boolean, selectable: boolean): void;
 	dispose(): void;
@@ -45,24 +68,7 @@ export function updateFilesHeader(options: HTMLButtonElement, active: boolean, t
 	};
 	const attach = button('Attach Directory to Project', 'new-folder', () => actions.run('rocketbrain.db.project.attachDirectory'));
 	const select = button('Select Opened File', 'target', () => actions.run('rocketbrain.db.files.selectOpenedFile'));
-	const expand = button('Expand All', 'expand-all', async () => {
-		// The pinned workbench attaches children to its rendered root. Asking the
-		// extension for the root again replaces its handles while the old rows are visible.
-		const tree = actions.tree() as (ITreeView & { root?: ITreeItem }) | undefined;
-		if (!tree?.root?.children) return;
-		const ticket = ++generation;
-		const seen = new Set<string>();
-		const pending = [...tree.root.children];
-		for (let index = 0; index < pending.length; index++) {
-			if (generation !== ticket || !tree.visible) return;
-			const item = pending[index];
-			if (!item.collapsibleState || seen.has(item.handle)) continue;
-			seen.add(item.handle);
-			await tree.expand(item);
-			if (generation !== ticket || !tree.visible) return;
-			for (const child of item.children ?? []) pending.push(child);
-		}
-	});
+	const expand = button('Expand All', 'expand-all', () => { const ticket = ++generation; return expandWholeTree(actions.tree, () => generation === ticket); });
 	const collapse = button('Collapse All', 'collapse-all', () => {
 		generation++;
 		return actions.run('workbench.actions.treeView.rocketbrain.dbFiles.collapseAll');

@@ -31,7 +31,7 @@ function bookmarkOf(row, source) {
   return { source: source.id, sourceName: source.name, kind: target.kind, ...target.kind !== 'schema' && schema !== undefined && { schema }, ...table !== undefined && { table, tableKind }, name: String(name ?? text) };
 }
 
-function registerTreeKeys(vscode, { database, dbConnections, treeObjects, definitions }) {
+function registerTreeKeys(vscode, { database, dbConnections, treeObjects, definitions, revealSource = async () => false }) {
   const execute = (id, ...args) => Promise.resolve(vscode.commands.executeCommand(id, ...args)), live = () => dbConnections.liveConsoles;
   const savedSource = id => (dbConnections.list?.() ?? []).find(item => item.id === id);
   /** The data source of a row, also of one that is not connected. */
@@ -98,7 +98,7 @@ function registerTreeKeys(vscode, { database, dbConnections, treeObjects, defini
   async function openBookmark({ source, sourceName, kind, schema, table, tableKind, name }) {
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using the database connection.');
     if (['schema', 'source'].includes(kind)) return openConsole(source);
-    if (['procedure', 'function'].includes(kind)) return dbConnections.revealSource?.(source);
+    if (['procedure', 'function'].includes(kind)) return revealSource(source);
     const object = { schema, name: table ?? name, kind: table === undefined ? kind : tableKind ?? 'table' }, options = kind === 'column' ? { column: name } : {}, own = live()?.find(source);
     if (own) return live().openTable(own, object, undefined, options);
     if (!database.sources?.has(source)) throw Error(`${sourceName} is not among the data sources any more.`);

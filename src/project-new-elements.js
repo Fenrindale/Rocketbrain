@@ -106,13 +106,15 @@ const yamlAsJson = text => JSON.stringify(require('yaml').parse(text), null, 2) 
 /** A module name from a directory name: letters, digits and dots. */
 const moduleName = name => name.split(/[^\p{L}\p{N}_]+/u).filter(Boolean).map(part => /^\d/u.test(part) ? '_' + part : part).join('.') || 'module';
 
-function registerNewElements(context, vscode, { project, projectView, getMode, filesSelection, newModule, copyrightHeader, refreshFiles, now = () => new Date() }) {
+function registerNewElements(context, vscode, { project, projectView, getMode, filesSelection, newModule, copyrightHeader, refreshFiles, otherPlaces = () => ({}), now = () => new Date() }) {
   const execute = (id, ...args) => vscode.commands.executeCommand(id, ...args);
   const subscriptions = [];
   let disposed = false, sequence = 0, pending;
   const database = () => getMode() === 'database';
   const trusted = () => { if (disposed || !vscode.workspace.isTrusted) throw Error('Trust the workspace before creating files.'); };
-  const folderOf = file => (vscode.workspace.workspaceFolders || []).filter(folder => localUri(folder.uri) && contained(folder.uri.fsPath, file))
+  // Files has directories attached to a project without a folder, and Scratch Files (src/db/datagrip-files-vscode.js).
+  const beside = () => { const { attached = [], scratches } = database() ? otherPlaces() : {}; return [...attached, ...scratches ? [scratches] : []].map(file => ({ uri: vscode.Uri.file(file) })); };
+  const folderOf = file => [...vscode.workspace.workspaceFolders || [], ...beside()].filter(folder => localUri(folder.uri) && contained(folder.uri.fsPath, file))
     .sort((a, b) => b.uri.fsPath.length - a.uri.fsPath.length)[0];
 
   async function sourceRootOf(directory) {
@@ -127,9 +129,11 @@ function registerNewElements(context, vscode, { project, projectView, getMode, f
     return Array.isArray(rows) && rows.length === 1 ? rows[0] : projectView?.activeItem;
   };
   const directoryOf = async item => {
-    if (!localUri(item?.resourceUri) || !folderOf(item.resourceUri.fsPath)) return undefined;
-    const stat = await fs.stat(item.resourceUri.fsPath).catch(() => undefined);
-    return stat ? stat.isDirectory() ? item.resourceUri.fsPath : path.dirname(item.resourceUri.fsPath) : undefined;
+    const uri = item?.resourceUri ?? item?.folder;
+    if (!localUri(uri) || !folderOf(uri.fsPath)) return undefined;
+    // Scratch Files stands in the tree before the first of them is made.
+    const stat = await fs.stat(uri.fsPath).catch(() => undefined);
+    return stat ? stat.isDirectory() ? uri.fsPath : path.dirname(uri.fsPath) : item.folder?.fsPath;
   };
   const editorDirectory = () => {
     const uri = vscode.window.activeTextEditor?.document.uri;
@@ -146,6 +150,7 @@ function registerNewElements(context, vscode, { project, projectView, getMode, f
     }
     const folder = directory && folderOf(directory);
     if (!folder) throw Error('Select a directory of the project.');
+    if (beside().some(({ uri }) => same(uri.fsPath, folder.uri.fsPath))) await fs.mkdir(folder.uri.fsPath, { recursive: true });
     const sourceRoot = await sourceRootOf(directory);
     const packageName = sourceRoot ? path.relative(sourceRoot, directory).split(path.sep).filter(Boolean).join('.') : '';
     return { directory, folder: folder.uri.fsPath, sourceRoot, packageName, projectRoot: same(directory, folder.uri.fsPath), fromTree: Boolean(item) };

@@ -175,15 +175,24 @@ const newBindings = [
   ...['ctrl+numpad_add', 'ctrl+='].map(key => [key, 'rocketbrain.desktop.tree.expandAll', toolTree]),
   ['ctrl+shift+f4', 'rocketbrain.desktop.hideActiveToolWindow', javaProjectTree],
   ['alt+insert', 'rocketbrain.project.newSpecial', javaProjectTree + ' && rocketbrain.project.specialFolderSelected && isWorkspaceTrusted'],
-  ['alt+insert', 'rocketbrain.project.newItem', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && isWorkspaceTrusted && !inputFocus'],
+  ...['alt+insert', 'ctrl+alt+insert'].flatMap(key => [[key, 'rocketbrain.project.newItem', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && isWorkspaceTrusted && !inputFocus && !rocketbrain.dbFiles.consolePlaceSelected'],
+    [key, 'rocketbrain.db.files.rowKey', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && isWorkspaceTrusted && !inputFocus && rocketbrain.dbFiles.consolePlaceSelected', 'new']]),
   ...['directorySelected', 'fileSelected'].map(selected => ['alt+insert', 'rocketbrain.project.newItem', `${javaProjectTree} && rocketbrain.project.${selected} && isWorkspaceTrusted`]),
   // The files and directories of the Project tree.
   ...['directorySelected', 'fileSelected'].flatMap(selected => [['shift+f6', 'rename'], ['delete', 'delete'], ['f6', 'moveSelected'], ['f5', 'copySelected'],
     ['ctrl+x', 'cutFiles'], ['ctrl+c', 'copyFiles'], ['ctrl+v', 'pasteFiles'], ['ctrl+alt+f12', 'openPathPopup']]
     .map(([key, command]) => [key, 'rocketbrain.project.' + command, `${javaProjectTree} && rocketbrain.project.${selected} && isWorkspaceTrusted`])),
   // The same files and directories in the Files window of the Database mode. F5 there is Copy File… of the Files window.
-  ...[['shift+f6', 'rename'], ['delete', 'delete'], ['f6', 'moveSelected'], ['ctrl+x', 'cutFiles'], ['ctrl+c', 'copyFiles'], ['ctrl+v', 'pasteFiles'], ['ctrl+alt+f12', 'openPathPopup']]
-    .map(([key, command]) => [key, 'rocketbrain.project.' + command, databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && rocketbrain.dbFiles.fileSelected && isWorkspaceTrusted']),
+  // What changes no file works on the other rows too: a console, a folder of the project and those below Scratches and Consoles (docs/desktop-05790-files-menus.md).
+  ...[['shift+f6', 'rename'], ['delete', 'delete'], ['f6', 'moveSelected'], ['ctrl+x', 'cutFiles'], ['ctrl+c', 'copyFiles', '(rocketbrain.dbFiles.fileSelected || rocketbrain.dbFiles.consoleSelected || rocketbrain.dbFiles.rootSelected)'],
+    ['ctrl+v', 'pasteFiles', 'rocketbrain.dbFiles.takesFiles'], ['ctrl+alt+f12', 'openPathPopup', 'rocketbrain.dbFiles.placeSelected']]
+    .map(([key, command, chosen = 'rocketbrain.dbFiles.fileSelected']) => [key, 'rocketbrain.project.' + command, databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && ' + chosen + ' && isWorkspaceTrusted']),
+  ...[['f6', 'moveConsole', 'consoleSelected'], ['alt+delete', 'deleteConsole', 'consoleSelected'], ['delete', 'deleteConsoles', 'consoleFolderSelected']]
+    .map(([key, command, chosen]) => [key, 'rocketbrain.db.files.' + command, databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && rocketbrain.dbFiles.' + chosen + ' && isWorkspaceTrusted']),
+  ...[['ctrl+shift+c', 'copyPath'], ['ctrl+alt+shift+c', 'copyReference']]
+    .map(([key, command]) => [key, 'rocketbrain.db.files.' + command, databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && rocketbrain.dbFiles.placeSelected']),
+  ['space', 'rocketbrain.db.files.preview', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && (rocketbrain.dbFiles.fileSelected || rocketbrain.dbFiles.consoleSelected) && isWorkspaceTrusted'],
+  ...[['alt+f1', 'selectIn'], ['ctrl+alt+shift+t', 'refactorThis']].map(([key, name]) => [key, 'rocketbrain.db.files.rowKey', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && rocketbrain.dbFiles.placeSelected && isWorkspaceTrusted', name]),
   ['shift+f6', 'rocketbrain.project.renameSpecialConsole', javaProjectTree + ' && rocketbrain.project.specialConsoleSelected && isWorkspaceTrusted'],
   ['delete', 'rocketbrain.project.deleteSpecialConsole', javaProjectTree + ' && rocketbrain.project.specialConsoleSelected && isWorkspaceTrusted'],
   ['delete', 'rocketbrain.java.gradle.unlinkProject',
@@ -216,8 +225,6 @@ const newBindings = [
     ' && focusedView == rocketbrain.dbFiles && listFocus && rocketbrain.dbFiles.consoleSelected && !inputFocus'],
   ['shift+f6', 'rocketbrain.db.files.renameConsole', databaseWorkspace +
     ' && editorTextFocus && rocketbrain.dbFiles.managedConsoleActive'],
-  ['ctrl+d', 'rocketbrain.db.files.duplicateConsole', databaseWorkspace +
-    ' && focusedView == rocketbrain.dbFiles && listFocus && rocketbrain.dbFiles.consoleSelected && !inputFocus'],
   ['delete', 'rocketbrain.db.files.deleteConsole', databaseWorkspace +
     ' && focusedView == rocketbrain.dbFiles && listFocus && rocketbrain.dbFiles.consoleSelected && !inputFocus'],
   ['ctrl+alt+shift+s', 'rocketbrain.desktop.dataSourcesDialog',
@@ -283,11 +290,11 @@ const newBindings = [
   ['ctrl+shift+f', 'rocketbrain.project.findInFiles', javaProjectTree], ['ctrl+shift+r', 'rocketbrain.project.replaceInFiles', javaProjectTree],
   ['ctrl+shift+f', 'rocketbrain.project.findInFiles', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus'],
   // Reformat Code of the chosen file or directory of the Files window.
-  ['ctrl+alt+l', 'rocketbrain.db.files.reformatCode', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && rocketbrain.dbFiles.fileSelected && isWorkspaceTrusted'],
+  ['ctrl+alt+l', 'rocketbrain.db.files.reformatCode', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && rocketbrain.dbFiles.placeSelected && isWorkspaceTrusted'],
   // The keys of a row of Files that its menu shows or that the other trees answer (docs/desktop-05000-several-connections.md).
   ...[['shift+enter', 'split'], ['shift+f4', 'window'], ['f11', 'bookmark'], ['ctrl+f11', 'mnemonic'], ['ctrl+alt+a', 'git', ' && gitOpenRepositoryCount > 0'], ...[...'0123456789'].map(digit => ['ctrl+shift+' + digit, digit])]
     .map(([key, name, more = '']) => [key, 'rocketbrain.db.files.rowKey', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && isWorkspaceTrusted && ' + (['split', 'window'].includes(name) ? '(rocketbrain.dbFiles.fileSelected || rocketbrain.dbFiles.consoleSelected)' : 'rocketbrain.dbFiles.fileSelected') + more, name]),
-  ['ctrl+d', 'rocketbrain.db.files.compareWith', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && rocketbrain.dbFiles.fileSelected'],
+  ['ctrl+d', 'rocketbrain.db.files.compareWith', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && rocketbrain.dbFiles.placeSelected'],
   ['ctrl+shift+r', 'rocketbrain.project.replaceInFiles', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus'],
   ['ctrl+shift+f', 'rocketbrain.desktop.findInFilesDialog', workspace + ' && rocketbrain.workspaceMode == intellij'],
   ['ctrl+shift+r', 'rocketbrain.desktop.replaceInFilesDialog', workspace + ' && rocketbrain.workspaceMode == intellij'],
@@ -364,7 +371,6 @@ const newBindings = [
   ['f4', 'rocketbrain.project.openSelected', javaProjectTree + ' && rocketbrain.project.fileSelected'],
   ['f4', 'rocketbrain.project.openSpecial', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted'],
   ...['alt+f7', 'ctrl+alt+shift+f7'].map(key => [key, 'rocketbrain.desktop.tree.fileUsages', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && !inputFocus && !editorTextFocus && rocketbrain.dbFiles.fileSelected']),
-  ['ctrl+alt+insert', 'rocketbrain.project.newItem', databaseWorkspace + ' && focusedView == rocketbrain.dbFiles && listFocus && isWorkspaceTrusted && !inputFocus'],
   ['ctrl+alt+t', 'rocketbrain.editor.surroundSelection', editable + ' && !editorHasMultipleSelections && (editorLangId == java || editorLangId == sql)'],
   ['ctrl+shift+delete', 'rocketbrain.editor.unwrap', editable + ' && !editorHasMultipleSelections && editorLangId == java'],
   ['shift+f4', 'workbench.action.copyEditorToNewWindow', editor],
@@ -919,7 +925,8 @@ function expression(registry, parser, conditions) {
       'rocketbrain.db.explorer.openSelectedDefaultConsole', 'rocketbrain.db.explorer.diagram',
       'rocketbrain.db.explorer.diagramPopup', 'rocketbrain.db.files.newConsole',
       'rocketbrain.db.files.renameConsole', 'rocketbrain.db.files.duplicateConsole',
-      'rocketbrain.db.files.deleteConsole', 'rocketbrain.desktop.nextProjectWindow',
+      'rocketbrain.db.files.deleteConsole', 'rocketbrain.db.files.deleteConsoles', 'rocketbrain.db.files.moveConsole', 'rocketbrain.db.files.preview',
+      'rocketbrain.db.files.copyPath', 'rocketbrain.db.files.copyReference', 'rocketbrain.desktop.nextProjectWindow',
       'rocketbrain.desktop.previousProjectWindow', 'rocketbrain.desktop.dataSourcesDialog',
       'rocketbrain.desktop.importDataSourceFromClipboard', 'rocketbrain.db.explorer.copyDataSource']);
     const completionAlias = ${parser}('ctrl+i');

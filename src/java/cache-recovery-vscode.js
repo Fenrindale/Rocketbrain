@@ -107,7 +107,8 @@ function registerCacheRecovery(context, vscode, { java, getMode, refreshFiles = 
   const repairDatabaseFile = async item => {
     if (!vscode.workspace.isTrusted) throw Error('Trust the project before repairing it.');
     if (busy) throw Error('A Repair IDE step is already running.');
-    if (item?.resourceUri?.scheme !== 'file') throw Error('Select a local file in the Files window.');
+    // Scratches and Consoles and the folders below it are no files of the project. Their rows are read again too.
+    if (item?.resourceUri?.scheme !== 'file' && !/^rocketbrain\.dbFiles\.(?:special|scratches|consoles)$/u.test(item?.contextValue ?? '')) throw Error('Select a local file in the Files window.');
     busy = true;
     try {
       const status = await withRetry('Refresh the file', async () => { await refreshFiles(); return { status: 'completed' }; });

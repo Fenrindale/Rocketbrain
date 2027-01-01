@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { compareDirectories, compareModes, textPreview, alignTextLines } = require('./project-compare');
+const { placeOfRow } = require('./db/files-rows');
 
 const localUri = uri => uri?.scheme === 'file' && !uri.authority && !uri.query && !uri.fragment &&
   typeof uri.fsPath === 'string' && path.isAbsolute(uri.fsPath);
@@ -255,18 +256,14 @@ function createProjectCompare(vscode, { project, projectView, isDisposed, rowOf,
     dispose() { for (const panel of panels) panel.dispose(); panels.clear(); } };
 }
 
-// A file row of the Files window says ".typed" when its file type is overridden (docs/desktop-04030-files-override-file-type.md).
-const FILES_ROWS = new Set(['rocketbrain.dbFiles.file', 'rocketbrain.dbFiles.file.typed', 'rocketbrain.dbFiles.directory']);
 /** Compare With… (Ctrl+D) on a file or directory row of the Files window of the Database mode (docs/desktop-03610-files-compare-with.md). */
 function createFilesCompare(vscode, { filesSelection, isDisposed }) {
   const rowOf = item => {
-    const row = item?.resourceUri ? item : [filesSelection()].flat()[0];
-    if (isDisposed() || !FILES_ROWS.has(row?.contextValue) || !localUri(row.resourceUri) || !vscode.workspace.getWorkspaceFolder?.(row.resourceUri)) {
-      throw Error('Select a local file or directory of the project in Files.');
-    }
-    return row;
+    const row = item?.contextValue ? item : [filesSelection()].flat()[0];
+    const place = isDisposed() ? undefined : placeOfRow(row); if (!place) throw Error('Select a file or a directory in Files.');
+    return { resourceUri: place.uri };
   };
-  const pairOf = item => { const all = [filesSelection()].flat(); return all.length === 2 && (!item?.resourceUri || all.includes(item)) ? all : undefined; };
+  const pairOf = item => { const all = [filesSelection()].flat(); return all.length === 2 && (!item?.contextValue || all.includes(item)) ? all : undefined; };
   // DataGrip names its chooser "Select File to Compare" for a file and for a directory alike.
   return createProjectCompare(vscode, { isDisposed, rowOf, pairOf, current: () => true, title: 'Select File to Compare' });
 }

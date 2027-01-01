@@ -133,6 +133,19 @@ function createManagedConsoleFiles(storageUri) {
     }
     throw Error('Rename or move an unused console before creating another one here.');
   }
+  /** A SQL file by its whole name. */
+  async function createFile(profileId, parent, name) {
+    validateName(name, { sql: true });
+    await ensureProfileDirectory(profileId);
+    const target = await assertDirectory(parent, profileId), file = path.join(target.directory, name);
+    try { await (await fs.open(file, 'wx')).close(); } catch (error) { throw error.code === 'EEXIST' ? Error(`'${name}' is already there.`) : error; }
+    return file;
+  }
+  /** Removes a directory of consoles that is empty. One with something in it stays, also with a file the tree does not show. */
+  async function removeEmptyDirectory(directory, profileId) {
+    const target = await assertDirectory(directory, profileId);
+    try { await fs.rmdir(target.directory); return true; } catch (error) { if (['ENOTEMPTY', 'EEXIST', 'ENOENT', 'EPERM'].includes(error.code)) return false; throw error; }
+  }
   async function createDirectory(profileId, parent, name) {
     validateName(name);
     await ensureProfileDirectory(profileId);
@@ -168,7 +181,7 @@ function createManagedConsoleFiles(storageUri) {
   }
 
   return { root, profileDirectory, inspectFile, inspectDirectory, assertFile, assertDirectory,
-    ensureProfileDirectory, listSources, listDirectory, createConsole, createDirectory,
+    ensureProfileDirectory, listSources, listDirectory, createConsole, createFile, createDirectory, removeEmptyDirectory,
     copyConsole, moveConsole, deleteConsole };
 }
 

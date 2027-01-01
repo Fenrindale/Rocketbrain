@@ -73,6 +73,7 @@ import { installCompactMainMenu, keepMenuFocus, createMainMenuSpec, mainMenuSpec
 	datagripMainMenuSpec, intellijMainMenuSpec, desktopExcludedSubmenus, mainMenuContext, mainMenuEditorKeys, arrangeAddBreakpointRows, nameCoverageRows, nameMainMenuRunRows, nameMigrationRows, nameProfilingRow, nameProjectTestRows, nameProjectMainRows, nameSqlDialectRows, nameEditorSqlDialectRow, nameFilesRunRows, nameProjectBuildRows, nameZoomRow, nameColorRows, nameMoveRows } from './rocketbrainTitlebarMenu.js';
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
+import { updateDatabaseHeader } from './rocketbrainFilesMenu.js';
 import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, showProblems, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
 import type { ProblemsViewLike, TerminalViewLike } from './rocketbrainFilesHeader.js';
 import type { DataSourceDialogState, DataSourcesStart } from './rocketbrainDataSourceDialogState.js';
@@ -17524,6 +17525,8 @@ class RocketbrainWorkbench {
 			{ run: id => this.commands.executeCommand(id), mode: this.currentMode(), ...this.inspecting ? { extra: this.inspecting.extra } : {} });
 		updateTodoHeader(button, part === Parts.PANEL_PART && target?.id === todoContainer, this.context.getContextKeyValue('rocketbrain.todo.tab'),
 			(id, ...args) => this.commands.executeCommand(id, ...args), this.context.getContextKeyValue('rocketbrain.todo.changes'));
+		updateDatabaseHeader(button, this.currentMode() === 'database' && target?.id === databaseContainer, { tree: () => (this.descriptors.getViewDescriptorById('rocketbrain.databases') as ITreeViewDescriptor | null)?.treeView,
+			run: id => this.commands.executeCommand(id), error: e => this.notifications.error(e as Error) });
 		this.git?.update(button, target?.id === gitLogContainer); this.git?.updateCommit(button, target?.id === gitCommitContainer); this.git?.updateChanges(button, target?.id === gitChangesContainer);
 		this.finding?.update(button, part === Parts.PANEL_PART && target?.label === 'Find');
 		this.building?.update(button, part === Parts.PANEL_PART && target?.label === 'Build');

@@ -228,8 +228,11 @@ test('every projected Desktop keybinding has a native same-chord route or a docu
   assert.deepEqual(removed, { legacyProfile: 52, removedChordLayer: 7,
     nativeFindAction: 1, nativeSqlRun: 1, nativeRecentFiles: 1, ownRename: 1 });
   // A deliberate exception must name its command, chord and why the Desktop
-  // action differs. Keep this empty while all projected routes are connected.
-  const documentedSuppressions = new Map();
+  // action differs.
+  const documentedSuppressions = new Map([
+    // DataGrip compares the file of a console with Ctrl+D in Files. Its Duplicate stands in the menu of the tab (docs/desktop-05790-files-menus.md).
+    ['ctrl+d|rocketbrain.db.files.duplicateConsole', 'rocketbrain.db.files.compareWith'],
+  ]);
   const route = item => `${item.keybinding?.label}|${item.command}`;
   const declared = new Map();
   for (const binding of projected) {
@@ -263,7 +266,7 @@ test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning c
     'rocketbrain.connections.sourceSelected': false,
   };
   const files = { ...database, focusedView: 'rocketbrain.dbFiles',
-    'rocketbrain.dbFiles.consoleSelected': true,
+    'rocketbrain.dbFiles.consoleSelected': true, 'rocketbrain.dbFiles.consolePlaceSelected': true, 'rocketbrain.dbFiles.placeSelected': true,
     'rocketbrain.dbFiles.providerConsoleSelected': false };
   const gradle = { ...database, 'rocketbrain.workspaceMode': 'intellij',
     focusedView: 'rocketbrain.gradleProjects', 'rocketbrain.databaseSourceKnown': false };
@@ -315,13 +318,19 @@ test('DataGrip Explorer, DB Files and Gradle keys resolve only in their owning c
       'rocketbrain.connections.sourceSelected': true }), 'rocketbrain.connections.createSourceConsole');
     assert.equal(resolves('ctrl+shift+q', files), 'rocketbrain.db.files.newConsole');
     assert.equal(resolves('shift+f6', files), 'rocketbrain.db.files.renameConsole');
-    assert.equal(resolves('ctrl+d', files), 'rocketbrain.db.files.duplicateConsole');
-    assert.equal(resolves('delete', files), 'rocketbrain.db.files.deleteConsole');
+    for (const [chord, command] of [['ctrl+d', 'compareWith'], ['delete', 'deleteConsole'], ['alt+delete', 'deleteConsole'], ['f6', 'moveConsole'], ['space', 'preview'], ['ctrl+shift+c', 'copyPath'], ['ctrl+alt+shift+c', 'copyReference'],
+      ['alt+f1', 'rowKey'], ['ctrl+alt+shift+t', 'rowKey'], ['alt+insert', 'rowKey'], ['ctrl+alt+insert', 'rowKey'], ['ctrl+alt+l', 'reformatCode']]) assert.equal(resolves(chord, files), 'rocketbrain.db.files.' + command, chord);
+    for (const [chord, command] of [['ctrl+c', 'copyFiles'], ['ctrl+alt+f12', 'openPathPopup']]) assert.equal(resolves(chord, files), 'rocketbrain.project.' + command, chord);
+    // A folder of consoles is deleted with them, and a folder of the project keeps what would change it for itself.
+    const consoleFolder = { ...files, 'rocketbrain.dbFiles.consoleSelected': false, 'rocketbrain.dbFiles.consoleFolderSelected': true }, projectFolder = { ...files, 'rocketbrain.dbFiles.consoleSelected': false, 'rocketbrain.dbFiles.consolePlaceSelected': false, 'rocketbrain.dbFiles.rootSelected': true, 'rocketbrain.dbFiles.takesFiles': true };
+    assert.equal(resolves('delete', consoleFolder), 'rocketbrain.db.files.deleteConsoles'); assert.equal(resolves('alt+insert', consoleFolder), 'rocketbrain.db.files.rowKey');
+    for (const [chord, command] of [['ctrl+c', 'copyFiles'], ['ctrl+v', 'pasteFiles'], ['alt+insert', 'newItem'], ['ctrl+alt+insert', 'newItem']]) assert.equal(resolves(chord, projectFolder), 'rocketbrain.project.' + command, chord);
+    for (const chord of ['shift+f6', 'delete', 'f6', 'ctrl+x', 'alt+delete']) assert.ok(!/^rocketbrain\.(?:project|db\.files)\./u.test(resolves(chord, projectFolder) ?? ''), chord);
     // A file or a directory of the project in Files takes the keys of the Project tree; F5 stays Copy File… of Files.
-    const projectFile = { ...files, 'rocketbrain.dbFiles.consoleSelected': false, 'rocketbrain.dbFiles.fileSelected': true };
+    const projectFile = { ...files, 'rocketbrain.dbFiles.consoleSelected': false, 'rocketbrain.dbFiles.consolePlaceSelected': false, 'rocketbrain.dbFiles.fileSelected': true, 'rocketbrain.dbFiles.takesFiles': true };
     for (const [chord, command] of [['shift+f6', 'rename'], ['delete', 'delete'], ['f6', 'moveSelected'], ['ctrl+x', 'cutFiles'], ['ctrl+c', 'copyFiles'], ['ctrl+v', 'pasteFiles'], ['ctrl+alt+f12', 'openPathPopup']]) {
       assert.equal(resolves(chord, projectFile), 'rocketbrain.project.' + command, chord);
-      assert.notEqual(resolves(chord, { ...projectFile, 'rocketbrain.dbFiles.fileSelected': false }), 'rocketbrain.project.' + command, chord);
+      assert.notEqual(resolves(chord, { ...projectFile, 'rocketbrain.dbFiles.fileSelected': false, 'rocketbrain.dbFiles.takesFiles': false, 'rocketbrain.dbFiles.placeSelected': false }), 'rocketbrain.project.' + command, chord);
     }
     assert.equal(resolves('f5', projectFile), 'rocketbrain.db.files.copyItem');
     const managedConsoleEditor = { ...files, listFocus: false,
@@ -539,7 +548,7 @@ test('Alt+F1 opens Select In from the editor and from Structure, one command for
     const rows = evaluateProfile(compiled).filter(([key, command]) => key === 'alt+f1' && command === 'rocketbrain.desktop.structure.selectIn');
     assert.equal(rows.length, 1);
     assert.match(rows[0][2], /listFocus.*!editorTextFocus.*focusedView == outline/); assert.doesNotMatch(rows[0][2], /rocketbrain.workspaceMode/);
-    for (const [, command, when] of evaluateProfile(compiled).filter(([key]) => key === 'alt+f1')) if (command !== 'rocketbrain.desktop.structure.selectIn') assert.match(when, /editorTextFocus && !listFocus|focusedView == rocketbrain\.(?:project|databases)|rocketbrain\.project/, command + ' has another place');
+    for (const [, command, when] of evaluateProfile(compiled).filter(([key]) => key === 'alt+f1')) if (command !== 'rocketbrain.desktop.structure.selectIn') assert.match(when, /editorTextFocus && !listFocus|focusedView == rocketbrain\.(?:project|databases|dbFiles)|rocketbrain\.project/, command + ' has another place');
   }
 });
 

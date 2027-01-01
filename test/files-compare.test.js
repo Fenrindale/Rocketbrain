@@ -77,18 +77,21 @@ test('a directory row of Files compares the chosen directory in the Compare Dire
   await assert.rejects(files.compareWith(h.row('sql', 'directory')), /two files or two directories/u);
 });
 
-test('Files compares only local files and directories of the project', async t => {
+test('Files compares what has a place on the disk, also a console and a folder below Scratches and Consoles', async t => {
   const h = host(t);
   let disposed = false;
   const files = createFilesCompare(h.vscode, { filesSelection: () => undefined, isDisposed: () => disposed });
-  const refused = /Select a local file or directory of the project in Files/u;
+  const refused = /Select a file or a directory in Files/u;
   await assert.rejects(files.compareWith(), refused);
-  await assert.rejects(files.compareWith(h.row('sql/left.sql', 'console')), refused);
-  const outside = { resourceUri: h.Uri.file(path.join(os.tmpdir(), 'elsewhere.sql')), contextValue: 'rocketbrain.dbFiles.file' };
-  await assert.rejects(files.compareWith(outside), refused);
+  // Scratches and Consoles itself has no place.
+  await assert.rejects(files.compareWith({ kind: 'special', contextValue: 'rocketbrain.dbFiles.special' }), refused);
+  assert.equal(h.asked.length, 0);
+  await files.compareWith(h.row('sql/left.sql', 'console'));
+  await files.compareWith({ kind: 'consoles', contextValue: 'rocketbrain.dbFiles.consoles', folder: h.Uri.file(path.join(h.root, 'sql')) });
+  assert.deepEqual(h.asked.map(({ canSelectFiles, canSelectFolders }) => [canSelectFiles, canSelectFolders]), [[true, false], [false, true]]);
   disposed = true;
   await assert.rejects(files.compareWith(h.row('sql/left.sql')), refused);
-  assert.equal(h.asked.length, 0);
+  assert.equal(h.asked.length, 2);
 });
 
 test('the Files rows and Ctrl+D of Files run the Files compare', () => {
@@ -97,9 +100,7 @@ test('the Files rows and Ctrl+D of Files run the Files compare', () => {
   const { newBindings } = require('../desktop/keyboard-defaults.cjs');
   const key = newBindings.find(([, command]) => command === 'rocketbrain.db.files.compareWith');
   assert.equal(key[0], 'ctrl+d');
-  assert.match(key[2], /focusedView == rocketbrain\.dbFiles && listFocus && !inputFocus && rocketbrain\.dbFiles\.fileSelected/u);
-  // A console row keeps Ctrl+D for Duplicate.
-  assert.ok(newBindings.some(([k, command, when]) => k === 'ctrl+d' && command === 'rocketbrain.db.files.duplicateConsole' && /consoleSelected/u.test(when)));
+  assert.match(key[2], /focusedView == rocketbrain\.dbFiles && listFocus && !inputFocus && rocketbrain\.dbFiles\.placeSelected/u);
   const extension = fs.readFileSync(path.join(__dirname, '..', 'src', 'extension.js'), 'utf8');
   assert.match(extension, /registerCommand\('rocketbrain\.db\.files\.compareWith'/u);
 });

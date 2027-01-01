@@ -67,7 +67,7 @@ function namedTargets(targets) {
 const isOneType = targets => targets.length === 1 && targets[0].kind === 'type';
 const searches = (targets, isText, kept = {}) => [{ id: 'comments', label: COMMENTS.label, checked: kept.comments ?? !isOneType(targets) }, ...isText ? [{ id: 'occurrences', label: OCCURRENCES.label, checked: kept.texts ?? true }] : []];
 /** kept: the searches that were chosen the last time. */
-function deleteForm(targets, kept) {
+function deleteForm(targets, kept, { isSearched = true } = {}) {
   const folders = targets.filter(target => target.directory);
   // A selection with a directory asks about the directories only, as the original does.
   if (folders.length) {
@@ -75,6 +75,8 @@ function deleteForm(targets, kept) {
     return { kind: 'question', title: 'Delete', width: 440, buttons: [{ id: 'ok', label: 'Delete' }],
       text: `${one ? `Delete directory "${one.name}"?` : `Delete ${counted(folders.length, 'directory')}?`}\n${one ? `Everything in "${one.name}" is deleted with it.` : 'Everything in them is deleted too.'}\nUndo may not bring all of it back.` };
   }
+  // Scratch files and the like stand outside of what is searched for usages.
+  if (!isSearched) return { kind: 'question', title: 'Delete', width: 440, buttons: [{ id: 'ok', label: 'Delete' }], text: `Delete ${namedTargets(targets)}?` };
   const types = targets.some(target => target.kind === 'type'), safe = { id: 'safe', label: 'Safe delete (with usage search)', checked: true, wide: true };
   return { kind: 'form', title: 'Delete', width: types ? 449 : 258, ok: 'OK', label: `Delete ${namedTargets(targets)}?`, checks: [safe, ...searches(targets, types, kept).map(item => ({ ...item, under: 'safe' }))], columns: 2 };
 }
@@ -117,7 +119,7 @@ function pathRows(target, { folder, line, repository, sourceRoot } = {}) {
     ...repository && contained(repository, target.file) ? [{ id: 'repository', label: 'Path From Repository Root', detail: relative(repository, target.file) }] : []];
   if (places.length) places[0].separator = true;
   return [{ id: 'absolute', label: 'Absolute Path', shortcut: 'Ctrl+Shift+C', detail: shownPath(target.file) }, { id: 'name', label: 'File Name', detail: path.basename(target.file) },
-    ...places, { id: 'reference', label: 'Copy Reference', detail: line ? '' : target.kind === 'type' ? qualified(target) : target.kind === 'package' ? target.packageName : content, separator: true }];
+    ...places, { id: 'reference', label: 'Copy Reference', detail: line ? '' : target.kind === 'type' ? qualified(target) : target.kind === 'package' ? target.packageName : content ?? shownPath(target.file).split(path.sep).join('/'), separator: true }];
 }
 
 // ---- Edits of the Java engine ----

@@ -43,7 +43,8 @@ function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = 
       workspaceFolders: folders.map(value => ({ uri: uri(value), name: path.basename(value) })),
       updateWorkspaceFolders(start, remove, entry) {
         calls.attached.push({ start, remove, entry });
-        this.workspaceFolders.push(entry);
+        if (remove) this.workspaceFolders = this.workspaceFolders.filter((_, at) => at < start || at >= start + remove);
+        if (entry) this.workspaceFolders.push(entry);
         return true;
       }
     },
@@ -802,4 +803,28 @@ test('Settings Apply command returns a safe stale-draft reason for its own dialo
   assert.match(result.message, /Directory mappings changed while Settings was open/);
   assert.deepEqual(ui.calls.errors, [], 'the Settings dialog owns Apply feedback');
   assert.equal(ui.context.workspaceState.get('rocketbrain.datagripDirectoryMappings.v1'), undefined);
+});
+
+test('Detach Directory from Project takes an attached directory out of the project with its Git mapping, and never the project itself', async () => {
+  const ui = host({ folders: [project, attached] }), key = 'rocketbrain.datagripDirectoryMappings.v1', row = directory => ({ kind: 'directory', contextValue: 'rocketbrain.dbFiles.attachedRoot', resourceUri: ui.uri(directory) });
+  await ui.context.workspaceState.update(key, { version: 1, mappings: [{ directory: project, vcs: 'Git' }, { directory: attached, vcs: 'Git' }], ignoredRoots: [attached] });
+  await assert.rejects(ui.api.detachDirectory(row(project)), /folder of the project itself/);
+  await assert.rejects(ui.api.detachDirectory(row(path.join(attached, 'sql'))), /Select a directory attached/);
+  await assert.rejects(ui.api.detachDirectory(undefined), /Select a directory attached/);
+  assert.deepEqual(ui.calls.detachWarnings, [], 'nothing is asked for what can not be detached');
+  assert.deepEqual(await ui.api.detachDirectory(row(attached)), { state: 'detached', uri: ui.uri(attached).toString() });
+  assert.deepEqual(ui.calls.attached, [{ start: 1, remove: 1, entry: undefined }]);
+  assert.deepEqual(ui.context.workspaceState.get(key), { version: 1, mappings: [{ directory: project, vcs: 'Git' }], ignoredRoots: [] });
+  assert.equal(ui.files.has(attached), true, 'its files stay on the disk');
+  const kept = host({ folders: [project, attached], detachAnswer: undefined });
+  kept.vscode.window.showWarningMessage = async () => undefined;
+  assert.deepEqual(await kept.api.detachDirectory(row(attached)), { state: 'cancelled' }); assert.deepEqual(kept.calls.attached, []);
+  // The mapping comes back when the editor keeps the folder.
+  const refused = host({ folders: [project, attached] }); await refused.context.workspaceState.update(key, { version: 1, mappings: [{ directory: attached, vcs: 'Git' }], ignoredRoots: [] });
+  refused.vscode.workspace.updateWorkspaceFolders = () => false;
+  await assert.rejects(refused.api.detachDirectory(row(attached)), /could not be detached/);
+  assert.deepEqual(refused.context.workspaceState.get(key).mappings, [{ directory: attached, vcs: 'Git' }]);
+  // The project without a folder has attachments of its own.
+  const blank = host({ withDefaultProject: true, dialogs: [[ui.uri(attached)]] }); await blank.api.attachDirectory();
+  assert.equal((await blank.api.detachDirectory({ kind: 'defaultAttachedRoot', resourceUri: ui.uri(attached) })).state, 'detached-default');
 });

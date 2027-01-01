@@ -6,6 +6,7 @@
 // the files keep their own. The tabs of tables and definitions get theirs here too (object-tab-names.js).
 
 const { SOURCE, definitionObject, objectTabNames, objectTabSettings, shortened } = require('./object-tab-names');
+const SHORTEN = 'rocketbrain.db.files.shortenTabTitles';
 const defaultTemplate = '$NAME$ [$DATASOURCE$]';
 const variable = /\$(NAME|DATASOURCE|SEARCH_PATH|DATABASE|SCHEMA)\$/g;
 
@@ -82,6 +83,8 @@ function registerEditorTabNames(vscode, { describe, desktop, tables, sourceCount
   };
   const refresh = () => { if (!disposed && !timer) timer = setTimeout(send, 50); };
   const subscriptions = [
+    // The row of the tab menu, with a check mark (docs/desktop-05790-files-menus.md).
+    desktop && vscode.commands.registerCommand?.(SHORTEN, () => vscode.workspace.getConfiguration('rocketbrain.database').update('editorTabs.shortenNames', !objectTabSettings(vscode).short, true)),
     vscode.window.tabGroups?.onDidChangeTabs?.(refresh),
     onDidChangeSources?.(() => refresh()),
     vscode.workspace.onDidChangeConfiguration?.(event => {
@@ -99,4 +102,4 @@ function registerEditorTabNames(vscode, { describe, desktop, tables, sourceCount
   };
 }
 
-module.exports = { defaultTemplate, formatTabName, tabName, registerEditorTabNames };
+module.exports = { SHORTEN, defaultTemplate, formatTabName, tabName, registerEditorTabNames };

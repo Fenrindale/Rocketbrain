@@ -19,6 +19,7 @@ const commands = {
   recent: 'rocketbrain.db.project.recent',
   attach: 'rocketbrain.db.project.attachDirectory',
   detachDefault: 'rocketbrain.db.project.detachDefaultDirectory',
+  detach: 'rocketbrain.db.project.detachDirectory',
   noteClone: 'rocketbrain.db.project.noteClonedDirectory',
   openClone: 'rocketbrain.db.project.openClonedDirectory',
   currentKind: 'rocketbrain.db.project.currentKind',
@@ -224,6 +225,34 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
     return result;
   }
 
+  /** The saved Git mappings of the project without a directory: { clear(), restore() }, or nothing when it has none. */
+  function mappingsWithout(isDefault, directory) {
+    const persisted = readMappingState(isDefault), { storage, key, legacyKey } = mappingStorage(isDefault), at = persisted.consolidated ? key : legacyKey;
+    const prior = persisted.consolidated ? persisted.raw : explicitGitMappings(isDefault), stays = value => !sameDirectory(value, directory);
+    const remaining = persisted.consolidated ? { version: 1, mappings: persisted.state.mappings.filter(row => stays(row.directory)),
+      ignoredRoots: persisted.state.ignoredRoots.filter(stays) } : prior.filter(stays);
+    const size = value => persisted.consolidated ? value.mappings.length + value.ignoredRoots.length : value.length;
+    return size(remaining) === size(prior) ? undefined : { clear: () => storage.update(at, remaining), restore: () => storage.update(at, prior) };
+  }
+
+  /** Takes a directory that was attached out of the project again. The first folder is the project itself. */
+  async function detachDirectoryImpl(target) {
+    ready();
+    if (target?.kind === 'defaultAttachedRoot') return detachDefaultDirectoryImpl(target);
+    const directory = target?.resourceUri?.fsPath, folders = () => vscode.workspace.workspaceFolders || [];
+    const at = () => typeof directory === 'string' ? folders().findIndex(folder => sameDirectory(folder.uri.fsPath, directory)) : -1;
+    if (at() === 0) throw Error('This is the folder of the project itself. Only a directory that was attached to it can be detached.');
+    if (at() < 0) throw Error('Select a directory attached to the project.');
+    const answer = await vscode.window.showWarningMessage(`Detach "${path.basename(directory)}" from the project? Its files will stay on disk.`, { modal: true }, 'Detach');
+    if (answer !== 'Detach') return { state: 'cancelled' };
+    ready();
+    if (at() < 1) throw Error('The directory is not attached to the project any more.');
+    // An approval that stays would come back when the directory is attached again.
+    const mappings = mappingsWithout(false, directory); await mappings?.clear();
+    if (at() < 1 || !vscode.workspace.updateWorkspaceFolders(at(), 1)) { await mappings?.restore(); throw Error('The directory could not be detached.'); }
+    return { state: 'detached', uri: target.resourceUri.toString() };
+  }
+
   async function detachDefaultDirectoryImpl(target) {
     ready();
     if (!defaultProject || vscode.workspace.workspaceFolders?.length) {
@@ -241,20 +270,11 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
       { modal: true }, 'Detach');
     if (answer !== 'Detach') return { state: 'cancelled' };
     ready();
-    const persisted = readMappingState(true);
-    const { storage, key, legacyKey } = mappingStorage(true);
-    const prior = persisted.consolidated ? persisted.raw : explicitGitMappings(true);
-    const remaining = persisted.consolidated ? { version: 1,
-      mappings: persisted.state.mappings.filter(row => !sameDirectory(row.directory, directory)),
-      ignoredRoots: persisted.state.ignoredRoots.filter(value => !sameDirectory(value, directory)) } :
-      prior.filter(value => !sameDirectory(value, directory));
-    const changed = persisted.consolidated ?
-      remaining.mappings.length !== persisted.state.mappings.length ||
-        remaining.ignoredRoots.length !== persisted.state.ignoredRoots.length : remaining.length !== prior.length;
-    if (!changed) return defaultProject.detach(directory);
+    const mappings = mappingsWithout(true, directory);
+    if (!mappings) return defaultProject.detach(directory);
     // Clear the approval before detaching so a failed storage write cannot leave
     // a hidden mapping that silently reactivates if this path is attached again.
-    await storage.update(persisted.consolidated ? key : legacyKey, remaining);
+    await mappings.clear();
     try {
       ready();
       if (vscode.workspace.workspaceFolders?.length) {
@@ -270,7 +290,7 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
         attached = current.attachedDirectories.some(value => sameDirectory(value, directory));
       } catch { /* Keep Git approval cleared when the attachment cannot be verified. */ }
       if (!attached) throw error;
-      try { await storage.update(persisted.consolidated ? key : legacyKey, prior); }
+      try { await mappings.restore(); }
       catch (restore) {
         throw Error(`The directory was not detached and its Git mapping could not be restored: ${restore.message}`);
       }
@@ -706,6 +726,7 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
   }
 
   const detachDefaultDirectory = target => withMappingWrite(() => detachDefaultDirectoryImpl(target));
+  const detachDirectory = target => withMappingWrite(() => detachDirectoryImpl(target));
   const applyDirectoryMappings = request => withMappingWrite(() => applyDirectoryMappingsImpl(request));
   const mapGitDirectory = () => withMappingWrite(() => mapGitDirectoryImpl());
   const enableVersionControlIntegration = input => withMappingWrite(() => enableVersionControlIntegrationImpl(input));
@@ -715,7 +736,7 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
     busy = true;
     try {
       return await ({ new: newProject, open: openProject, recent: recentProjects, attach: attachDirectory,
-        detachDefault: detachDefaultDirectory,
+        detachDefault: detachDefaultDirectory, detach: detachDirectory,
         noteClone: noteClonedDirectory, openClone: openClonedDirectory, currentKind: currentProjectKind,
         mappings: directoryMappings,
         applyMappings: applyDirectoryMappings, mapGit: mapGitDirectory,
@@ -725,7 +746,7 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
       if (!disposed) await vscode.window.showErrorMessage('DataGrip Project: ' + error.message);
     } finally { busy = false; }
   }));
-  return { newProject, openProject, recentProjects, attachDirectory, detachDefaultDirectory, openProjectUri, recentUris,
+  return { newProject, openProject, recentProjects, attachDirectory, detachDefaultDirectory, detachDirectory, openProjectUri, recentUris,
     noteClonedDirectory, openClonedDirectory, currentProjectKind, directoryMappings,
     applyDirectoryMappings, mapGitDirectory,
     enableVersionControlIntegration,

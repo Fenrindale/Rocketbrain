@@ -107,7 +107,9 @@ function desktopMenus() {
   /** The buttons at the end of a row. */
   // The tree draws them from a menu of their own, without the rows of the whole context menu (desktop/tree-key-selection.cjs).
   const inline = keys => { const own = contributes.menus['view/item/context'].filter(item => /^inline/u.test(item.group ?? '')), made = menuRegistry.getMenuItems('RocketbrainTreeInline'); assert.deepEqual(made.map(item => item.command.id), own.map(item => item.command)); return made.filter(item => !item.when || item.when.evaluate(context(keys))).map(item => short(item.command.id)); };
-  return { rows, inline };
+  /** How many alternatives the longest condition of a row has. */
+  const longest = () => menuRegistry.getMenuItems('view-item-context').reduce((most, item) => (item.when?.terms ?? 1) > most[0] ? [item.when.terms, titleOf(item)] : most, [0]);
+  return { rows, inline, longest };
 }
 const base = { view: 'rocketbrain.databases', 'rocketbrain.workspaceMode': 'datagrip', isWorkspaceTrusted: true, workspaceFolderCount: 1, 'rocketbrain.hasDatabaseProfiles': true, 'rocketbrain.databaseSourceWritable': true };
 const known = { 'rocketbrain.databaseSourceKnown': true }, front = { 'rocketbrain.mysqlConnected': true, 'rocketbrain.mysqlWritable': true };
@@ -156,4 +158,10 @@ test('no menu of a row in the desktop changes when another source is connected',
     const alone = rows(keys); assert.ok(alone.length > 20, name);
     assert.deepEqual(rows({ ...keys, ...front }), alone, name); assert.deepEqual(inline({ ...keys, ...front }), inline(keys), name);
   }
+});
+
+// Code OSS writes every condition out as a list of alternatives. The rows outside the recorded menus ask for none of them, which doubled the list with each new
+// menu until the window stopped (docs/desktop-05790-files-menus.md).
+test('the menus of a tree make no condition with hundreds of alternatives', () => {
+  const [most, title] = desktopMenus().longest(); assert.ok(most <= 256, `${title}: ${most}`);
 });

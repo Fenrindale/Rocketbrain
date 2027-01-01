@@ -218,6 +218,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The completion of build files or the search for a dependency failed.' }
           node --test --test-concurrency=2 test/source-network.test.js test/ssh-configurations.test.js test/data-source-network-page.test.js
           if ($LASTEXITCODE -ne 0) { throw 'The SSH tunnel or the TLS of a data source failed.' }
+          node --test --test-concurrency=2 test/files-menus.test.js test/files-places.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'The menus of Files or of the scratches failed.' }
           node --test --test-concurrency=3 test/outline-contents.test.js test/schema-erd.test.js test/row-commands.test.js test/sqlite-profile-tree.test.js test/search-everywhere-popup.test.js test/source-passwords-commands.test.js test/breakpoint-look.test.js
           if ($LASTEXITCODE -ne 0) { throw 'Saved database structure, search or Java breakpoint checks failed.' }
           node --test --test-concurrency=3 test/connection-attempts.test.js test/h2-provider.test.js test/source-password-places.test.js test/postgresql-password-store.test.js test/postgresql-grid.test.js test/postgresql-names.test.js test/mysql-console-changes.test.js test/catalog-refresh.test.js test/catalog-origin.test.js test/chosen-row.test.js test/equal-schemas.test.js test/sql-console-reads-workbench.test.js test/several-sources-window.test.js test/source-contents-two-windows.test.js

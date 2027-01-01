@@ -15,11 +15,12 @@ const { Stopped, createSafeDeleteSearch } = require('./safe-delete-vscode');
 const { changed, smallChange } = require('./java/introduce');
 const { wordsOf } = require('./java/rename-guard');
 const { offsetAt, pointAt } = require('./java/usage-target');
+const { placeOfRow } = require('./db/files-rows');
 
 const DIALOG = 'rocketbrain.desktop.projectItemDialog', REFUSE = 'rocketbrain.desktop.refusalDialog', CLIPBOARD = 'rocketbrain.desktop.fileClipboard';
 const FILE = 'rocketbrain.project.file', DIRECTORY = 'rocketbrain.project.directory';
 // A file row of Files says ".typed" when its file type is overridden.
-const FILES_ROW = /^rocketbrain\.dbFiles\.(?:file(?:\.typed)?|directory|excludedFile|excludedDirectory)$/u, FILES_ROOT = /^rocketbrain\.dbFiles\.(?:projectRoot|attachedRoot)$/u;
+const FILES_ROW = /^rocketbrain\.dbFiles\.(?:file(?:\.typed)?|directory|excludedFile|excludedDirectory)$/u, FILES_ROOT = /^rocketbrain\.dbFiles\.(?:projectRoot|attachedRoot|defaultAttachedRoot)$/u;
 const MAX_SOURCES = 5000;
 // The searches that were chosen: one class shares them with Safe Delete of the editor (src/java/refactoring-flows.js).
 const EDITOR_SEARCHES = 'rocketbrain.java.refactoring', SEARCHES = 'rocketbrain.project.safeDelete', RENAME_SEARCHES = 'rocketbrain.project.rename';
@@ -67,15 +68,24 @@ function createProjectDrag(vscode, viewId = 'rocketbrain.project') {
   };
 }
 
-// filesSelection: the rows chosen in the Files window of the Database mode, which shows the same files of the project.
-function registerProjectFiles(context, vscode, { project, projectView, java, getMode, filesSelection = () => undefined, refreshFiles = () => undefined }) {
+// filesSelection: the rows chosen in the Files window of the Database mode, which shows the same files of the project. otherPlaces: the folders it shows beside them, as
+// { attached, scratches, consoles } (src/db/datagrip-files-vscode.js).
+function registerProjectFiles(context, vscode, { project, projectView, java, getMode, filesSelection = () => undefined, refreshFiles = () => undefined, otherPlaces = () => ({}) }) {
   const execute = (id, ...args) => vscode.commands.executeCommand(id, ...args), subscriptions = [];
   // isSearching: a Safe Delete looks for usages, which is the only long work here that no window stands in front of.
   let disposed = false, busy = false, isSearching = false;
   const ask = request => execute(DIALOG, request), refuse = (title, detail) => execute(REFUSE, title, detail);
   const exists = file => fs.lstat(file).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; });
-  const folderOf = file => (vscode.workspace.workspaceFolders || []).filter(folder => localUri(folder.uri) && contained(folder.uri.fsPath, file))
-    .sort((a, b) => b.uri.fsPath.length - a.uri.fsPath.length)[0]?.uri.fsPath;
+  const nearest = (folders, file) => folders.filter(folder => folder && contained(folder, file)).sort((a, b) => b.length - a.length)[0];
+  const workFolders = () => (vscode.workspace.workspaceFolders || []).filter(folder => localUri(folder.uri)).map(folder => folder.uri.fsPath), places = () => getMode() === 'database' ? otherPlaces() : {};
+  /** The folders of the project: those of the workspace, and the directories attached to a project without a folder. */
+  const projectFolders = () => [...workFolders(), ...places().attached ?? []], ownFolders = () => [...projectFolders(), places().scratches].filter(Boolean);
+  /** The folder a file is in whose files are changed here. Query consoles are not among them: a session may hold one, so they have changes of their own. */
+  const folderOf = file => nearest(ownFolders(), file);
+  // Their paths and texts are read as those of any other file.
+  const readableIn = file => folderOf(file) ?? nearest([places().consoles], file);
+  // Usages are looked for in the files of the workspace only.
+  const isSearched = targets => targets.every(target => nearest(workFolders(), target.file));
   const textOf = async file => {
     const open = (vscode.workspace.textDocuments || []).find(document => !document.isClosed && localUri(document.uri) && same(document.uri.fsPath, file));
     return open ? open.getText() : fs.readFile(file, 'utf8');
@@ -89,11 +99,12 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   // ---- The selected rows ----
   // A file or a directory of the Project tree, or of the Files window (src/db/datagrip-files-vscode.js).
   const fileRow = row => [FILE, DIRECTORY].includes(row?.contextValue) || FILES_ROW.test(row?.contextValue ?? '');
-  function entriesOf(item, items) {
+  /** isRead: also the rows whose files are not changed here, the folders of the project and query consoles. */
+  function entriesOf(item, items, { isRead = false } = {}) {
     const shown = getMode() === 'database' ? [filesSelection()].flat() : projectView.selection?.length ? projectView.selection : [projectView.activeItem];
-    const rows = Array.isArray(items) && items.length ? items : item?.resourceUri ? [item] : shown;
-    return topMost(rows.filter(row => localUri(row?.resourceUri) && fileRow(row) && folderOf(row.resourceUri.fsPath))
-      .map(row => ({ file: path.normalize(row.resourceUri.fsPath), directory: row.contextValue === DIRECTORY || /Directory$|\.directory$/u.test(row.contextValue) })));
+    const rows = Array.isArray(items) && items.length ? items : item?.resourceUri || item?.folder ? [item] : shown, uriOf = row => row?.resourceUri ?? row?.folder;
+    return topMost(rows.filter(row => localUri(uriOf(row)) && (fileRow(row) || isRead && placeOfRow(row)) && (isRead ? readableIn : folderOf)(uriOf(row).fsPath))
+      .map(row => ({ file: path.normalize(uriOf(row).fsPath), directory: row.contextValue === DIRECTORY || placeOfRow(row)?.directory === true })));
   }
   const rootOf = (file, roots) => roots.filter(root => contained(root, file)).sort((a, b) => b.length - a.length)[0];
   async function targetsOf(entries, roots) {
@@ -215,7 +226,7 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
         if (answer.action === 'all') places = [target.file, ...all.filter(place => !same(place, target.file))];
       }
     }
-    const offered = await searchesFor(target); let name = target.name, answer;
+    const offered = isSearched([target]) ? await searchesFor(target) : undefined; let name = target.name, answer;
     for (;;) {
       const form = renameForm(target, name, offered); answer = await ask(form);
       if (!answer || answer.name === target.name) return;
@@ -268,7 +279,7 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   async function renameFile(item) {
     const uri = item?.resourceUri ?? (item?.scheme ? item : undefined) ?? vscode.window.activeTextEditor?.document.uri, file = uri && localUri(uri) ? path.normalize(uri.fsPath) : undefined, folder = file && folderOf(file); if (disposed || !folder) return;
     if (!vscode.workspace.isTrusted) throw Error('Trust the project before changing its files.');
-    const roots = getMode() === 'database' ? [] : await sourceRoots(), [own] = await targetsOf([{ file, directory: false }], roots), target = { file, directory: false, kind: 'file', word: 'file', name: path.basename(file) }, offered = await searchesFor(target);
+    const roots = getMode() === 'database' ? [] : await sourceRoots(), [own] = await targetsOf([{ file, directory: false }], roots), target = { file, directory: false, kind: 'file', word: 'file', name: path.basename(file) }, offered = isSearched([target]) ? await searchesFor(target) : undefined;
     let name = target.name;
     for (;;) {
       const form = renameFileForm(target, name, offered), answer = await ask(form);
@@ -310,12 +321,12 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   async function remove(item, items) {
     const { targets, project: folder } = await chosen('Delete', item, items) ?? {};
     if (!targets) return;
-    const form = deleteForm(targets, keptSearches(targets)), answer = await ask(form);
+    const form = deleteForm(targets, keptSearches(targets), { isSearched: isSearched(targets) }), answer = await ask(form);
     if (answer) return answer.checks?.includes('safe') ? removeUnused(targets, folder, await searchesOf(targets, form, answer.checks)) : removeNow(targets);
   }
   async function removeSafely(item, items) {
     const { targets, project: folder } = await chosen('Safe Delete', item, items) ?? {};
-    if (targets) return askSafely(targets, folder);
+    if (targets) return isSearched(targets) ? askSafely(targets, folder) : remove(item, items);
   }
   async function askSafely(targets, folder) {
     const form = safeDeleteForm(targets, keptSearches(targets)), answer = await ask(form);
@@ -478,14 +489,20 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
     return copyTargets(await targetsOf(topMost(entries), []), getMode() === 'database' ? [] : await sourceRoots(), to, true);
   }
   async function copy(item, items, to) {
+    // What is not changed here can be copied from: a console, and a whole folder of the project.
+    const read = getMode() === 'database' ? entriesOf(item, items, { isRead: true }) : [];
+    if (read.some(entry => !folderOf(entry.file) || same(entry.file, folderOf(entry.file)))) {
+      if (!vscode.workspace.isTrusted) throw Error('Trust the project before changing its files.');
+      return copyTargets(await targetsOf(read, []), [], to, true);
+    }
     const { targets, roots } = await chosen('Copy', item, items) ?? {};
     return targets && copyTargets(targets, roots, to);
   }
-  async function copyTargets(targets, roots, to, allowExternalSource = false) {
+  async function copyTargets(targets, sources, to, allowExternalSource = false) {
     const [first] = targets;
     // One class has a dialog of its own (src/java/copy-class.js).
     if (targets.length === 1 && first.kind === 'type' && !to) return execute('rocketbrain.java.copy', vscode.Uri.file(first.file));
-    const name = path.basename(first.file), form = copyForm(targets, { name, folder: to ?? path.dirname(first.file) });
+    const beside = path.dirname(first.file), name = path.basename(first.file), form = copyForm(targets, { name, folder: to ?? (folderOf(beside) ? beside : projectFolders()[0] ?? beside) });
     for (;;) {
       const answer = await ask(form);
       if (!answer) return;
@@ -498,8 +515,9 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
         for (const each of names) if (await exists(path.join(directory, each))) throw Error(`'${each}' is already there.`);
         await vscode.workspace.saveAll(false);
         await fs.mkdir(directory, { recursive: true });
-        for (const [index, target] of targets.entries()) made.push(await copyProjectFile({ source: target.file, directory, name: names[index], allowExternalSource, roots: (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.fsPath) }));
-        await packagesOfCopies(made, roots);
+        const roots = []; for (const folder of ownFolders()) if (await exists(folder)) roots.push(folder);
+        for (const [index, target] of targets.entries()) made.push(await copyProjectFile({ source: target.file, directory, name: names[index], allowExternalSource, roots }));
+        await packagesOfCopies(made, sources);
         project.refresh();
         tellCreated(vscode, made.map(file => vscode.Uri.file(file)));
         await reveal(made[0]);
@@ -523,19 +541,19 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   // ---- Cut, Copy, Paste and the paths ----
   const take = cut => async (item, items) => {
     if (disposed) return;
-    const files = entriesOf(item, items).filter(entry => !same(entry.file, folderOf(entry.file))).map(entry => vscode.Uri.file(entry.file));
+    const isDatabaseCopy = !cut && getMode() === 'database', files = entriesOf(item, items, { isRead: isDatabaseCopy }).filter(entry => isDatabaseCopy || !same(entry.file, folderOf(entry.file))).map(entry => vscode.Uri.file(entry.file));
     if (files.length) await execute(CLIPBOARD, { action: 'write', files, cut });
     return files.length;
   };
   async function paste(item, items) {
     if (disposed) return;
-    const [entry] = entriesOf(item, items), held = await execute(CLIPBOARD, { action: 'read' });
+    const [entry] = entriesOf(item, items, { isRead: true }), held = await execute(CLIPBOARD, { action: 'read' });
     const rows = (held?.files || []).map(file => vscode.Uri.from(file)).filter(localUri);
-    if (!entry || !rows.length) return;
+    if (!entry || !folderOf(entry.file) || !rows.length) return;
     const to = entry.directory ? entry.file : path.dirname(entry.file), found = [];
     for (const uri of rows) { const stat = await fs.stat(uri.fsPath).catch(() => undefined); if (stat) found.push({ resourceUri: uri, contextValue: stat.isDirectory() ? DIRECTORY : FILE }); }
     if (!found.length) return;
-    if (found.some(row => !folderOf(row.resourceUri.fsPath))) { await refuse('Cannot Paste', 'Only files of the open project can be pasted.'); return; }
+    if (found.some(row => !readableIn(row.resourceUri.fsPath))) { await refuse('Cannot Paste', 'Only files of the open project can be pasted.'); return; }
     if (!held.cut) return copy(undefined, found, to);
     const result = await move(undefined, found, to);
     if (result) await execute(CLIPBOARD, { action: 'clear' });
@@ -554,7 +572,7 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
     const editor = front && String(front.document.uri) === String(uri) ? front : undefined;
     if (!localUri(uri)) return;
     const roots = await sourceRoots().catch(() => []), [target] = await targetsOf([{ file: path.normalize(uri.fsPath), directory: false }], roots);
-    const rows = pathRows(target, { folder: folderOf(target.file), sourceRoot: rootOf(target.file, roots), line: (editor?.selection?.active?.line ?? 0) + 1, repository: await repositoryOf(target.file) });
+    const rows = pathRows(target, { folder: nearest(projectFolders(), target.file), sourceRoot: rootOf(target.file, roots), line: (editor?.selection?.active?.line ?? 0) + 1, repository: await repositoryOf(target.file) });
     const answer = await ask({ kind: 'paths', title: 'Copy', paths: rows });
     if (!answer) return;
     const language = editor?.document.languageId, text = answer.action === 'reference' ? rows.find(row => row.id === 'line').detail : rows.find(row => row.id === answer.action)?.detail;
@@ -565,15 +583,23 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   }
   async function copyPath(item, items) {
     if (disposed) return;
-    const entries = entriesOf(item, items), roots = entries.length && getMode() !== 'database' ? await sourceRoots() : [], targets = await targetsOf(entries, roots);
+    const entries = entriesOf(item, items, { isRead: true }), roots = entries.length && getMode() !== 'database' ? await sourceRoots() : [], targets = await targetsOf(entries, roots);
     if (!targets.length) return;
     const repositories = await Promise.all(targets.map(target => repositoryOf(target.file)));
-    const rows = targets.map((target, at) => pathRows(target, { folder: folderOf(target.file), repository: repositories[at], sourceRoot: rootOf(target.file, roots) })), answer = await ask({ kind: 'paths', title: 'Copy', paths: rows[0] });
+    const rows = targets.map((target, at) => pathRows(target, { folder: nearest(projectFolders(), target.file), repository: repositories[at], sourceRoot: rootOf(target.file, roots) })), answer = await ask({ kind: 'paths', title: 'Copy', paths: rows[0] });
     if (!answer) return;
     const text = rows.map(list => list.find(row => row.id === answer.action)?.detail).filter(Boolean).join('\n');
     await vscode.env.clipboard.writeText(text);
     return text;
   }
+
+  /** The keys of these rows of that window, on rows of Files: each chosen one on a line. */
+  const copyRows = kind => async (item, items) => {
+    const targets = disposed ? [] : await targetsOf(entriesOf(item, items, { isRead: true }), []); if (!targets.length) return undefined;
+    const text = targets.map(target => pathRows(target, { folder: nearest(projectFolders(), target.file) }).find(row => row.id === kind).detail).join('\n');
+    await vscode.env.clipboard.writeText(text);
+    return text;
+  };
 
   const command = (id, action) => subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
     // One dialog and one change at a time.
@@ -599,7 +625,9 @@ function registerProjectFiles(context, vscode, { project, projectView, java, get
   command('rocketbrain.project.pasteFiles', paste);
   command('rocketbrain.project.copyPathReference', copyPath);
   command('rocketbrain.project.copyEditorPath', copyEditorPath);
-  const first = run => async (item, items) => { const [entry] = entriesOf(item, items); if (entry) return run(entry); };
+  freeCommand('rocketbrain.db.files.copyPath', copyRows('absolute'));
+  freeCommand('rocketbrain.db.files.copyReference', copyRows('reference'));
+  const first = run => async (item, items) => { const [entry] = entriesOf(item, items, { isRead: true }); if (entry) return run(entry); };
   freeCommand('rocketbrain.project.openInExplorer', first(entry => execute('revealFileInOS', vscode.Uri.file(entry.file))));
   // The command of the editor menu: it opens files by any name, and none of a project that nobody trusts.
   freeCommand('rocketbrain.project.openInApplication', first(entry => execute('rocketbrain.editor.openInApplication', vscode.Uri.file(entry.file))));

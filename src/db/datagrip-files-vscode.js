@@ -14,6 +14,9 @@ const { contained } = require('../project-files');
 const { tellCreated } = require('../made-files');
 const { createProjectDrag } = require('../project-files-vscode');
 const { rowSource } = require('./row-source');
+const { isRootRow, placeOfRow } = require('./files-rows');
+const { selectIn: chooseIn } = require('./select-in');
+const { isChangedFile } = require('../vcs/changed-file');
 
 async function relativeToTreeRoot(rootPath, targetPath) {
   const rootReal = await fs.realpath(rootPath);
@@ -48,14 +51,29 @@ const commands = {
   duplicateConsole: 'rocketbrain.db.files.duplicateConsole',
   moveConsole: 'rocketbrain.db.files.moveConsole',
   deleteConsole: 'rocketbrain.db.files.deleteConsole',
+  deleteConsoles: 'rocketbrain.db.files.deleteConsoles',
+  newSqlFile: 'rocketbrain.db.files.newSqlFile',
+  preview: 'rocketbrain.db.files.preview',
   rowKey: 'rocketbrain.db.files.rowKey'
 };
 // console.sql comes before console_1.sql, and console_2.sql before console_10.sql.
 const byName = (a, b) => a.replace(/\.sql$/iu, '').localeCompare(b.replace(/\.sql$/iu, ''), undefined, { numeric: true });
+/** The rows that hold query consoles, and what Refactor This offers for a row: the name, the key, the command and whether it stands below a line. */
+const CONSOLE_FOLDERS = new Set(['consoles', 'consoleSource', 'consoleSourceOrphan', 'consoleDirectory']);
+function refactorRows(row) {
+  const file = 'rocketbrain.project.', copy = commands.copyItem;
+  if (row.kind === 'console') return [['Rename…', 'Shift+F6', commands.renameConsole], ['Move File…', 'F6', commands.moveConsole, true], ['Copy File…', 'F5', copy], ['Safe Delete…', 'Alt+Delete', commands.deleteConsole]];
+  if (isRootRow(row)) return [['Copy Directory…', 'F5', copy]];
+  if (row.kind === 'file') return [['Rename…', 'Shift+F6', file + 'rename'], ['Move File…', 'F6', file + 'moveSelected', true], ['Copy File…', 'F5', copy], ['Safe Delete…', 'Alt+Delete', file + 'safeDeleteSelected']];
+  return row.kind === 'directory' ? [['Rename…', 'Shift+F6', file + 'rename'], ['Move Directory…', 'F6', file + 'moveSelected', true], ['Copy Directory…', 'F5', copy]] : [];
+}
+// What Alt+Insert offers at a console and in a folder of them: the rows of New there.
+const NEW_CONSOLE_ROWS = [{ id: 'newSqlFile', label: 'SQL File', icon: 'database/blue' }, { id: 'scratch', label: 'New Scratch File', icon: 'note', shortcut: 'Ctrl+Alt+Shift+Insert', separator: true }, { id: 'newDirectory', label: 'Directory', icon: 'folder' },
+  { id: 'newConsole', label: 'Query Console', icon: 'terminal', shortcut: 'Ctrl+Shift+Q' }, { id: 'queryFile', label: 'Query File…', icon: 'file-code', shortcut: 'Ctrl+Alt+Shift+Q' }];
 const profileIdPattern = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/iu;
 
 function registerDataGripFiles(context, vscode, { database, dbConnections, defaultProject, projectAnalysis,
-  isDataGripMode = () => true, fileTypeOverride = () => false } = {}) {
+  isDataGripMode = () => true, fileTypeOverride = () => false, revealSource } = {}) {
   const events = new vscode.EventEmitter(), subscriptions = [events];
   const storageUri = localGlobalStorageUri(context, vscode);
   const managed = createManagedConsoleFiles(storageUri);
@@ -66,7 +84,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   };
   const earlier = moveEarlierConsoles(storageUri.fsPath, managed).catch(() => 0);
   // The attached directories as they were read last, and what the rows say of the data sources and of the sessions of the consoles.
-  let attached, sourcesShown;
+  let attached, attachedNow = [], sourcesShown;
   const consolesShown = new Map();
   const refresh = () => {
     if (disposed) return;
@@ -90,7 +108,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   // So are the attached directories of the project without a folder.
   const attachedFollowers = new Map();
   function followAttached(directories) {
-    const wanted = disposed ? [] : directories;
+    const wanted = attachedNow = disposed ? [] : directories;
     for (const [directory, follower] of attachedFollowers) if (!wanted.includes(directory)) { follower.dispose(); attachedFollowers.delete(directory); }
     for (const directory of wanted) if (!attachedFollowers.has(directory)) attachedFollowers.set(directory, beside(vscode.Uri.file(directory), refresh));
   }
@@ -129,9 +147,9 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   const special = node('Scratches and Consoles', 'special', undefined, true);
   special.id = 'rocketbrain.dbFiles.special';
   const scratches = node('Scratch Files', 'scratches', special, true);
-  scratches.id = 'rocketbrain.dbFiles.scratches';
+  scratches.id = 'rocketbrain.dbFiles.scratches'; scratches.folder = scratchDirectory;
   const consoles = node('Database Consoles', 'consoles', special, true);
-  consoles.id = 'rocketbrain.dbFiles.consoles';
+  consoles.id = 'rocketbrain.dbFiles.consoles'; consoles.folder = vscode.Uri.file(managed.root);
   const defaultNode = node('default', 'defaultProject', undefined, true);
   defaultNode.id = 'rocketbrain.dbFiles.defaultProject';
   defaultNode.contextValue = 'rocketbrain.dbFiles.defaultProject';
@@ -423,21 +441,39 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     if (picked.action === 'new') return newConsole({ profileId: choice.row.id });
     return openConsole({ kind: 'console', resourceUri: vscode.Uri.file(picked.file), profileId: choice.row.id });
   }
-  async function newDirectory(target) {
-    trusted();
+  /** The data source and the directory that New makes something in: those of the row, and for a console the directory it is in. */
+  function placeForNew(target, what) {
     const item = selected(target);
-    if (!item || !['consoleSource', 'consoleDirectory'].includes(item.kind)) {
+    if (!item || !['consoleSource', 'consoleDirectory', 'console'].includes(item.kind)) {
       throw Error('Choose a data source or its console directory.');
     }
     const row = profileRow(item.profileId);
-    if (!row) throw Error('Choose an existing data source for a new directory.');
+    if (!row) throw Error(`Choose an existing data source for a new ${what}.`);
+    return { row, directory: item.kind === 'console' ? path.dirname(item.resourceUri.fsPath) : item.resourceUri };
+  }
+  async function newDirectory(target) {
+    trusted();
+    const { row, directory: parent } = placeForNew(target, 'directory');
     const name = await vscode.window.showInputBox({ title: 'New Console Directory',
       validateInput: value => { try { validateName(value); } catch (error) { return error.message; } } });
     if (name === undefined) return;
     trusted(); assertProfile(row);
-    const directory = await managed.createDirectory(row.id, item.resourceUri, name);
+    const directory = await managed.createDirectory(row.id, parent, name);
     refresh();
     return vscode.Uri.file(directory);
+  }
+  const withEnding = name => /\.sql$/iu.test(name.trim()) ? name.trim() : `${name.trim()}.sql`;
+  async function newSqlFile(target) {
+    trusted();
+    const { row, directory } = placeForNew(target, 'file');
+    const name = await vscode.window.showInputBox({ title: 'New SQL File', prompt: 'The file belongs to the data source ' + row.name + '.',
+      validateInput: value => { try { validateName(withEnding(value), { sql: true }); } catch (error) { return error.message; } } });
+    if (name === undefined || !name.trim()) return;
+    trusted(); assertProfile(row);
+    const uri = vscode.Uri.file(await managed.createFile(row.id, directory, withEnding(name)));
+    refresh();
+    await openConsole({ kind: 'console', resourceUri: uri, profileId: row.id });
+    return uri;
   }
   async function projectRoots() {
     const folders = (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.fsPath);
@@ -473,9 +509,39 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     const document = await vscode.workspace.openTextDocument(item.resourceUri);
     return vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preview: false });
   }
+  const run = (id, ...args) => vscode.commands.executeCommand(id, ...args);
+  /** Shows the text of the chosen file, with the focus still in the tree. */
+  async function preview(target) {
+    trusted();
+    const item = selected(target); if (!['file', 'console'].includes(item?.kind)) return;
+    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(item.resourceUri), { preview: true, preserveFocus: true });
+  }
+  /** Select In for a row: Files itself, the data source of a console, and what takes a file or a directory. */
+  async function selectRow(item) {
+    const place = placeOfRow(item); if (!place) return;
+    const { uri, directory } = place, source = item.profileId && profileRow(item.profileId);
+    await chooseIn(run, { files: () => view.reveal(item, { select: true, focus: true }), ...source && revealSource && { explorer: () => revealSource(source.id) },
+      ...!directory && { structure: async () => { await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { preview: false }); await run('rocketbrain.desktop.focusStructureToolWindow'); } },
+      ...!directory && isChangedFile(vscode, uri) && { commit: () => run('rocketbrain.vcs.commit.show') },
+      navigation: () => run('rocketbrain.desktop.focusNavigationBar'), system: () => run('revealFileInOS', uri),
+      terminal: () => run('workbench.action.terminal.newWithCwd', { cwd: directory ? uri.fsPath : path.dirname(uri.fsPath) }) }, true);
+  }
+  async function refactorRow(item) {
+    if (!placeOfRow(item)) return;
+    const rows = refactorRows(item), chosen = rows[await run('rocketbrain.desktop.refactoring.choose', { title: 'Refactor This', row: true, ...!rows.length && { middle: true, plain: true },
+      rows: rows.length ? rows.map(([label, key, , line]) => ({ label, key, ...line && { line } })) : [{ label: 'Nothing here', off: true }] })];
+    if (chosen) await run(chosen[2], ...chosen[2] === commands.copyItem ? [{ source: 'files' }] : [item]);
+  }
+  /** Alt+Insert at a console and in a folder of them. */
+  async function newAtConsoles(item) {
+    const id = await run('rocketbrain.desktop.newListPopup', { title: 'New', rows: NEW_CONSOLE_ROWS.filter(row => item.kind !== 'consoles' || ['scratch', 'newConsole', 'queryFile'].includes(row.id)) });
+    if (id === 'scratch') await run('rocketbrain.editor.scratchFile'); else if (id === 'queryFile') await run('rocketbrain.desktop.newQueryFile');
+    else if (id) await { newSqlFile, newDirectory, newConsole }[id](id === 'newConsole' && item.kind === 'consoles' ? undefined : item);
+  }
   /** A key on the chosen row, without opening the file first. A row that a key has nothing for stays as it is. */
   async function rowKey(name) {
-    const item = selected(), uri = item?.resourceUri, run = (id, ...args) => vscode.commands.executeCommand(id, ...args);
+    const item = selected(), uri = item?.resourceUri;
+    const own = { selectIn: selectRow, refactorThis: refactorRow, new: newAtConsoles }[name]; if (own) return item && own(item);
     if (!uri || !['file', 'directory', 'console'].includes(item.kind)) return;
     const isFolder = item.kind === 'directory', inProject = Boolean(vscode.workspace.getWorkspaceFolder?.(uri));
     if (name === 'split') { if (!isFolder) await openInRightSplit(item); return; }
@@ -503,20 +569,22 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     const explicit = fromFiles ? undefined : target?.scheme === 'file' && typeof target.fsPath === 'string' ?
       { kind: 'file', resourceUri: target } : target;
     const item = explicit || (fromFiles ? selected() : active?.scheme === 'file' ? { kind: 'file', resourceUri: active } : selected());
-    if (!item || !['file', 'directory'].includes(item.kind) || item.resourceUri?.scheme !== 'file') {
+    if (!item || !['file', 'directory', 'console'].includes(item.kind) && !isRootRow(item) || item.resourceUri?.scheme !== 'file') {
       throw Error('Choose a project file or directory in Files.');
     }
+    const isFile = ['file', 'console'].includes(item.kind), source = item.resourceUri.fsPath;
     // Save As… of a console starts in the home directory, as DataGrip's does.
-    let isConsole = false; try { managed.inspectFile(item.resourceUri); isConsole = item.kind === 'file'; } catch { /* A file of the project. */ }
-    const source = item.resourceUri.fsPath, roots = await projectRoots();
+    let isConsole = false; try { managed.inspectFile(item.resourceUri); isConsole = isFile; } catch { /* A file of the project. */ }
+    const roots = [...await projectRoots(), ...contained(scratchDirectory.fsPath, source) ? [scratchDirectory.fsPath] : []];
     const sourceDirectory = isConsole ? os.homedir() : path.dirname(source);
-    const destinations = [...isConsole ? [{ label: sourceDirectory, path: sourceDirectory }] : [], ...await copyDestinations(sourceDirectory, roots)];
+    const destinations = await copyDestinations(sourceDirectory, roots), offeredDestinations = new Set(destinations.map(choice => choice.path));
+    // Where a console and a folder of the project are is outside of the project.
+    if ((isConsole || isRootRow(item)) && !offeredDestinations.has(sourceDirectory)) destinations.unshift({ label: sourceDirectory, path: sourceDirectory });
     if (!destinations.length) throw Error('The selected file is outside the open or attached project directories.');
-    const offeredDestinations = new Set(destinations.map(choice => choice.path));
     let name = path.basename(source), directory = sourceDirectory;
     for (;;) {
       const response = await vscode.commands.executeCommand('rocketbrain.desktop.copyProjectFileDialog',
-        { name, directory, destinations, isDirectory: item.kind === 'directory', ...isConsole ? { source } : {} });
+        { name, directory, destinations, isDirectory: !isFile, ...isConsole ? { source } : {} });
       if (!response || response.action !== 'copy') return;
       name = response.values?.newName;
       directory = response.values?.directory;
@@ -530,7 +598,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
           throw Error('Save the source file before copying it.');
         }
         copied = await copyProjectFile({ source, directory, name, roots: isConsole ? [...roots, managed.root] : roots,
-          allowExternalDirectory: isConsole || !offeredDestinations.has(directory) });
+          allowExternalDirectory: !offeredDestinations.has(directory) });
       } catch (error) {
         const retry = await vscode.window.showErrorMessage('DataGrip Files: ' + error.message, 'Reopen Copy');
         if (retry !== 'Reopen Copy') return;
@@ -543,10 +611,10 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
       const copiedUri = vscode.Uri.file(copied);
       refresh(); tellCreated(vscode, [copiedUri]);
       try {
-        if (response.values?.openInEditor === true && item.kind === 'file') {
+        if (response.values?.openInEditor === true && isFile) {
           const document = await vscode.workspace.openTextDocument(copiedUri);
           await vscode.window.showTextDocument(document, { preview: false });
-        } else if (response.values?.openInEditor === true && item.kind === 'directory') {
+        } else if (response.values?.openInEditor === true) {
           // The Copy help does not identify a directory editor surface. Keep this Files reveal
           // bounded until the original and installed results can be observed side by side.
           const rootsInTree = await provider.getChildren();
@@ -660,6 +728,7 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
     return vscode.Uri.file(file);
   }
   async function deleteConsole(target, items) {
+    if (allSelected(target, items).some(row => CONSOLE_FOLDERS.has(row.kind))) return deleteConsoles(target, items);
     const sources = []; for (const row of allSelected(target, items)) sources.push(await checkedConsole(row));
     if (!sources.length) sources.push(await checkedConsole(target));
     const one = sources.length === 1, answer = one ? 'Delete Query Console' : 'Delete Query Consoles';
@@ -673,6 +742,43 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
       try { await releaseForMutation(source.uri); await managed.deleteConsole(source.uri); } finally { refresh(); }
     }
     return { state: 'deleted', uri: sources[0].uri.toString(), ...!one && { uris: sources.map(({ uri }) => uri.toString()) } };
+  }
+  /**
+   * Delete… on Database Consoles, on the folder of a data source and on a directory in it: the consoles in it go, and the directories that are empty then. The folder of a
+   * data source is drawn for the source, so it stays in the tree as long as that is there.
+   */
+  async function deleteConsoles(target, items) {
+    trusted();
+    const rows = allSelected(target, items), found = new Map(), directories = new Map();
+    if (!rows.length || rows.some(row => row.kind !== 'console' && !CONSOLE_FOLDERS.has(row.kind))) throw Error('Choose query consoles or a folder of them in Files.');
+    async function read(directory, profileId) {
+      let entries;
+      try { entries = await managed.listDirectory(directory, profileId); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
+      directories.set(directory, profileId);
+      for (const entry of entries) if (entry.directory) await read(entry.path, profileId); else found.set(entry.path, entry);
+    }
+    for (const row of rows) {
+      if (row.kind === 'console') found.set(row.resourceUri.fsPath, { path: row.resourceUri.fsPath, name: path.basename(row.resourceUri.fsPath), profileId: row.profileId });
+      else if (row.kind === 'consoles') for (const source of await managed.listSources()) await read(source.directory, source.profileId);
+      else await read(row.resourceUri.fsPath, row.profileId);
+    }
+    const own = [...directories.keys()].filter(directory => path.dirname(directory) !== managed.root), counted = (count, word, more) => `${count} ${count === 1 ? word : more}`;
+    if (!found.size && !own.length) { await vscode.window.showInformationMessage('There is no query console here.'); return { state: 'empty' }; }
+    const what = [...found.size ? [counted(found.size, 'query console', 'query consoles')] : [], ...own.length ? [counted(own.length, 'directory', 'directories')] : []].join(' and ');
+    const sources = [...new Set([...found.values(), ...own.map(directory => ({ profileId: directories.get(directory) }))].map(({ profileId }) => profileRow(profileId)?.name ?? `a removed data source (${profileId.slice(0, 8)})`))];
+    const accepted = await vscode.window.showWarningMessage(`Delete ${what}?`, { modal: true, detail: `This removes the SQL files from application storage. They belong to ${sources.slice(0, 20).join(', ')}${sources.length > 20 ? ' and others' : ''}.` }, 'Delete');
+    if (accepted !== 'Delete') return;
+    try {
+      for (const { path: file, profileId } of found.values()) {
+        trusted();
+        const uri = vscode.Uri.file(file); await managed.assertFile(uri, profileId);
+        // One with an open transaction ends it here. Those before it are gone, and the tree shows that.
+        await releaseForMutation(uri); await managed.deleteConsole(uri);
+      }
+      // The deepest first.
+      for (const [directory, profileId] of [...directories].sort(([a], [b]) => b.length - a.length)) await managed.removeEmptyDirectory(directory, profileId);
+    } finally { refresh(); }
+    return { state: 'deleted', consoles: found.size };
   }
   function managedActive() {
     const uri = vscode.window.activeTextEditor?.document.uri;
@@ -735,13 +841,22 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
       await view.reveal(item, { focus: true, select: true, expand: false });
     }
   }
+  // What the chosen rows are, for the keys: each of these is on when all of them are such rows.
+  const selectionKeys = {
+    consoleSelected: row => row.kind === 'console',
+    consoleFolderSelected: row => CONSOLE_FOLDERS.has(row.kind),
+    consolePlaceSelected: row => row.kind === 'console' || CONSOLE_FOLDERS.has(row.kind),
+    // A file or a directory of the project, of a directory attached to it or of Scratch Files, which the keys of the Project tree work on (src/project-files-vscode.js).
+    fileSelected: row => ['file', 'directory'].includes(row.kind) && Boolean(row.parent),
+    // The folders of the project, where files are copied from and pasted to. Scratch Files takes files too.
+    rootSelected: isRootRow,
+    takesFiles: row => ['file', 'directory', 'scratches'].includes(row.kind) || isRootRow(row),
+    // Any row with a place on the disk.
+    placeSelected: row => Boolean(placeOfRow(row))
+  };
   function publishSelection() {
-    void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.consoleSelected',
-      Boolean(view?.visible && allSelected().length && allSelected().every(row => row.kind === 'console')));
-    // A file or a directory of the project, which the keys of the Project tree work on (src/project-files-vscode.js).
-    void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.fileSelected',
-      Boolean(view?.visible && allSelected().length && allSelected().every(row => ['file', 'directory'].includes(row.kind) && row.parent &&
-        vscode.workspace.getWorkspaceFolder?.(row.resourceUri))));
+    const rows = view?.visible ? allSelected() : [];
+    for (const [name, is] of Object.entries(selectionKeys)) void vscode.commands.executeCommand('setContext', 'rocketbrain.dbFiles.' + name, rows.length > 0 && rows.every(is));
   }
   function publishOpenedFile() {
     const revision = ++openedFileRevision;
@@ -764,8 +879,8 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   subscriptions.push(view, view.onDidChangeActiveItem(publishSelection), ...view.onDidChangeSelection ? [view.onDidChangeSelection(publishSelection)] : [], view.onDidChangeVisibility(() => { publishSelection(); publishOpenedFile(); }),
     vscode.window.onDidChangeActiveTextEditor(publishActiveEditor));
   const actions = { selectOpenedFile, newScratch, newConsole, openConsole, openDefaultConsole, pickSourceConsole, newDirectory, renameConsole,
-    copyItem, openInRightSplit, rowKey,
-    duplicateConsole, moveConsole, deleteConsole };
+    copyItem, openInRightSplit, preview, rowKey, newSqlFile,
+    duplicateConsole, moveConsole, deleteConsole, deleteConsoles };
   for (const [name, id] of Object.entries(commands)) subscriptions.push(vscode.commands.registerCommand(id, async (...args) => {
     try {
       // The editor's menu of a console passes the file of the editor (docs/desktop-04290-editor-menu-by-sql-editor.md).
@@ -787,7 +902,9 @@ function registerDataGripFiles(context, vscode, { database, dbConnections, defau
   publishSelection(); publishActiveEditor();
   // Where scratch files and database consoles live, for TODO's All Places and Scratches and Consoles.
   const specialRoots = () => [{ uri: scratchDirectory, label: 'Scratch Files' }, { uri: vscode.Uri.file(managed.root), label: 'Database Consoles' }];
-  return { provider, projectProvider, managed, specialRoots, refresh, selectedItem: () => view?.activeItem, selectedItems: () => allSelected(), dataSources: sourceRows, sourceInFocus,
+  // The folders the tree shows beside those of the workspace, for what works on its rows.
+  const otherPlaces = () => ({ attached: isDataGripMode() && !vscode.workspace.workspaceFolders?.length ? attachedNow : [], scratches: scratchDirectory.fsPath, consoles: managed.root });
+  return { provider, projectProvider, managed, specialRoots, otherPlaces, refresh, selectedItem: () => view?.activeItem, selectedItems: () => allSelected(), dataSources: sourceRows, sourceInFocus,
     newScratch, newConsole, openConsole, openDefaultConsole,
     pickSourceConsole, newDirectory,
     renameConsole, copyItem, duplicateConsole, moveConsole, deleteConsole,
