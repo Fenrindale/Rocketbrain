@@ -12489,7 +12489,8 @@ class RocketbrainWorkbench {
 		const shown = (side: ToolSide) => { const part = partOf(side); return this.layout.isVisible(part) ? this.views.getVisibleViewContainer(toolWindowLocations[part])?.id : undefined; };
 		const share = (id: string) => { const found = shared(id); return found && found.total > 0 ? found.size / found.total : undefined; }, setShare = (id: string, share: number) => { const found = shared(id); if (found && found.total > 0) found.resize(found.last, Math.round(found.total * share)); };
 		const halves: ToolWindowHalves = createToolWindowHalves({
-			storage: this.layoutStorage, mode: () => this.currentMode(), tools: () => [...this.toolWindowTargets].map(([id, { kind }]) => ({ id, kind })),
+			storage: this.layoutStorage, mode: () => this.currentMode(), // Results that are shown in Services are a part of that window.
+			tools: () => [...this.toolWindowTargets].filter(([id]) => id !== resultsContainer || this.configuredQueryResultsLocation() !== 'services').map(([id, { kind }]) => ({ id, kind })),
 			registered: id => { const own = container(id); return own ? registry.getViews(own).map(view => view.id) : []; },
 			active: id => { const own = container(id); return own ? this.descriptors.getViewContainerModel(own).activeViewDescriptors.map(view => view.id) : []; },
 			containerOf: view => this.descriptors.getViewContainerByViewId(view)?.id, defaultContainerOf: view => this.descriptors.getDefaultContainerById(view)?.id,

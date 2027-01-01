@@ -44,11 +44,13 @@ const fileKey=file=>process.platform==='win32'?file.toLowerCase():file;
 const markOf=stat=>[stat.dev,stat.ino,stat.size,stat.mtimeMs,stat.ctimeMs].join('|');
 const ageOf=stat=>Date.now()-Math.max(stat.mtimeMs,stat.ctimeMs);
 // The times of files go by the ticks of the clock: a file written in this very tick could be written once more without a trace. It is
-// looked at a moment later, and what still has the time of now, or one to come, is not kept. The time of a file has parts of a
-// millisecond and the one of now has none, so a file that was just written may seem to be written a little later.
+// looked at once the tick is over, and what still has the time of now, or one to come, is not kept. The time of a file has parts of a
+// millisecond and the one of now has none, so a file that was just written may seem to be written a little later. A timer may be over a
+// moment early.
 async function look(file,stat){
  let found=await stat(file);
- if(Math.abs(ageOf(found))<TICK_MS){await new Promise(resolve=>setTimeout(resolve,TICK_MS));found=await stat(file);}
+ const age=ageOf(found);
+ if(Math.abs(age)<TICK_MS){await new Promise(resolve=>setTimeout(resolve,Math.ceil(TICK_MS-age)+2));found=await stat(file);}
  return {stat:found,isSettled:ageOf(found)>=TICK_MS};
 }
 async function readKept(store,file,{stat,isSettled},read){

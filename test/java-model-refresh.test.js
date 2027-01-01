@@ -107,6 +107,15 @@ test('a file that seems to be written a little later than now is kept like any o
   await M.collectProjects({ request: s.java.requestWorkspaceCommand, folders }); assert.equal(await M.packageMoved(at('Main.java')), false);
 });
 
+test('a file that was just written is kept also where a timer is over to the millisecond', async t => {
+  // The clock and the timers of a computer that is never late: after 20 ms such a file is 19.6 ms old.
+  const { s, at } = opened(t), { stat } = fs.promises, folders = s.vscode.workspace.workspaceFolders, { now } = Date, timer = global.setTimeout; let clock = now.call(Date), written;
+  t.after(() => { fs.promises.stat = stat; Date.now = now; global.setTimeout = timer; });
+  fs.promises.stat = async file => { const found = await stat(file); if (path.basename(String(file)) === 'Main.java') { written ??= clock + 0.4; Object.assign(found, { mtimeMs: written, ctimeMs: written }); } return found; };
+  Date.now = () => clock; global.setTimeout = (run, time, ...rest) => { const due = clock + time; return timer(() => { clock = Math.max(clock, due); run(...rest); }, 0); };
+  await M.collectProjects({ request: s.java.requestWorkspaceCommand, folders }); assert.equal(await M.packageMoved(at('Main.java')), false);
+});
+
 test('the window runs on while the sources of a project are read', async t => {
   const { api, at } = opened(t); for (let n = 0; n < 400; n++) { fs.mkdirSync(at(`p${n % 20}`), { recursive: true }); fs.writeFileSync(at(`p${n % 20}`, `Part${n}.java`), `package demo.p${n % 20};\n\nclass Part${n} {\n${'  int value() { return 1; }\n'.repeat(40)}}\n`); }
   // Every turn is a moment in which the window can answer something else.

@@ -58,6 +58,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
     ['rocketbrain.java.runTool', 'workbench.view.extension.rocketbrain-java-run'],
     ['rocketbrain.java.documentation', 'workbench.view.extension.rocketbrain-java-documentation']]);
   viewContainers.set('rocketbrain.results', 'workbench.view.extension.rocketbrain-query-panel');
+  viewContainers.set('rocketbrain.dbServices', 'workbench.view.extension.rocketbrain-db-services-panel');
   viewContainers.set('rocketbrain.todo.view', 'workbench.view.extension.rocketbrain-db-todo');
   viewContainers.set('rocketbrain.db.notifications', 'workbench.view.extension.rocketbrain-db-notifications');
   viewContainers.set('rocketbrain.db.documentation', 'workbench.view.extension.rocketbrain-db-documentation');

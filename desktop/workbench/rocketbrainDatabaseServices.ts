@@ -203,11 +203,13 @@ export function createDatabaseServicesWindow(host: DatabaseServicesHost) {
 	};
 	// The tree is as wide beside the results as beside what this window shows itself.
 	const room: DbsRoom = { get width() { return left.hidden ? 0 : store.left; }, keep(width) { if (width < 120 || width > 1600 || width === store.left) return; store.left = width; left.style.width = `${width}px`; save(); } };
+	// The workbench draws its headers anew as soon as a view comes or goes, and so attach() is called before the host has answered.
+	let placing = false; const stand = (shown: boolean) => { placing = true; try { return host.results(shown, room); } finally { placing = false; } };
 	let shownClient = '';
 	const content = () => {
 		const list = nodes(), row: DbsNode = list.length === 1 ? list[0] : {}, { source, session, client } = row;
 		// The results view is the one there is: it stands here for a client, and is only out of sight for the other rows.
-		const beside = !!client && !!session && state.resultsIn === 'services' && host.results(true, room); if (!beside) host.results(false, room);
+		const beside = !!client && !!session && state.resultsIn === 'services' && stand(true); if (!beside) stand(false);
 		node.classList.toggle('rb-dbs-beside', beside); right.hidden = beside; if (!beside) shownClient = '';
 		if (beside) { watch(); const key = dbsClientKey(session!.id, client!.id); if (key !== shownClient) { shownClient = key; act('show', { sessionId: session!.id, clientId: client!.id }); } return; }
 		if (!session) { watch(); if (source) information(source); else sentence('Choose a service to see its details'); return; }
@@ -285,9 +287,9 @@ export function createDatabaseServicesWindow(host: DatabaseServicesHost) {
 		lines(next: DbsLines) { log = next; if (output.isConnected) drawLog(); },
 		focus() { (left.hidden ? right.hidden ? node : output.isConnected ? text : right : all.length ? tree.node : link).focus(); if (!tree.picked().length && all.length) { tree.select(visible()[0].key); drawSide(); content(); } },
 		attach(box: HTMLElement | undefined) {
-			if (!box) return; if (node.parentElement !== box) { box.classList.add('rb-gitw-body'); box.append(node); draw(); return; }
+			if (!box || placing) return; if (node.parentElement !== box) { box.classList.add('rb-gitw-body'); box.append(node); draw(); return; }
 			// The results view may have come to this window, or left it, since the row was chosen.
-			const isBeside = node.classList.contains('rb-dbs-beside'), isMeant = state.resultsIn === 'services' && nodes().length === 1 && !!nodes()[0].client; if (host.results(isBeside, room) !== isBeside || isMeant !== isBeside) content();
+			const isBeside = node.classList.contains('rb-dbs-beside'), isMeant = state.resultsIn === 'services' && nodes().length === 1 && !!nodes()[0].client; if (stand(isBeside) !== isBeside || isMeant !== isBeside) content();
 		},
 		/** The results are asked for without a client: that of the editor in front, or the first one. */
 		client() { if (nodes()[0]?.client) return; const list = clients(), next = (state.front === undefined ? undefined : list.find(item => item.client.uri === state.front)) ?? list[0]; if (next) reveal(next.key); },

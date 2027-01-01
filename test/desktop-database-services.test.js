@@ -36,7 +36,8 @@ async function withWindow({ state = usual(), kept = null } = {}, run) {
       Object.assign(window, { answers: {}, beside: false, hidden: 0, commands, store: () => JSON.parse(stored ?? '{}').shop });
       const made = dbs.connectDatabaseServices({ root, closeDialog: undefined, menu(point, label, entries) { closeMenu?.(); closeMenu = dbs.showRecordedMenu(root, point, label, entries); }, pickFile: async () => undefined, pickFolder: async () => undefined,
         run: async (command, ...args) => { await window.outside(command, ...args); return window.answers[args[0]?.do]; }, say: error => window.outside('say', String(error)), read: () => stored, write: value => { stored = value; }, workspace: () => 'shop',
-        results: (shown, tree) => { window.beside = shown; window.wide = tree.width; return shown; }, hide: () => { window.hidden++; }, command(id, run) { commands[id.split('.').at(-1)] = run; return { dispose() {} }; }, pane: () => document.querySelector('.pane') });
+        // Code OSS says at once that a view came or went, and the headers are drawn anew before this answers.
+        results: (shown, tree) => { const isNew = window.beside !== shown; window.beside = shown; window.wide = tree.width; if (isNew) window.made?.update(document.querySelector('.options'), true); return shown; }, hide: () => { window.hidden++; }, command(id, run) { commands[id.split('.').at(-1)] = run; return { dispose() {} }; }, pane: () => document.querySelector('.pane') });
       made.update(document.querySelector('.options'), true); window.made = made; window.commands.update(state);
     }, { state, kept });
     const texts = selector => page.$$eval(selector, items => items.filter(item => item.getClientRects().length).map(item => item.textContent.trim()));

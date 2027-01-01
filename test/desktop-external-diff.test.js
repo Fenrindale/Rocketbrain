@@ -27,7 +27,7 @@ test('the type of a file: a whole name before an ending, a long ending before a 
 
 async function open(t, { settings = {}, mode = 'java' } = {}) {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-external-page-'))), at = name => path.join(root, name), commands = new Map(), picks = [], errors = []; t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
-  fs.writeFileSync(at('tool.js'), `const fs = require('node:fs'), [how, ...files] = process.argv.slice(2); console.log(how + ' ' + files.length); if (how === 'merge') fs.writeFileSync(files.at(-1), 'merged'); if (how === 'merge') { const timer = setInterval(() => { if (fs.existsSync(${JSON.stringify(at('go'))})) { clearInterval(timer); } }, 20); }`);
+  fs.writeFileSync(at('tool.js'), `const fs = require('node:fs'), [how, ...files] = process.argv.slice(2); console.log(how + ' ' + files.length); if (how === 'merge') { fs.writeFileSync(files.at(-1), 'merged'); fs.writeFileSync(${JSON.stringify(at('wrote'))}, ''); const timer = setInterval(() => { if (fs.existsSync(${JSON.stringify(at('go'))})) { clearInterval(timer); } }, 20); }`);
   const part = registerExternalDiff({ Uri: class {}, workspace: { isTrusted: true, textDocuments: [], getConfiguration: () => ({ get: () => undefined, inspect: () => undefined }) }, window: { showErrorMessage: async message => { errors.push(message); } }, commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose() {} }; } } }, { sweep: async () => {} }); t.after(() => part.dispose());
   commands.set('rocketbrain.desktop.pickPath', async () => picks.shift());
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
@@ -93,8 +93,9 @@ test('Test Diff and Test Merge start the program, show what it wrote and ask how
   await add.getByLabel('Program path').fill(process.execPath); await add.getByLabel('Argument pattern').fill(`"${view.at('tool.js')}" look %1 %2 %3`); await add.getByRole('button', { name: 'Test Diff' }).click(); await output.getByText('stdout: look 2').waitFor(); assert.match(await output.textContent(), /^command: [^]*exit code 0\.$/);
   await add.getByRole('button', { name: 'Test Three-Side Diff' }).click(); await output.getByText('stdout: look 3').waitFor();
   await add.getByLabel('Tool group').selectOption('merge'); await add.getByLabel('Argument pattern').fill(`"${view.at('tool.js')}" merge %1 %2 %3 %4`); await add.getByRole('button', { name: 'Test Merge' }).click(); const ask = asks('Merge In External Tool'); await ask.waitFor(); assert.deepEqual(await ask.locator('.rb-dialog-actions button').allTextContents(), ['Mark as Resolved', 'Revert']); await view.shot('ask');
-  // The program has started when the window asks; its text may take a moment.
-  for (let turn = 0; turn < 500 && !fs.existsSync(view.at('go')); turn++) { await page.waitForTimeout(300); fs.writeFileSync(view.at('go'), ''); }
+  // The program has started when the window asks; on a busy computer its text takes a while.
+  for (let turn = 0; turn < 600 && !fs.existsSync(view.at('wrote')); turn++) await page.waitForTimeout(100);
+  fs.writeFileSync(view.at('go'), '');
   await ask.getByRole('button', { name: 'Mark as Resolved' }).click(); const done = asks('Test Complete'); await done.waitFor(); assert.match(await done.textContent(), /The merge is resolved\. The file holds:\nmerged/); await done.getByRole('button', { name: 'OK' }).click(); await output.getByText('stdout: merge 4').waitFor(); assert.equal(await add.getByRole('button', { name: 'Test Merge' }).isDisabled(), false);
 });
 

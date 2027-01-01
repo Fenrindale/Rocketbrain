@@ -68,6 +68,20 @@ test('the default layout has every window where it was at first', async () => {
   assert.deepEqual([0, 1, 2].map(side => workbench.visible.get(side)), [project, undefined, undefined]);
 });
 
+test('results that are shown in Services are a part of it, not a second window beside it', async () => {
+  const own = 'workbench.view.extension.rocketbrain-db-services-panel', tree = 'rocketbrain.dbServices', key = 'rocketbrain.database.showResultsIn'; let value = 'services', changed;
+  const workbench = await start('datagrip', { configurationService: { keys: () => ({ default: [key] }), getValue: asked => asked === key ? value : undefined, inspect: () => ({ defaultValue: 'databaseOutput', userValue: value }), onDidChangeConfiguration(listener) { changed = listener; return { dispose() {} }; }, async updateValue() {} } });
+  await workbench.instance.views.openView(tree, true); await settle();
+  assert.equal(workbench.viewContainers.get('rocketbrain.results'), own); assert.equal(workbench.visible.get(1), own);
+  // With a second window both would have the headers of their panes, and the part none: Services would have no title, Options or Hide.
+  assert.deepEqual({ ...workbench.instance.places.inside(own) }, { first: tree }); assert.equal(workbench.part('workbench.parts.panel').classList.contains('rb-title-in-view'), false);
+  await workbench.commands.executeCommand('rocketbrain.desktop.resetToolWindowLayout'); await settle(); assert.equal(workbench.viewContainers.get('rocketbrain.results'), own, 'the default layout leaves them there');
+  // Back in their own window they can share the side with Services like any other.
+  value = 'databaseOutput'; changed({ affectsConfiguration: name => name === key }); await settle(); assert.equal(workbench.viewContainers.get('rocketbrain.results'), results);
+  await move(workbench, results, 'container', 'Bottom Right'); await workbench.instance.views.openView(tree, true); await settle(); await workbench.instance.views.openView('rocketbrain.results', true); await settle();
+  assert.deepEqual({ ...workbench.instance.places.inside(own) }, { first: tree, second: results });
+});
+
 test('Move to lists the six places and has the one of the window switched off', async () => {
   const workbench = await start();
   const popup = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
