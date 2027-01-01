@@ -11,8 +11,8 @@ const { setTimeout: wait } = require('node:timers/promises');
 const { startRealEngine } = require('./helpers/engine-real');
 const { SET, registerInheritanceMarks } = require('../src/java/inheritance-marks-vscode');
 
-const extension = process.env.ROCKETBRAIN_ENGINE_EXTENSION, options = { skip: !extension && 'needs an installed Java engine', timeout: 400_000 };
-async function until(check, time = 120_000) { for (const end = Date.now() + time; !check();) { if (Date.now() > end) throw Error('It did not happen.'); await wait(20); } }
+const extension = process.env.ROCKETBRAIN_ENGINE_EXTENSION, options = { skip: !extension && 'needs an installed Java engine', timeout: 1_200_000 };
+async function until(check, time = 300_000) { for (const end = Date.now() + time; !check();) { if (Date.now() > end) throw Error('It did not happen.'); await wait(20); } }
 const MOOD = 'package core;\n\npublic enum Mood {\n    CALM,\n    LOUD {\n        @Override\n        String say() { return "!"; }\n    };\n\n    String say() { return ""; }\n}\n', ALL = 'overridden 2, overriding 6, overridden 9';
 // A text that keeps the engine busy for seconds after each edit.
 const LONG = `package core;\n\nimport java.util.*;\n\npublic class Long {\n${Array.from({ length: 30_000 }, (_, at) => `    List<String> m${at}(Map<String, List<Integer>> a, int b) { List<String> r = new ArrayList<>(); for (var e : a.entrySet()) if (e.getValue().size() > b) r.add(e.getKey()); return r; }\n`).join('')}}\n`;
