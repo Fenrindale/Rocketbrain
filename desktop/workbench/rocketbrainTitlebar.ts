@@ -2742,6 +2742,11 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.homeRecentFiles', accessor =>
 			this.openHomeRecentFiles(accessor.get(IHistoryService))));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.recentlyChangedFiles', accessor => this.openHomeRecentFiles(accessor.get(IHistoryService), true)));
+		// The same files, for the scopes of a search (src/find-in-files-vscode.js).
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.recentPaths', (accessor, request?: { changed?: boolean }) => {
+			const files = request?.changed ? this.menuCommands?.edited() ?? [] : [this.editors.activeEditor, ...accessor.get(IHistoryService).getHistory()].map(input => input?.resource);
+			return [...new Set(files.flatMap(uri => uri?.scheme === 'file' ? [uri.fsPath] : []))].slice(0, 50);
+		}));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.zoom', () => this.openHomeZoomSwitch()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.homeRecentLocations', () => this.openHomeRecentLocations()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.projectRecentDiagnostics',

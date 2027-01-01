@@ -395,6 +395,7 @@ async function activate(context) {
   }
   if (desktop && database.projectTree?.()) require('./find-in-files-vscode').registerFindInFiles(context, vscode,
     { ...database.projectTree(), fileScopes: fileScopes(), specialRoots: dataGripFiles.specialRoots, filesSelection: dataGripFiles.selectedItem,
+      otherPlaces: dataGripFiles.otherPlaces, excluded: () => dataGripProjectAnalysis?.excludedFolders() ?? [], hierarchy: (uri, name) => javaNavigation?.hierarchy?.family(uri, name), libraryTexts: java?.libraryTexts?.(() => database.projectTree().project.externalLibraries()),
       getMode: () => workspaceMode === 'datagrip' ? 'database' : 'java' });
   const httpTools = require('./http/vscode').registerHttpTools(context, vscode, { java, getMode: () => workspaceMode });
   if (desktop) require('./markup/vscode').registerMarkupTools(context, vscode);

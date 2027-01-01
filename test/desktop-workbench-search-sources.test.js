@@ -110,3 +110,20 @@ test('while the Java files are being read the window says so above its rows, unl
     assert.deepEqual([w.part('rb-se-note').hidden, /still being read/u.test(w.part('rb-se-note').textContent)], [!isOn, isOn]); assert.equal(w.asked.some(item => item.scope === 'all'), false, 'it does not look further before that'); waiting = false; await w.press('Escape');
   }
 });
+
+test('Shift twice goes to All from another tab, and on All takes in all places or leaves them out', async () => {
+  const w = open('intellij', { found: request => request.query === 'shelf' ? [file('Shelf.java')] : [] }), tab = () => w.find(element => element.className === 'rb-se-tab' && element.attributes.get('aria-selected') === 'true')?.textContent;
+  const twice = async () => { await w.press('Shift'); await w.press('Shift'); await pause(); };
+  await w.show({ tab: 'classes' }); await w.type('shelf'); assert.equal(tab(), 'Classes'); await w.press('Shift'); assert.equal(tab(), 'Classes', 'once is nothing'); await pause(600);
+  await twice(); assert.equal(tab(), 'All'); assert.equal(w.named('Search Everywhere query').value, 'shelf', 'the text stays'); assert.equal(w.box_().checked, false);
+  // The second Shift of a pair does not begin the next one, and a key that is held down repeats.
+  await w.press('Shift'); assert.equal(w.box_().checked, false); await w.press('Shift'); await pause(); assert.equal(w.box_().checked, true); assert.equal(w.asked.at(-1).scope, 'all'); await pause(600);
+  await w.press('Shift'); await w.press('Shift', { repeat: true }); assert.equal(w.box_().checked, true); await pause(600); await twice(); assert.equal(w.box_().checked, false); await w.press('Escape');
+});
+
+test('nothing found on a tab leads to Find in Files with the text, All has only the way to all places', async () => {
+  const asked = [], w = open('intellij', { extra: { 'rocketbrain.desktop.findInFilesDialog': request => { asked.push(request); } } }), links = () => w.box() && ['Set scope to all places', 'Use Find in Files (Ctrl+Shift+F)'].map(label => w.find(element => element.className === 'rb-se-widen' && element.textContent === label)).map(link => !link.hidden);
+  await w.show(); await w.type('no-such'); await pause(); assert.equal(links()[1], false);
+  await w.press('Escape'); await w.show({ tab: 'files' }); await w.type(' no-such '); await pause(); assert.equal(links()[1], true);
+  w.find(element => element.className === 'rb-se-widen' && /Find in Files/u.test(element.textContent)).listeners.get('click')(); await pause(60); assert.deepEqual(JSON.parse(JSON.stringify(asked)), [{ text: 'no-such' }]); assert.equal(w.box(), undefined);
+});

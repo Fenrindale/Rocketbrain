@@ -1866,6 +1866,11 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     }
   });
   subscriptions.push(api.librarySources);
+  // The texts of the libraries for Find in Files: the JAR files of the project with their sources, and the sources of its JDK.
+  api.libraryTexts = libraries => {
+    const texts = require('./library-texts').createLibraryTexts(vscode, { libraries, attached: () => imlReferences()?.sources ?? {}, home: () => api.projectSdks.current(), start: () => api.start() });
+    subscriptions.push(texts); return texts;
+  };
 
   if (desktop) {
     // Download JDK…: the list gets the new one; which project uses it is the business of the dialog that asked.

@@ -81,7 +81,7 @@ function registerMarkupTools(context, vscode, { check = checkMarkup, home = () =
     const id = kind === 'module' ? `module:${module}` : kind === 'scope' ? scope?.id ?? 'project' : 'project', where = kind === 'module' ? `Module '${module}'` : kind === 'scope' ? scope?.label ?? 'Project Files' : 'Project';
     const found = id === 'project' ? {} : await vscode.commands.executeCommand('rocketbrain.project.findScope', { id }) ?? {};
     if (found.files) return { where, files: found.files.filter(isXml) };
-    const files = (await Promise.all((found.folders ?? projectFolders()).map(folder => under(folder)))).flat();
+    const files = (await Promise.all([...found.folders ?? projectFolders(), ...found.beside ?? []].map(folder => under(folder)))).flat();
     return { where, files: found.filter ? await vscode.commands.executeCommand('rocketbrain.project.findScope', { id, files }) ?? [] : files };
   }
 

@@ -278,6 +278,22 @@ test('popup Text tab returns bounded line matches and type filters are applied b
   navigation.dispose();
 });
 
+test('Text finds in the libraries when all places are searched, and opens such a place through the Java engine', async () => {
+  const f = fixture(), navigation = registerNavigation(f.vscode, f.context, { desktop: true }), collect = f.handlers.get('rocketbrain.searchEverywhere.collect'), ran = [], execute = f.vscode.commands.executeCommand;
+  const address = 'rocketbrain-library:/m2/crates-1-sources.jar!/org/crates/Crate.java'; f.vscode.Uri.parse = value => ({ scheme: value.split(':')[0], path: value.slice(value.indexOf(':') + 1), toString: () => value });
+  f.vscode.commands.executeCommand = async (name, ...args) => {
+    if (!name.startsWith('rocketbrain.project.')) return execute?.(name, ...args); ran.push([name.slice(20), ...args]);
+    return name.endsWith('findInLibraries') ? { places: [{ uri: address, line: 4, column: 9, endLine: 4, endColumn: 15, text: '    int needle;' }], more: false } : undefined;
+  };
+  const request = { sessionId: 'popup:library', tab: 'text', query: 'needle' };
+  assert.equal((await collect({ ...request, revision: 0, scope: 'project' })).items.length, 1); assert.deepEqual(ran, []);
+  const all = await collect({ ...request, revision: 1, scope: 'all', textOptions: { matchCase: true, wholeWords: true, regex: false } }), own = all.items.find(item => item.external);
+  assert.deepEqual([own.label, own.module, own.folder, own.line, own.preview], ['Crate.java', 'crates-1-sources.jar', 'org/crates', 4, 'int needle;']);
+  const [[name, asked]] = ran; assert.equal(name, 'findInLibraries'); assert.deepEqual([asked.id, asked.text, asked.matchCase, asked.words, asked.regex], ['search-popup:library', 'needle', true, true, false]); assert.ok(asked.limit > 0);
+  await f.handlers.get('rocketbrain.searchEverywhere.openResult')({ sessionId: request.sessionId, id: own.id });
+  assert.deepEqual(ran.at(-1), ['openLibraryText', { uri: address, line: 4, column: 9, endLine: 4, endColumn: 15, beside: false }]); navigation.dispose();
+});
+
 test('Files tab resolves a typed absolute path outside the project without searching its directory', async () => {
   const f = fixture();
   const navigation = registerNavigation(f.vscode, f.context, { desktop: true });

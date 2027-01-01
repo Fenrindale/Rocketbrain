@@ -120,7 +120,7 @@ function setUp({ files, told, mode, state, answers, project, folder }) {
   const accessor = { get: id => services[id] }, dialogs = { closeDialog: undefined }, button = document.querySelector('.rb-tool-header-options');
   window.run = async (command, ...args) => {
     if (window.rbCommands[command]) return window.rbCommands[command](accessor, ...args);
-    await window.outside('run', command, ...args); const answer = answers[command];
+    await window.outside('run', command, ...args); const answer = answers[command]; if (answer?.wait) { await new Promise(resolve => setTimeout(resolve, answer.wait)); return answer.value; }
     return answer?.byId ? answer.byId[args[0].files ? `${args[0].id}?` : args[0].id] : answer;
   };
   window.find = finding.connectFind({ root, dialogs, run: window.run, mode: () => window.mode, button: () => document.querySelector('.test-find-button') ?? undefined, pane: () => document.querySelector('.pane'), changed: () => window.find?.update(button, true), hide: () => window.outside('hide'), read: () => window.stored, write: (_, value) => { window.stored = value; },

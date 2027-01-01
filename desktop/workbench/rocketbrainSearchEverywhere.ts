@@ -274,8 +274,8 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 	const hint = searchPart(document, 'span', 'rb-se-hint', 'Type / to see commands'), textToggles = searchPart(document, 'span', 'rb-se-text-toggles');
 	const list = searchPart(document, 'div', 'rb-se-list'), foot = searchPart(document, 'div', 'rb-se-foot'), path = searchPart(document, 'span', 'rb-se-path'), link = searchPart(document, 'button', 'rb-se-link');
 	const lower = searchPart(document, 'div', 'rb-se-preview'), none = searchPart(document, 'div', 'rb-se-preview-none', 'There is no preview for the selected item'), code = searchPart(document, 'div', 'rb-se-preview-code');
-	const nothing = searchPart(document, 'div', 'rb-se-nothing'), nothingText = searchPart(document, 'span', '', 'Nothing found.'), widen = searchPart(document, 'button', 'rb-se-widen', 'Set scope to all places'), note = searchPart(document, 'div', 'rb-se-note');
-	widen.type = 'button'; nothing.append(nothingText, widen); note.setAttribute('role', 'status'); note.hidden = true;
+	const nothing = searchPart(document, 'div', 'rb-se-nothing'), nothingText = searchPart(document, 'span', '', 'Nothing found.'), widen = searchPart(document, 'button', 'rb-se-widen', 'Set scope to all places'), instead = searchPart(document, 'button', 'rb-se-widen', 'Use Find in Files (Ctrl+Shift+F)'), note = searchPart(document, 'div', 'rb-se-note');
+	widen.type = instead.type = 'button'; nothing.append(nothingText, widen, instead); note.setAttribute('role', 'status'); note.hidden = true;
 	box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Search Everywhere'); tabRow.setAttribute('role', 'tablist'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Search Everywhere results');
 	field.type = 'text'; field.setAttribute('aria-label', 'Search Everywhere query'); field.spellcheck = false;
 	historyButton.type = 'button'; historyButton.setAttribute('aria-label', 'Recent Searches'); historyButton.append(seIcon(document, 'search'), seIcon(document, 'chevron-down', 'rb-se-small'));
@@ -474,7 +474,7 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 	const drawFoot = () => {
 		const row = rows[chosen], empty = !field.value.trim() && (tab !== 'all' || searched && !rows.length), isBare = !empty && !rows.length && !!field.value.trim() && !message, lost = isBare && searched;
 		// "Nothing found." takes the place of the list and of the preview, but only when the search has ended.
-		box.classList.toggle('rb-se-short', empty); list.hidden = empty || isBare; nothing.hidden = !isBare; nothingText.textContent = searched ? 'Nothing found.' : 'Searching…'; widen.hidden = !searched || everywhere || !hasPlaces(); foot.hidden = empty;
+		box.classList.toggle('rb-se-short', empty); list.hidden = empty || isBare; nothing.hidden = !isBare; nothingText.textContent = searched ? 'Nothing found.' : 'Searching…'; widen.hidden = !searched || everywhere || !hasPlaces(); instead.hidden = !searched || tab === 'all' || !hasPlaces(); foot.hidden = empty;
 		note.hidden = empty || !choices.showNotifications || waiting !== revision; note.textContent = note.hidden ? '' : 'The Java files are still being read. More is found when that has ended.';
 		path.textContent = message || (lost && isPartial ? 'Some files are too large, or too many, to be searched here. Find in Files searches all of them.' : row?.kind === 'found' ? row.item.type === 'text' ? row.item.description.replace(/:\d+$/u, '') : row.item.type === 'database' ? [row.item.container, row.item.label].filter(Boolean).join('.') : row.item.description : '');
 		// A sum, a configuration and what is of Git have neither a path nor a link.
@@ -654,13 +654,16 @@ export function showSearchEverywhere(host: SeHost, options: { tab?: SeTab; query
 		for (const text of saved) { const item = searchPart(document, 'button', 'rb-se-popup-row', text); item.type = 'button'; item.addEventListener('click', () => { field.value = text; closePopup(); search(true); field.focus(); }); target.append(item); }
 	}));
 	widen.addEventListener('click', () => { setPlaces(true); drawHead(); search(true); field.focus(); });
+	instead.addEventListener('click', () => { const text = field.value.trim(); close(false); void host.run('rocketbrain.desktop.findInFilesDialog', { text }); });
 	field.addEventListener('input', () => search());
 	box.addEventListener('keydown', event => {
 		// The keys typed in the preview are the editor's.
 		if (lower.contains(event.target as Node) && event.key !== 'Escape') return;
 		if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (popup) closePopup(); else close(); return; }
 		if (event.key === 'Shift' && !event.ctrlKey && !event.altKey) {
-			const now = Date.now(); if (now - lastShift < 550 && tab === 'all') { event.preventDefault(); setPlaces(!everywhere); drawHead(); search(true); } lastShift = now; return;
+			// Shift twice is Search Everywhere: on All it takes in all places or leaves them out, and from another tab it goes to All.
+			const now = Date.now(), isTwice = now - lastShift < 550; lastShift = isTwice ? 0 : now; if (!isTwice || event.repeat) return;
+			event.preventDefault(); if (tab === 'all') { setPlaces(!everywhere); drawHead(); search(true); } else turn('all'); return;
 		}
 		if (event.key === 'Tab') { event.preventDefault(); event.stopPropagation(); const index = tabs.findIndex(([id]) => id === tab); turn(tabs[(index + (event.shiftKey ? -1 : 1) + tabs.length) % tabs.length][0]); return; }
 		if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'a') { event.preventDefault(); event.stopPropagation(); turn('actions'); return; }

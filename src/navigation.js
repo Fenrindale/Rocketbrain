@@ -17,6 +17,7 @@ const MAX_FILES = 20000;
 const LIVE_PREVIEW = 'rocketbrain-search-live';
 const MAX_POPUP_SESSIONS = 4;
 // The files a text is looked for in. What a build made of them is left out by its kind, and by the folder it stands in.
+const LIBRARY = 'rocketbrain-library';
 const TEXT_FILE = /\.(?:java|kt|kts|sql|dsql|ddl|fnc|pck|pk[bs]|pls|prc|tp[bs]|trg|vw|xml|json|ya?ml|properties|gradle|md|txt|js|jsx|ts|tsx|html|css|scss|py|sh)$/iu;
 const NO_TEXT = ['class', 'jar', 'war', 'ear', 'zip', 'gz', 'exe', 'dll', 'so', 'png', 'jpg', 'gif', 'ico', 'pdf', 'woff', 'woff2', 'ttf'].map(kind => `**/*.${kind}`);
 const OUTPUT = /\/(?:target|build|out|dist|bin(?=\/(?:main|test|default)\/))(?=\/)/gu, MODULE_FILE = /^(?:pom\.xml|build\.gradle(?:\.kts)?|package\.json|.+\.iml)$/iu;
@@ -169,6 +170,19 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
     } finally { matcher.dispose(); }
   }
 
+  /** The places in the texts of the libraries. The next search of the window, and its end, stop this one. */
+  async function libraryTexts(term, options, limit, token, sessionId) {
+    const id = `search-${sessionId}`, run = (name, request) => vscode.commands.executeCommand(`rocketbrain.project.${name}`, request).then(undefined, () => undefined);
+    if (term.length < 2 || limit < 1 || token.isCancellationRequested) return []; const stop = token.onCancellationRequested?.(() => void run('findInLibraries.stop', id));
+    try {
+      const found = await run('findInLibraries', { id, text: term, regex: options?.regex === true, words: options?.wholeWords === true, matchCase: options?.matchCase === true, limit });
+      return (found?.places ?? []).map(({ uri: address, line, column, endLine, endColumn, text }) => {
+        const uri = vscode.Uri.parse(address), label = uri.path.split('/').at(-1);
+        return { type: 'text', external: true, label, description: `${uri.path.split('!/').at(-1)}:${line}`, preview: text.trim().slice(0, 180), uri, range: new vscode.Range(line - 1, column - 1, endLine - 1, endColumn - 1) };
+      });
+    } finally { stop?.dispose?.(); }
+  }
+
   function managePicker(picker, accept) {
     let closed = false;
     const listeners = [];
@@ -204,6 +218,11 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
   }
 
   async function openItem(item, side = false) {
+    // A text of a library opens as the class the Java engine has for it (src/java/library-texts.js).
+    if (item.uri?.scheme === LIBRARY) {
+      const { start, end } = item.range; await vscode.commands.executeCommand('rocketbrain.project.openLibraryText', { uri: item.uri.toString(), line: start.line + 1, column: start.character + 1, endLine: end.line + 1, endColumn: end.character + 1, beside: side });
+      return { uri: item.uri.toString() };
+    }
     if (item.type === 'plugins') {
       await vscode.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'plugins' });
       return { page: 'plugins' };
@@ -473,7 +492,10 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       } else {
         let search = session.searches.get(tab);
         if (!search) { search = searchSession(session.files, modes[tab]); session.searches.set(tab, search); }
-        if (tab === 'text') ({ items } = texts = await textResults(term, active.token, textOptions, filters.fileTypes, session.files));
+        if (tab === 'text') {
+          ({ items } = texts = await textResults(term, active.token, textOptions, filters.fileTypes, session.files));
+          if (scope === 'all') items = [...items, ...await libraryTexts(term, textOptions, MAX_RESULTS - items.length, active.token, sessionId)];
+        }
         else items = await search(term, active.token, filters);
         if (isWindow && request.withEndpoints === true && term.length > 2 && term.includes('/') && !term.startsWith('/')) items = [...items, ...await endpointItems(term).catch(() => [])];
         if (isWindow && request.recentFirst === true && !active.token.isCancellationRequested) items = withRecentFirst(items, await openedBefore(), term);
@@ -525,7 +547,8 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       if (folder?.name) parts.module = folder.name;
       const relative = vscode.workspace.asRelativePath(item.uri, false).replace(/\\/g, '/');
       parts.folder = relative.includes('/') ? relative.split('/').slice(0, -1).join('/') : '';
-      if (item.external) parts.module = libraryOf(item.uri);
+      if (item.uri.scheme === LIBRARY) { const [, archive, inside] = /([^/]+)!\/(.*)$/u.exec(item.uri.path) ?? []; parts.module = archive; parts.folder = inside?.split('/').slice(0, -1).join('/') ?? ''; }
+      else if (item.external) parts.module = libraryOf(item.uri);
     }
     if (item.isRecent) parts.recent = true;
     if (item.type === 'symbol') {

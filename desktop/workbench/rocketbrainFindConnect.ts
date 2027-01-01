@@ -91,11 +91,15 @@ export function findShownLine(line: string, from: number, to: number): { text: s
 export const findPattern = (query: FindQuery): IPatternInfo => ({ pattern: query.text, isRegExp: query.regex, isWordMatch: query.words, isCaseSensitive: query.matchCase, ...query.text.includes('\n') || query.regex && /\\n|\\s|\[\^/u.test(query.text) ? { isMultiline: true } : {} });
 // Where the project keeps its own settings. The originals leave these files out of a search.
 const findSettings = { '**/.idea': true, '**/*.iml': true, '**/*.ipr': true, '**/*.iws': true };
+// The texts of the libraries stand in archives (src/java/library-texts.js).
+const findLibraryScheme = 'rocketbrain-library';
+interface FindScopePlaces { folders?: string[]; files?: string[]; filter?: boolean; lines?: Record<string, [number, number][]>; beside?: string[]; libraries?: boolean }
+interface FindWhere { folders: IFolderQuery<URI>[]; filter?: (files: string[]) => Promise<string[]>; lines?: Map<string, [number, number][]>; direct?: URI; all?: boolean; libraries?: boolean }
 const findGlobName = (name: string) => name.replace(/[[\]{}*?]/gu, '[$&]');
 const findPath = (value: string) => value.replace(/[\\/]+$/u, '').toLowerCase().replaceAll('\\', '/');
 
 export function connectFind(workbench: FindWorkbench) {
-	let window: ReturnType<typeof createFindWindow> | undefined, closePopup: { kind: string; close(): void } | undefined, closeNothing: (() => void) | undefined, previous: string[] = [];
+	let window: ReturnType<typeof createFindWindow> | undefined, librarySearches = 0, closePopup: { kind: string; close(): void } | undefined, closeNothing: (() => void) | undefined, previous: string[] = [];
 	const view = readFindView(workbench.read(findWindowStorageKey)), drops: (() => void)[] = [];
 	const say = (error: unknown) => { const text = error instanceof Error ? error.message : String(error); if (text && text !== 'Canceled') workbench.prompt(3, text, []); };
 
@@ -105,10 +109,11 @@ export function connectFind(workbench: FindWorkbench) {
 		if (window) return;
 		const searching = accessor.get(ISearchService), settings = accessor.get(IConfigurationService), workspace = accessor.get(IWorkspaceContextService), texts = accessor.get(ITextModelService), models = accessor.get(IModelService), files = accessor.get(IFileService), editors = accessor.get(IEditorService), codeEditors = accessor.get(ICodeEditorService), bulk = accessor.get(IBulkEditService), pick = accessor.get(IFileDialogService), make = accessor.get(IInstantiationService);
 		const folders = () => workspace.getWorkspace().folders.filter(folder => folder.uri.scheme === 'file');
-		const folderQuery = (folder: URI, more: Partial<IFolderQuery<URI>> = {}): IFolderQuery<URI> => {
+		// As in the originals a file that Git ignores is a file of the project. What a build writes, and other folders the project leaves out, are not searched: `left`.
+		const folderQuery = (folder: URI, more: Partial<IFolderQuery<URI>> = {}, left: readonly string[] = []): IFolderQuery<URI> => {
 			// SearchService does not add these settings of the folder.
-			const config = settings.getValue<ISearchConfiguration>({ resource: folder }), excluded = { ...config?.files?.exclude, ...config?.search?.exclude };
-			return { folder, ...Object.keys(excluded).length ? { excludePattern: [{ pattern: excluded }] } : {}, fileEncoding: config?.files?.encoding, disregardIgnoreFiles: !config?.search?.useIgnoreFiles, disregardGlobalIgnoreFiles: !config?.search?.useGlobalIgnoreFiles, disregardParentIgnoreFiles: !config?.search?.useParentIgnoreFiles, ignoreSymlinks: !config?.search?.followSymlinks, ...more };
+			const config = settings.getValue<ISearchConfiguration>({ resource: folder }), at = findPath(folder.fsPath) + '/', excluded = { ...config?.files?.exclude, ...config?.search?.exclude, ...Object.fromEntries(left.filter(path => (findPath(path) + '/').startsWith(at) && findPath(path) + '/' !== at).map(path => [path.replaceAll('\\', '/').slice(at.length).split('/').map(findGlobName).join('/'), true])) };
+			return { folder, ...Object.keys(excluded).length ? { excludePattern: [{ pattern: excluded }] } : {}, fileEncoding: config?.files?.encoding, disregardIgnoreFiles: true, disregardGlobalIgnoreFiles: true, disregardParentIgnoreFiles: true, ignoreSymlinks: !config?.search?.followSymlinks, ...more };
 		};
 		const textOf = async (uri: URI): Promise<string> => {
 			const open = models.getModel(uri); if (open) return open.getValue();
@@ -119,25 +124,48 @@ export function connectFind(workbench: FindWorkbench) {
 		const oneOf = async (paths: readonly string[]) => { const places = new Map<string, Record<string, boolean>>(); for (const path of paths) { const uri = URI.file(path), folder = URI.joinPath(uri, '..').toString(), names = places.get(folder) ?? {}; names[findGlobName(uri.path.split('/').at(-1)!)] = true; places.set(folder, names); } return [...places].map(([folder, includePattern]) => folderQuery(URI.parse(folder), { includePattern })); };
 
 		// Where the query looks. The filter picks the files of a named scope from what was found.
-		const places = async (query: FindQuery): Promise<{ folders: IFolderQuery<URI>[]; filter?: (files: string[]) => Promise<string[]>; direct?: URI; all?: boolean }> => {
+		const places = async (query: FindQuery): Promise<FindWhere> => {
+			const left = await workbench.run<string[]>('rocketbrain.project.excludedFolders').catch(() => undefined) ?? [], whole = () => folders().map(folder => folderQuery(folder.uri, {}, left));
 			if (query.kind === 'directory') {
 				const path = query.directory.trim(); if (!path) throw new Error(findDirectoryProblem(path));
 				const uri = /^(?:[a-z]:[\\/]|[\\/])/iu.test(path) ? URI.file(path) : URI.joinPath(folders()[0]?.uri ?? URI.file('/'), path.replaceAll('\\', '/')), stat = await files.stat(uri).catch(() => undefined);
-				if (!stat?.isDirectory) throw new Error(findDirectoryProblem(path)); return { folders: [folderQuery(uri)], all: /[\\/]\.idea(?:[\\/]|$)/iu.test(uri.fsPath), ...query.recursive ? {} : { direct: uri } };
+				if (!stat?.isDirectory) throw new Error(findDirectoryProblem(path)); return { folders: [folderQuery(uri, {}, left)], all: /[\\/]\.idea(?:[\\/]|$)/iu.test(uri.fsPath), ...query.recursive ? {} : { direct: uri } };
 			}
 			if (!folders().length) throw new Error('Open a project folder to search its files.');
 			const id = query.kind === 'module' ? `module:${query.module}` : query.kind === 'scope' ? query.scope || 'project' : 'project';
-			if (id === 'project') return { folders: folders().map(folder => folderQuery(folder.uri)) };
+			if (id === 'project') return { folders: whole() };
 			if (id === 'previous') return { folders: await oneOf(previous), all: true };
-			const found = await workbench.run<{ folders?: string[]; files?: string[]; filter?: boolean }>('rocketbrain.project.findScope', { id });
-			if (found?.files) return { folders: await oneOf(found.files), all: true };
-			if (found?.folders) return { folders: found.folders.map(folder => folderQuery(URI.file(folder))) };
-			return { folders: folders().map(folder => folderQuery(folder.uri)), ...found?.filter ? { filter: async paths => await workbench.run<string[]>('rocketbrain.project.findScope', { id, files: paths }) ?? [] } : {} };
+			const found = await workbench.run<FindScopePlaces>('rocketbrain.project.findScope', { id, ...id === 'hierarchy' ? { base: query.base } : {} });
+			if (found?.files) return { folders: await oneOf(found.files), all: true, ...found.lines ? { lines: new Map(Object.entries(found.lines).map(([path, lines]) => [findPath(path), lines])) } : {} };
+			if (found?.folders) return { folders: found.folders.map(folder => folderQuery(URI.file(folder), {}, left)) };
+			return { folders: [...whole(), ...(found?.beside ?? []).map(folder => folderQuery(URI.file(folder)))], ...found?.libraries && query.replace === undefined ? { libraries: true } : {}, ...found?.filter ? { filter: async paths => await workbench.run<string[]>('rocketbrain.project.findScope', { id, files: paths }) ?? [] } : {} };
 		};
-		const search = async (query: FindQuery, limit: number, stop: AbortSignal): Promise<FindAnswer> => {
+		// The texts of the libraries come after the files. The window has shown those by then: a JDK takes some seconds.
+		const inLibraries = async (query: FindQuery, limit: number, stop: AbortSignal): Promise<FindAnswer> => {
+			const id = `find-${++librarySearches}`, mask = query.masked ? readFindMask(query.mask) : { include: [], exclude: [] }, halt = () => void workbench.run('rocketbrain.project.findInLibraries.stop', id).catch(() => undefined); if (stop.aborted) return { places: [], more: false };
+			stop.addEventListener('abort', halt);
+			try {
+				const found = await workbench.run<FindAnswer>('rocketbrain.project.findInLibraries', { id, text: query.text, regex: query.regex, words: query.words, matchCase: query.matchCase, ...mask, limit });
+				return { places: (found?.places ?? []).map(place => ({ ...place, ...findShownLine(place.text, place.from, place.to) })), more: found?.more === true };
+			} finally { stop.removeEventListener('abort', halt); }
+		};
+		const inContexts = async (found: FindPlace[], query: FindQuery, stop: AbortSignal): Promise<FindPlace[]> => {
+			if (query.filter === 'anywhere') return found; const contexts = new Map<string, { starts: number[]; list: ReturnType<typeof findContexts> }>();
+			for (const uri of new Set(found.map(place => place.uri))) { const text = await textOf(URI.parse(uri)).catch(() => ''), starts = [0]; for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) starts.push(at + 1); contexts.set(uri, { starts, list: findContexts(text, uri) }); if (stop.aborted) return []; }
+			return found.filter(place => { const { starts, list } = contexts.get(place.uri)!, at = (starts[place.line - 1] ?? 0) + place.column - 1; return findFilterFits(query.filter, list.find(([from, to]) => from <= at && at < to)?.[2]); });
+		};
+		const search = async (query: FindQuery, limit: number, stop: AbortSignal, tell?: (answer: FindAnswer) => void): Promise<FindAnswer> => {
+			const { libraries, answer } = await inFiles(query, limit, stop); if (!libraries || stop.aborted || answer.places.length >= limit) return { ...answer, more: answer.more || libraries && answer.places.length >= limit };
+			tell?.({ ...answer, more: true }); const isSifted = query.filter !== 'anywhere', found = await inLibraries(query, isSifted ? findWindowLimit : limit - answer.places.length, stop), fits = await inContexts(found.places, query, stop); if (stop.aborted) return { places: [], more: false };
+			return { ...answer, places: [...answer.places, ...fits].slice(0, limit), more: answer.more || found.more || answer.places.length + fits.length > limit };
+		};
+		const inFiles = async (query: FindQuery, limit: number, stop: AbortSignal): Promise<{ answer: FindAnswer; libraries: boolean }> => {
+			const where = await places(query); return { answer: stop.aborted ? { places: [], more: false } : await onDisk(where, query, limit, stop), libraries: where.libraries === true };
+		};
+		const onDisk = async (where: FindWhere, query: FindQuery, limit: number, stop: AbortSignal): Promise<FindAnswer> => {
 			if (query.text.length > 2000) throw new Error('The text to find can have up to 2000 characters.');
-			const where = await places(query), mask = query.masked ? readFindMask(query.mask) : { include: [], exclude: [] }; if (stop.aborted || !where.folders.length) return { places: [], more: false };
-			const sifted = !!where.filter || query.filter !== 'anywhere', cancel = new CancellationTokenSource(), halt = () => cancel.cancel(); stop.addEventListener('abort', halt);
+			const mask = query.masked ? readFindMask(query.mask) : { include: [], exclude: [] }; if (stop.aborted || !where.folders.length) return { places: [], more: false };
+			const sifted = !!where.filter || !!where.lines || query.filter !== 'anywhere', cancel = new CancellationTokenSource(), halt = () => cancel.cancel(); stop.addEventListener('abort', halt);
 			const all = query.settings === true || where.all === true, globs = (names: string[], deep = true) => Object.fromEntries(names.map(name => [deep ? `**/${name}` : name, true])), include = mask.include.length ? globs(mask.include, !where.direct) : where.direct ? { '*': true } : undefined;
 			const asked: ITextQuery = { type: 2, folderQueries: where.folders, contentPattern: findPattern(query), maxResults: sifted ? findWindowLimit : limit + 1, onlyFileScheme: true, previewOptions: { matchLines: 1, charsPerLine: 1000 }, ...include ? { includePattern: include } : {}, ...mask.exclude.length || !all ? { excludePattern: { ...globs(mask.exclude), ...all ? {} : findSettings } } : {} };
 			const matches = new Map<string, IFileMatch[]>();
@@ -154,16 +182,13 @@ export function connectFind(workbench: FindWorkbench) {
 					}
 				}
 				if (where.filter) { const fits = new Set(await where.filter([...new Set(found.map(place => URI.parse(place.uri).fsPath))])); found = found.filter(place => fits.has(URI.parse(place.uri).fsPath)); }
-				if (query.filter !== 'anywhere') {
-					const contexts = new Map<string, { starts: number[]; list: ReturnType<typeof findContexts> }>();
-					for (const uri of new Set(found.map(place => place.uri))) { const text = await textOf(URI.parse(uri)).catch(() => ''), starts = [0]; for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) starts.push(at + 1); contexts.set(uri, { starts, list: findContexts(text, uri) }); if (stop.aborted) return { places: [], more: false }; }
-					found = found.filter(place => { const { starts, list } = contexts.get(place.uri)!, at = (starts[place.line - 1] ?? 0) + place.column - 1; return findFilterFits(query.filter, list.find(([from, to]) => from <= at && at < to)?.[2]); });
-				}
+				if (where.lines) { const { lines } = where; found = found.filter(place => lines.get(findPath(URI.parse(place.uri).fsPath))?.some(([from, to]) => place.line <= to && place.endLine >= from)); }
+				found = await inContexts(found, query, stop); if (stop.aborted) return { places: [], more: false };
 				const names = new Map(found.map(place => [place.uri, URI.parse(place.uri).path.toLowerCase()])), folder = (uri: string) => names.get(uri)!.slice(0, names.get(uri)!.lastIndexOf('/'));
 				found.sort((a, b) => a.uri === b.uri ? a.line - b.line || a.column - b.column : folder(a.uri).localeCompare(folder(b.uri)) || names.get(a.uri)!.localeCompare(names.get(b.uri)!));
 				const more = found.length > limit || !!answer.limitHit; found = found.slice(0, limit);
 				// The window says when the settings files hold the text too.
-				const hidden = all || limit !== findWindowLimit || where.filter || where.direct ? undefined : await searching.textSearch({ ...asked, maxResults: 1, includePattern: mask.include.length ? Object.fromEntries(mask.include.map(name => [`**/.idea/**/${name}`, true])) : Object.fromEntries(Object.keys(findSettings).map(name => [name === '**/.idea' ? '**/.idea/**' : name, true])), excludePattern: globs(mask.exclude) }, cancel.token);
+				const hidden = all || limit !== findWindowLimit || where.filter || where.direct || where.libraries ? undefined : await searching.textSearch({ ...asked, maxResults: 1, includePattern: mask.include.length ? Object.fromEntries(mask.include.map(name => [`**/.idea/**/${name}`, true])) : Object.fromEntries(Object.keys(findSettings).map(name => [name === '**/.idea' ? '**/.idea/**' : name, true])), excludePattern: globs(mask.exclude) }, cancel.token);
 				return { places: found, more, ...hidden?.results.length ? { skipped: true } : {} };
 			} finally { stop.removeEventListener('abort', halt); cancel.dispose(); }
 		};
@@ -193,9 +218,12 @@ export function connectFind(workbench: FindWorkbench) {
 		const host: FindHost = {
 			root: workbench.root, get closeDialog() { return workbench.dialogs.closeDialog; }, set closeDialog(value) { workbench.dialogs.closeDialog = value; }, mode: workbench.mode, menu: workbench.menu, say,
 			// The path of a folder keeps the drive letter as it was given, so the texts of the URIs are compared.
-			file: uri => { const own = URI.parse(uri), parts = own.path.split('/'), name = parts.at(-1)!, folder = folders().filter(item => { const at = item.uri.toString().replace(/\/$/u, ''), text = own.toString(); return text === at || text.startsWith(at + '/'); }).sort((a, b) => b.uri.path.length - a.uri.path.length)[0]; // A file outside the project, as a console of a data source, is under its whole folder.
+			file: uri => { const own = URI.parse(uri), parts = own.path.split('/'), name = parts.at(-1)!;
+				// A text of a library: the archive and the folder in it. What stands right in the archive is named with it.
+				if (own.scheme === findLibraryScheme) { const [, archive = '', inside = ''] = /^.*?([^/]+\.(?:jar|zip)!)\/(.*)$/iu.exec(own.path) ?? []; return { name: inside.includes('/') ? name : `${archive}/${name}`, path: own.path.slice(1), folder: inside.includes('/') ? `${archive}/${inside.slice(0, inside.lastIndexOf('/'))}` : '' }; }
+				const folder = folders().filter(item => { const at = item.uri.toString().replace(/\/$/u, ''), text = own.toString(); return text === at || text.startsWith(at + '/'); }).sort((a, b) => b.uri.path.length - a.uri.path.length)[0]; // A file outside the project, as a console of a data source, is under its whole folder.
 				return { name, path: own.fsPath, folder: !folder && own.scheme === 'file' ? own.fsPath.slice(0, own.fsPath.length - name.length - 1) : parts.slice(0, -1).join('/').slice(folder ? folder.uri.path.replace(/\/$/u, '').length + 1 : 0) }; },
-			search: async (query, limit, stop) => { const answer = await search(query, limit, stop); return answer; }, fill, replace,
+			search, fill, replace,
 			preview: box => {
 				let services: IInstantiationService | undefined, editor: CodeEditorWidget | undefined, held: { uri: string; dispose(): void } | undefined, turn = 0, gone = false;
 				const marks = (place: FindPreviewPlace, all: readonly FindPreviewPlace[], around?: number) => { const range = (item: FindPreviewPlace) => ({ startLineNumber: item.line, startColumn: item.column, endLineNumber: item.endLine, endColumn: item.endColumn }); decorations?.clear(); decorations = editor!.createDecorationsCollection(all.map(item => ({ range: range(item), options: { description: 'rocketbrain-find', className: item === place || item.line === place.line && item.column === place.column ? 'rb-fd-here' : 'rb-fd-there' } }))); editor!.setPosition({ lineNumber: place.line, column: place.column }); apart(all, around); editor!.revealRangeInCenter(range(place)); tell(place); };
@@ -223,10 +251,11 @@ export function connectFind(workbench: FindWorkbench) {
 				};
 			},
 			// A table of Full-text Search opens its rows, the others their file.
-			open: (place, how) => place.table ? workbench.run(place.table.command, ...place.table.args ?? []) : editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column, endLineNumber: place.endLine, endColumn: place.endColumn }, preserveFocus: how?.keep === true, pinned: true } }, how?.split ? SIDE_GROUP : undefined),
+			open: (place, how) => place.table ? workbench.run(place.table.command, ...place.table.args ?? []) : place.uri.startsWith(`${findLibraryScheme}:`) ? workbench.run('rocketbrain.project.openLibraryText', { uri: place.uri, line: place.line, column: place.column, endLine: place.endLine, endColumn: place.endColumn, keep: how?.keep === true, beside: how?.split === true }) : editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column, endLineNumber: place.endLine, endColumn: place.endColumn }, preserveFocus: how?.keep === true, pinned: true } }, how?.split ? SIDE_GROUP : undefined),
 			// The whole project can be searched before the extension answers.
 			modules: async () => (await workbench.run<{ name: string }[]>('rocketbrain.project.findModules').catch(() => undefined) ?? []).map(module => module.name),
 			scopes: async () => (await workbench.run<FindScope[]>('rocketbrain.project.findScopes').catch(() => undefined) ?? [{ id: 'project', label: 'Project Files' }]).map(scope => scope.id === 'previous' && !previous.length ? { ...scope, off: true } : scope),
+			chooseClass: before => workbench.run<string>('rocketbrain.desktop.chooseClassDialog', { title: 'Choose Class of the Hierarchy', value: before ?? '' }),
 			editScopes: () => void workbench.run('rocketbrain.desktop.settingsDialog', { page: 'Appearance & Behavior > Scopes' }).catch(say),
 			pickFolder: async folder => (await pick.showOpenDialog({ title: 'Select Directory', canSelectFolders: true, canSelectFiles: false, canSelectMany: false, defaultUri: folder ? URI.file(folder) : folders()[0]?.uri }))?.[0]?.fsPath,
 			owners: async places => {
@@ -248,7 +277,7 @@ export function connectFind(workbench: FindWorkbench) {
 		const made = window = createFindWindow(host, view, asked => popup(asked)); previewOf = host.preview;
 		// The files of the last results, for the scope Files in previous search result.
 		const show = async (query: FindQuery, newTab: boolean) => { await made.show(query, newTab); }, inner = host.search;
-		host.search = async (query, limit, stop) => { const answer = await inner(query, limit, stop); if (limit === findWindowLimit && !(query.kind === 'scope' && query.scope === 'previous') && !stop.aborted) previous = [...new Set(answer.places.map(place => URI.parse(place.uri).fsPath))]; return answer; };
+		host.search = async (query, limit, stop, tell) => { const answer = await inner(query, limit, stop, tell); if (limit === findWindowLimit && !(query.kind === 'scope' && query.scope === 'previous') && !stop.aborted) previous = [...new Set(answer.places.map(place => URI.parse(place.uri)).filter(uri => uri.scheme === 'file').map(uri => uri.fsPath))]; return answer; };
 		const popup = (asked: FindStart) => {
 			const kind = asked.replace ? 'replace' : 'find';
 			if (closePopup && workbench.root.querySelector('.rb-fd')) { if (closePopup.kind === kind && !asked.query && !asked.directory) { workbench.root.querySelector<HTMLElement>('.rb-fd textarea')?.focus(); return; } closePopup.close(); }

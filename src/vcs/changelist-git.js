@@ -55,7 +55,7 @@ function parseStatus(bytes) {
   return { changes: [...byPath.values()], omitted };
 }
 
-function invokeGit(cwd, args, input, { localOnly = false } = {}) {
+function invokeGit(cwd, args, input, { localOnly = false, most = 4 * 1024 * 1024 } = {}) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
   env.GIT_OPTIONAL_LOCKS = '0';
   env.GIT_TERMINAL_PROMPT = '0';
@@ -67,7 +67,7 @@ function invokeGit(cwd, args, input, { localOnly = false } = {}) {
   const platform = process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : [];
   const processRun = run(gitProgram(), ['--no-optional-locks', '--literal-pathspecs', '-c', 'core.fsmonitor=false',
     '-c', 'core.untrackedCache=false', ...platform, ...args],
-    { cwd, env, windowsHide:true, encoding:'buffer', timeout:10000, maxBuffer:4 * 1024 * 1024 });
+    { cwd, env, windowsHide:true, encoding:'buffer', timeout:10000, maxBuffer:most });
   if (input !== undefined) {
     processRun.child.stdin.on('error', () => {});
     processRun.child.stdin.end(input);

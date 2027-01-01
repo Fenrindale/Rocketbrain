@@ -20,6 +20,7 @@ const { namedSource, sourceIdOfRow } = require('./row-action');
 const { connectedProfile, isSourceRow, rowSource } = require('./row-source');
 const { unreadTables, withColumns } = require('./named-columns');
 const { findSqlFiles } = require('../inspections/sql-files');
+const { onLines } = require('../vcs/search-scopes');
 
 const SAVED = 'rocketbrain.sql.findUsagesOptions', PROJECT = Object.freeze({ id: 'project', label: 'Project Files' }), ALL = 'All Places';
 const EXCLUDE = '**/{.git,.idea,.gradle,node_modules,target,build,out,dist,.vscode-test}/**', MAX_FILES = 2000, KEPT = 20;
@@ -220,14 +221,15 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
     if (uri.scheme !== 'file') return undefined;
     try { const { size } = await fs.stat(uri.fsPath); return size > LIMITS.bytes ? undefined : await fs.readFile(uri.fsPath, 'utf8'); } catch { return undefined; }
   }
-  /** Whether the chosen scope of the window holds a file. */
+  /** Whether the chosen scope of the window holds a file, and with lines, those lines of it. */
   async function inScope(within, uri, uris) {
-    if (!within || within.id === PROJECT.id) return () => true;
+    if (!within || within.id === PROJECT.id || within.id === 'all') return () => true;
     const same = path => process.platform === 'win32' ? path.toLowerCase() : path;
     if (within.id === 'current') return other => other.toString() === uri;
     const ask = request => execute('rocketbrain.project.findScope', { id: within.id, ...request }), places = await ask() ?? {};
     const held = new Set((places.filter ? await ask({ files: uris.map(item => item.fsPath) }) ?? [] : places.files ?? []).map(same));
-    return other => held.has(same(other.fsPath)) || (places.folders ?? []).some(folder => same(other.fsPath).startsWith(same(folder.replace(/[\\/]$/u, '') + (process.platform === 'win32' ? '\\' : '/'))));
+    const changed = places.lines && new Map(Object.entries(places.lines).map(([file, list]) => [same(file), list]));
+    return (other, line, endLine) => held.has(same(other.fsPath)) && (!changed || line === undefined || onLines(changed.get(same(other.fsPath)) ?? [], line, endLine)) || (places.folders ?? []).some(folder => same(other.fsPath).startsWith(same(folder.replace(/[\\/]$/u, '') + (process.platform === 'win32' ? '\\' : '/'))));
   }
 
   /**
@@ -298,8 +300,11 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
     }
     const files = await filesOf(source); if (uri && !files.some(file => file.uri.toString() === uri)) files.push({ uri: vscode.Uri.parse(uri), isConsole: false });
     const held = await inScope(chosen.within, uri, files.map(file => file.uri));
-    for (const file of files) if (held(file.uri)) read(file.uri.toString(), await textOf(file.uri), file.isConsole);
-    if (!chosen.within || chosen.within.id === PROJECT.id) {
+    for (const file of files) {
+      if (!held(file.uri)) continue; const before = places.length; read(file.uri.toString(), await textOf(file.uri), file.isConsole);
+      places.push(...places.splice(before).filter(place => held(file.uri, place.line, place.endLine)));
+    }
+    if (!chosen.within || [PROJECT.id, 'all'].includes(chosen.within.id)) {
       const stored = await storedOf(source, target); notes.push(...stored.notes);
       for (const item of stored.found) read(keepText(source, item), item.text, false, item);
     }

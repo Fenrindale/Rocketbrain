@@ -15,6 +15,8 @@ export interface FindQuery {
 	text: string; replace?: string; matchCase: boolean; words: boolean; regex: boolean; preserveCase: boolean;
 	masked: boolean; mask: string; filter: FindFilter;
 	kind: FindKind; module: string; directory: string; recursive: boolean; scope: string;
+	// The class of the scope Class Hierarchy, with its package.
+	base?: string;
 	// The settings files of the project (.idea, *.iml) too; without it they are left out, as the originals do.
 	settings?: boolean;
 }
@@ -52,13 +54,16 @@ export interface FindHost {
 	say(error: unknown): void;
 	// The name of a file and its folder in the project.
 	file(uri: string): { name: string; folder: string; path: string };
-	search(query: FindQuery, limit: number, stop: AbortSignal): Promise<FindAnswer>;
+	// tell: what is found so far, where the rest takes longer.
+	search(query: FindQuery, limit: number, stop: AbortSignal, tell?: (answer: FindAnswer) => void): Promise<FindAnswer>;
 	fill(places: readonly FindRange[]): Promise<FindPlace[]>;
 	preview(box: HTMLElement): FindPreview;
 	open(place: FindPlace, how?: { split?: boolean; keep?: boolean }): Promise<unknown>;
 	modules(): Promise<string[]>;
 	scopes(): Promise<FindScope[]>;
 	editScopes(): void;
+	// Asks for the class of the scope Class Hierarchy.
+	chooseClass(before?: string): Promise<string | undefined>;
 	pickFolder(folder: string): Promise<string | undefined>;
 	groups(files: readonly string[]): Promise<Record<string, FindGroup>>;
 	owners(places: readonly FindRange[]): Promise<(FindOwner[] | undefined)[]>;
@@ -99,7 +104,7 @@ export function readFindView(raw: string | null): FindView {
 		singleClick: on(saved.singleClick, false), sortMembers: on(saved.sortMembers, false), usagesInNewTab: on(saved.usagesInNewTab, false),
 		mode: saved.mode === 'java' || saved.mode === 'database' ? saved.mode : undefined,
 		query: { text: '', matchCase: on(query.matchCase, false), words: on(query.words, false), regex: on(query.regex, false), preserveCase: on(query.preserveCase, false), masked: on(query.masked, false), mask: word(query.mask), filter: 'anywhere',
-			kind: 'project', module: word(query.module), directory: word(query.directory), recursive: on(query.recursive, true), scope: word(query.scope) },
+			kind: 'project', module: word(query.module), directory: word(query.directory), recursive: on(query.recursive, true), scope: query.scope === 'hierarchy' && !word(query.base) ? '' : word(query.scope), ...word(query.base) ? { base: word(query.base) } : {} },
 		texts: list(saved.texts), replaces: list(saved.replaces), folders: list(saved.folders), masks: list(saved.masks), pinned: on(saved.pinned, false), newTab: on(saved.newTab, false), preview: on(saved.preview, true),
 		split: typeof saved.split === 'number' && saved.split > 0.1 && saved.split < 0.9 ? saved.split : 0.36,
 		grouping: { directory: on(grouping.directory, false), module: on(grouping.module, true), package: on(grouping.package, true), test: on(grouping.test, false), type: on(grouping.type, true), merge: on(grouping.merge, true) },
@@ -326,10 +331,14 @@ export function showFindPopup(host: FindHost, view: FindView, start: FindStart, 
 	kinds.append(...kindButtons.map(item => item.button)); bar.append(kinds, detail);
 	const combo = (label: string, value: string, open: (anchor: HTMLElement) => void) => { const button = gitPart(document, 'button', 'rb-fd-combo rb-fd-choice'); button.type = 'button'; button.setAttribute('aria-label', label); button.setAttribute('aria-haspopup', 'menu'); button.append(gitPart(document, 'span', '', value), gitPart(document, 'span', 'codicon codicon-chevron-down')); button.addEventListener('click', () => open(button)); return button; };
 	const dots = (label: string, run: () => void) => { const button = gitPart(document, 'button', 'rb-fd-dots', '…'); button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); button.addEventListener('click', run); return button; };
-	const scopeEntries = (): RecordedMenuEntry[] => { const entries: RecordedMenuEntry[] = []; let group: string | undefined; for (const scope of scopes) { if (scope.group !== group) { if (entries.length) entries.push('-'); if (scope.group) entries.push({ caption: scope.group }); group = scope.group; } entries.push({ title: scope.label, checked: scope.id === query.scope, ...scope.off ? {} : { run: () => { query.scope = scope.id; drawWhere(); schedule(); } } }); } return entries; };
+	const scopeEntries = (): RecordedMenuEntry[] => { const entries: RecordedMenuEntry[] = []; let group: string | undefined; for (const scope of scopes) { if (scope.group !== group) { if (entries.length) entries.push('-'); if (scope.group) entries.push({ caption: scope.group }); group = scope.group; } entries.push({ title: scope.label, checked: scope.id === query.scope, ...scope.off ? {} : { run: () => { if (scope.id === 'hierarchy') void chooseBase().catch(host.say); else { query.scope = scope.id; chosenPlace(); } } } }); } return entries; };
+	// The box that had the focus is drawn anew. The keys go on in the field of the text.
+	const chosenPlace = () => { drawWhere(); if (!dialog.contains(document.activeElement)) searching.focus(); schedule(); };
+	// Class Hierarchy asks for the class each time it is chosen. Without one the scope stays as it was.
+	const chooseBase = async () => { asking = true; try { const base = await host.chooseClass(query.base); if (closed) return; if (base) { query.scope = 'hierarchy'; query.base = base; drawWhere(); schedule(); } searching.focus(); } finally { asking = false; } };
 	const drawWhere = () => {
 		for (const { kind, button } of kindButtons) button.setAttribute('aria-pressed', String(kind === query.kind));
-		if (query.kind === 'module') { if (!modules.includes(query.module)) query.module = modules[0] ?? ''; detail.replaceChildren(combo('Module', query.module, anchor => list(anchor, 'Module', modules, value => { query.module = value; drawWhere(); schedule(); }))); }
+		if (query.kind === 'module') { if (!modules.includes(query.module)) query.module = modules[0] ?? ''; detail.replaceChildren(combo('Module', query.module, anchor => list(anchor, 'Module', modules, value => { query.module = value; chosenPlace(); }))); }
 		else if (query.kind === 'scope') { if (!scopes.some(scope => scope.id === query.scope && !scope.off)) query.scope = scopes.find(scope => scope.id === 'project')?.id ?? ''; detail.replaceChildren(combo('Scope', scopes.find(scope => scope.id === query.scope)?.label ?? 'Project Files', anchor => { const box = anchor.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, 'Scope', scopeEntries()); }), dots('Edit Scopes', () => { shut(false); host.editScopes(); })); }
 		else if (query.kind === 'directory') {
 			const box = gitPart(document, 'span', 'rb-fd-combo rb-fd-folder'), input = gitPart(document, 'input', ''), set = (value: string) => { input.value = query.directory = value; schedule(); }; input.type = 'text'; input.value = query.directory; input.spellcheck = false; input.setAttribute('aria-label', 'Directory'); input.addEventListener('input', () => { query.directory = input.value; schedule(); });
@@ -351,17 +360,17 @@ export function showFindPopup(host: FindHost, view: FindView, start: FindStart, 
 	};
 	const used = () => [query.matchCase && 'Match case', query.words && 'Words', query.regex && 'Regex'].filter((item): item is string => !!item);
 	const clearOptions = () => { query.matchCase = query.words = query.regex = false; for (const button of look.box.querySelectorAll('.rb-fd-toggle')) button.setAttribute('aria-pressed', 'false'); searching.focus(); schedule(); };
-	const draw = (searched: boolean) => {
+	const draw = (searched: boolean, at = 0) => {
 		detail.querySelector('.rb-fd-folder')?.classList.toggle('rb-fd-bad', message.length > 0 && message === findDirectoryProblem(query.directory));
 		lines = findLines(places); const files = new Set(places.map(place => place.uri)).size; count.textContent = places.length ? findCount(places.length, files, more) : '';
 		results.replaceChildren(...lines.map((row, index) => {
-			const item = gitPart(document, 'div', 'rb-fd-row'), text = gitPart(document, 'span', 'rb-fd-code'), { name: title } = host.file(row.uri); item.setAttribute('role', 'option');
+			const item = gitPart(document, 'div', 'rb-fd-row'), text = gitPart(document, 'span', 'rb-fd-code'), { name: title } = host.file(row.uri); item.setAttribute('role', 'option'); item.classList.toggle('rb-fd-library', row.uri.startsWith('rocketbrain-library:'));
 			text.append(...findPieces(row.text, row.marks, 'rb-fd-mark').map(piece => gitPart(document, 'span', piece.className, piece.text)));
 			const at = gitPart(document, 'span', 'rb-fd-at'); at.append(gitPart(document, 'span', lines[index - 1]?.uri === row.uri ? 'rb-fd-again' : '', title), ` ${row.line}`); item.append(text, at);
-			item.addEventListener('mousedown', event => { if (event.button !== 0) return; event.preventDefault(); select(index); }); item.addEventListener('dblclick', () => go()); return item;
+			item.addEventListener('mousedown', event => { if (event.button !== 0) return; event.preventDefault(); select(index); if (document.activeElement?.matches('button')) searching.focus(); }); item.addEventListener('dblclick', () => go()); return item;
 		}));
 		main.classList.toggle('rb-fd-none', !lines.length); empty.replaceChildren(); openButton.disabled = !query.text || !!message; for (const button of changing) button.disabled = !lines.length;
-		if (lines.length) { select(0); return; }
+		if (lines.length) { select(at); return; }
 		preview?.show(undefined, []); if (!searched && !message) { empty.append(gitPart(document, 'div', '', query.text ? 'Searching…' : 'Type the text to look for.')); return; }
 		empty.append(gitPart(document, 'div', '', message || 'Nothing found')); const options = used();
 		if (options.length) { const clear = gitPart(document, 'button', 'rb-fd-link', options.length === 1 ? 'Clear option' : 'Clear options'), row = gitPart(document, 'div', ''); clear.type = 'button'; clear.addEventListener('click', clearOptions); row.append(clear, gitPart(document, 'span', 'rb-fd-key', 'Alt+Shift+Backspace')); empty.append(gitPart(document, 'div', 'rb-fd-used', `Search ${options.length === 1 ? 'option' : 'options'} used: ${options.join(', ')}`), row); }
@@ -372,7 +381,10 @@ export function showFindPopup(host: FindHost, view: FindView, start: FindStart, 
 		openButton.disabled = false;
 		timer = page.setTimeout(() => {
 			const own = stop = new AbortController();
-			host.search({ ...query }, host.limit(), own.signal).then(found => { if (closed || own.signal.aborted) return; places = found.places; more = found.more; draw(true); }, error => { if (closed || own.signal.aborted) return; places = []; more = false; message = error instanceof Error ? error.message : String(error); draw(true); });
+			let shown = false;
+			// What is found first is shown while the search goes on; the row that was chosen meanwhile stays chosen.
+			const show = (found: FindAnswer, isOver: boolean) => { if (closed || own.signal.aborted) return; places = found.places; more = found.more; draw(isOver, shown ? Math.max(0, chosen) : 0); shown = places.length > 0; };
+			host.search({ ...query }, host.limit(), own.signal, found => show(found, false)).then(found => show(found, true), error => { if (closed || own.signal.aborted) return; places = []; more = false; message = error instanceof Error ? error.message : String(error); draw(true); });
 		}, 150);
 	};
 

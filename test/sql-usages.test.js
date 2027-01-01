@@ -157,6 +157,14 @@ test('Find Usages from the caret reads the consoles and the files of the data so
   assert.deepEqual(other.state.get('rocketbrain.sql.findUsagesOptions'), { single: true, within: undefined });
 });
 
+test('a scope of changes finds only in the changed lines', async () => {
+  const text = 'select id, label from crate;\nupdate crate set label = 2;\n', scopes = [{ id: 'project', label: 'Project Files' }, { id: 'changes', label: 'Only changes uncommitted to VCS in all files' }];
+  const host = usagesHost({ caretText: text, caretAt: text.indexOf('crate') + 1, answers: { 'rocketbrain.desktop.projectItemDialog': async () => ({ action: 'ok', checks: [], scope: 'changes', tab: false }), 'rocketbrain.project.findScopes': () => scopes,
+    'rocketbrain.project.findScope': () => ({ files: ['/c/console_1.sql', '/w/report.sql'], lines: { '/c/console_1.sql': [[2, 2]], '/w/report.sql': [[2, 2]] } }) } });
+  await host.commands['rocketbrain.sql.findUsages.settings'](); const [, found] = host.calls.find(call => call[0] === 'rocketbrain.desktop.findUsagesWindow');
+  assert.equal(found.where, scopes[1].label); assert.deepEqual(found.places.map(place => `${place.uri} ${place.line}`), ['file:///c/console_1.sql 2']);
+});
+
 test('without a data source Find Usages reads the files of the project that the editor opens as SQL', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rb-sql-usages-')), names = ['a.pks', 'B.PKB', 'c.vw', 'd.txt', 'e.sql'], text = 'select id from crate;\n'; t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const name of names) fs.writeFileSync(path.join(root, name), text);

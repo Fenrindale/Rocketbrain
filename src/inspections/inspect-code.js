@@ -67,9 +67,9 @@ function registerInspectCode(context, vscode, { java, inspections, live, output,
   }
   // Scopes and folders are looked for in the project. Consoles and scratches stand outside of it, and so may what is open.
   async function scopeFiles(scope, tests, modules) {
-    const isBeside = scope.kind === 'directory' && !moduleOf(folders(), scope.path), files = isBeside ? [] : await filesOf(scope, tests, modules); if (!isBeside && (scope.kind !== 'scope' || !['scratches', 'open', 'current'].includes(scope.id))) return files;
+    const isBeside = scope.kind === 'directory' && !moduleOf(folders(), scope.path), files = isBeside ? [] : await filesOf(scope, tests, modules); if (!isBeside && (scope.kind !== 'scope' || !['scratches', 'open', 'current', 'all', 'attached', 'viewed', 'recent', 'selected'].includes(scope.id))) return files;
     const places = isBeside ? { folders: [scope.path] } : await execute('rocketbrain.project.findScope', { id: scope.id }) ?? {}, outside = [...places.files ?? []];
-    for (const folder of places.folders ?? []) outside.push(...(await vscode.workspace.findFiles(new vscode.RelativePattern(vscode.Uri.file(folder), '**/*'), null, MOST_OUTSIDE)).filter(local).map(uri => uri.fsPath));
+    for (const folder of places.folders ?? places.beside ?? []) outside.push(...(await vscode.workspace.findFiles(new vscode.RelativePattern(vscode.Uri.file(folder), '**/*'), null, MOST_OUTSIDE)).filter(local).map(uri => uri.fsPath));
     const { isSql } = sqlFiles(context, vscode); return unique([...files, ...outside.filter(file => (OTHERS.test(file) || isSql(file)) && !moduleOf(folders(), file)).sort((a, b) => a.localeCompare(b))]);
   }
 

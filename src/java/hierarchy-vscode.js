@@ -16,7 +16,7 @@ const TREE = 'rocketbrain.java.hierarchy.tree', ROWS = 'rocketbrain.java.hierarc
 const SAVE = 'rocketbrain.java.hierarchy.save', BROWSE = 'rocketbrain.java.hierarchy.browse', COPY = 'rocketbrain.java.hierarchy.copy', VIEW = 'rocketbrain.java.hierarchy';
 const INTERFACE = 11, KINDS = { 6: 'method', 8: 'field', 9: 'constructor', 22: 'constant' }, TEST = /[\\/]src[\\/](?:test|integrationTest|integration-test|it)[\\/]/iu;
 const MAX_ROWS = 1000, MAX_CALLS = 400, MAX_OVERRIDING = 200, MAX_SOURCES = 60;
-const EVERY_CLASS = 'Every class extends java.lang.Object';
+const EVERY_CLASS = 'Every class extends java.lang.Object', MAX_FAMILY = 1000;
 
 function createHierarchy(vscode, java, { describe, openSource }) {
   const sessions = new Map(), sources = new Map();
@@ -88,6 +88,20 @@ function createHierarchy(vscode, java, { describe, openSource }) {
     const items = await typesOf(session, element.item, 'subtypes'), list = [];
     for (const item of items.slice(0, MAX_ROWS)) if (await inScope(session, scope, uriOf(item.uri), startOf(item))) list.push(await typeElement(item));
     return list.sort(order);
+  }
+  /** Where a class and every class below it stand in the project: [{ file, first, last }], lines from 1. The scope Class Hierarchy of a search is this. */
+  async function family(uri, name) {
+    const session = fresh(), source = await sourceOf(uri), node = source.parts.find(part => part.type === 'type' && part.name && source.text.slice(...part.name) === name);
+    if (!node) throw Error(`The class ${name} is not in this file any more.`);
+    const top = await typeItem(session, uri, pointAt(source.text, nameStart(node))); if (!top) throw Error('The Java engine does not know this class. Wait until the project is loaded.');
+    const found = [], seen = new Set(), queue = [await typeElement(top)];
+    for (let element = queue.shift(); element; element = queue.shift()) {
+      if (seen.has(element.key)) continue; seen.add(element.key);
+      if (seen.size > MAX_FAMILY) throw Error(`More than ${MAX_FAMILY} classes are below this one. Choose another scope.`);
+      if (element.node) found.push({ file: element.uri.fsPath, first: pointAt(element.source.text, element.node.start).line + 1, last: pointAt(element.source.text, element.node.end).line + 1 });
+      queue.push(...await subtypes(session, element));
+    }
+    return found;
   }
   async function supertypes(session, element) {
     const items = await typesOf(session, element.item, 'supertypes'), own = item => item.kind === INTERFACE;
@@ -306,7 +320,7 @@ function createHierarchy(vscode, java, { describe, openSource }) {
   const subscriptions = [command(TREE, tree), command(ROWS, rows), command(OPEN, open), command(BASE, base), command(CLOSE, close), command(SAVE, save), command(BROWSE, browse), command(COPY, text => vscode.env.clipboard.writeText(text)),
     // The desktop draws the view itself.
     vscode.window.registerTreeDataProvider?.(VIEW, { getTreeItem: item => item, getChildren: () => [] })].filter(Boolean);
-  return { choose, start, tree, rows, open, dispose() { for (const id of [...sessions.keys()]) close(id); for (const item of subscriptions) item.dispose(); } };
+  return { choose, start, tree, rows, open, family, dispose() { for (const id of [...sessions.keys()]) close(id); for (const item of subscriptions) item.dispose(); } };
 }
 
 module.exports = { createHierarchy };

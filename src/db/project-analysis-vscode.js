@@ -241,7 +241,7 @@ function registerDataGripProjectAnalysis(context, vscode, { defaultProject,
   }));
   if (defaultProject?.onDidChange) subscriptions.push(defaultProject.onDidChange(schedule));
   refreshMode();
-  return { snapshot: monitor.snapshot, isExcluded, exclusionState,
+  return { snapshot: monitor.snapshot, isExcluded, exclusionState, excludedFolders: () => [...exclusions.folders],
     onDidChangeExclusions: events.event, refreshMode,
     sourceIndex: () => new Map(sourceIndex), dispose() {
       disposed = true; clearTimeout(timer); monitor.dispose();

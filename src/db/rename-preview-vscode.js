@@ -22,11 +22,13 @@ const CAPTIONS = { table: 'Table', view: 'View', column: 'Column', procedure: 'R
 const ICONS = { table: 'table', view: 'eye', column: 'symbol-field', procedure: 'symbol-function', function: 'symbol-function', trigger: 'zap' };
 const GROUPS = { view: 'Usage in Views', trigger: 'Usage in Triggers', procedure: 'Usage in Routines', function: 'Usage in Routines', console: 'Usage in Database Consoles' };
 
+// The list is that of Find in Files. What candidates() below does not look at stays unavailable here.
+const UNSEARCHED = new Set(['all', 'attached', 'viewed', 'recent', 'changes', 'changesHere']);
 function renameScopes(current, sources) {
   const list = findScopeList({ database: true, current: current && path.basename(current.fsPath) });
   const choices = ['all', 'project', 'attached', 'scratches', 'viewed', 'recent', 'open', 'current', 'changes', 'changesHere'];
   const disabled = (id, label) => ({ id, label, off: true });
-  return [...list.filter(item => choices.includes(item.id)).map(item => item.id === 'changes' ? { ...item, off: true } : item),
+  return [...list.filter(item => choices.includes(item.id)).map(item => UNSEARCHED.has(item.id) ? { ...item, off: true } : item),
     disabled('context', 'Context Data Sources'), disabled('connected', 'Connected Data Sources'), disabled('cached', 'Cached Database Sources'),
     disabled('sources', 'All Data Sources'), ...sources.map((item, index) => disabled(`source:${index}`, item.name))];
 }

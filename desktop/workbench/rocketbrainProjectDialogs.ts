@@ -102,6 +102,11 @@ export function connectProjectDialogs<T extends { toString(): string }>(workbenc
 			.then(answer => answer && { action: 'copy', values: { newName: answer.name, directory: [directory, ...destinations.map(row => row.path)].find(path => named(path) === answer.folder) ?? answer.folder, openInEditor: answer.open === true } });
 	});
 	workbench.command('rocketbrain.desktop.fileClipboard', (request, files) => clipboard(files, request as ProjectClipboardRequest<T>));
+	// Asks for a class of the project, for what isn't a field of a dialog: the scope Class Hierarchy of a search.
+	workbench.command('rocketbrain.desktop.chooseClassDialog', request => {
+		const { title, value } = (request ?? {}) as { title?: string; value?: string }; if (!projectText(title, 200)) throw new Error('Name what the class is for.');
+		return showChooseClass(host, projectText(value) ? value : '', title);
+	});
 	workbench.command('rocketbrain.desktop.createLibraryDialog', request => {
 		if (!validCreateLibrary(request)) throw new Error('Choose a JAR file or a directory of the project.');
 		return showCreateLibraryDialog(host, request);
@@ -143,6 +148,13 @@ export function showCreateLibraryDialog(outer: ProjectDialogHost, request: Creat
 			return { name: chosen, level: kind, module: module.value };
 		} };
 	});
+}
+
+// Find in Files lies open below it and holds the place of the dialog in front meanwhile.
+function showChooseClass(outer: ProjectDialogHost, value: string, title: string): Promise<string | undefined> {
+	const host: GitDialogHost = { root: outer.root, get closeDialog() { return outer.closeDialog; }, set closeDialog(value) { outer.closeDialog = value; }, focusBack: outer.focusBack,
+		menu: () => undefined, pickFile: () => Promise.resolve(undefined), pickFolder: folder => outer.pickFolder(folder) };
+	return chooseClass(host, value, [], outer.destination, title);
 }
 
 export function showProjectDialog(outer: ProjectDialogHost, request: ProjectDialogRequest): Promise<ProjectDialogAnswer | undefined> {

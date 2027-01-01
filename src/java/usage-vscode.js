@@ -12,6 +12,7 @@ const { createUsagePopup } = require('./usage-popup-vscode');
 const { chosenBoxes,declaredAt,offsetAt,packageStatementName,parameterAt,pointAt,rowPlace,savedBoxes,typeWordAt,unknownTarget,usageBoxes,usageHeading } = require('./usage-target');
 const { OTHER,nameIn,usageKinds } = require('./usage-kind');
 const { contained } = require('../project-files');
+const { onLines } = require('../vcs/search-scopes');
 const { isRocketbrainDesktop } = require('../workspace-mode');
 
 const SCOPE = {file:'Current File',folder:'Containing Workspace Folder',workspace:'Open Workspace'};
@@ -355,7 +356,9 @@ function createUsageSearch(vscode,java,progress,state) {
     const ask = request => vscode.commands.executeCommand('rocketbrain.project.findScope',{id:within.id,...request});
     const places = await ask() ?? {};
     const held = new Set((places.filter ? await ask({files:[...new Set(uris.map(uri => uri.fsPath))]}) : places.files ?? []).map(key));
-    return uri => held.has(key(uri.fsPath)) || (places.folders ?? []).some(folder => contained(folder,uri.fsPath));
+    // Only changes… holds lines, not whole files. They count from 1, the ranges of the engine from 0.
+    const lines = places.lines && new Map(Object.entries(places.lines).map(([file,list]) => [key(file),list]));
+    return (uri,range) => held.has(key(uri.fsPath)) && (!lines || !range || onLines(lines.get(key(uri.fsPath)) ?? [],range.start.line+1,range.end.line+1)) || (places.folders ?? []).some(folder => contained(folder,uri.fsPath));
   }
 
   async function usageTypes(observed) {
@@ -448,7 +451,7 @@ function createUsageSearch(vscode,java,progress,state) {
     for (const item of collection.results) {
       check(cancellation);
       const target = destination(vscode,item,false);
-      if (!target || !collection.allowed(target.uri) || !inScope(target.uri)) continue;
+      if (!target || !collection.allowed(target.uri) || !inScope(target.uri,target.range)) continue;
       const file = key(target.uri.fsPath), range = JSON.stringify(target.range), id = file+'|'+range;
       if (seen.has(id)) continue;
       seen.add(id);
