@@ -22,6 +22,9 @@ export interface GitConflictActions {
 	save(path: string, text: string): Promise<unknown>;
 	finish(paths: string[]): Promise<unknown>;
 	versions(path: string, ignore: GitMergeIgnore): Promise<GitMergeVersions>;
+	// The merge in a program of External Diff Tools (docs/desktop-05900-external-diff-tools.md): whether the file is resolved, or nothing when the
+	// merge window is to show it.
+	external?(path: string): Promise<boolean | undefined>;
 	// The merge window for one file; it ends when that window closes.
 	manual(file: GitConflictFile, names: { ours: string; theirs: string }, versions: GitMergeVersions, kept: GitMergeKept | undefined): Promise<GitMergeOutcome | undefined>;
 	grouped: { get(): boolean; set(value: boolean): void };
@@ -104,7 +107,11 @@ export function showGitConflicts(host: GitDialogHost, actions: GitConflictAction
 		// Resolve Manually and Review Changes: the merge window. A file that is resolved there leads to the next one that is not.
 		const manual = (first: GitConflictFile) => run(async () => {
 			for (let item: GitConflictFile | undefined = first; item && open;) {
-				const { path } = item, wasResolved = resolved.has(path), versions = await versionsOf(path), outcome = await actions.manual(item, names(), versions, kept.get(path));
+				const { path } = item, wasResolved = resolved.has(path), isDone = wasResolved ? undefined : await actions.external?.(path);
+				if (isDone === false) return;
+				// What another program has merged goes into the index at once, as in the original, and the next file follows.
+				if (isDone) { await actions.finish([path]); kept.delete(path); state.files = state.files.filter(other => other.path !== path); item = unresolved().find(isWhole); if (item) pick(item.path); draw(); continue; }
+				const versions = await versionsOf(path), outcome = await actions.manual(item, names(), versions, kept.get(path));
 				if (!outcome || wasResolved && !outcome.isResolved) return;
 				kept.set(path, outcome.kept); hasEasy = true; told.textContent = '';
 				if (!outcome.isResolved) return;
@@ -176,7 +183,8 @@ export function showGitConflicts(host: GitDialogHost, actions: GitConflictAction
 		// What is resolved goes into the index; what is not stays in conflict.
 		const end = async (): Promise<boolean> => { const paths = done().map(item => item.path); try { if (paths.length) await actions.finish(paths); return true; } catch (error) { frame.say((error as Error).message); return false; } };
 		finishing.addEventListener('click', () => void run(end));
-		void load();
+		// Nothing can be pressed before the files are there.
+		ready(); void load();
 		return {
 			focus: table,
 			// The dialog stays open behind the merge window.

@@ -25,6 +25,8 @@ const { createGitSearch } = require('./git-search');
 const REQUEST = 'rocketbrain.gitWindow.request', CHANGED = 'rocketbrain.desktop.gitWindowChanged', VIEW = 'rocketbrain.gitLog';
 const NONE = 'rocketbrain-no-revision', SHELF = 'rocketbrain-shelf', PATCHED = 'rocketbrain-patched';
 const FAVORITES = 'rocketbrain.gitWindow.favorites', CONSOLE_LIMIT = 2000, SELECTION_LIMIT = 200, UNVERSIONED_LIMIT = 5000, STASH_LIMIT = 500;
+// More comparisons in other programs than this are asked about first.
+const MANY = 10;
 // The preview of a History tab shows a file up to this many characters; a bigger one is shown as binary content.
 const PREVIEW_LIMIT = 5 * 1024 * 1024;
 // The lists of the Git extension. It makes them anew for each question, so the files in them are compared.
@@ -153,6 +155,17 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     const { op, key, among, at, tab } = request, sides = `${before}\n${after}`; compared.delete(sides);
     if (Array.isArray(among) && among[at]) { compared.set(sides, { op, key, among, at }); if (compared.size > 100) compared.delete(compared.keys().next().value); }
     await vscode.commands.executeCommand('vscode.diff', before, after, title, { preview: tab !== true }); await tellCompared();
+    return true;
+  };
+  // Several chosen files (gitThrough): each one that goes to a program of External Diff Tools (docs/desktop-05900-external-diff-tools.md) gets one of
+  // its own at once. The others stay in one tab, one behind the other. False when none goes out.
+  const compareEach = async request => {
+    const { op, key, among, tab } = request, outside = [], here = [];
+    for (const item of among) (await vscode.commands.executeCommand('rocketbrain.desktop.externalDiffTool', 'diff', item.file?.path ?? item.path) ? outside : here).push(item);
+    if (!outside.length) return false;
+    if (outside.length > MANY && await vscode.window.showWarningMessage(`Compare ${outside.length} files in other programs?`, { modal: true, detail: 'A program starts for each of them.' }, 'Compare') !== 'Compare') return true;
+    for (const item of outside) await handlers[op]({ ...item, op, key });
+    if (here.length) await handlers[op]({ ...here[0], op, key, tab, ...here.length > 1 ? { among: here, at: 0 } : {} });
     return true;
   };
   const compareFile = async by => {
@@ -527,13 +540,13 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       if (!Object.hasOwn(actions, name) || ['git', 'unmerged', 'currentBranch', 'commitOf'].includes(name)) throw Error(`Unknown action ${name}`);
       if (TAKES_FILES.actions.has(name)) await save(repo.root, name === 'commitFiles' && Array.isArray(args.paths) ? args.paths.filter(file => typeof file === 'string') : [], args.how === 'force' || args.how === 'reset' || /^(?:rollback|reset|abort)$/.test(name));
       try { return await actions[name](repo.root, args) ?? {}; }
-      finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision|worktrees|conflicts|mergeVersions|mergeCommits)$/.test(name)) notify('repository', { key }); if (/^(?:add|ignore|rollback|commitFiles|stash|unstash|dropStash|clearStashes|acceptConflict|writeMerge|finishConflicts|abort)$/.test(name)) notify('changes', { key }); }
+      finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision|worktrees|conflicts|mergeVersions|mergeFiles|mergeCommits)$/.test(name)) notify('repository', { key }); if (/^(?:add|ignore|rollback|commitFiles|stash|unstash|dropStash|clearStashes|acceptConflict|writeMerge|finishConflicts|abort)$/.test(name)) notify('changes', { key }); }
     },
   };
 
   listeners.push(vscode.commands.registerCommand(REQUEST, async request => {
     if (disposed || !request || !Object.hasOwn(handlers, request.op)) return { error: 'The Git window asked for something unknown.' };
-    try { if (TAKES_FILES.ops.has(request.op) && trusted()) await save('', []); return { value: await handlers[request.op](request) }; }
+    try { if (TAKES_FILES.ops.has(request.op) && trusted()) await save('', []); if (request.each && Array.isArray(request.among) && await compareEach(request)) return { value: true }; return { value: await handlers[request.op](request) }; }
     catch (error) { return { error: String(error?.message ?? error) }; }
   }));
   listeners.push(vscode.commands.registerCommand('rocketbrain.vcs.compareNextFile', () => compareFile(1)), vscode.commands.registerCommand('rocketbrain.vcs.comparePreviousFile', () => compareFile(-1)));

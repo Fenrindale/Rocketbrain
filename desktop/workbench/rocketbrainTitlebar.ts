@@ -31,6 +31,7 @@ import { IHistoryService } from '../services/history/common/history.js';
 import { IStatusbarService } from '../services/statusbar/browser/statusbar.js';
 import { ITextFileService } from '../services/textfile/common/textfiles.js';
 import { RocketbrainFileConflictController } from './rocketbrainFileConflict.js';
+import { connectExternalDiff, createExternalDiffPage } from './rocketbrainExternalDiff.js';
 import { createFileTypesSettingsController, fileTypeChoiceRows } from './rocketbrainFileTypes.js';
 import { ILanguageService } from '../../editor/common/languages/language.js';
 import { createHttpProxyPage } from './rocketbrainHttpProxyPage.js';
@@ -54,6 +55,7 @@ import { createMenuSearch } from './rocketbrainMenuSearch.js';
 import { createFileTemplatesPage } from './rocketbrainFileTemplatesPage.js';
 import { attachedFileColorsView, createDataSourceColorPainter, createFileColorPainter, createFileColorsPage, dataSourceColorSettings, dataSourceColorsCommand, dataSourceColorsView, dataSourceStatesCommand, fileColorHook, sourceBalloon, sourceBalloonCommand } from './rocketbrainFileColors.js';
 import { createJavaCompilerPage } from './rocketbrainJavaCompilerPage.js';
+import type { ExternalDiffHost } from './rocketbrainExternalDiff.js';
 import { createJavaBuildPages } from './rocketbrainJavaBuildPages.js';
 import { mergeSetting, recordedPageId, recordedSettingsPages, type RecordedPageContext } from './rocketbrainRecordedPages.js';
 import { colorSchemePagePrefix, createColorSchemePages, type SchemeRule } from './rocketbrainColorSchemePages.js';
@@ -3156,6 +3158,7 @@ class RocketbrainWorkbench {
 			menu: (point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
 			read: (key: string) => this.layoutStorage?.getItem(key) ?? null, write: (key: string, value: string) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the choice of this window. */ } }, copy: (text: string) => void this.nativeHost.writeClipboardText(text) };
 		const panes = () => Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) });
+		this.disposables.add(connectExternalDiff(this.externalDiffHost()));
 		this.git = connectGit({ ...shared, dialogs: this.fileActionsHost(),
 			mode: () => this.currentMode(), project: () => this.workspace.getWorkspace().folders[0]?.name ?? '', widget: () => this.branchWidget, refreshWidget: () => void this.refreshHeaderWidgets(),
 			file: () => { const resource = this.editorFile(); return resource?.scheme === 'file' ? resource.fsPath : undefined; },
@@ -6925,6 +6928,11 @@ class RocketbrainWorkbench {
 		return { x: box.left + visible.left, y: box.top + visible.top + visible.height, top: box.top + visible.top };
 	}
 
+	// What External Diff Tools ask of the workbench.
+	private externalDiffHost(): ExternalDiffHost {
+		return { configuration: this.configuration, mode: () => this.currentMode(), run: (command, ...args) => this.commands.executeCommand(command, ...args),
+			dialogs: () => Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous), pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined), menu: () => undefined }) };
+	}
 	private fileActionsHost(): FileActionsHost {
 		const workbench = this;
 		return { root: this.root, storage: this.layoutStorage, element: this.element.bind(this),
@@ -15209,6 +15217,8 @@ class RocketbrainWorkbench {
 			shown: () => closed ? undefined : selectedPage, accept: () => ok.click(), update: text => { message = text ?? ''; updateFooter(); },
 			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); } });
 		for (const [id, page] of Object.entries(buildPages.pages)) if (systemPages[id]) systemPages[id] = page;
+		const externalDiffPage = createExternalDiffPage(this.externalDiffHost(), { content, settings: recordedPage, saved: savedValue, openPage });
+		if (systemPages[externalDiffPage.id]) systemPages[externalDiffPage.id] = externalDiffPage;
 		const sshPage = createSshConfigurationsPage({ content, run: request => this.commands.executeCommand('rocketbrain.ssh.configurations', request),
 			pickFile: title => this.commands.executeCommand<string>('rocketbrain.desktop.pickFile', title), update: () => updateFooter() });
 		if (systemPages[sshPage.id]) systemPages[sshPage.id] = sshPage;

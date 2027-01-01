@@ -117,6 +117,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 			finish: paths => run('finishConflicts', { paths }),
 			versions: (path, ignore) => run<GitMergeVersions>('mergeVersions', { path, ignore }),
 			save: (path, text) => run('writeMerge', { path, text }),
+			external: path => host.run('rocketbrain.desktop.externalMerge', { path, files: () => run('mergeFiles', { path }) }) as Promise<boolean | undefined>,
 			manual: async (file, names, versions, kept) => {
 				const full = root.includes('\\') ? `${root.replace(/\\+$/, '')}\\${file.path.replaceAll('/', '\\')}` : `${root.replace(/\/+$/, '')}/${file.path}`;
 				const request: GitMergeRequest = { path: file.path, full, names, versions, kept, read: ignore => run<GitMergeVersions>('mergeVersions', { path: file.path, ignore }),

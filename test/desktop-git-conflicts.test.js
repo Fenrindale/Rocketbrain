@@ -225,3 +225,31 @@ test('Conflicts lists the files of the merge, takes sides, resolves simple confl
   assert.equal(repo.git('log', '-1', '--format=%s').trim(), "Merge branch 'long'");
   assert.equal(repo.git('status', '--porcelain'), '');
 });
+
+test('Resolve Manually hands the files to a program of External Diff Tools, one after the other, and marks each resolved at once', { skip: runtime.skip, timeout: 240000 }, async t => {
+  const repo = await conflicted(t), browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+  const page = await browser.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
+  const opened = await openGitWindow(page, { root: repo.root }); t.after(() => { opened.extension.dispose(); assert.deepEqual(errors, []); }); await page.waitForSelector('.rb-gitw-commit');
+  // The workbench answers for the program: what the files are is asked of the real repository.
+  const seen = [], fs = require('node:fs/promises'); t.after(() => Promise.all(seen.map(one => fs.rm(one.folder, { recursive: true, force: true }))));
+  await page.exposeFunction('mergeOutside', async (name, files, folder) => { seen.push({ name, folder, texts: await Promise.all(files.slice(0, 3).map(file => fs.readFile(file, 'utf8'))) }); if (await page.evaluate(() => window.isResolved)) await fs.writeFile(files[3], 'merged outside\n'); });
+  await page.evaluate(() => { const { run } = window.host; window.isResolved = false; window.windows = 0; window.host.run = async (command, request) => {
+    if (command === 'rocketbrain.desktop.gitMergeWindow') { window.windows++; return undefined; } if (command !== 'rocketbrain.desktop.externalMerge') return run(command, request);
+    const { files, folder } = await request.files(); await mergeOutside(request.path, files, folder); return window.isResolved;
+  }; void window.shown.actions.conflicts(); });
+  const dialog = page.getByRole('dialog', { name: 'Conflicts', exact: true }), resolve = dialog.getByRole('button', { name: 'Resolve Manually' }), names = () => dialog.locator('.rb-gitd-conflicts-row').evaluateAll(all => all.map(row => row.dataset.path)), staged = () => repo.git('ls-files', '-u').split('\n').map(line => line.split('\t')[1]).filter((name, at, all) => name && all.indexOf(name) === at);
+  await dialog.locator('[data-path="src/Dates.java"]').click(); await resolve.click();
+  // Given up: the window stays as it is, and no other file follows.
+  await page.waitForFunction(() => !document.querySelector('.rb-dialog-primary').disabled); assert.deepEqual([seen.map(one => one.name), await names(), await staged()], [['src/Dates.java'], ['src/Dates.java', 'src/Gone.java', 'words.txt'], ['src/Dates.java', 'src/Gone.java', 'words.txt']]); assert.match(seen[0].texts[0], /fifth = 55/); assert.match(seen[0].texts[1], /fifth = 50/); assert.match(seen[0].texts[2], /fifth = 5;/);
+  // Resolved: the index has it at once, and the next file with two sides follows. The one that a side deleted is left.
+  await page.evaluate(() => { window.isResolved = true; }); await resolve.click(); await page.waitForFunction(() => document.querySelectorAll('.rb-gitd-conflicts-row').length === 1);
+  assert.deepEqual([seen.map(one => one.name), await names(), await staged(), await repo.read('words.txt')], [['src/Dates.java', 'src/Dates.java', 'words.txt'], ['src/Gone.java'], ['src/Gone.java'], 'merged outside\n']); assert.equal(await page.evaluate(() => window.windows), 0); assert.equal(repo.git('show', ':src/Dates.java'), 'merged outside');
+  await dialog.locator('[data-path="src/Gone.java"] .rb-gitd-conflicts-accept').first().click(); await dialog.getByRole('button', { name: 'Accept and Finish' }).click(); await dialog.waitFor({ state: 'detached' }); assert.deepEqual(await staged(), []);
+});
+
+test('without a program for its type a file opens in the merge window', { skip: runtime.skip, timeout: 240000 }, async t => {
+  const repo = await conflicted(t), browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
+  const page = await browser.newPage(), opened = await openGitWindow(page, { root: repo.root }); t.after(() => opened.extension.dispose()); await page.waitForSelector('.rb-gitw-commit');
+  await page.evaluate(() => { const { run } = window.host; window.asked = []; window.host.run = async (command, request) => { asked.push(command); return command.startsWith('rocketbrain.desktop.') ? undefined : run(command, request); }; void window.shown.actions.conflicts(); });
+  await page.getByRole('dialog', { name: 'Conflicts', exact: true }).getByRole('button', { name: 'Resolve Manually' }).click(); await page.waitForFunction(() => asked.includes('rocketbrain.desktop.gitMergeWindow')); assert.deepEqual(await page.evaluate(() => asked), ['rocketbrain.desktop.externalMerge', 'rocketbrain.desktop.gitMergeWindow']);
+});

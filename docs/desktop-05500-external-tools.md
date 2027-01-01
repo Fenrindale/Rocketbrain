@@ -16,7 +16,7 @@
 | Name, Group, Description | 그룹은 목록에서 고르거나 새 이름을 쓴다. 처음 값은 `External Tools`다. |
 | Program, Arguments, Working directory | `+`를 누르면 **Macros** 창이 열리고, 고른 매크로가 커서 자리에 들어간다. |
 | Synchronize files after execution | 끝난 뒤 프로젝트 파일을 다시 읽는다. |
-| Open console for tool output | Run 창에 출력을 보인다. 끄면 창 없이 실행된다. |
+| Open console for tool output | Run 창에 출력을 보인다. 끄면 Run 창 없이 실행된다. [0.590.0](desktop-05900-external-diff-tools.md)부터 창을 여는 Windows 프로그램은 어느 쪽이든 창이 보인다. |
 | Make console active on message in stdout / stderr | 프로그램이 글을 쓰면 그 콘솔을 앞으로 가져온다. |
 | Output filters | 한 줄에 정규식 하나. `$FILE_PATH$`, `$LINE$`, `$COLUMN$` 자리로 출력에 링크를 만든다. |
 

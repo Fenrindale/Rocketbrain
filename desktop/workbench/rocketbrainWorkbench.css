@@ -11824,6 +11824,18 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-external-tool-under { margin-left: 22px; }
 .monaco-workbench.rb-workbench .rb-external-tool-filters { display: flex; flex-direction: column; gap: 6px; }
 .monaco-workbench.rb-workbench .rb-external-tool-filters > textarea.rb-ps-input { height: auto; min-height: 60px; padding: 6px 8px; resize: vertical; font-family: var(--monaco-monospace-font, monospace); }
+/* External Diff Tools: the tools and the file types of the page, and the window of a tool (docs/desktop-05900-external-diff-tools.md). */
+.monaco-workbench.rb-workbench .rb-extdiff-tools > .rb-gitw-tree { padding: 4px 2px; }
+.monaco-workbench.rb-workbench .rb-extdiff-off > .rb-gitw-tree { opacity: .6; pointer-events: none; }
+.monaco-workbench.rb-workbench .rb-extdiff .rb-extdiff-every { padding: 2px 7px 0; font-weight: 600; }
+.monaco-workbench.rb-workbench .rb-extdiff > .rb-dbmisc-note.rb-dbmisc-live { opacity: 1; }
+.monaco-workbench.rb-workbench .rb-gitd-body.rb-extdiff-tool { gap: 10px; }
+.monaco-workbench.rb-workbench .rb-extdiff-tool .rb-extdiff-group { height: 28px; }
+.monaco-workbench.rb-workbench .rb-extdiff-tool > .rb-dialog-choice[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-extdiff-about { line-height: 18px; }
+.monaco-workbench.rb-workbench .rb-extdiff-tests { display: flex; gap: 8px; }
+.monaco-workbench.rb-workbench .rb-extdiff-output { flex: 1 1 0; box-sizing: border-box; min-height: 60px; margin: 0; padding: 6px 8px; overflow: auto; border: 1px solid var(--vscode-input-border, var(--rb-border)); border-radius: 4px; outline: none; font-family: var(--monaco-monospace-font, monospace); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.monaco-workbench.rb-workbench .rb-extdiff-output:focus { border-color: var(--vscode-focusBorder); }
 
 /* Schemas to read: the list at the count of a data source and on the page Schemas of Data Sources (docs/desktop-05740-schemas-to-read.md). */
 .monaco-workbench.rb-workbench .rb-schema-scope-popup { position: fixed; z-index: 60; box-sizing: border-box; width: 306px; border: 1px solid var(--vscode-editorHoverWidget-border, var(--vscode-panel-border)); border-radius: 6px; color: var(--vscode-foreground); background: var(--vscode-editorHoverWidget-background, var(--vscode-editor-background)); box-shadow: 0 6px 20px var(--vscode-widget-shadow); }

@@ -2,6 +2,7 @@
 const childProcess = require('node:child_process');
 const { consoleBytes, consoleDecoder } = require('./console-encoding');
 const { endWithHost } = require('./process-end');
+const { isWindowed } = require('./program-window');
 
 // The program of a run or debug session, started here instead of in a terminal: the console of the Run and Debug tool windows
 // shows what it writes, gives it what is typed and says how it ended.
@@ -67,7 +68,7 @@ class ProgramProcess {
     this.whole = whole;
     this.finished = false;
     this.encoding = encoding;
-    this.child = spawn(args[0], args.slice(1), { cwd: cwd || undefined, env: programEnvironment(env, inherit ? process.env : {}), windowsHide: true,
+    this.child = spawn(args[0], args.slice(1), { cwd: cwd || undefined, env: programEnvironment(env, inherit ? process.env : {}), windowsHide: !isWindowed(args[0], { platform }),
       stdio: ['pipe', 'pipe', 'pipe'], ...(whole && { windowsVerbatimArguments: true }) });
     this.leave = endWithHost(this.child);
     for (const [category, stream] of [['stdout', this.child.stdout], ['stderr', this.child.stderr]]) {

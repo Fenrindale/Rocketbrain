@@ -8,6 +8,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { changedWords, commonBase, merge3, resolveWords } = require('./merge3');
 const { resolveImports } = require('./merge-imports');
+const { makeFolder, versionName } = require('../external-diff');
 
 const LIMIT = 4 * 1024 * 1024, MOST_COMMITS = 1000, AT_ONCE = 100;
 
@@ -155,6 +156,24 @@ async function mergeVersions(git, root, { path: file, ignore = 'none' }) {
   return { path: file, base: common, added: base === null, ours, theirs, chunks, revision: parted?.theirs.tip ?? null, hasDetails: !!parted };
 }
 
+// The files of a conflict for a program that merges them (docs/desktop-05900-external-diff-tools.md): yours, theirs and what both come from, as the
+// working tree would hold them, and the file itself, which takes the result. A file that both sides added comes from an empty one.
+async function mergeFiles(git, root, { path: file }) {
+  const { stages } = await unmergedFile(git, root, file), stage = await sides(git, root), result = inside(root, file);
+  if (!stages[2] || !stages[3]) throw new ConflictFailure(`${file} was deleted on one side. Accept the side to keep.`);
+  if (Object.values(stages).some(({ mode }) => !mode.startsWith('100')) || !(await fs.lstat(result).catch(() => undefined))?.isFile()) throw new ConflictFailure(`${file} is no file that a program could merge.`);
+  const folder = await makeFolder(), files = [];
+  try {
+    for (const [mark, number] of [['left', stage.ours], ['right', stage.theirs], ['base', 1]]) {
+      const target = path.join(folder, versionName(file, mark)), place = path.join(folder, mark); files.push(target);
+      if (!stages[number]) { await fs.writeFile(target, ''); continue; }
+      await git(root, ['checkout-index', `--stage=${number}`, `--prefix=${place.replaceAll('\\', '/')}/`, '--', file], { quiet: true });
+      await fs.rename(path.join(place, ...file.split('/')), target); await fs.rm(place, { recursive: true, force: true });
+    }
+  } catch (error) { await fs.rm(folder, { recursive: true, force: true }).catch(() => {}); throw error; }
+  return { files: [...files, result], folder };
+}
+
 // The commits that each side brought: those since the two parted, or the one commit that a rebase or a cherry-pick applies. Undefined when
 // the conflicts come from something else, such as a stash.
 async function sideRanges(git, root) {
@@ -212,4 +231,4 @@ async function finishConflicts(git, root, { paths }) {
   return { paths: chosen };
 }
 
-module.exports = { unmergedOf, conflictFiles, mergedName, mergeState, rebaseBranch, rebaseInfo, cherryPickInfo, mergeVersions, mergeCommits, acceptSide, writeMerge, finishConflicts };
+module.exports = { unmergedOf, conflictFiles, mergedName, mergeState, rebaseBranch, rebaseInfo, cherryPickInfo, mergeVersions, mergeFiles, mergeCommits, acceptSide, writeMerge, finishConflicts };

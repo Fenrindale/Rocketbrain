@@ -36,7 +36,7 @@ Both are off at first.
 - At most 1,000 commits are listed for a side.
 - Resolve Simple Conflicts leaves a conflict to you when the two sides changed words that touch each other. In the original one such line, where one side had changed only the blanks, was merged with odd blanks.
 - The import rules are our own. In the example that was tried in the original, its setting resolved nothing.
-- Breadcrumbs and Help in the Settings menu are disabled. External diff and merge tools cannot be set up yet.
+- Breadcrumbs and Help in the Settings menu are disabled. External diff and merge tools came with [0.590.0](desktop-05900-external-diff-tools.md).
 
 ## Not observed in the original
 

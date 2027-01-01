@@ -694,6 +694,7 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000, settings =
       return { files: await conflicts.conflictFiles(git, root), during, ours: await currentBranch(root), theirs: during === 'merge' ? await conflicts.mergedName(git, root) : null };
     },
     mergeVersions: (root, args) => conflicts.mergeVersions(git, root, args),
+    mergeFiles: (root, args) => conflicts.mergeFiles(git, root, args),
     mergeCommits: (root, args) => conflicts.mergeCommits(git, root, args),
     acceptConflict: (root, args) => conflicts.acceptSide(git, root, args),
     writeMerge: (root, args) => conflicts.writeMerge(git, root, args),

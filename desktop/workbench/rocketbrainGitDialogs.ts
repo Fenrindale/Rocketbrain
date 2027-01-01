@@ -161,12 +161,13 @@ const gitBadges: Record<string, string> = { public: 'unlock', protected: 'key', 
 export function gitTreeLeaves(rows: readonly GitTreeRow[]): GitTreeRow[] { return rows.flatMap(row => row.rows ? gitTreeLeaves(row.rows) : [row]); }
 /**
  * What to ask for a comparison that goes through several files (Compare Next File, Alt+Shift+Right, and Compare Previous File, Alt+Shift+Left): the
- * first chosen file, with the chosen ones behind it, or with every file of the list when one is chosen.
+ * first chosen file, with the chosen ones behind it, or with every file of the list when one is chosen. each: several are chosen, so that a program
+ * of External Diff Tools starts for each of them.
  */
 export function gitThrough<T>(chosen: readonly T[], all: readonly T[], ask: (file: T) => object): object | undefined {
 	const first = chosen[0] ?? all[0]; if (first === undefined) return undefined;
 	const list = chosen.length > 1 ? chosen : all, at = list.indexOf(first), from = Math.max(0, at - 500), among = list.slice(from, at + 500).map(ask);
-	return { ...ask(first), ...at >= 0 && among.length > 1 ? { among, at: at - from } : {} };
+	return { ...ask(first), ...at >= 0 && among.length > 1 ? { among, at: at - from, ...chosen.length > 1 ? { each: true } : {} } : {} };
 }
 export function createGitTree(document: Document, options: {
 	label: string; many?: boolean; checks?: boolean; closed?: Set<string>; empty?: string;

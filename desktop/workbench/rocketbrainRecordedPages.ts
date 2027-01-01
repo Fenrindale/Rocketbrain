@@ -655,7 +655,7 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 		{ kind: 'box', text: 'Highlight modified lines in gutter', top: 261, left: 20, checked: true },
 	] },
 	{ path: 'Tools > Diff & Merge > External Diff Tools', height: 575, rows: w => [
-		{ kind: 'box', text: 'Enable external tools', top: -4, left: -4, checked: false },
+		{ kind: 'box', text: 'Enable external tools', top: -4, left: -4, checked: false, setting: { key: 'rocketbrain.externalDiff.enabled', redraws: true } },
 		{ kind: 'text', text: 'Configure external tools:', top: 29, left: 24 },
 		{ kind: 'table', top: 52, left: 24, width: w - 38, height: 239, columns: [], rows: [], tools: ['Add', 'Remove', 'Edit'], empty: 'Nothing to show', emptyTop: 144 },
 		{ kind: 'note', text: 'Configure external diff/merge tools associated with a file type:', top: 323, left: 24, width: w - 24 },
@@ -1712,6 +1712,7 @@ export const recordedPageSettings: Readonly<Record<string, readonly { key: strin
 	'Build, Execution, Deployment > Debugger > Stepping': [{ key: stepFiltersKey, label: 'Do not step into the classes' }],
 	'Tools > HTTP Client': [{ key: httpMethods.key, label: 'Custom HTTP methods' }],
 	'Tools > Diff & Merge': [{ key: contextLines.key, label: 'Context lines' }, { key: 'rocketbrain.merge.applyNonConflicting', label: 'Automatically apply non-conflicting changes' }, { key: 'rocketbrain.merge.resolveImports', label: 'Automatically resolve conflicts in import statements' }],
+	'Tools > Diff & Merge > External Diff Tools': [['enabled', 'Enable external tools'], ['tools', 'Configure external tools'], ['associations', 'Tools of file types']].map(([name, label]) => ({ key: `rocketbrain.externalDiff.${name}`, label })),
 	'Tools > Web Browsers and Preview': [{ key: externalBrowserKey, label: 'Default Browser' }],
 	'Languages & Frameworks > Markdown': markdownSettings, 'Languages > Markdown': markdownSettings,
 	'Languages & Frameworks > Schemas and DTDs > Remote JSON Schemas': schemaSettings, 'Languages > Schemas and DTDs > Remote JSON Schemas': schemaSettings,

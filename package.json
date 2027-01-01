@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.590.163",
+  "version": "0.591.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -4353,6 +4353,31 @@
           "default": false,
           "scope": "application",
           "description": "Tools | Diff & Merge: a conflict of Java, Kotlin or Groovy import statements takes what each side added and loses what each took away."
+        },
+        "rocketbrain.externalDiff.enabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Tools | Diff & Merge | External Diff Tools: comparisons and merges go to the programs below instead of the windows of Rocketbrain."
+        },
+        "rocketbrain.externalDiff.tools": {
+          "type": "array",
+          "default": [],
+          "scope": "application",
+          "description": "The programs that compare or merge files.",
+          "items": { "type": "object", "required": ["name", "kind", "program"], "properties": {
+            "name": { "type": "string" }, "kind": { "type": "string", "enum": ["diff", "merge"] },
+            "program": { "type": "string", "description": "A path, or a name on the PATH." },
+            "arguments": { "type": "string", "description": "%1 is the left file, %2 the right one, %3 the one both come from and %4 the result of a merge." },
+            "trustExitCode": { "type": "boolean", "description": "A merge is resolved when the program ends with 0, and nobody is asked." }
+          } }
+        },
+        "rocketbrain.externalDiff.associations": {
+          "type": "array",
+          "default": [],
+          "scope": "application",
+          "description": "The programs of each file type, by their names. The type Default is for the files of all the others; a type without a program uses the windows of Rocketbrain.",
+          "items": { "type": "object", "required": ["type"], "properties": { "type": { "type": "string" }, "diff": { "type": "string" }, "merge": { "type": "string" } } }
         },
         "rocketbrain.git.executablePath": {
           "type": "string",

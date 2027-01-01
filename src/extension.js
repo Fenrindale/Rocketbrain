@@ -325,6 +325,7 @@ async function activate(context) {
   const changelists = require('./vcs/changelists-vscode').registerChangelists(context, vscode);
   context.subscriptions.push(changelists);
   if (desktop) {
+    context.subscriptions.push(require('./external-diff-vscode').registerExternalDiff(vscode));
     const places = { getMode: () => workspaceMode, getMappedGitRoots: () => ideaDirectoryMappings?.mappedGitRoots() ?? null };
     gitWindow = require('./vcs/git-window-vscode').registerGitWindow(context, vscode, places);
     dataGripTodo.useChanges({ read: gitWindow.activeChanges, onDidChange: gitWindow.onDidChange });

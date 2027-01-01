@@ -12,7 +12,7 @@ import type { ICommandService } from '../../platform/commands/common/commands.js
 // editor, text with the type found from the content, or the system's application) also lists the patterns Rocketbrain was
 // told to open that way, and only those can be added, edited and removed (rocketbrain.project.fileTypesState and
 // fileTypesReplace). The ignored list is the editor's files.exclude.
-interface RocketbrainFileTypeEntry { pattern: string; mode: 'text' | 'ide' | 'external'; language?: string }
+export interface RocketbrainFileTypeEntry { pattern: string; mode: 'text' | 'ide' | 'external'; language?: string }
 export type RecordedFileType = readonly [name: string, patterns: readonly string[], hashbang?: readonly string[]];
 // files.exclude: the user value, the defaults under it, and the place to write the user value.
 export interface FileTypesExclude {
@@ -185,6 +185,18 @@ const fileTypeTargets: Readonly<Record<string, Readonly<{ mode: RocketbrainFileT
 	'TypeScript JSX': { mode: 'ide', language: 'typescriptreact' }, 'XML': { mode: 'ide', language: 'xml' },
 	'YAML': { mode: 'ide', language: 'yaml' },
 };
+/**
+ * The file type of a file, by the name that the page shows. A whole file name counts before an ending, a long ending before a short one, and what the
+ * user has chosen before what was recorded. Nothing for a file that no type knows.
+ */
+export function recordedFileTypeOf(file: string, mode: 'java' | 'database', entries: readonly RocketbrainFileTypeEntry[]): string | undefined {
+	const name = file.split(/[\\/]/).at(-1)!.toLowerCase(), types = recordedFileTypes[mode];
+	const weight = (pattern: string) => { const own = pattern.toLowerCase(); return own.startsWith('*.') ? name.endsWith(own.slice(1)) ? own.length : 0 : own === name ? 1000 : 0; };
+	const best = <T>(list: readonly T[], of: (item: T) => number): T | undefined => { let found: T | undefined, most = 0; for (const item of list) { const now = of(item); if (now > most) { most = now; found = item; } } return found; };
+	const entry = best(entries, item => weight(item.pattern));
+	if (entry) return types.find(([type]) => { const target = fileTypeTargets[type]; return target?.mode === entry.mode && target.language === (entry.mode === 'ide' ? entry.language : undefined); })?.[0];
+	return best(types, ([, patterns]) => Math.max(0, ...patterns.map(weight)))?.[0];
+}
 // The patterns Rocketbrain opens files by: *.extension or a whole file name (src/project-file-types.js).
 export const fileTypePatternValid = (value: string) => value.length > 0 && value.length <= 255 && !/[\\/\x00-\x1f]/u.test(value) &&
 	(value.startsWith('*.') ? /^\*\.[^*?\[\]{}]+$/u.test(value) : !/[*?\[\]{}]/u.test(value));
