@@ -37,6 +37,17 @@ IntelliJ IDEA 2026.3과 DataGrip에는 있지만 흐리게만 보이던 설정�
 | The 'Next Error' action goes through | 편집기 오른쪽 위 인스펙션 표시의 메뉴에 있던 것과 같은 설정이다. 한쪽을 바꾸면 다른 쪽도 바뀐다. |
 | Suppress with @SuppressWarnings | 끄면 `Alt+Enter`의 Suppress와 Inspect Code가 애너테이션 대신 `@noinspection` 주석을 쓴다. Java 23부터는 `/// @noinspection unused`, 그 전에는 `/** @noinspection unused */`이다(Inspect Code는 늘 뒤의 꼴로 쓴다). 이미 있는 문서 주석에는 덧붙인다. 애너테이션으로만 되는 두 줄(파라미터, 주석을 붙인 문장)은 목록에서 빠진다. |
 
+## 고친 결함: 이름을 바꾼 열이 있는 결과를 고치면 다른 행이 바뀔 수 있었다
+
+PostgreSQL과 Derby에서(같은 드라이버를 쓰는 CockroachDB도 해당한다) 다른 열에 키의 이름을 붙인 결과를 표에서 고치면, **보고 있던 행이 아니라 다른 행이 바뀔 수 있었다.** 예를 들어 `select shelf_id as id, title from book`의 결과에서 `title`을 고치면 `id`가 `shelf_id`의 값과 같은 책이 바뀌었다. 행을 지울 때도 같았다.
+
+- **0.312.0부터 0.577.0까지의 모든 판에 있다.** 이 판에서 고쳤다.
+- 이 드라이버들은 열의 원래 이름 대신 바꾼 이름을 알려 준다. 이제 문장을 읽어 표의 어느 열인지 가리고, 확실하지 않으면 그 결과는 읽기만 할 수 있다.
+- 이름을 바꾸지 않은 결과와 표를 바로 연 창은 해당하지 않는다. H2, HSQLDB, DuckDB에서는 전에도 맞는 행이 바뀌었다. 그 밖의 엔진은 이 결함으로 다시 시험하지 않았다.
+- 그런 결과를 고친 적이 있으면 해당 표의 값을 확인하는 것이 좋다.
+
+실제 PostgreSQL, Derby, H2, HSQLDB, DuckDB로 확인했다.
+
 ## 되지 않는 것
 
 흐리게 두었다.

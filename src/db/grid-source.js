@@ -53,6 +53,52 @@ function ownColumn(item, dialect) {
   return Boolean(alias) && alias.parts.length === 1 && same(alias.parts[0], name.parts.at(-1));
 }
 
+const isStar = item => item.endsWith('*');
+/** The select list without the words before its first column. */
+function bareList(list, dialect) {
+  const on = /^\s*DISTINCT\s+ON\s*(?=\()/iu.exec(list);
+  if (!on) return list.replace(/^\s*(?:ALL|DISTINCT)\b/iu, '').replace(/^\s*TOP\s*(?:\(\s*\d+\s*\)|\d+)(?:\s+PERCENT)?\s/iu, ' ');
+  for (let at = on[0].length, depth = 0; at < list.length; at++) {
+    const skip = lexemeAt(list, at, dialect);
+    if (skip) { at = skip.end - 1; continue; }
+    if (list[at] === '(') depth++; else if (list[at] === ')' && !--depth) return list.slice(at + 1);
+  }
+  return list;
+}
+/** Whether an item of the select list is a column, under its own or another name, or every column. */
+function plainColumn(item, dialect) {
+  if (isStar(item)) return ownColumn(item, dialect);
+  const name = nameAt(item, 0, dialect), rest = name && item.slice(name.end).trim().replace(/^as\b\s*/iu, ''), other = rest && nameAt(rest, 0, dialect);
+  return Boolean(name) && (!rest || other?.parts.length === 1 && other.end === rest.length);
+}
+// These give the name in the table as well as the one the result shows. The drivers of PostgreSQL and Derby give the other name of a column for both,
+// and another column of the table may have it: in `select shelf_id as id` the id is no key.
+const TELLS = new Set(['sqlite', 'h2', 'hsqldb']), LOWER = new Set(['postgresql', 'cockroach', 'redshift', 'greenplum']);
+const tells = (fields, dialect) => TELLS.has(dialect) || fields.every(field => field.jdbcType === undefined);
+// Their names may be written in any case, and the driver gives the one of the table.
+const ANY_CASE = new Set(['mysql', 'mariadb', 'duckdb', 'sqlserver']);
+/** The name a column has in its table, as the statement says it, or as `said` writes the same one. */
+function statedName(item, said, dialect) {
+  const name = nameAt(item, 0, dialect);
+  if (!name || !plainColumn(item, dialect)) return undefined;
+  const last = name.parts.at(-1), isQuoted = !NAME.test(item.slice(0, name.end).trimEnd().at(-1));
+  return isQuoted ? last : LOWER.has(dialect) ? last.toLowerCase() : !ANY_CASE.has(dialect) ? last.toUpperCase() : same(last, said) ? said : last;
+}
+/** The names of the columns in their table, or nothing where a doubt is left. */
+function ownNames(list, fields, dialect) {
+  const said = field => field.originalName || field.name;
+  if (tells(fields, dialect)) return fields.map(said);
+  const items = listed(bareList(list, dialect), dialect), first = items.findIndex(isStar), last = items.findLastIndex(isStar), behind = items.length - 1 - last;
+  if (first < 0 ? items.length !== fields.length : fields.length < first + behind) return undefined;
+  // What stands between two stars has no certain place.
+  if (items.slice(Math.max(first, 0), Math.max(last, 0)).some(item => !isStar(item) && !ownColumn(item, dialect))) return undefined;
+  const names = fields.map((field, at) => {
+    const item = first < 0 || at < first ? items[at] : at >= fields.length - behind ? items[items.length - fields.length + at] : undefined;
+    return item === undefined ? said(field) : statedName(item, said(field), dialect);
+  });
+  return names.every(name => name !== undefined) ? names : undefined;
+}
+
 /**
  * Where the rows of a result come from. DataGrip lets one change a result whose columns all belong to one table, shows the
  * buttons without letting one press them when there are several tables, and leaves them out when a column is an expression.
@@ -77,10 +123,11 @@ function gridSource(result, sql, dialect) {
   if (known) {
     // The driver looks through a view to its table; the view is what was asked for.
     if (!same(origins[0], table)) return { joined: true };
-    return { table: origins[0], schema: fields[0].schema || schema, catalog, columns: fields.map(field => field.originalName || field.name), checked: true };
+    const names = top[0].word === 'SELECT' ? ownNames(text.slice(top[0].end, from.start), fields, dialect) : fields.map(field => field.originalName || field.name);
+    return names ? { table: origins[0], schema: fields[0].schema || schema, catalog, columns: names, checked: true } : { joined: true };
   }
   if (top[0].word === 'SELECT') {
-    const list = text.slice(top[0].end, from.start).replace(/^\s*(?:ALL|DISTINCT)\b/iu, '').replace(/^\s*TOP\s*(?:\(\s*\d+\s*\)|\d+)(?:\s+PERCENT)?\s/iu, ' ');
+    const list = bareList(text.slice(top[0].end, from.start), dialect);
     if (top.some(item => item.word === 'GROUP') || !listed(list, dialect).every(item => ownColumn(item, dialect))) return undefined;
   }
   return { table, schema, catalog, columns: fields.map(field => field.name), checked: false };

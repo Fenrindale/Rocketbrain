@@ -38,6 +38,22 @@ test('where the driver says nothing, the statement tells the table', () => {
   assert.equal(gridSource(result(['id']), 'select top 10 id from crate', 'sqlserver').table, 'crate');
 });
 
+// The drivers of PostgreSQL and Derby give the other name of a column as its name in the table. A change of such a result went to the row whose key was the
+// value shown, which is another row.
+test('where the driver gives only the names of the result, the statement tells the columns of the table', () => {
+  const told = (dialect, sql, ...names) => { const { columns, joined } = gridSource({ columns: names, fields: names.map(name => ({ name, originalName: name, originalTable: 'book', schema: 'shop', jdbcType: 4 })) }, sql, dialect); return joined ? 'joined' : columns.join(); };
+  assert.equal(told('postgresql', 'select shelf_id as id, title from book', 'id', 'title'), 'shelf_id,title');
+  assert.equal(told('postgresql', 'select distinct on (Title) b.Shelf_Id id, b."Title" t from Book b', 'id', 't'), 'shelf_id,Title');
+  assert.equal(told('derby', 'select shelf_id id, "title" as "Title" from book', 'ID', 'Title'), 'SHELF_ID,title');
+  // All columns stand in the middle: the named ones are counted from both ends.
+  assert.equal(told('postgresql', 'select shelf_id as id, b.*, title as other from book b', 'id', 'id', 'title', 'shelf_id', 'other'), 'shelf_id,id,title,shelf_id,title');
+  assert.equal(told('postgresql', 'select * from book', 'id', 'title'), 'id,title'); assert.equal(told('postgresql', 'table book', 'id', 'title'), 'id,title');
+  // A doubt leaves the result read-only.
+  for (const sql of ['select shelf_id + 1 as id, title from book', 'select b.*, shelf_id as id, b.* from book b', 'select id from book']) assert.equal(told('postgresql', sql, 'id', 'title'), 'joined', sql);
+  // A driver that tells the name in the table is believed.
+  const fields = [{ name: 'id', originalName: 'shelf_id', originalTable: 'book', jdbcType: 4 }]; assert.deepEqual(gridSource({ columns: ['id'], fields }, 'select shelf_id as id from book', 'h2').columns, ['shelf_id']);
+});
+
 async function console_(t) {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-grid-')), file = path.join(folder, 'grid.sqlite'), db = new DatabaseSync(file);
   db.exec("CREATE TABLE crate(id INTEGER PRIMARY KEY, label TEXT); INSERT INTO crate VALUES (1,'keep'),(2,'fresh'); CREATE TABLE loose(a INT, b TEXT); INSERT INTO loose VALUES (1,'x'),(1,'x'),(2,NULL);" +
