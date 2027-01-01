@@ -157,6 +157,23 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
       : { key: `column:${table.schema}\0${table.name}\0${named}`.toLowerCase(), kind: 'column', schema: table.schema, table: table.name, tableKind: table.kind, name: named };
     return { source: known ?? { id: source.id, name: source.name || '', catalog, dialect: item?.dialect ?? catalog.dialect ?? 'mysql' }, target };
   }
+  /** An object by its name with its data source, for Rename (src/db/server-rename-vscode.js): { source, target }, or undefined where the names of its schema were not read. */
+  async function subjectOf(id, { kind, schema, table, name }) {
+    const item = live()?.find?.(id), owner = table ?? name, isRoutine = ['procedure', 'function'].includes(kind), isSame = item ? (one, other) => one === other : (one, other) => lower(one) === lower(other);
+    const source = item ? { id: item.id, name: item.name, dialect: item.dialect, catalog: await catalogWith(`"${owner.replaceAll('"', '""')}"`, { id: item.id, key: live().catalogKey(item.id) ?? '' }, () => live().catalog(item.id), names => live().columnsOf(item.id, names)) }
+      : sources?.has(id) ? await sourceOfSchema(id, schema) : undefined;
+    if (!source?.catalog || !name || !schema) return undefined;
+    if (isRoutine) {
+      const own = { dialect: source.dialect, database: schema, routines: [{ name, type: kind }] }, target = objectLookup([own], schema).routine([{ value: name }], kind);
+      return target && { source: { ...source, seed: [own] }, target };
+    }
+    // A name of another schema must not become the object that has this name in the schema that was read.
+    const found = (source.lookupWith?.(schema) ?? catalogLookup(source.catalog))([{ value: schema }, { value: owner }]);
+    if (!found || !isSame(found.schema, schema) || !isSame(found.name, owner)) return undefined;
+    if (kind !== 'column') return { source, target: tableTarget(found) };
+    const column = found.columns.find(own => isSame(own, name));
+    return column === undefined ? undefined : { source, target: { key: lower(`column:${found.schema}\0${found.name}\0${column}`), kind, schema: found.schema, table: found.name, tableKind: found.kind, name: column } };
+  }
   /** How the names of a text are read. `home` is the schema of a definition that the data source keeps. */
   const ordered = new WeakMap();
   const optionsOf = (source, uri, home = source.homeOf?.(uri)) => {
@@ -331,7 +348,7 @@ function registerSqlUsages(vscode, { context, database, live, sources }) {
   command('rocketbrain.sql.findUsages.closed', ({ id } = {}) => kept.delete(id));
   // The lines of the usages that Show Usages lists.
   command('rocketbrain.desktop.usagesPopup.text', async uri => typeof uri === 'string' && vscode.workspace.isTrusted ? await textOf(vscode.Uri.parse(uri)) ?? '' : '');
-  return { dispose() { for (const item of disposables) item.dispose(); kept.clear(); catalogs.clear(); texts.clear(); outlines.clear(); }, find, show, settings, placesOf, underCaret };
+  return { dispose() { for (const item of disposables) item.dispose(); kept.clear(); catalogs.clear(); texts.clear(); outlines.clear(); }, find, show, settings, placesOf, underCaret, forRename: { subjectOf, optionsOf, storedOf } };
 }
 
 module.exports = { registerSqlUsages, placeReader };

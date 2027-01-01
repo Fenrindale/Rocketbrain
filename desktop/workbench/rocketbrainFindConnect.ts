@@ -240,7 +240,7 @@ export function connectFind(workbench: FindWorkbench) {
 			usagesAgain: (usages, scope) => workbench.run(scope ? usages.settings ?? 'rocketbrain.java.findUsages.options' : usages.again ?? 'rocketbrain.java.findUsages.rerun', { id: usages.id }),
 			hideWindow: () => { if (workbench.pane()?.getClientRects().length) workbench.hide(); },
 			usagesClosed: (id, usages) => void workbench.run(usages?.closed ?? 'rocketbrain.java.findUsages.close', { id }).catch(() => undefined),
-			act: (action, left) => workbench.run(action.command!, ...Array.isArray(action.args) ? action.args : [], ...left.length ? [left] : []),
+			act: (action, left, checks) => workbench.run(action.command!, ...Array.isArray(action.args) ? action.args : [], ...left.length || checks ? [left] : [], ...checks ? [checks] : []),
 			showWindow: () => workbench.run('rocketbrain.java.findResults.focus').then(() => { workbench.changed(); setTimeout(() => { if (window) workbench.changed(); }, 300); }),
 			limit: () => { const value = settings.getValue<number>('rocketbrain.workbench.findPreviewMaxResults'); return Number.isInteger(value) && value >= 1 && value <= 10000 ? value : 100; },
 			readState: () => workbench.read(findWindowStorageKey), writeState: value => workbench.write(findWindowStorageKey, value),

@@ -14,7 +14,7 @@ const UNREADABLE = /^ROCKETBRAIN_OBJECT_SOURCE_/u;
 
 /**
  * Those of a MySQL or MariaDB server. `query(sql, values)` answers { columns, rows }, `mentions(text)` tells whether a text may name the target, `tables` are the
- * tables to read as well: [{ schema, name }]. { found: [{ kind, schema, name, text }], notes }.
+ * tables to read as well: [{ schema, name }]. { found: [{ kind, schema, name, text, table }], notes }: `table` is that of a trigger.
  */
 async function mysqlDefinitions(query, { schemas, mentions, tables = [] }) {
   const context = await contextOf(query), marks = schemas.map(() => '?').join(', '), notes = [];
@@ -28,7 +28,7 @@ async function mysqlDefinitions(query, { schemas, mentions, tables = [] }) {
   const wanted = [...all.filter(item => isOpen(item) && (!item.body || mentions(`${item.schema}.${item.name} ${item.kind === 'trigger' ? item.more : ''} ${item.body}`))), ...tables.map(item => ({ ...item, kind: 'table' }))];
   if (wanted.length > MOST) notes.push(`Only the first ${MOST} of ${wanted.length} definitions were searched.`);
   const found = [];
-  for (const { kind, schema, name, body } of wanted.slice(0, MOST)) {
+  for (const { kind, schema, name, body, more } of wanted.slice(0, MOST)) {
     // The list has the schema before every name of a view, which SHOW CREATE VIEW leaves out for the schema of the session.
     let text = kind === 'view' && body ? `CREATE VIEW \`${name.replaceAll('`', '``')}\` AS ${body}` : undefined;
     if (text === undefined) try { text = (await loadSource(query, context, { kind, schema, name })).source; } catch (error) {
@@ -36,7 +36,7 @@ async function mysqlDefinitions(query, { schemas, mentions, tables = [] }) {
       // The body is there all the same, only not the statement around it.
       if (body) text = `create ${kind} ${name}\n${body}`; else hidden++;
     }
-    if (text && (body || kind === 'table' || mentions(text))) found.push({ kind, schema, name, text });
+    if (text && (body || kind === 'table' || mentions(text))) found.push({ kind, schema, name, text, ...kind === 'trigger' && { table: more } });
   }
   if (hidden) notes.push(`${hidden === 1 ? 'One definition' : `${hidden} definitions`} could not be read with this account.`);
   return { found, notes };
@@ -57,7 +57,7 @@ const P = 'pg_catalog.', OWN = `n.nspname <> 'information_schema' and n.nspname 
 const notOf = (oid, catalog) => `not exists (select 1 from ${P}pg_depend d where d.classid = '${P}${catalog}'::regclass and d.objid = ${oid} and d.deptype = 'e')`;
 /**
  * Those of a PostgreSQL database, in all of its schemas. The server compares the texts itself. `query(sql)` answers { rows }, `home` is the schema that a name alone belongs to in the session: the
- * names of others are written with theirs. `target`: { kind, name, schema, table }. { found: [{ kind, schema, name, text, home }], notes }.
+ * names of others are written with theirs. `target`: { kind, name, schema, table }. { found: [{ kind, schema, name, text, home, oid, table }], notes }: `oid` tells the routines of one name apart, `table` is that of a trigger.
  */
 async function postgresqlDefinitions(query, { target, home, naming }) {
   const literal = value => quoteText(value, 'postgresql'), has = (text, name) => `${P}strpos(${P}lower(${text}), ${P}lower(${literal(name)})) > 0`;
@@ -71,8 +71,8 @@ async function postgresqlDefinitions(query, { target, home, naming }) {
   const isCalled = ['procedure', 'function'].includes(target.kind), owned = target.kind === 'column' || target.kind === 'index' ? target.table : target.name;
   const { rows: twins } = await query(`select distinct n.nspname from ${P}pg_namespace n join ${isCalled ? `${P}pg_proc o on o.pronamespace = n.oid and o.proname` : `${P}pg_class o on o.relnamespace = n.oid and o.relname`} = ${literal(owned)} where n.nspname <> ${literal(home)}`), own = new Set(twins.map(([schema]) => schema));
   const routines = await readWhere(query, 'routines', version => `${OWN} and l.lanname not in ('internal', 'c') and not exists (select 1 from ${P}pg_aggregate a where a.aggfnoid = p.oid) and ${notOf('p.oid', 'pg_proc')} and ${mentions(parts(version))}`);
-  for (const item of routines) found.push({ kind: item.kind === 'p' ? 'procedure' : 'function', schema: item.schema, name: item.name, text: written('routines', item), ...own.has(item.schema) && { home: item.schema } });
-  for (const item of await readWhere(query, 'triggers', () => `${OWN} and ${mentions(`${P}pg_get_triggerdef(g.oid)`)}`)) found.push({ kind: 'trigger', schema: item.schema, name: item.name, text: written('triggers', item) });
+  for (const item of routines) found.push({ kind: item.kind === 'p' ? 'procedure' : 'function', schema: item.schema, name: item.name, oid: item.oid, text: written('routines', item), ...own.has(item.schema) && { home: item.schema } });
+  for (const item of await readWhere(query, 'triggers', () => `${OWN} and ${mentions(`${P}pg_get_triggerdef(g.oid)`)}`)) found.push({ kind: 'trigger', schema: item.schema, name: item.name, table: item.table, text: written('triggers', item) });
   const table = target.kind === 'column' ? target.table : target.kind === 'table' ? target.name : undefined;
   if (table !== undefined) {
     const { rows } = await query(`select n.nspname, c.relname, k.conname, ${P}pg_get_constraintdef(k.oid) from ${P}pg_constraint k join ${P}pg_class c on c.oid = k.conrelid join ${P}pg_namespace n on n.oid = c.relnamespace join ${P}pg_class o on o.oid = k.confrelid join ${P}pg_namespace s on s.oid = o.relnamespace where k.contype = 'f' and o.relname = ${literal(table)} and s.nspname = ${literal(target.schema ?? home)} order by 1, 2, 3`), tables = new Map();

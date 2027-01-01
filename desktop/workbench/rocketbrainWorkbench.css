@@ -10580,7 +10580,11 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-fw-link { padding: 0; border: 0; color: var(--vscode-textLink-foreground); background: none; font: inherit; cursor: pointer; }
 .monaco-workbench.rb-workbench .rb-fw-link:hover { text-decoration: underline; }
 .monaco-workbench.rb-workbench .rb-fw-foot { flex: none; display: flex; align-items: center; gap: 8px; box-sizing: border-box; height: 40px; padding: 0 12px; border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); }
-.monaco-workbench.rb-workbench .rb-fw-foot > .rb-dialog-button { min-height: 26px; padding: 2px 13px; }
+.monaco-workbench.rb-workbench :is(.rb-fw-foot, .rb-fw-above) > .rb-dialog-button { min-height: 26px; padding: 2px 13px; }
+.monaco-workbench.rb-workbench .rb-fw-above { flex: none; display: flex; align-items: center; gap: 8px; box-sizing: border-box; height: 40px; padding: 0 12px; }
+.monaco-workbench.rb-workbench .rb-fw-above[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-fw-above > .rb-dialog-button { margin-left: auto; }
+.monaco-workbench.rb-workbench .rb-fw-above > .rb-fd-check > input { margin: 0 8px 0 0; }
 .monaco-workbench.rb-workbench .rb-fw .rb-gitw-text { white-space: pre; }
 .monaco-workbench.rb-workbench .rb-fd-number { color: var(--vscode-descriptionForeground); }
 .monaco-workbench.rb-workbench .rb-fd-bold { font-weight: 700; }

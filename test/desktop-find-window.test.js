@@ -178,6 +178,22 @@ test('the preview of a refactoring names every declaration and hands the exclude
   }
 });
 
+test('the statement of a rename has a box and a console above the buttons, and the state of the box goes with Refactor', options, async t => {
+  const view = await open(t), { page } = view, uri = 'file://' + at('test/demo/CalcTest.java'), place = { uri, line: 4, column: 24, endLine: 4, endColumn: 28, type: 'Usage in Routines' };
+  const usages = { id: 'rename:1', title: 'Refactoring Preview', caption: 'Table to be renamed to rack', name: 'shelf', where: 'Project Files', heading: 'Usages in Project Files', places: [place], closed: 'x.discard',
+    actions: [{ label: 'Execute SQL Script', check: 'run', checked: true }, { label: 'Open in Console', side: true, keep: true, clears: 'run', command: 'x.console', args: ['1'] }, { label: 'Refactor', command: 'x.apply', args: ['1'] }, { label: 'Cancel' }] };
+  await view.run('findUsagesWindow', usages, true); await page.waitForTimeout(60); await view.shot('rename-server');
+  const box = page.getByRole('checkbox', { name: 'Execute SQL Script' }), above = page.locator('.rb-fw-above:visible'), press = async name => { await page.getByRole('button', { name, exact: true }).click(); await page.waitForTimeout(30); };
+  assert.equal(await box.isChecked(), true); assert.deepEqual(await page.locator('.rb-fw-foot:visible button').allTextContents(), ['Refactor', 'Cancel']); assert.deepEqual(await above.locator('button').allTextContents(), ['Open in Console']);
+  const [row, buttons, side] = await Promise.all([above, page.locator('.rb-fw-foot:visible'), above.locator('button')].map(item => item.boundingBox())); assert.ok(row.y + row.height <= buttons.y + 1, 'above the buttons'); assert.ok(row.x + row.width - (side.x + side.width) <= 16, 'at the right');
+  // The console takes the statement: it is not to run a second time.
+  await press('Open in Console'); assert.deepEqual(view.calls.at(-1), ['run', 'x.console', '1', [], { run: true }]); assert.equal(await box.isChecked(), false);
+  await press('Refactor'); assert.deepEqual(view.calls.findLast(call => call[1] === 'x.apply'), ['run', 'x.apply', '1', [], { run: false }]);
+  await view.run('findUsagesWindow', usages, true); await page.waitForTimeout(60); assert.equal(await box.isChecked(), true); await press('Refactor'); assert.deepEqual(view.calls.findLast(call => call[1] === 'x.apply'), ['run', 'x.apply', '1', [], { run: true }]);
+  // A search that brings none has no such row.
+  const { actions } = usages; await view.run('findUsagesWindow', { ...usages, actions: actions.slice(2) }, true); await page.waitForTimeout(60); assert.equal(await above.count(), 0);
+  await press('Refactor'); assert.deepEqual(view.calls.findLast(call => call[1] === 'x.apply'), ['run', 'x.apply', '1']);
+});
 test('Words in files that are not code have their own heading, the window goes away with its last tab, and nothing found is said beside the button', options, async t => {
   const view = await open(t), { page } = view, uri = 'file://' + at('test/demo/CalcTest.java'), other = 'file://' + at('src/demo/Calc.java');
   const usages = { id: '7', title: 'demo.Calc in Project Files', caption: 'Class', name: 'Calc', detail: 'of demo', where: 'Project Files', heading: 'Usages or implementing classes in Project Files' };

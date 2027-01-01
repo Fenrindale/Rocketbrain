@@ -178,7 +178,8 @@ class SchemaTree {
     // Which rows are open counts only for the ones the view does not have yet: after a restart, and when a source has its rows again.
     const { None, Collapsed, Expanded } = this.vscode.TreeItemCollapsibleState, isOpenAtFirst = item?.collapsibleState === Expanded;
     const open = item?.id && item.collapsibleState !== None && this.isKeptOpen(item) && this.openRows.isOpen(item.id, isOpenAtFirst) !== isOpenAtFirst ? { collapsibleState: isOpenAtFirst ? Collapsed : Expanded } : undefined;
-    return place || connections || open ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, place && { contextValue: place }, connections, open) : item;
+    const resourceUri = this.state.desktop && place ? this.addressOf?.(item) : undefined;
+    return place || connections || open ? Object.assign(Object.create(Object.getPrototypeOf(item)), item, place && { contextValue: place }, connections, open, resourceUri && { resourceUri }) : item;
   }
   getParent(item) { return item.parent; }
   setQuickStartVisible(visible) {

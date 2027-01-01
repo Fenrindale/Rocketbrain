@@ -55,11 +55,14 @@ function createStoredRows({ live, sourceOf, targetOf, children, objectSources, c
     // A routine of two rows, as of its folder and its own, is written once.
     return [...new Set(texts)].join('');
   }
+  const ownKind = (row, kind) => kind === 'routines' ? /^procedure$/iu.test(row.element.type) ? 'procedure' : 'function' : WORDS[kind];
+  /** What tells the tab of one row from others: { key, object, source }. Undefined for a folder. */
+  function identityOfRow(row) { const { kind, schema, what } = placeOf(row); return what && identityOf(itemOf(row), { schema, what, own: ownKind(row, kind) }); }
   /** The tab with the definition of one row, and the caret on the name there. */
   async function goTo(row) {
     const { kind, schema, what } = placeOf(row); if (!what) throw Error('Select one object to go to.');
     // Two routines can have one name: the number of each keeps their tabs apart.
-    return openAt(sourceOf(itemOf(row)), { kind, schema, what, own: kind === 'routines' ? /^procedure$/iu.test(row.element.type) ? 'procedure' : 'function' : WORDS[kind] });
+    return openAt(sourceOf(itemOf(row)), { kind, schema, what, own: ownKind(row, kind) });
   }
   function openAt(source, { kind, schema, what, own }) {
     return objectSources.openSourceDefinition(kind === 'routines' ? routineTab(source, schema, what, own) : tabOf(source, { kind, schema, what, own, read: () => source.ask(async query => {
@@ -67,7 +70,8 @@ function createStoredRows({ live, sourceOf, targetOf, children, objectSources, c
       return { text, at, dialect: 'postgresql' };
     }) }));
   }
-  const tabOf = (source, { kind, schema, what, own, read, migration }) => ({ key: `${source.item.engine}:${source.id}${what.specific ? `:${what.specific}` : what.table ? `:${what.table}` : ''}`, object: { schema, name: what.name, kind: own }, source: source.name, read, migration,
+  const identityOf = ({ id, name, engine }, { schema, what, own }) => ({ key: `${engine}:${id}${what.specific ? `:${what.specific}` : what.table ? `:${what.table}` : ''}`, object: { schema, name: what.name, kind: own }, source: name });
+  const tabOf = (source, { kind, schema, what, own, read, migration }) => ({ ...identityOf({ id: source.id, name: source.name, engine: source.item.engine }, { schema, what, own }), read, migration,
     alive: () => live().find(source.id)?.revision === source.item.revision, openData() { throw Error(`The ${SINGLE[kind]} ${what.name} has no rows.`); } });
   /** The tab of a routine. One that was made again there has another number from then on. */
   function routineTab(source, schema, what, own) {
@@ -88,7 +92,7 @@ function createStoredRows({ live, sourceOf, targetOf, children, objectSources, c
     const { source, place } = namedOf(target);
     return source.ask(async query => { const [item] = await found(query, place); return definitionOf(place.kind, item, { naming: source.names.naming, heading: true }).text; });
   }
-  return { goTo, textOf, openNamed, textNamed };
+  return { goTo, textOf, openNamed, textNamed, identityOfRow, routineTab };
 }
 
 module.exports = { createStoredRows, isStored };

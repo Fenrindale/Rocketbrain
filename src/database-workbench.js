@@ -3189,6 +3189,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     attachJdbcSource(source) { schemaTree.attachJdbcSource(source); },
     attachSqliteSource(source) { schemaTree.attachSqliteSource(source); },
     attachDdlSource(source) { schemaTree.attachDdlSource(source); },
+    /** `addressOf(row)`: the address of the definition of a row while that has changes that were not submitted. Its name gets the colour of the tab then. */
+    attachRowAddress(addressOf) { schemaTree.addressOf = addressOf; },
     attachDuckDbSource(source) { schemaTree.attachDuckDbSource(source); },
     attachWorkspaceDataSource(source) { schemaTree.attachWorkspaceSource(source); },
     attachWorkspaceQueryRunner(runner) { workspaceQueryRunner = runner; },

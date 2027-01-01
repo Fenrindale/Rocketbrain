@@ -49,3 +49,21 @@ test('a table of another schema is never renamed as the one with its name in the
   const api = registerSchemaRename({}, h.vscode, { database: h.database, sqlAnalysis: h.sqlAnalysis }), rename = schemaName => commands.get('rocketbrain.schema.renameTable')({ table: { name: 'people' }, schemaName });
   try { await rename('archive'); assert.deepEqual([errors.length, asked], [1, []]); assert.match(errors[0], /different database/u); await rename('fixture'); assert.deepEqual([errors.length, asked], [1, ['name']]); } finally { await api.dispose(); }
 });
+// docs/desktop-05800-rename-usages.md: the preview of a rename has the SQL files, and only the SQL inside Java files is left to this plan.
+test('a rename that has the SQL files itself only gets the changes of Java files', async () => {
+  const h = host(), target = { kind: 'table', database: 'fixture', table: 'people' }, applied = [], uri = value => ({ path: value.replace('file://', ''), toString: () => value });
+  try {
+    h.vscode.WorkspaceEdit = class { files = new Map(); set(at, list) { this.files.set(String(at), list); } entries() { return [...this.files].map(([at, list]) => [uri(at), list]); } };
+    h.vscode.workspace.applyEdit = async edit => { applied.push(edit.entries().map(([at, list]) => [String(at), list])); return true; };
+    const versions = { 'file:///Query.java': 2, 'file:///query.sql': 3 }; h.vscode.workspace.openTextDocument = async at => ({ version: versions[at] });
+    h.sqlAnalysis.findCatalogReferences = async () => ({ coverage: { complete: true }, references: [{ uri: 'file:///query.sql' }] });
+    assert.equal(await h.api.sourceRename(target, 'members', { javaOnly: true }), undefined, 'no Java file uses the name');
+    h.sqlAnalysis.findCatalogReferences = async () => ({ coverage: { complete: true }, references: [{ uri: 'file:///query.sql' }, { uri: 'file:///Query.java' }] });
+    h.sqlAnalysis.planCatalogRename = async () => ({ id: 'source', documents: [{ uri: 'file:///query.sql', language: 'sql', version: 3, edits: [{}] }, { uri: 'file:///Query.java', language: 'java', version: 2, edits: [{}] }] });
+    h.sqlAnalysis.catalogRenameEdit = async () => { const edit = new h.vscode.WorkspaceEdit(); edit.set(uri('file:///query.sql'), ['sql']); edit.set(uri('file:///Query.java'), ['java']); return edit; };
+    const files = await h.api.sourceRename(target, 'members', { javaOnly: true });
+    // The preview has changed the SQL file by then.
+    versions['file:///query.sql'] = 4; assert.equal(await files.write(), true); assert.deepEqual(applied, [[['file:///Query.java', ['java']]]]);
+    versions['file:///Query.java'] = 3; assert.equal(await files.write(), false);
+  } finally { await h.api.dispose(); }
+});

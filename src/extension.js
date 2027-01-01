@@ -475,8 +475,9 @@ async function activate(context) {
   context.subscriptions.push(sqlEditing);
   const schemaRename=require('./db/schema-vscode').registerSchemaRename(context,vscode,{database,sqlAnalysis});
   activeSchemaRename=schemaRename;context.subscriptions.push(schemaRename);
-  let scriptRuns;
-  const treeObjects = desktop && require('./db/tree-objects-vscode').registerTreeObjects(context, vscode, { database, dbConnections, objectSources, renames: () => schemaRename, memory: context.globalState, scripts: () => scriptRuns });
+  let scriptRuns, sqlUsages;
+  const treeObjects = desktop && require('./db/tree-objects-vscode').registerTreeObjects(context, vscode, { database, dbConnections, objectSources, renames: () => schemaRename, memory: context.globalState, scripts: () => scriptRuns, usages: () => sqlUsages?.forRename,
+    speakers: uri => { const id = sqlFileDialect(uri), engines = require('./db/attach-data-source-vscode').enginesOfDialect(id) ?? []; return id ? dataGripFiles.dataSources().filter(({ engine }) => engines.includes(engine)).map(source => source.id) : undefined; } });
   if (desktop) database.attachRowExport(treeObjects.exportGrid, treeObjects.copyGrid);
   if (desktop) dbConnections.attachSearchTabs?.({ stored: treeObjects.stored });
   if (desktop) dbConnections.ddlSources?.attachObjects(treeObjects.dumpOf);
@@ -495,7 +496,7 @@ async function activate(context) {
     dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)) }));
   // Find Usages and Show Usages of SQL in the Find window (docs/desktop-04580-sql-find-usages.md).
   if (desktop) {
-    const usages = require('./db/sql-usages-vscode').registerSqlUsages(vscode, { context, database, live: () => dbConnections.liveConsoles, sources: database.sources }), definitions = require('./db/definition-popup-vscode').registerDefinitionPopup(vscode);
+    const usages = require('./db/sql-usages-vscode').registerSqlUsages(vscode, { context, database, live: () => dbConnections.liveConsoles, sources: database.sources }), definitions = require('./db/definition-popup-vscode').registerDefinitionPopup(vscode); sqlUsages = usages;
     context.subscriptions.push(usages, definitions, require('./db/sql-quick-definition-vscode').registerSqlQuickDefinition(vscode, { lookUp: usages.underCaret, treeObjects, definitions }),
       require('./db/tree-keys-vscode').registerTreeKeys(vscode, { database, dbConnections, treeObjects, definitions, revealSource: explorerRows.revealSource }),
       ...database.sources ? [require('./db/server-objects-vscode').registerServerObjects(vscode, { database, objectSources, openConsole: treeObjects.openConsole })] : [],

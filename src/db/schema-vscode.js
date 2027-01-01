@@ -55,15 +55,17 @@ function registerSchemaRename(context,vscode,{database,sqlAnalysis}={}) {
   /**
    * The changes in the SQL files of the project that go with the new name of a table or column: `target` is { kind, database, table, column }.
    * They are found before the database changes. Gives undefined when no file uses the name, otherwise `write()`, which gives false for what it left alone.
+   * `javaOnly`: only the SQL inside Java files, for a rename that has the SQL files itself (src/db/server-rename-vscode.js).
    */
-  async function sourceRename(target,newName){
+  async function sourceRename(target,newName,{javaOnly=false}={}){
     trusted();
     const options={includeEmbeddedJava:vscode.workspace.getConfiguration?.('rocketbrain.sql.project')?.get('renameEmbeddedJava',false)};
-    const {references=[]}=await sqlAnalysis.findCatalogReferences(target,undefined,options);
+    const {references:found=[]}=await sqlAnalysis.findCatalogReferences(target,undefined,options),references=javaOnly?found.filter(ref=>/\.java$/iu.test(ref.uri)):found;
     if(!references.length)return undefined;
     let plan;
     try{plan=await sqlAnalysis.planCatalogRename(target,newName,undefined,options);}catch{return {write:async()=>false};}
-    const changed=plan.documents.filter(file=>file.edits?.length),edits=await sqlAnalysis.catalogRenameEdit(plan.id,undefined,{reviewed:true});
+    const changed=plan.documents.filter(file=>file.edits?.length&&(!javaOnly||file.language==='java'));let edits=await sqlAnalysis.catalogRenameEdit(plan.id,undefined,{reviewed:true});
+    if(javaOnly){const own=new vscode.WorkspaceEdit();for(const [uri,list]of edits.entries())if(/\.java$/iu.test(uri.path))own.set(uri,list);edits=own;}
     return {async write(){
       for(const file of changed){
         const document=await vscode.workspace.openTextDocument(vscode.Uri.parse(file.uri));

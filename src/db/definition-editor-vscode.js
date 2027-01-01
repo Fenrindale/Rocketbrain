@@ -1,7 +1,7 @@
 'use strict';
 
 // The tab of a definition that can be changed: a local draft, Compare, Roll back and Submit with the Object Migration window. What the statements are and how they are run is
-// for the `migration` of the object: { id, plan(base, draft), submit(base, draft, edited, guard, signal), toConsole(text), open(saved) }.
+// for the `migration` of the object: { id, plan(base, draft), submit(base, draft, edited, guard, signal), toConsole(text), open(saved) }. Rename puts drafts here as well (docs/desktop-05800-rename-usages.md).
 
 const scheme = 'rocketbrain-object-edit', original = 'rocketbrain-object-base';
 const plain = text => text.replaceAll('\r\n', '\n');
@@ -37,14 +37,30 @@ function registerDefinitionEditors(vscode, documents, command, subscriptions, fo
       record.saved = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
       record.mtime = Math.max(Date.now(), record.mtime + 1);
       changes.fire([{ uri, type: vscode.FileChangeType.Changed }]);
+      mark(record);
     }
   };
   const dirty = record => Boolean(record?.base && different(record.document?.isClosed === false ? record.document.getText() : record.saved, record.source));
+  // The name of an object with changes that were not submitted has the colour of a changed file, in its tab and in Database Explorer.
+  const decorations = new vscode.EventEmitter(), marked = new WeakSet();
+  function mark(record) {
+    if (!record?.base || dirty(record) === marked.has(record)) return;
+    if (marked.has(record)) marked.delete(record); else marked.add(record);
+    decorations.fire(record.uri);
+  }
+  const decorator = {
+    onDidChangeFileDecorations: decorations.event,
+    provideFileDecoration(uri) {
+      const record = uri.scheme === scheme ? documents.get(uri.toString()) : undefined;
+      return valid(record) && dirty(record) ? { color: new vscode.ThemeColor('charts.blue'), tooltip: 'Not submitted' } : undefined;
+    }
+  };
   let enabled = false;
   function update() {
     const document = window.activeTextEditor?.document;
     const record = document?.uri.scheme === scheme && documents.get(document.uri.toString());
     const next = Boolean(record && record.document === document && !record.busy && valid(record) && dirty(record));
+    if (record) mark(record);
     if (enabled !== next) {
       enabled = next;
       void execute('setContext', 'rocketbrain.db.objectChanged', enabled);
@@ -123,7 +139,7 @@ function registerDefinitionEditors(vscode, documents, command, subscriptions, fo
       void window.showWarningMessage(`The database applied the migration. Refresh the definition before submitting again.${error.committed ? ` ${error.message}` : ''}`);
     } finally {
       record.busy = false;
-      update();
+      mark(record); update();
     }
   }
   /** An object with another name is another tab. The draft is no longer one, so that closing its tab asks nothing. */
@@ -135,17 +151,24 @@ function registerDefinitionEditors(vscode, documents, command, subscriptions, fo
     if (tabs.length) await window.tabGroups.close(tabs);
     await migration.open(saved);
   }
-  const comparison = new vscode.EventEmitter();
-  subscriptions.push(changes, comparison, workspace.registerFileSystemProvider(scheme, provider, { isCaseSensitive: true }),
+  /** A draft that Rename made: `base` is what the server has now and `text` what is to be submitted. Nobody's own changes are written over. */
+  function stage(record, base, text) {
+    const { uri } = record; if (!valid(record) || record.busy || dirty(record)) throw Error(missing);
+    Object.assign(record, { base, source: base.text, rawSource: base.text, saved: text, mtime: Math.max(Date.now(), record.mtime + 1) });
+    comparison.fire(uri.with({ scheme: original })); changes.fire([{ uri, type: vscode.FileChangeType.Changed }]);
+    mark(record); update();
+  }
+  const comparison = new vscode.EventEmitter(), decorating = window.registerFileDecorationProvider?.(decorator);
+  subscriptions.push(changes, comparison, decorations, ...decorating ? [decorating] : [], workspace.registerFileSystemProvider(scheme, provider, { isCaseSensitive: true }),
     workspace.registerTextDocumentContentProvider(original, {
       onDidChange: comparison.event,
       provideTextDocumentContent(uri) { return find(uri.with({ scheme })).source; }
     }), window.onDidChangeActiveTextEditor(update), workspace.onDidChangeTextDocument(event => {
-      if (event.document.uri.scheme === scheme) update();
+      if (event.document.uri.scheme === scheme) { mark(documents.get(event.document.uri.toString())); update(); }
     }), command('rocketbrain.db.submitObjectSource', uri => act('submit', uri)),
     command('rocketbrain.db.rollbackObjectSource', uri => act('rollback', uri)),
     command('rocketbrain.db.compareObjectSource', uri => act('compare', uri)));
-  return { dirty, update, refresh: uri => act('refresh', uri) };
+  return { dirty, update, stage, refresh: uri => act('refresh', uri) };
 }
 
 module.exports = { scheme, dialectOf, dialects, registerDefinitionEditors };

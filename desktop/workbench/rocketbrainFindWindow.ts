@@ -38,7 +38,8 @@ export interface FindPreview { show(place: FindPreviewPlace | undefined, places:
 // What Find Usages found, for the same window. run: the command that searches again.
 // A button below the usages. again: it asks for the usages once more, as the gear does.
 // keep: the tab stays open when the button is pressed.
-export interface FindAction { label: string; command?: string; args?: unknown[]; again?: boolean; keep?: boolean }
+// `check` is a box above the buttons, whose state goes with them under that name, and `side` a button at the right of the boxes. `clears` takes the mark out of a box.
+export interface FindAction { label: string; command?: string; args?: unknown[]; again?: boolean; keep?: boolean; check?: string; checked?: boolean; side?: boolean; clears?: string }
 // heading: the words above the usages. Without a caption there is no row for what was looked for.
 // also: more rows beside the one that was looked for. access: the usages read or write what was looked for.
 // again, settings, closed: the commands that run with { id } for Rerun, Settings… and closing the tab, where they are not those of Java's Find Usages.
@@ -70,7 +71,7 @@ export interface FindHost {
 	// The last tab was closed. IntelliJ IDEA 2026.3 takes the Find window away then (_local/qa-0343/observed.md).
 	hideWindow?(): void;
 	// left: the places that were excluded.
-	act(action: FindAction, left: FindRange[]): Promise<unknown>;
+	act(action: FindAction, left: FindRange[], checks?: Record<string, boolean>): Promise<unknown>;
 	// Brings the Find tool window to the front.
 	showWindow(): Promise<unknown>;
 	limit(): number;
@@ -508,10 +509,16 @@ export function createFindWindow(host: FindHost, view: FindView, popup: (start: 
 		side.append(refresh, up, down, gearLine, gear, gitPart(document, 'hr'), button('eye', 'Group By', '', made => { const at = made.getBoundingClientRect(); host.menu({ x: at.right + 2, y: at.top }, 'Group By', grouping()); }), ...toggles, button('expand-all', 'Expand All', '', () => all(false)), button('collapse-all', 'Collapse All', '', () => all(true)), gitPart(document, 'hr'), eye); const folding = gitFoldBar(document, side, host.menu);
 		const change = (label: string, title: string, run: () => void) => { const made = gitPart(document, 'button', 'rb-dialog-button', label); made.type = 'button'; made.title = title; made.addEventListener('click', run); return made; };
 		const changing = [change('Replace All', 'Alt+Shift+Enter', () => void replace().catch(host.say)), change('Replace', 'Alt+Enter', () => void replace(picked()).catch(host.say))], enter = gitPart(document, 'span', 'rb-fd-key', 'Alt+Enter');
-		const act = (action: FindAction) => { const left = [...excluded].map(({ uri, line, column, endLine, endColumn }) => ({ uri, line, column, endLine, endColumn })); if (!action.keep) close(tab, !!action.command); if (action.command) void host.act(action, left).catch(host.say); };
+		const checks = new Map<string, HTMLInputElement>(), above = gitPart(document, 'div', 'rb-fw-above');
+		const choice = (action: FindAction, name: string) => {
+			const row = gitPart(document, 'label', 'rb-fd-check'), box = gitPart(document, 'input', ''); box.type = 'checkbox'; box.checked = action.checked === true; checks.set(name, box);
+			row.append(box, gitPart(document, 'span', '', action.label)); return row;
+		};
+		const act = (action: FindAction) => { const left = [...excluded].map(({ uri, line, column, endLine, endColumn }) => ({ uri, line, column, endLine, endColumn })); const marks = checks.size ? Object.fromEntries([...checks].map(([name, box]) => [name, box.checked])) : undefined; const box = action.clears ? checks.get(action.clears) : undefined; if (box) box.checked = false; if (!action.keep) close(tab, !!action.command); if (action.command) void host.act(action, left, marks).catch(host.say); };
 		// The buttons below the tree: Replace, or those that came with the usages.
-		const dress = () => { const own = usages?.actions; for (const item of toggles) item.hidden = !usages; folding.fit(); refresh.hidden = !!own; gear.hidden = gearLine.hidden = !!own && !own.some(action => action.again); foot.hidden = own ? !own.length : query?.replace === undefined; foot.replaceChildren(...own ? own.map(action => change(action.label, '', () => act(action))) : [...changing, enter]); };
-		left.append(tree.node); body.append(left, line, right); const main = gitPart(document, 'div', 'rb-fw-main'); main.append(body, foot, note); own.append(side, main); arrange();
+		const dress = () => { const own = usages?.actions; for (const item of toggles) item.hidden = !usages; folding.fit(); refresh.hidden = !!own; gear.hidden = gearLine.hidden = !!own && !own.some(action => action.again); foot.hidden = own ? !own.length : query?.replace === undefined; foot.replaceChildren(...own ? own.filter(action => !action.check && !action.side).map(action => change(action.label, '', () => act(action))) : [...changing, enter]);
+			const more = own?.filter(action => action.check || action.side) ?? []; checks.clear(); above.hidden = !more.length; above.replaceChildren(...more.map(action => action.check ? choice(action, action.check) : change(action.label, '', () => act(action)))); };
+		left.append(tree.node); body.append(left, line, right); const main = gitPart(document, 'div', 'rb-fw-main'); main.append(body, above, foot, note); own.append(side, main); arrange();
 
 		const replace = async (list: readonly FindPlace[] = found?.places ?? []) => {
 			if (!found || !query) return; const want = list.filter(place => !excluded.has(place)); if (!want.length) return;

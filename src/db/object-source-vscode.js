@@ -32,7 +32,7 @@ function managedTablePath(object, sourceLabel) {
   const folder = { view: 'views', trigger: 'triggers', procedure: 'routines', function: 'routines', sequence: 'sequences', type: 'types', user: 'users' }[object.kind] ?? 'tables';
   return '/Database/' + label + '/' + displayPathPart(object.schema) + '/' + folder + '/' + displayPathPart(object.name);
 }
-const maxDocuments = 16;
+const maxDocuments = 16, maxDrafts = 256;
 const invalidated = '-- This database source is no longer available on the current connection. Open the object source again.';
 
 /**
@@ -182,6 +182,8 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     else changed.fire(previous.uri);
   }
 
+  /** A draft of Rename that no tab has shown yet. It does not count among the open definitions. */
+  const isAside = record => record.staged === true && record.document?.isClosed !== false;
   /** The oldest definition that no tab shows: those that were only looked up, as under a pointer that moves over names, go first. */
   function leastNeeded() {
     const shown = new Set((vscode.window.tabGroups?.all ?? []).flatMap(group => group.tabs).map(tab => tab.input?.uri?.toString()));
@@ -214,7 +216,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     const key = uri.toString();
     let retained = existing;
     if (!retained) {
-      while (documents.size >= maxDocuments) forget(leastNeeded());
+      while ([...documents.values()].filter(record => !isAside(record)).length >= maxDocuments) forget(leastNeeded());
       retained = { object: { ...value.object }, identity, uri, epoch, presentation, sourceLabel, singleSourceTitle,
         source: value.source, rawSource: value.rawSource, dialect: value.dialect, settings: value.settings, sqlMode, sourceAlive, managedOrigin, sourceId };
       if (value.base) { Object.assign(retained, { base: value.base, saved: value.source, ctime: Date.now(), mtime: Date.now() }); editDialects.set(key, value.dialect); }
@@ -460,6 +462,33 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     return { document, place: document.positionAt(at) };
   }
 
+  /** What was read of a definition that can be changed, if its tab is open or holds a draft. */
+  function recordOf({ key, object, source }) {
+    const identity = JSON.stringify(object);
+    return [...documents.values()].find(item => item.base && item.epoch === 'external:' + key && item.identity === identity && item.sourceLabel === source && item.sourceAlive?.());
+  }
+  /** The address of a definition { key, object, source } with changes that were not submitted. */
+  function draftOf(given) { const record = recordOf(given); return record && editable?.dirty(record) ? record.uri : undefined; }
+  /**
+   * Leaves changes in the tab of a definition as if somebody had written them there. `given` is what openSourceDefinition takes, `now` what it reads: { text, raw, base, dialect, settings }, and `draft` the
+   * changed text. Nothing is opened.
+   */
+  function keepDraft(given, { text, raw = text, base, dialect, settings = {}, draft }) {
+    checkOpen();
+    const { key, object, source, sourceId, read, openData, alive, shown, migration } = given; let record = recordOf(given);
+    if (!editable || !migration || !base || !alive?.()) throw Error('This definition cannot be changed here.');
+    if (!record) {
+      if ([...documents.values()].filter(isAside).length >= maxDrafts) throw Error('Submit or roll back the changed definitions first.');
+      let single = false; try { single = savedSourceCount?.() === 1; } catch { /* Keep the name of the source in the title. */ }
+      const uri = vscode.Uri.from({ scheme: editScheme, path: managedTablePath(object, source), query: 'rbDdlProfile=' + source, fragment: randomUUID() + (single ? '.plain' : '') });
+      record = { object: { ...object }, identity: JSON.stringify(object), uri, epoch: 'external:' + key, presentation: 'source', sourceLabel: source, singleSourceTitle: single, source: text, rawSource: raw, dialect, settings, sourceAlive: alive, sourceId,
+        base, saved: text, ctime: Date.now(), mtime: Date.now(), staged: true };
+      documents.set(uri.toString(), record); editDialects.set(uri.toString(), dialect);
+    }
+    record.external = { read, openData, shown, migration };
+    editable.stage(record, base, draft);
+  }
+
   /** The error of an object that is gone, with its name and that of its source. */
   const inWords = (error, source, object) => error.code === 'ROCKETBRAIN_OBJECT_SOURCE_UNAVAILABLE' && source !== undefined
     ? Object.assign(Error(`${source}: ${wordsOf(object)} is no longer visible to the current account. Refresh Database Explorer.`), { code: error.code }) : error;
@@ -483,8 +512,12 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
    */
   async function openTableDefinition(object, place, owner, options) {
     checkOpen();
-    const { id: sourceId, profile } = sources.record(sourceOf(options)), shown = () => sources.front()?.id === sourceId;
-    if (!profile) return open(object, { sourceId });
+    const { id: sourceId, profile } = sources.record(sourceOf(options));
+    return profile ? openSourceDefinition(tableDefinition(object, place, owner, { sourceId })) : open(object, { sourceId });
+  }
+  /** The same as openSourceDefinition takes it. Nothing is read or opened. */
+  function tableDefinition(object, place, owner, { sourceId: wanted }) {
+    const { id: sourceId, profile } = sources.record(wanted), shown = () => sources.front()?.id === sourceId;
     // An object that was given another name in its tab is opened again under that name.
     const editing = editorOf(sourceId, object), { label } = editing?.names ?? {};
     const ask = async (wanted = object) => {
@@ -500,12 +533,12 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     };
     const migration = editing && { ...mysqlEditing({ id: sourceId, source: () => editorOf(sourceId, object) ?? editing, read: name => ask({ ...object, name }), toConsole: text => editing.toConsole(text) }),
       open: saved => openTableDefinition({ ...object, name: saved.name }, undefined, owner, { sourceId }) };
-    return openSourceDefinition({ key: 'mysql:' + sourceId, object, source: profile.name, sourceId, read, alive: () => !disposed, shown, migration,
+    return { key: 'mysql:' + sourceId, object, source: profile.name, sourceId, read, alive: () => !disposed, shown, migration,
       openData: async () => {
         if (['procedure', 'function'].includes(object.kind)) throw Error('A routine has no rows to show.');
         // The tab connects the source, and says what goes wrong.
         return database.openMysqlObjectData({ schema: object.schema, ...(owner ?? { name: object.name, kind: object.kind }) }, undefined, { sourceId });
-      } });
+      } };
   }
 
   /**
@@ -747,7 +780,9 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
       return value;
     },
     open,
-    openSourceDefinition, locateSourceDefinition, attachChanges,
+    openSourceDefinition, locateSourceDefinition, attachChanges, tableDefinition, draftOf, keepDraft,
+    /** Whether any definition has changes that were not submitted. */
+    hasDrafts: () => [...documents.values()].some(record => editable?.dirty(record)),
     captureNavigationTarget,
     captureDeclarationReference,
     confirmObjectReference,

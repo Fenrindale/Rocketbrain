@@ -21,7 +21,7 @@ function definitionHost(t, { execute, database } = {}) {
   const uri = value => ({ ...value, with: other => uri({ ...value, ...other }),
     toString: () => `${value.scheme}:${value.path}?${value.query}#${value.fragment}` });
   const register = (key, provider) => { providers.set(key, provider); return noop(); };
-  const workspace = { isTrusted: true, registerTextDocumentContentProvider: register, registerFileSystemProvider: register,
+  const workspace = { isTrusted: true, registerTextDocumentContentProvider: register, registerFileSystemProvider: (key, provider) => { provider.onDidChangeFile(found => { for (const { uri: at } of found) models.get(String(at))?.reload(); }); return register(key, provider); },
     onDidCloseTextDocument: closed.event, onDidChangeTextDocument: changed.event,
     async openTextDocument(target) {
       if (models.has(String(target))) return models.get(String(target));
@@ -30,13 +30,15 @@ function definitionHost(t, { execute, database } = {}) {
       const document = { uri: target, languageId: 'sql', version: 1, isClosed: false, isDirty: false, getText: () => text, positionAt: offset => offset,
         change(next) { text = next; document.version++; document.isDirty = true; changed.fire({ document }); },
         async save() { provider.writeFile(target, Buffer.from(text), { overwrite: true }); document.isDirty = false; return true; },
+        // An editor without changes shows what the file holds now.
+        reload() { if (document.isDirty || !provider.readFile) return; const next = provider.readFile(target).toString(); if (next !== text) { text = next; document.version++; changed.fire({ document }); } },
         close() { document.isClosed = true; models.delete(String(target)); closed.fire(document); }
       };
       models.set(String(target), document);
       return document;
     } };
   const window = { onDidChangeActiveTextEditor: active.event, showErrorMessage: message => errors.push(message), showWarningMessage: message => { (state.warnings ?? errors).push(message); }, showInformationMessage: message => { told.push(message); },
-    withProgress: (_, work) => work({}, { onCancellationRequested: noop }),
+    registerFileDecorationProvider: provider => register('decorations', provider), withProgress: (_, work) => work({}, { onCancellationRequested: noop }),
     tabGroups: { get all() { return [{ tabs }]; }, async close(list) { for (const tab of list) { const document = models.get(String(tab.input.uri)); assert.equal(document.isDirty, false, 'closing asks nothing'); tabs.splice(tabs.indexOf(tab), 1); document.close(); } } },
     async showTextDocument(document) {
       if (!tabs.some(tab => String(tab.input.uri) === String(document.uri))) tabs.push({ input: { uri: document.uri } });
@@ -44,7 +46,7 @@ function definitionHost(t, { execute, database } = {}) {
       active.fire(window.activeTextEditor);
       return window.activeTextEditor;
     } };
-  const vscode = { workspace, window, Uri: { from: uri }, EventEmitter: Event, Range: class {}, CancellationError: class extends Error {},
+  const vscode = { workspace, window, Uri: { from: uri }, EventEmitter: Event, Range: class {}, ThemeColor: class { constructor(id) { this.id = id; } }, CancellationError: class extends Error {},
     FileSystemError: { FileNotFound: () => Error('missing'), NoPermissions: () => Error('denied') }, FileChangeType: { Changed: 1 },
     FileType: { File: 1 }, ProgressLocation: { Notification: 1 },
     commands: { registerCommand(id, action) { commands.set(id, action); return noop(); },
