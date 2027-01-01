@@ -50,3 +50,7 @@ Find in Files, Find Usages, Inspect Code와 분석 창의 Scope 목록에서 꺼
 - 원본에서 Shift 두 번의 실제 키. 원본의 동작 이름으로 부른 결과를 따랐다
 - 원본 DataGrip의 Attached Directories와 Selected directory가 찾는 것
 - 원본의 Recently Changed Files가 담는 파일의 수와 기간
+
+## 설치본 확인
+
+이 버전은 0.587.0과 함께 묶어 공개한다. [Windows x64 빌드 53159234061](https://github.com/Fenrindale/Rocketbrain/actions/runs/53159234061)의 격리 설치본, 실제 Java 엔진과 이 컴퓨터의 Git에서 **19건**을 확인했다. Find in Files의 범위, 바뀐 줄만 찾기, 클래스 계층, 라이브러리와 JDK 소스의 결과, Search Everywhere에서 그리로 가는 길을 검사했다.

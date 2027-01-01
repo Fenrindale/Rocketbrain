@@ -70,4 +70,7 @@ H2에서 원본과 견주어 보았다.
 - PostgreSQL, H2, HSQLDB, Derby, DuckDB, Firebird는 실제 엔진 한 판씩에서 돌려 보았다. 만든 스크립트를 빈 데이터베이스에서 실행해 같은 객체가 생기는 것, 줄마다 정의가 열리는 것, 이름을 바꾸고 모두 지우는 것을 확인했다.
 - 이번에 원본은 H2에서만 보았다. PostgreSQL, Oracle, SQL Server의 메뉴는 0.567에서 본 것이다. HSQLDB, Derby, Firebird, DuckDB의 메뉴와, H2가 아닌 엔진의 글과 묶음의 차례는 본 것에 맞추어 정했다.
 - 원본에서 `Drop…`과 `Rename…`의 `OK`를 누른 뒤, 이 객체들의 `Find Usages`
-- **설치한 앱에서는 아직 돌려 보지 않았다.**
+
+## 설치본 확인
+
+이 버전은 0.587.0과 함께 묶어 공개한다. [Windows x64 빌드 53159234061](https://github.com/Fenrindale/Rocketbrain/actions/runs/53159234061)의 격리 설치본과 이 컴퓨터의 데이터베이스 파일에서 H2 26건, HSQLDB 26건, Derby 25건, 모두 **77건**을 확인했다. 루틴·시퀀스·형식의 `Go to DDL`, `Generate DDL`, Rename, Drop과 엔진이 할 수 없는 일을 꺼 둔 메뉴를 검사했다. Firebird와 DuckDB는 실제 엔진으로 하는 소스 시험까지만 했고, Oracle과 SQL Server는 서버에서 돌려 보지 못했다.

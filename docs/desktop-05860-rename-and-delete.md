@@ -47,3 +47,7 @@
 
 - 원본에서 추가만 하고 커밋하지 않은 파일을 `Ask`나 `Remove silently`로 지울 때
 - 원본의 `Remove silently`가 `Ask`와 다르게 하는 것
+
+## 설치본 확인
+
+이 버전은 0.587.0과 함께 묶어 공개한다. [Windows x64 빌드 53159234061](https://github.com/Fenrindale/Rocketbrain/actions/runs/53159234061)의 격리 설치본, 실제 Java 엔진과 이 컴퓨터의 Git에서 **26건**을 확인했다. Project 트리와 편집기에서 클래스를 따라 바뀌는 시험·하위 클래스·변수 이름, 지운 파일이 인덱스에서 빠지고 Undo로 돌아오는 것, 다른 프로그램이 만든 파일을 검사했다.
