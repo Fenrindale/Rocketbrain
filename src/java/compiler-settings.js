@@ -20,9 +20,9 @@ const plain = text => text.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/giu, (whole,
 const written = text => String(text).replace(/[&<>"\t\r\n]/gu, sign => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[sign] ?? `&#${sign.charCodeAt(0)};`);
 
 /** The element <project> with where everything in it stands, or an error for a text that is no such file. */
-function projectIn(text) {
-  if (text.length > LONGEST || /<!\s*(?:DOCTYPE|ENTITY)/iu.test(text)) throw Error('The file .idea/compiler.xml cannot be read.');
-  try { const parser = new SaxesParser(); parser.on('error', error => { throw error; }); parser.write(text).close(); } catch { throw Error('The file .idea/compiler.xml is not well-formed.'); }
+function projectIn(text, file = 'compiler.xml') {
+  if (text.length > LONGEST || /<!\s*(?:DOCTYPE|ENTITY)/iu.test(text)) throw Error(`The file .idea/${file} cannot be read.`);
+  try { const parser = new SaxesParser(); parser.on('error', error => { throw error; }); parser.write(text).close(); } catch { throw Error(`The file .idea/${file} is not well-formed.`); }
   const top = { children: [] }, stack = [top];
   for (const found of text.matchAll(TAG)) {
     const [whole, closes, name, given, isEmpty] = found, end = found.index + whole.length; if (!name) continue;
@@ -30,7 +30,7 @@ function projectIn(text) {
     const node = { name, isEmpty: Boolean(isEmpty), attributes: Object.fromEntries([...given.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gu)].map(([, key, a, b]) => [key, plain(a ?? b)])), children: [], start: found.index, body: end, bodyEnd: end, end };
     stack.at(-1).children.push(node); if (!isEmpty) stack.push(node);
   }
-  const project = top.children[0]; if (project?.name !== 'project') throw Error('The file .idea/compiler.xml is not that of a project.');
+  const project = top.children[0]; if (project?.name !== 'project') throw Error(`The file .idea/${file} is not that of a project.`);
   return project;
 }
 const componentIn = (project, name) => project?.children.find(node => node.name === 'component' && node.attributes.name === name);
@@ -51,25 +51,34 @@ function readCompiler(text) {
 }
 
 // Where an element goes among those that are there. The options come first, in the order of the original.
-const ORDER = ['DEFAULT_COMPILER', 'BUILD_PROCESS_HEAP_SIZE', 'BUILD_PROCESS_ADDITIONAL_VM_OPTIONS', 'USE_RELEASE_OPTION', 'PROCEED_ON_ERROR', 'PREFER_TARGET_JDK_COMPILER', 'DEBUGGING_INFO', 'GENERATE_NO_WARNINGS', 'DEPRECATION', 'ADDITIONAL_OPTIONS_STRING', 'MAXIMUM_HEAP_SIZE', OVERRIDES];
-const rankOf = (name, option) => name === 'option' ? ORDER.includes(option) ? ORDER.indexOf(option) : ORDER.length : name === LEVEL ? ORDER.length + 2 : ORDER.length + 1;
+const ORDER = ['CLEAR_OUTPUT_DIRECTORY', 'MAKE_PROJECT_ON_SAVE', 'DEFAULT_COMPILER', 'BUILD_PROCESS_HEAP_SIZE', 'BUILD_PROCESS_ADDITIONAL_VM_OPTIONS', 'PARALLEL_COMPILATION_OPTION', 'USE_RELEASE_OPTION', 'PROCEED_ON_ERROR', 'PREFER_TARGET_JDK_COMPILER', 'DEBUGGING_INFO', 'GENERATE_NO_WARNINGS', 'DEPRECATION', 'ADDITIONAL_OPTIONS_STRING', 'MAXIMUM_HEAP_SIZE', OVERRIDES];
+const PARTS = ['addNotNullAssertions', 'excludeFromCompile', 'resourceExtensions', 'wildcardResourcePatterns', 'annotationProcessing', '', LEVEL];
+const rankOf = (name, option) => name === 'option' ? ORDER.includes(option) ? ORDER.indexOf(option) : ORDER.length : ORDER.length + 1 + PARTS.indexOf(PARTS.includes(name) ? name : '');
 
+/** The text with another component, which goes before the first one whose name comes after its own. */
+function withComponent(text, component, block, project) {
+  const eol = /\r\n|\n|\r/u.exec(text)?.[0] ?? '\n', added = `  <component name="${component}">${eol}${block}${eol}  </component>${eol}`;
+  if (project.isEmpty) return `${text.slice(0, project.start)}${text.slice(project.start, project.body).replace(/\s*\/>$/u, '>')}${eol}${added}</project>${text.slice(project.end)}`;
+  const next = project.children.find(node => node.name === 'component' && node.attributes.name > component), at = next ? next.start - /[ \t]*$/u.exec(text.slice(0, next.start))[0].length : project.bodyEnd - /[ \t]*$/u.exec(text.slice(0, project.bodyEnd))[0].length;
+  return text.slice(0, at) + (at && !/[\r\n]$/u.test(text.slice(0, at)) ? eol : '') + added + text.slice(at);
+}
+/** The text with a component that holds only these lines, or without it. */
+function withLines(text, component, lines, file) {
+  const project = projectIn(text, file), own = componentIn(project, component), eol = /\r\n|\n|\r/u.exec(text)?.[0] ?? '\n', block = lines?.map(line => '    ' + line).join(eol);
+  if (!own) return lines ? withComponent(text, component, block, project) : text; if (!lines) return without(text, own);
+  return `${text.slice(0, own.start)}<component name="${component}">${eol}${block}${eol}  </component>${text.slice(own.end)}`;
+}
 const without = (text, { start, end }) => { let from = start, to = end; while (/[ \t]/u.test(text[from - 1] ?? '')) from--; const rest = /^[ \t]*(?:\r?\n|\r)/u.exec(text.slice(to)); if (rest && /[\r\n]/u.test(text[from - 1] ?? '')) to += rest[0].length; else from = start; return text.slice(0, from) + text.slice(to); };
 /** The text with one element of a component as these lines, or without it. A component that has nothing left goes, one that is missing comes in by its name. */
-function withElement(text, component, name, option, lines) {
-  const eol = /\r\n|\n|\r/u.exec(text)?.[0] ?? '\n', project = projectIn(text), own = componentIn(project, component), block = depth => lines.map(line => ' '.repeat(depth * 2) + line).join(eol);
+function withElement(text, component, name, option, lines, file) {
+  const eol = /\r\n|\n|\r/u.exec(text)?.[0] ?? '\n', project = projectIn(text, file), own = componentIn(project, component), block = depth => lines.map(line => ' '.repeat(depth * 2) + line).join(eol);
   const there = own?.children.find(node => node.name === name && (name !== 'option' || node.attributes.name === option));
   if (!lines) {
     if (!there) return text; if (own.children.length > 1 || text.slice(own.body, own.bodyEnd).replace(text.slice(there.start, there.end), '').trim()) return without(text, there); return without(text, own);
   }
   if (there) return text.slice(0, there.start) + block(2).trimStart() + text.slice(there.end);
   const open = node => text.slice(node.start, node.body).replace(/\s*\/>$/u, '>');
-  if (!own) {
-    const added = `  <component name="${component}">${eol}${block(2)}${eol}  </component>${eol}`;
-    if (project.isEmpty) return `${text.slice(0, project.start)}${open(project)}${eol}${added}</project>${text.slice(project.end)}`;
-    const next = project.children.find(node => node.name === 'component' && node.attributes.name > component), at = next ? next.start - /[ \t]*$/u.exec(text.slice(0, next.start))[0].length : project.bodyEnd - /[ \t]*$/u.exec(text.slice(0, project.bodyEnd))[0].length;
-    return text.slice(0, at) + (at && !/[\r\n]$/u.test(text.slice(0, at)) ? eol : '') + added + text.slice(at);
-  }
+  if (!own) return withComponent(text, component, block(2), project);
   if (own.isEmpty) return `${text.slice(0, own.start)}${open(own)}${eol}${block(2)}${eol}  </component>${text.slice(own.end)}`;
   const rank = rankOf(name, option), before = own.children.filter(node => rankOf(node.name, node.attributes.name) < rank).at(-1), at = before?.end ?? own.body; return text.slice(0, at) + eol + block(2) + text.slice(at);
 }
@@ -192,4 +201,4 @@ function problemOf(name, { level, said }, { language, jdk } = {}) {
   return undefined;
 }
 
-module.exports = { COMPILERS, COMPLIANCE, FOUND, KINDS, LEVELS, TARGET, checkedCompiler, checksFor, levelOf, meaningFor, numberOf, parametersOf, problemOf, readCompiler, wordsOf, writeCompiler };
+module.exports = { COMPILERS, COMPLIANCE, FOUND, KINDS, LEVELS, TARGET, attribute, checkedCompiler, checksFor, componentIn, isOn, levelOf, meaningFor, numberOf, parametersOf, optionLine, problemOf, projectIn, readCompiler, valueIn, withElement, withLines, wordsOf, writeCompiler };

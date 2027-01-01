@@ -54,6 +54,7 @@ import { createMenuSearch } from './rocketbrainMenuSearch.js';
 import { createFileTemplatesPage } from './rocketbrainFileTemplatesPage.js';
 import { attachedFileColorsView, createDataSourceColorPainter, createFileColorPainter, createFileColorsPage, dataSourceColorSettings, dataSourceColorsCommand, dataSourceColorsView, dataSourceStatesCommand, fileColorHook, sourceBalloon, sourceBalloonCommand } from './rocketbrainFileColors.js';
 import { createJavaCompilerPage } from './rocketbrainJavaCompilerPage.js';
+import { createJavaBuildPages } from './rocketbrainJavaBuildPages.js';
 import { mergeSetting, recordedPageId, recordedSettingsPages, type RecordedPageContext } from './rocketbrainRecordedPages.js';
 import { colorSchemePagePrefix, createColorSchemePages, type SchemeRule } from './rocketbrainColorSchemePages.js';
 import { buildSettingsTree, createSettingsTree } from './rocketbrainSettingsTree.js';
@@ -14385,7 +14386,7 @@ class RocketbrainWorkbench {
 			child: () => this.closeDialog,
 			status: (text, redraw) => { message = text; if (redraw) renderPage(); updateFooter(); }
 		});
-		const projectChanged = () => { terminalVariables.invalidate(); databaseDialectsPage.invalidate(); compilerPage.invalidate(); };
+		const projectChanged = () => { terminalVariables.invalidate(); databaseDialectsPage.invalidate(); compilerPage.invalidate(); buildPages.invalidate(); };
 		if (this.workspaceTrust.onDidChangeTrust) subscriptions.add(this.workspaceTrust.onDidChangeTrust(projectChanged));
 		if (this.workspace.onDidChangeWorkspaceFolders) subscriptions.add(this.workspace.onDidChangeWorkspaceFolders(projectChanged));
 		const hasPending = () => terminalVariables.dirty || drafts.size > 0 || pluginDrafts.size > 0 || keymapPage.changed() ||
@@ -15187,6 +15188,10 @@ class RocketbrainWorkbench {
 		const compilerPage = createJavaCompilerPage(this.fileActionsHost(), { content, width: 611, run: (id, arg) => this.commands.executeCommand(id, arg),
 			active: () => !closed && selectedPage === compilerPage.id, accept: () => ok.click(), update: text => { message = text ?? ''; updateFooter(); } });
 		if (systemPages[compilerPage.id]) systemPages[compilerPage.id] = compilerPage;
+		const buildPages = createJavaBuildPages(this.fileActionsHost(), { content, width: 611, settings: recordedPage, saved: savedValue, openPage, run: (id, arg) => this.commands.executeCommand(id, arg),
+			shown: () => closed ? undefined : selectedPage, accept: () => ok.click(), update: text => { message = text ?? ''; updateFooter(); },
+			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); } });
+		for (const [id, page] of Object.entries(buildPages.pages)) if (systemPages[id]) systemPages[id] = page;
 		const sshPage = createSshConfigurationsPage({ content, run: request => this.commands.executeCommand('rocketbrain.ssh.configurations', request),
 			pickFile: title => this.commands.executeCommand<string>('rocketbrain.desktop.pickFile', title), update: () => updateFooter() });
 		if (systemPages[sshPage.id]) systemPages[sshPage.id] = sshPage;
@@ -15194,7 +15199,7 @@ class RocketbrainWorkbench {
 		systemPages['git'] = createGitPage(this, { content, dialogs: this.fileActionsHost(), java: this.currentMode() === 'java', folder: projectFolder?.scheme === 'file' ? projectFolder.fsPath : undefined, value: recordedPage.value, saved: savedValue, stage: stageValue,
 			active: () => !closed && selectedPage === 'git', tell: text => { message = text; updateFooter(); }, run: (command, request) => this.commands.executeCommand(command, request),
 			pickFile: async title => (await fileDialog.showOpenDialog({ title, canSelectFiles: true, canSelectFolders: false, canSelectMany: false }))?.[0]?.fsPath });
-		trustedChanged = () => trustedLocationsPage.changed() || inspectionsPage.changed() || databaseDialectsPage.changed() || compilerPage.changed() || sshPage.changed();
+		trustedChanged = () => trustedLocationsPage.changed() || inspectionsPage.changed() || databaseDialectsPage.changed() || compilerPage.changed() || buildPages.changed() || sshPage.changed();
 		const databaseAiToolsPage = createDatabaseMiscPage(this, { content, title: 'Database › AI Tools', rows: databaseAiToolsRows, className: 'rb-dbmisc-ai-tools', height: 380 });
 		const databaseDialectsPage = createDialectPage(this.fileActionsHost(), { content, run: (id, arg) => this.commands.executeCommand(id, arg),
 			active: () => !closed && selectedPage === 'database-sql-dialects', accept: () => ok.click(),
@@ -15742,6 +15747,7 @@ class RocketbrainWorkbench {
 			if (page.id === 'tools-terminal' && terminalVariables.dirty) return true;
 			if (page.id === 'database-sql-dialects') return databaseDialectsPage.changed();
 			if (page.id === compilerPage.id) return compilerPage.changed();
+			if (buildPages.changed(page.id)) return true;
 			if (page.id === sshPage.id) return sshPage.changed();
 			if (colorSchemePages.owns(page.id)) return colorSchemePages.changed(page.id);
 			if (page.id === 'vcs-file-status-colors') return fileStatusColorsPage.changed();
@@ -15767,6 +15773,7 @@ class RocketbrainWorkbench {
 			if (colorSchemePages.owns(page.id)) colorSchemePages.revert(page.id);
 			else if (page.id === 'vcs-file-status-colors') fileStatusColorsPage.revert();
 			else for (const [id, draft] of Array.from(drafts)) if (draftOn(page, draft)) drafts.delete(id);
+			buildPages.reset(page.id);
 			switch (page.id) {
 				case 'plugins': pluginDrafts.clear(); break;
 				case 'keymap': keymapPage.revert(); break;
@@ -16890,6 +16897,9 @@ class RocketbrainWorkbench {
 			}
 			if (compilerPage.changed()) {
 				try { await compilerPage.apply(); applied++; } catch (error) { failed++; message = `Java Compiler: ${error instanceof Error ? error.message : String(error)}`; }
+			}
+			if (buildPages.changed()) {
+				try { await buildPages.apply(); applied++; } catch (error) { failed++; message = `Compiler: ${error instanceof Error ? error.message : String(error)}`; }
 			}
 			if (sshPage.changed()) {
 				try { await sshPage.apply(); applied++; } catch (error) { failed++; message = `SSH Configurations: ${error instanceof Error ? error.message : String(error)}`; }

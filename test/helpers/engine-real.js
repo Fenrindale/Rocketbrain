@@ -47,12 +47,12 @@ async function startRealEngine(t, { extension, modules }) {
  * has of it, { path, version, sha256 }; again: a window that was closed, whose project, engine data and memory this one opens. launches: what
  * the engine was started with, each time. close({ isKilled }): the end of the window, with an engine that saves its projects or that is gone at once.
  */
-async function openWindow(t, { extension, files = {}, lombok, settings = {}, again, inspections }) {
+async function openWindow(t, { extension, files = {}, lombok, settings = {}, again, inspections, stands = {} }) {
   const base = again?.base ?? fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-engine-real-'))), root = path.join(base, 'shop'), values = again?.values ?? new Map(), windows = again?.windows ?? [];
   for (const [name, text] of Object.entries(files)) { const file = path.join(root, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); }
   const engine = readBundledEngine(path.resolve(extension)), launches = [], engines = [], memory = { get: (key, fallback) => values.get(key) ?? fallback, async update(key, value) { values.set(key, value); } };
   const run = await startEngine({ start: false, inspections: inspections?.(base), parts: ['workbench', 'workbench-model', 'eclipse-isolated-model'], context: { workspaceState: memory, globalState: memory, storageUri: { fsPath: path.join(base, 'state') }, globalStorageUri: { fsPath: path.join(base, 'global') }, secrets: { async get() {}, async store() {}, async delete() {} } },
-    stands: { 'bundled-engine': { bundledEngine: () => ({ lombok }) }, runtime: { ...runtime,
+    stands: { ...stands, 'bundled-engine': { bundledEngine: () => ({ lombok }) }, runtime: { ...runtime,
       resolveLaunch(options) { const launch = resolveLaunch({ ...options, serverPath: engine.serverPath, javaHome: engine.javaHome, storagePath: path.join(base, 'storage') }); launch.args.splice(launch.args.indexOf('-jar'), 0, '-Xmx1g'); launches.push(launch); return launch; },
       serverSettings(jdks, options) { const made = serverSettings(jdks, { ...options, gradleJavaHome: engine.javaHome }); made.java.maven = { downloadSources: false }; made.java.import.maven.offline = { enabled: true }; made.java.import.gradle.offline = { enabled: true }; return made; } } },
     prepare: editor => { const { workspace, Uri } = editor.vscode, folder = { uri: Uri.file(root), name: 'shop', index: 0 }; Object.assign(workspace, { workspaceFolders: [folder], getWorkspaceFolder: () => folder, findFiles: async () => [] }); editor.configure(settings); } });

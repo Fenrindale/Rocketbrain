@@ -82,7 +82,7 @@ export type MiscRow =
 		// removes. Each change draws the page again.
 		live?: MiscLiveTable };
 export type MiscLiveTable = { label: string; select: (index: number) => void; open: (index: number) => void;
-	cell?: (index: number, column: number) => HTMLElement | undefined; accept?: () => void; editCell?: (index: number) => void;
+	first?: (index: number) => HTMLElement; cell?: (index: number, column: number) => HTMLElement | undefined; accept?: () => void; editCell?: (index: number) => void;
 	// A tool that opens a menu gets its own button to open it under.
 	tools: Record<string, ((tool?: HTMLElement) => void) | undefined>; check?: (index: number, checked: boolean) => void };
 
@@ -500,7 +500,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 				const tools = element('div', row.toolsBelow ? 'rb-dbmisc-tools rb-dbmisc-tools-below' : 'rb-dbmisc-tools'); tools.setAttribute('role', 'toolbar');
 				const icons: Record<string, string> = { 'Add rule': 'add', 'Remove rule': 'remove', 'Check...': 'play', Add: 'add', Remove: 'remove', Edit: 'edit',
 					'Add Custom Dictionaries': 'add', 'Remove custom dictionaries': 'remove', 'Edit Custom Dictionary': 'edit', Up: 'arrow-up', Down: 'arrow-down',
-					Duplicate: 'copy', 'Enable Selected Injections': 'pass', 'Disable Selected Injections': 'circle-slash', 'Move to Project Scope': 'arrow-small-down',
+					Duplicate: 'copy', 'Enable Selected Injections': 'pass', 'Disable Selected Injections': 'circle-slash', 'Move to Project Scope': 'arrow-small-down', 'Move to': 'arrow-swap',
 					Import: 'cloud-download', Export: 'export', 'Set as Default': 'check', Folder: 'folder', Refresh: 'refresh' };
 				const live = row.live, label = live?.label;
 				const focusTable = () => {
@@ -593,7 +593,7 @@ export function createDatabaseMiscPage(host: any, ctx: { content: HTMLElement; t
 						const cell = element('span', 'rb-dbmisc-cell');
 						cell.append(text('rb-dbmisc-cell-name', cells[0]), text('rb-dbmisc-under', cells[1] ?? ''));
 						line.classList.add('rb-dbmisc-two-lines'); first.push(cell);
-					} else first.push(text('rb-dbmisc-cell', cells[0]));
+					} else first.push(live?.first?.(index) ?? text('rb-dbmisc-cell', cells[0]));
 					line.append(...first, ...cells.slice(row.aside || row.under ? 2 : 1).filter(Boolean).map((cell, at) =>
 						live?.cell?.(index, at + 1) ?? text(row.trailing ? 'rb-dbmisc-cell rb-dbmisc-trailing' : 'rb-dbmisc-cell', cell)));
 					table.append(line); choose(line, index, box);

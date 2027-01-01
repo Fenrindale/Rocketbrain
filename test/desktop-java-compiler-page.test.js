@@ -81,7 +81,10 @@ test('each compiler has its own options below the versions', { skip: runtime.ski
 
 test('a file that changed meanwhile is not written over, and a page without a project says why', { skip: runtime.skip }, async t => {
   const view = await open(t), { page, field } = view; await page.waitForFunction(() => !document.querySelector('.rb-dbmisc-combo').disabled); await field('Generate no warnings').check();
-  fs.mkdirSync(path.dirname(view.own)); fs.writeFileSync(view.own, `${HEAD}</project>\n`); assert.match(await view.apply(), /has changed/u); assert.equal(view.text(), `${HEAD}</project>\n`); assert.equal(await view.changed(), true);
+  const other = `${HEAD}  <component name="JavacSettings">\n    <option name="DEPRECATION" value="false" />\n  </component>\n</project>\n`; fs.mkdirSync(path.dirname(view.own)); fs.writeFileSync(view.own, other); assert.match(await view.apply(), /has changed/u); assert.equal(view.text(), other); assert.equal(await view.changed(), true);
   await page.evaluate(() => compiler.invalidate()); await page.waitForFunction(() => !document.querySelector('.rb-dbmisc-combo').disabled); assert.equal(await view.changed(), false);
   const closed = await open(t, { isTrusted: false }); await closed.page.waitForFunction(() => told.some(Boolean)); assert.match((await closed.told())[0], /^Java Compiler: Open a trusted local project/u); assert.equal(await closed.field('Use compiler:').isDisabled(), true); assert.equal(await closed.changed(), false);
+  // The file has the settings of other pages as well, which are no change of this one.
+  const beside = await open(t), text = `${HEAD}  <component name="CompilerConfiguration">\n    <excludeFromCompile>\n      <file url="file://$PROJECT_DIR$/Old.java" />\n    </excludeFromCompile>\n  </component>\n</project>\n`; await beside.page.waitForFunction(() => !document.querySelector('.rb-dbmisc-combo').disabled); await beside.field('Generate no warnings').check();
+  fs.mkdirSync(path.dirname(beside.own)); fs.writeFileSync(beside.own, text); assert.equal(await beside.apply(), ''); assert.match(beside.text(), /Old\.java[^]*GENERATE_NO_WARNINGS/u);
 });

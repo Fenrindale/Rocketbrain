@@ -20,7 +20,7 @@ async function open(t, saved = {}) {
   page.on('pageerror', error => failures.push(String(error)));
   await page.setContent(`<style>:root{${Object.entries(colors).map(([name, value]) => `--vscode-${name}:${value}`).join(';')}}body{margin:0;background:#1e1f22;color:#dfe1e5;font:13px Segoe UI}${css}</style>
     <div class="monaco-workbench rb-workbench" style="position:absolute;inset:0;display:flex;flex-direction:column"><div class="part"><div class="title" style="display:flex;height:40px"><span class="title-label">Build</span><span><button id="options"></button></span></div></div><div class="pane" style="flex:1;position:relative"><div class="pane-body" style="position:absolute;inset:0"></div></div></div>`);
-  await page.addScriptTag({ content: buildSync({ stdin: { contents: "export * from './rocketbrainBuildWindow'; export { showRecordedMenu } from './rocketbrainToolWindowLayouts';", resolveDir: workbenchDir, loader: 'ts' }, bundle: true, format: 'iife', globalName: 'made', write: false }).outputFiles[0].text });
+  await page.addScriptTag({ content: buildSync({ stdin: { contents: "export * from './rocketbrainBuildWindow'; export { showRecordedMenu } from './rocketbrainToolWindowLayouts'; export { consoleFolding } from './rocketbrainConsoleFolds';", resolveDir: workbenchDir, loader: 'ts' }, bundle: true, format: 'iife', globalName: 'made', write: false }).outputFiles[0].text });
   await page.evaluate(saved => {
     const root = document.querySelector('.monaco-workbench'), store = new Map(Object.entries(saved)); window.commands = {}; window.seen = { ran: [], opened: [], notes: [], shown: [], used: 0, hidden: 0, store };
     window.build = made.connectBuild({ root, run: async (id, ...args) => { seen.ran.push([id, ...args]); }, command: (id, run) => { commands[id] = run; return { dispose() {} }; }, menu: (point, label, entries) => { made.showRecordedMenu(root, point, label, entries); },
@@ -82,7 +82,11 @@ test('menus, filters, pinned tabs and what stays for the next time', { skip: run
   const build = async (id, state, own) => { await page.evaluate(([id, started]) => commands['rocketbrain.desktop.buildWindow']({ type: 'start', id, title: 'shop', kind: 'rebuild', started }), [id, noon - 200]); await tell({ type: 'end', id, state, ended: noon, files: own, notify: false }); };
   await build(1, 'errors', files); assert.deepEqual(await seen('notes'), []); assert.match((await rows())[0], /^shop: rebuild failed/u); assert.deepEqual(await seen('opened'), [['file:///a/Broken.java', 7, 21, false]]);
   await page.locator('.rb-gitw-row').nth(3).click({ button: 'right' });
-  assert.deepEqual(await r.menu(), ['+Rerun \'Build\'', '-Stop', '+Jump to Source', '-Exclude from Compile', '-Exclude from Validation', '+Show Warnings', '+Show Successful Steps', '+Previous Problem', '+Next Problem']); await r.shot('build-menu');
+  assert.deepEqual(await r.menu(), ['+Rerun \'Build\'', '-Stop', '+Jump to Source', '+Exclude from Compile', '+Exclude from Validation', '+Show Warnings', '+Show Successful Steps', '+Previous Problem', '+Next Problem']); await r.shot('build-menu');
+  // Nothing is asked, and the rows stay as they are. The row of the build has no file.
+  const before = await rows(); for (const name of ['Compile', 'Validation']) { await page.getByRole('menuitem', { name: `Exclude from ${name}` }).click(); await page.locator('.rb-gitw-row').nth(3).click({ button: 'right' }); }
+  assert.deepEqual(await rows(), before); assert.deepEqual((await seen('ran')).splice(-2), ['compile', 'validation'].map(from => ['rocketbrain.java.compiler.build', { action: 'exclude', from, uri: 'file:///a/Broken.java' }]));
+  await page.keyboard.press('Escape'); await page.locator('.rb-gitw-row').first().click({ button: 'right' }); assert.deepEqual((await r.menu()).slice(3, 5), ['-Exclude from Compile', '-Exclude from Validation']);
   await page.keyboard.press('Escape'); await button('Filters').click(); assert.deepEqual(await r.menu(), ['+Show Warnings', '+Show Successful Steps']); await page.getByText('Show Warnings', { exact: true }).click();
   assert.deepEqual((await rows()).slice(1, 3), ['Broken.java|src\\demo 2 errors', 'Type mismatch|:7']); assert.equal(JSON.parse(await page.evaluate(() => seen.store.get('rocketbrain.workbench.buildWindow.v1'))).warnings, false);
   await button('Pin Tab').click(); await build(2, 'succeeded', []); assert.equal(await page.locator('.rb-terminal-tab').count(), 2); assert.match((await rows())[0], /^shop: rebuild finished\|At /u);
@@ -141,6 +145,22 @@ test('a build of Gradle has its tasks as rows, with what was found below them', 
   await button('Filters').click(); await page.getByText('Show Successful Steps', { exact: true }).click(); assert.deepEqual((await rows()).slice(1).filter(name => name.startsWith(':')).map(name => name.split('|')[0]), [':compileJava', ':web:compileJava', ':breaks']);
   assert.equal(JSON.parse(await page.evaluate(() => seen.store.get('rocketbrain.workbench.buildWindow.v1'))).passed, false);
   await button('Filters').click(); await page.getByText('Show Warnings', { exact: true }).click(); assert.deepEqual((await rows()).slice(1).filter(name => name.startsWith(':')).map(name => name.split('|')[0]), [':web:compileJava', ':breaks']);
+});
+
+test('the text folds the lines that the consoles fold, and has a menu of its own', { skip: runtime.skip }, async t => {
+  const r = await open(t), { page, tell, text, seen } = r, line = name => page.locator('.rb-bw-line', { hasText: name }).first(), fold = page.locator('.rb-bw-fold');
+  // The rules may come after the window, which has its text folded by them then.
+  const rules = (fold, asks) => page.evaluate(([fold, asks]) => { made.consoleFolding.connect({ rules: () => ({ fold, except: [], buffer: 1e6 }), ...asks && { ask: text => { seen.like = text; } } }); }, [fold, asks]);
+  await tell({ type: 'start', id: 1, title: 'shop', kind: 'build', started: noon }); await tell({ type: 'write', id: 1, lines: ['java.lang.IllegalStateException: no shelf', '\tat org.gradle.One.run(One.java:1)', '\tat org.gradle.Two.run(Two.java:2)', '\tat shop.Main.main(Main.java:5)'].map(text => ({ text })) });
+  assert.equal(await fold.count(), 0); await rules(['at org.gradle.']); assert.deepEqual(await page.locator('.rb-bw-line:visible').allTextContents(), ['java.lang.IllegalStateException: no shelf <2 internal lines>', '\tat shop.Main.main(Main.java:5)']); await r.shot('build-folds');
+  await fold.click(); assert.equal(await line('org.gradle.Two').isVisible(), true); assert.equal(await fold.getAttribute('aria-expanded'), 'true'); await fold.click(); assert.equal(await line('org.gradle.Two').isVisible(), false);
+  // What joins the lines later is folded with them.
+  await tell({ type: 'write', id: 1, lines: [{ text: '\tat org.gradle.Three.run(Three.java:3)' }] }); assert.deepEqual(await fold.allTextContents(), [' <2 internal lines>', ' <1 internal line>']);
+  // Without a window that asks for a rule there is none to make.
+  await line('shop.Main').click({ button: 'right' }); assert.deepEqual(await r.menu(), ['+Compare with Clipboard', '-Fold Lines Like This', '+Clear All']); await page.keyboard.press('Escape');
+  await rules(['at org.gradle.'], true); await line('shop.Main').click({ button: 'right' }); await page.getByRole('menuitem', { name: 'Fold Lines Like This' }).click(); assert.equal(await seen('like'), 'at shop.Main.main(Main.java:5)');
+  await line('shop.Main').click({ button: 'right' }); await page.getByRole('menuitem', { name: 'Compare with Clipboard' }).click(); const [id, all] = (await seen('ran')).at(-1); assert.equal(id, 'rocketbrain.java.debugWindow.compare'); assert.ok(all.includes('org.gradle.Two') && all.includes('shop.Main'), 'the folded lines are compared as well');
+  await line('shop.Main').click({ button: 'right' }); await page.getByRole('menuitem', { name: 'Clear All' }).click(); assert.deepEqual(await text(), []); assert.equal(await fold.count(), 0);
 });
 
 test('a Gradle build that went well, and one whose script fails', { skip: runtime.skip }, async t => {

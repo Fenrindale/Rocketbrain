@@ -26,14 +26,18 @@ const textOf = file => { try { return fs.readFileSync(file, 'utf8'); } catch { r
 const partOf = (uris, isFullBuild) => [PROJECTS, { identifiers: uris.map(uri => ({ uri })), isFullBuild }], wholeOf = uris => partOf(uris, true);
 const listOf = names => names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : ''), namesOf = modules => listOf(modules.map(one => one.name));
 
-/** What the build files say that decide about a module, its own and those of the folders above it up to the one that was opened. */
+/**
+ * What the build files say that decide about a module, its own and those of the folders above it up to the one that was opened. Where there are none, the settings of the project name the processors
+ * (build-settings.js).
+ */
 function stampOf(root, tops) {
-  const files = [], top = tops.map(keyOf).find(folder => keyOf(root) === folder || keyOf(root).startsWith(folder + path.sep)) ?? keyOf(root);
+  const files = [], own = [], top = tops.map(keyOf).find(folder => keyOf(root) === folder || keyOf(root).startsWith(folder + path.sep)) ?? keyOf(root);
   for (let at = root; ; at = path.dirname(at)) {
     for (const name of BUILD_FILES) files.push(textOf(path.join(at, name)) ?? null);
+    own.push(...[textOf(path.join(at, '.idea', 'compiler.xml'))].filter(text => text !== undefined));
     if (keyOf(at) === top || path.dirname(at) === at) break;
   }
-  return crypto.createHash('sha256').update(JSON.stringify(files)).digest('hex');
+  return crypto.createHash('sha256').update(JSON.stringify(files.some(text => text !== null) ? files : [...files, ...own])).digest('hex');
 }
 /** Whether the engine calls the project in this folder so: as the folder, or as the build file names it. */
 function isNamed(root, name) {
@@ -313,6 +317,8 @@ function createEngineBuilds(vscode, { server, memory, output, restart, programsR
      * right after the start of a project whose processor never ends. Nobody could build then, or press Stop.
      */
     unanswered() { const own = current; if (own?.isBuilding && !own.isAsked && Date.now() - own.heard >= patience) { own.isDoubtful = own.isUnanswered = true; follow(own); offer(own); } },
+    /** Whether the processors of a module are switched off, because they could not run and nothing that decides about them has changed since. */
+    isOff(root) { const record = kept()[keyOf(root)]; return Boolean(record) && record === stampOf(root, tops()); },
     /** What people read of a build that answered FAILED, when the log said which module it was. */
     failureText: () => current?.failed.length ? `${listOf(current.failed)} ${current.failed.length > 1 ? 'were' : 'was'} not compiled. The Java output has the reason.` : undefined,
     /**

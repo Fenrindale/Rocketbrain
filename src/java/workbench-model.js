@@ -410,7 +410,7 @@ async function packageMoved(file){
  * The Java projects of the workspace as the engine and the disk give them. openText answers the text of a file that is changed in an editor;
  * onRead is called when the disk is read from here on. The thread is given back every few milliseconds, and what was read of a file is kept.
  */
-async function collectProjects({request,folders,cancellation,openText,onRead}={}){
+async function collectProjects({request,folders,cancellation,openText,onRead,isEngineOwn}={}){
  const realPath=createRealPath(),roots=[];
  for(const folder of localFolders(folders||[]))roots.push(await realPath(folder));
  const raw=await request('java.project.getAll',[],cancellation);
@@ -445,6 +445,8 @@ async function collectProjects({request,folders,cancellation,openText,onRead}={}
   const seenRoots=new Set(),languages=new Set();
   for(const source of [...new Set([...sources,...conventional])]){
    await pause();
+   // What annotation processors make for a folder of sources stands in the storage of the engine.
+   if(isEngineOwn?.(source))continue;
    let sourceRoot;
    try{sourceRoot=await folderAt(source);}
    catch{const file=String(source);project.sourceRoots.push({id:id('source-unavailable',file),path:file,...path.isAbsolute(file)&&inside(root,file)&&{name:path.relative(root,file)||'.'},unavailable:true,packages:[]});continue;}

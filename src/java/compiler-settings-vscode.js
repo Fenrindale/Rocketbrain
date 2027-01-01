@@ -17,11 +17,11 @@ const ARTIFACT = /<artifactId>\s*([^<\s]+)\s*<\/artifactId>/u, AROUND = /<!--[\s
 const keyOf = file => process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file);
 const isIn = (folder, file) => keyOf(file) === keyOf(folder) || keyOf(file).startsWith(keyOf(folder) + path.sep);
 
-/** The text of the file in a folder, or undefined where there is none. What is no file of its own is not read. */
-function textIn(folder) {
-  const place = path.join(folder, '.idea'), file = path.join(place, 'compiler.xml'); let known;
+/** The text of a file in the folder .idea of a folder, or undefined where there is none. What is no file of its own is not read. */
+function textIn(folder, name = 'compiler.xml') {
+  const place = path.join(folder, '.idea'), file = path.join(place, name); let known;
   try { if (!fs.lstatSync(place).isDirectory()) throw Error('The folder .idea is a link and is not read.'); known = fs.lstatSync(file); } catch (error) { if (error.code === 'ENOENT') return undefined; throw error; }
-  if (!known.isFile() || known.size > LARGEST) throw Error('The file .idea/compiler.xml cannot be read.'); return fs.readFileSync(file, 'utf8');
+  if (!known.isFile() || known.size > (name === 'workspace.xml' ? 8 : 1) * LARGEST) throw Error(`The file .idea/${name} cannot be read.`); return fs.readFileSync(file, 'utf8');
 }
 const numberIn = code => Number(typeof code === 'object' && code ? code.value : code) & 0x1FFFFF;
 
@@ -40,7 +40,7 @@ function createBuildWarnings(vscode) {
     all: () => [...kept.values()], clear() { kept.clear(); },
   };
 }
-const tokenOf = text => crypto.createHash('sha256').update(text === undefined ? 'none' : `text ${text}`).digest('hex');
+const tokenOf = text => crypto.createHash('sha256').update(JSON.stringify(readCompiler(text))).digest('hex');
 
 /** The name of a module as IntelliJ IDEA has it: that of the build file, or else of its module file. */
 function moduleNameOf({ name, root, tool }) {
@@ -50,9 +50,10 @@ function moduleNameOf({ name, root, tool }) {
 
 /**
  * projects(): the modules as they were read last. roots(): the folders of the window. memory: where it is kept for this project what the engine had before and what its classes were compiled with.
- * request(command, arguments): the engine. jdkOf(module): the version of its JDK, or undefined. tell(text): a line in the build that runs.
+ * request(command, arguments): the engine. jdkOf(module): the version of its JDK, or undefined. tell(text): a line in the build that runs. build: the settings of the other pages
+ * (build-settings-vscode.js); follow(modules) brings the class paths of the engine in line with them, processingOf(root) says which processors a project has then, and problems() what cannot be had.
  */
-function createCompilerOptions(vscode, { projects, roots, memory, output, request, jdkOf = () => undefined, tell = () => {} }) {
+function createCompilerOptions(vscode, { projects, roots, memory, output, request, build, jdkOf = () => undefined, tell = () => {}, follow = async () => {}, processingOf = () => undefined, problems: unusable = () => [] }) {
   const read = new Map(); let turn = Promise.resolve(), saving = false;
   const kept = () => { const value = memory?.get?.(KEPT); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; };
   function keep(uri, change) {
@@ -74,12 +75,13 @@ function createCompilerOptions(vscode, { projects, roots, memory, output, reques
   const isOwn = module => { const chosen = module.tool === 'maven' && kept()[module.uri]?.chosen; return module.tool !== 'maven' || Boolean(chosen) && chosen === stampOf(module.root, roots()); };
   /** What the settings mean for a module, or undefined for one of Gradle, which Gradle compiles. */
   function meaningOf(module) {
-    if (!isOurs(module)) return undefined; const state = stateFor(module), hasOwn = isOwn(module), isNamed = hasOwn && [state.levels, state.javac.overrides, state.eclipse.overrides].some(rows => rows.length); const meaning = meaningFor(state, isNamed ? moduleNameOf(module) : '', { isOwn: hasOwn }); if (meaning.settings[TARGET] === module.compliance) delete meaning.settings[TARGET]; return meaning;
+    if (!isOurs(module)) return undefined; const state = stateFor(module), hasOwn = isOwn(module), isNamed = hasOwn && [state.levels, state.javac.overrides, state.eclipse.overrides].some(rows => rows.length); const meaning = meaningFor(state, isNamed ? moduleNameOf(module) : '', { isOwn: hasOwn }); if (meaning.settings[TARGET] === module.compliance) delete meaning.settings[TARGET];
+    const more = build?.optionsOf(module, processingOf(module.root)); if (!more) return meaning; Object.assign(meaning.settings, more.settings); return { ...meaning, silent: more.silent, mark: more.mark, unused: more.unused };
   }
-  const signatureOf = meaning => JSON.stringify(Object.fromEntries(Object.entries(meaning?.settings ?? {}).sort(([a], [b]) => a < b ? -1 : 1)));
+  const signatureOf = meaning => JSON.stringify(Object.fromEntries(Object.entries(meaning?.settings ?? {}).sort(([a], [b]) => a < b ? -1 : 1))) + (meaning?.mark ? ` ${crypto.createHash('sha256').update(meaning.mark).digest('hex')}` : '');
 
   async function giveOne(module) {
-    const settings = meaningOf(module)?.settings ?? {}, before = { ...kept()[module.uri]?.before }, names = [...new Set([...Object.keys(settings), ...Object.keys(before)])]; if (!names.length) return;
+    const meaning = meaningOf(module), settings = { ...meaning?.settings, ...meaning?.silent }, before = { ...kept()[module.uri]?.before }, names = [...new Set([...Object.keys(settings), ...Object.keys(before)])]; if (!names.length) return;
     const now = await request('java.project.getSettings', [module.uri, [...names, COMPLIANCE]]) ?? {}, sent = {};
     for (const name of names) {
       // Without a version of its own a module is compiled for that of its language, which may have changed since.
@@ -91,7 +93,7 @@ function createCompilerOptions(vscode, { projects, roots, memory, output, reques
   }
   /** Gives the engine the options of these modules. One that it does not take is told of in the log. */
   function give(modules = projects()) {
-    return turn = turn.then(async () => { for (const module of modules) try { await giveOne(module); } catch (error) { output?.appendLine(`The compiler options of ${module.name} were not taken: ${error.message}`); } });
+    return turn = turn.then(async () => { try { await follow(modules); } catch (error) { output?.appendLine(`Module classpath: ${error.message}`); } for (const module of modules) try { await giveOne(module); } catch (error) { output?.appendLine(`The compiler options of ${module.name} were not taken: ${error.message}`); } });
   }
 
   /** The modules of a build with those that they need. */
@@ -104,12 +106,13 @@ function createCompilerOptions(vscode, { projects, roots, memory, output, reques
 
   /** Before a build: the engine knows what the file says now, and a module that cannot be compiled so ends the build with the reason. */
   async function ready(uris) {
-    const modules = partOf(uris), problems = [], unused = new Set();
+    const modules = partOf(uris), problems = [], unused = new Set(), patterns = new Set();
     for (const module of modules) {
       const meaning = meaningOf(module); if (!meaning) continue; const language = levelOf(module.compliance), facts = { language: language ? numberOf(language) : undefined, jdk: jdkOf(module) }, problem = problemOf('', meaning, facts);
-      if (problem) problems.push(problemOf(moduleNameOf(module), meaning, facts)); for (const word of meaning.said.unused) unused.add(word);
+      if (problem) problems.push(problemOf(moduleNameOf(module), meaning, facts)); for (const word of meaning.said.unused) unused.add(word); for (const one of meaning.unused ?? []) patterns.add(one);
     }
-    if (problems.length) throw Error(problems.join('\n')); if (unused.size) tell(`The Java engine has no use for these compiler parameters: ${[...unused].join(' ')}`); await give(modules);
+    if (problems.length) throw Error(problems.join('\n')); if (unused.size) tell(`The Java engine has no use for these compiler parameters: ${[...unused].join(' ')}`);
+    if (patterns.size) tell(`The Java engine copies every resource that no name with ! holds back. It has no use for these patterns: ${[...patterns].join(';')}`); await give(); for (const text of unusable()) tell(text);
   }
 
   function folderNow() {
@@ -142,4 +145,4 @@ function createCompilerOptions(vscode, { projects, roots, memory, output, reques
   };
 }
 
-module.exports = { CHANGED, SETTINGS, createBuildWarnings, createCompilerOptions, moduleNameOf };
+module.exports = { CHANGED, SETTINGS, createBuildWarnings, createCompilerOptions, moduleNameOf, textIn };

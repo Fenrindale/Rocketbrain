@@ -378,16 +378,19 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     state = { ...state, annotationProcessing: { ...state.annotationProcessing, gradle: isOn } };
     if (hasGradle) await server.sendRequest('workspace/executeCommand', { command: 'java.project.getAll', arguments: [] });
   }
+  // The engine builds by itself after a change when the settings of the project want it, and not before the processors that cannot run in it are switched off.
+  let mayBuild = true;
+  async function tellBuilding() {
+    const enabled = mayBuild && api.buildSettings?.isAuto() !== false; if (!client?.isRunning() || !lastSettings || disposed || lastSettings.java.autobuild?.enabled === enabled) return;
+    await tellSettings({ java: { ...lastSettings.java, autobuild: { ...lastSettings.java.autobuild, enabled } } });
+  }
   // What the engine looks for only because a build has to tell it. Without inspections all that it finds is shown.
   const buildWarnings = inspections && createBuildWarnings(vscode);
   // Every build goes to the engine through here, because of the annotation processors that fail in it or never end.
   const engineBuilds = createEngineBuilds(vscode, { server: () => client, memory: context.workspaceState, output, restart: () => javaModeActive() ? api.restart() : api.stop(),
     programsRun: () => debuggerController?.hasActiveSessions() || api.workbench?.hasActiveRunsOrTasks(), gradleWanted: () => config().get('annotationProcessing.gradleEnabled', true) === true,
     built: (answer, uris) => { buildStart?.built(answer, uris); api.compilerOptions?.built(answer, uris); if (!uris && client) processors.built(client, answer); },
-    async ownBuilding(enabled) {
-      if (!client?.isRunning() || !lastSettings || disposed || lastSettings.java.autobuild?.enabled === enabled) return;
-      await tellSettings({ java: { ...lastSettings.java, autobuild: { ...lastSettings.java.autobuild, enabled } } });
-    } });
+    ownBuilding(enabled) { mayBuild = enabled; return tellBuilding(); } });
   /** Compiles everything in the background, for a reason that isn't the user's. */
   function buildEverything(server) { return engineBuilds.run(server, { full: true }); }
   // The engine finds src/main/java by itself; the tests beside it are added once, before the first model is read.
@@ -433,7 +436,7 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   }
   const localFolders = () => (vscode.workspace.workspaceFolders || []).filter(folder => folder.uri.scheme === 'file').map(folder => folder.uri.fsPath);
   // Sources, libraries, their order and their scope as the module files have them (docs/desktop-05730-module-dependencies.md).
-  const moduleClasspaths = createModuleClasspaths({ output, roots: localFolders,
+  const moduleClasspaths = createModuleClasspaths({ output, roots: localFolders, settingsOf: root => api.buildSettings?.settingsOf(root),
     engine: () => client?.isRunning?.() && state.state === 'running' && state.workspaceData && definitionReadiness?.isReady && !disposed && vscode.workspace.isTrusted
       ? { owner: client, data: state.workspaceData, notify: (method, params) => client.sendNotification(method, params), request: (command, args) => client.sendRequest('workspace/executeCommand', { command, arguments: args }) } : undefined,
     jreOf(name) {
@@ -762,7 +765,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       const {profile:nullChecks,...nullAnalysis}=readNullChecks(config);
       settings.java.compile.nullAnalysis=nullAnalysis;
       if (inspections) settings.java.settings = { url: await inspections.engineSettingsUrl(api.compilerOptions?.checks()) };
-      engineBuilds.starting(settings);
+      engineBuilds.starting(settings); mayBuild = settings.java.autobuild?.enabled !== false;
+      if (api.buildSettings?.isAuto() === false) settings.java.autobuild = { ...settings.java.autobuild, enabled: false };
       const { LanguageClient, ErrorAction, CloseAction, RevealOutputChannelOn, State, Trace } = require('vscode-languageclient/node');
       if (generatedBefore && context.globalState?.update) {
         await context.globalState.update(generatedKey, generatedBefore);
@@ -1055,6 +1059,9 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
     output,
     /** The builds of the engine: what they say beside their answer, and the processors that cannot run in it (processor-failure.js). */
     engineBuilds, buildWarnings,
+    /** The class paths of the engine with what the build settings leave out, and the processors that they give a project (build-settings-vscode.js). */
+    followModules: modules => moduleClasspaths.follow(modules), processingOf: root => engineBuilds.isOff(root) ? undefined : moduleClasspaths.processingOf(root), classpathProblems: () => moduleClasspaths.problems(),
+    buildingChanged() { void tellBuilding().catch(error => output.appendLine('Java build: ' + error.message)); },
     /**
      * The engine has changed what it knows of the projects: 'changed' for a classpath, 'done' when it is through with an import or a reload.
      */

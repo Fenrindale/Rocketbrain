@@ -9,8 +9,10 @@ const path = require('node:path');
 const { OUTPUT, isDescribed } = require('./iml-layout');
 const { moduleFiles } = require('./iml-libraries');
 const { parse, readLibraries, readModule } = require('./iml-modules');
+const { patternsFor } = require('./build-settings');
+const { changedClasspath, folderOf, putProcessing, readClasspath, storedFolder } = require('./engine-classpaths');
 
-const TEST_OUTPUT = '.rocketbrain-jdt-out-tests', JRE = 'org.eclipse.jdt.launching.JRE_CONTAINER';
+const TEST_OUTPUT = '.rocketbrain-jdt-out-tests', GENERATED = '.rocketbrain-jdt-out-generated/', JRE = 'org.eclipse.jdt.launching.JRE_CONTAINER';
 const BUILD_FILES = ['pom.xml', 'build.gradle', 'build.gradle.kts'], FOLDER_JARS = 512;
 const same = (a, b) => path.normalize(a).toLowerCase() === path.normalize(b).toLowerCase();
 const inside = (parent, child) => { const relative = path.relative(parent, child); return !relative.startsWith('..') && !path.isAbsolute(relative); };
@@ -36,25 +38,26 @@ function libraryRoots(roots) {
  * The .classpath of one project of the engine for these modules. `prefix` is what the engine calls the folder `base` ('_/' for its own link to
  * a folder of sources), `outputs` the folders for the classes of the sources and of the tests, `projectOf` the project of a module that another
  * one needs, and `jreOf` the container of a JDK that a module names. A JAR file or folder that is not there would keep the engine from
- * compiling, so it is left out and named in `missing`.
+ * compiling, so it is left out and named in `missing`. `excludes` is what a build leaves out, and processing(jars) what the annotation processors
+ * need when there are any: the folders of their sources as the engine calls them and as the disk has them.
  */
-function classpathOf(modules, { base, prefix = '', outputs, libraries, projectOf = () => undefined, jreOf = () => undefined }) {
-  const lines = [], missing = [], libraryLines = new Map(), roots = modules.flatMap(module => module.contents.flatMap(content => content.roots.map(root => ({ ...root, content }))));
+function classpathOf(modules, { base, prefix = '', outputs, libraries, projectOf = () => undefined, jreOf = () => undefined, excludes = [], processing = () => undefined }) {
+  const sourceLines = [], lines = [], gone = [], missing = [], libraryLines = new Map(), roots = modules.flatMap(module => module.contents.flatMap(content => content.roots.map(root => ({ ...root, content }))));
   const excluded = modules.flatMap(module => module.contents.flatMap(content => content.excluded)), taken = new Set();
   const attributes = list => list.length ? `<attributes>${list.map(([name, value]) => `<attribute name="${name}" value="${xml(value)}"/>`).join('')}</attributes>` : '';
-  let hasJre = false;
+  let hasJre = false, made;
   const addSources = module => {
     for (const { path: folder, kind, content } of roots.filter(root => module.contents.includes(root.content) && (root.kind === 'source' || root.kind === 'test'))) {
       const key = folder.toLowerCase();
       if (taken.has(key) || !inside(base, folder) || excluded.some(item => same(item, folder))) continue;
-      if (!stat(folder)?.isDirectory()) { missing.push(folder); continue; }
+      if (!stat(folder)?.isDirectory()) { gone.push(folder); continue; }
       taken.add(key);
       const below = item => !same(item, folder) && inside(folder, item), relative = item => slashes(path.relative(folder, item));
       // A root inside this one is one of its own, whatever its kind is.
-      const without = [...new Set([...[...excluded, ...roots.map(root => root.path)].filter(below).map(item => `${relative(item)}${stat(item)?.isFile() ? '' : '/'}`),
+      const without = [...new Set([...patternsFor(folder, excludes), ...[...excluded, ...roots.map(root => root.path), ...made?.folders ?? []].filter(below).map(item => `${relative(item)}${stat(item)?.isFile() ? '' : '/'}`),
         ...content.patterns.flatMap(pattern => [`**/${pattern}`, `**/${pattern}/`])])];
       const at = slashes(path.relative(base, folder));
-      lines.push(`<classpathentry${without.length ? ` excluding="${xml(without.join('|'))}"` : ''} kind="src"${kind === 'test' ? ` output="${outputs.tests}"` : ''} path="${xml(`${prefix}${at}`.replace(/\/$/u, ''))}">${attributes(kind === 'test' ? [['test', 'true']] : [])}</classpathentry>`);
+      sourceLines.push(`<classpathentry${without.length ? ` excluding="${xml(without.join('|'))}"` : ''} kind="src"${kind === 'test' ? ` output="${outputs.tests}"` : ''} path="${xml(`${prefix}${at}`.replace(/\/$/u, ''))}">${attributes(kind === 'test' ? [['test', 'true']] : [])}</classpathentry>`);
     }
   };
   const addLibrary = (library, { scope, exported }) => {
@@ -68,7 +71,6 @@ function classpathOf(modules, { base, prefix = '', outputs, libraries, projectOf
   };
   // The compiler of the engine takes a class of the module before one of a library, wherever its sources stand, and its editor would not: they
   // come first for both. The order counts among the libraries and modules.
-  for (const module of modules) addSources(module);
   for (const module of modules) {
     for (const entry of module.entries) {
       if (entry.type === 'sdk' && !hasJre) { hasJre = true; lines.push(`<classpathentry kind="con" path="${xml(entry.name && jreOf(entry.name) || JRE)}"/>`); }
@@ -81,10 +83,12 @@ function classpathOf(modules, { base, prefix = '', outputs, libraries, projectOf
     }
   }
   if (!hasJre) lines.push(`<classpathentry kind="con" path="${JRE}"/>`);
+  made = processing([...libraryLines.values()].map(line => line.path)); for (const module of modules) addSources(module);
+  if (made) for (const [at, isTest] of [[made.main, false], [made.test, true]]) sourceLines.push(`<classpathentry kind="src"${isTest ? ` output="${outputs.tests}"` : ''} path="${xml(at)}">${attributes([['optional', 'true'], ...isTest ? [['test', 'true']] : []])}</classpathentry>`);
   const text = line => typeof line === 'string' ? line : `<classpathentry${line.exported ? ' exported="true"' : ''} kind="lib" path="${xml(slashes(line.path))}"${line.source ? ` sourcepath="${xml(slashes(line.source))}"` : ''}>${rules(line.scope)}${
     attributes([...(line.scope === 'Test' ? [['test', 'true']] : []), ...(line.javadoc ? [['javadoc_location', line.javadoc]] : [])])}</classpathentry>`;
   const provided = [...libraryLines.values()].filter(line => line.scope === 'Provided').map(line => line.path), hasRuntime = modules.some(module => module.entries.some(entry => entry.scope === 'Runtime'));
-  return { missing: [...new Set(missing)], provided, hasRuntime, text: ['<?xml version="1.0" encoding="UTF-8"?>', '<classpath>', ...lines.map(line => `  ${text(line)}`), `  <classpathentry kind="output" path="${outputs.main}"/>`, '</classpath>', ''].join('\n') };
+  return { missing: [...new Set([...gone, ...missing])], provided, hasRuntime, made, text: ['<?xml version="1.0" encoding="UTF-8"?>', '<classpath>', ...[...sourceLines, ...lines].map(line => `  ${text(line)}`), `  <classpathentry kind="output" path="${outputs.main}"/>`, '</classpath>', ''].join('\n') };
 }
 // Runtime: there when the program runs, and refused in the sources.
 const rules = scope => scope === 'Runtime' ? '<accessrules><accessrule kind="nonaccessible" pattern="**"/></accessrules>' : '';
@@ -115,29 +119,51 @@ function modulesOf(root) {
 
 /**
  * Brings what the engine compiles in line with the module files. Answers the projects of the engine that follow them (`fed`, by their folder),
- * those whose .classpath had to be written (`changed`), what a run has to know of each (`projects`) and what is not on the disk.
+ * those whose .classpath had to be written (`changed`), what a run has to know of each (`projects`) and what is not on the disk. settingsOf(root)
+ * says what the compiler settings leave out there and which annotation processors its modules have; `maven` are the folders of the modules of
+ * Maven, whose class path the engine makes. `processing` has the processors of each project that has some.
  */
-function syncClasspaths({ data, roots, jreOf }) {
-  const fed = [], changed = [], missing = [], projects = [];
-  const put = (file, { text, provided, hasRuntime, missing: absent }, { root, name, classes }) => {
+function syncClasspaths({ data, roots, jreOf, maven = [], settingsOf = () => undefined }) {
+  const fed = [], changed = [], missing = [], projects = [], processing = [], problems = [];
+  /** What the processors of these modules need, for a project of the engine that calls the folder base prefix and keeps what is generated in store. */
+  const plan = (settings, names, { base, prefix, store, near, content }) => jars => {
+    const found = settings?.processing(names, jars); if (!found) return undefined; problems.push(...found.problems); if (!found.jars.length) return undefined; const { profile } = found, first = profile.main || 'generated', second = profile.test && profile.test !== first ? profile.test : `${first}_tests`;
+    const [main, test] = [first, second].map(name => { const at = slashes(path.normalize(name)).replace(/\/$/u, ''); return profile.toRoot ? { name: `${prefix}${slashes(path.join(path.relative(base, content), at))}`, folder: path.join(content, at) } : { name: near + at, folder: path.join(store, near, at) }; });
+    return { main: main.name, test: test.name, folders: [main.folder, test.folder], jars: found.jars, options: profile.options };
+  };
+  const give = (root, folder, made, ownOf) => { const isNew = folder && fs.existsSync(folder) ? putProcessing(folder, made, ownOf) : false; if (made) processing.push({ root, mark: JSON.stringify([made.main, made.test, made.jars, made.options]) }); return isNew; };
+  const keptIn = store => name => name.startsWith('_/') ? undefined : path.join(store, name);
+  const put = (file, { text, provided, hasRuntime, missing: absent, made }, { root, name, classes, ownOf }) => {
     fed.push(root); missing.push(...absent); projects.push({ root, name, classes, provided, hasRuntime });
-    if (meaningOf(read(file)) === meaningOf(text)) return;
+    const isNew = give(root, data && name && folderOf(data, name), made, ownOf);
+    if (meaningOf(read(file)) === meaningOf(text)) { if (isNew) changed.push({ root, file }); return; }
     fs.writeFileSync(file, text); changed.push({ root, file });
   };
   for (const root of roots) {
     const { described, merged } = modulesOf(root), libraries = described.length || merged.length ? readLibraries(root) : [];
-    const names = new Map(described.map(module => [module.name, projectNameIn(module.dir)]));
+    const names = new Map(described.map(module => [module.name, projectNameIn(module.dir)])), settings = settingsOf(root);
     for (const module of described) {
       const file = path.join(module.dir, '.classpath'), [, container] = new RegExp(`path="(${JRE.replace(/\./gu, '\\.')}/[^"]+)"`, 'u').exec(read(file) ?? '') ?? [];
       // A JDK that nobody has listed yet: New Module has named the one it was made with.
-      put(file, classpathOf([module], { base: module.dir, outputs: { main: OUTPUT, tests: TEST_OUTPUT }, libraries, jreOf: name => jreOf?.(name) ?? container, projectOf: name => names.get(name) }), { root: module.dir, name: names.get(module.name), classes: path.join(module.dir, OUTPUT) });
+      put(file, classpathOf([module], { base: module.dir, excludes: settings?.excludes, processing: plan(settings, [module.name], { base: module.dir, prefix: '', store: module.dir, near: GENERATED, content: module.dir }), outputs: { main: OUTPUT, tests: TEST_OUTPUT }, libraries, jreOf: name => jreOf?.(name) ?? container, projectOf: name => names.get(name) }), { root: module.dir, name: names.get(module.name), classes: path.join(module.dir, OUTPUT), ownOf: name => name.startsWith(GENERATED) ? path.join(module.dir, name) : undefined });
     }
     const folder = merged.length && data ? engineFolder(data, root) : undefined;
     // The module of the project folder itself comes first; without one the order is that of modules.xml.
-    if (folder) put(path.join(folder, '.classpath'), classpathOf([...merged.filter(module => same(module.dir, root)), ...merged.filter(module => !same(module.dir, root))], { base: root, prefix: '_/', outputs: { main: 'bin', tests: 'bin-tests' }, libraries, jreOf }),
-      { root, name: path.basename(folder), classes: path.join(data, path.basename(folder), 'bin') });
+    const store = folder && path.join(data, path.basename(folder)), ordered = [...merged.filter(module => same(module.dir, root)), ...merged.filter(module => !same(module.dir, root))];
+    if (folder) put(path.join(folder, '.classpath'), classpathOf(ordered, { base: root, prefix: '_/', excludes: settings?.excludes, processing: plan(settings, ordered.map(module => module.name), { base: root, prefix: '_/', store, near: '', content: ordered[0].dir }), outputs: { main: 'bin', tests: 'bin-tests' }, libraries, jreOf }),
+      { root, name: path.basename(folder), classes: path.join(store, 'bin'), ownOf: keptIn(store) });
+    // A folder of sources without module files. The engine finds its source folders and libraries by itself.
+    if (settings && !folder && !described.length && data) {
+      const own = engineFolder(data, root), at = own && path.join(own, '.classpath'), text = at && read(at); if (!text) continue; const found = readClasspath(text), made = plan(settings, [path.basename(root)], { base: root, prefix: '_/', store: path.join(data, path.basename(own)), near: '', content: root })(found.jars);
+      const next = changedClasspath(text, { folderOf: name => name === '_' ? root : name.startsWith('_/') ? path.join(root, name.slice(2)) : undefined, excludes: settings.excludes, generated: made ? [{ path: made.main }, { path: made.test, isTest: true, output: found.testOutput ?? 'bin-tests' }] : [] });
+      const isNew = give(root, own, made, keptIn(path.join(data, path.basename(own)))), isOther = meaningOf(next) !== meaningOf(text); if (isOther) fs.writeFileSync(at, next); if (isNew || isOther) changed.push({ root, file: at });
+    }
   }
-  return { fed, changed, projects, missing: [...new Set(missing)] };
+  for (const root of maven) {
+    const settings = settingsOf(root), folder = settings && data && storedFolder(data, root), at = folder && path.join(folder, '.classpath'), text = at && read(at); if (!text) continue;
+    const next = changedClasspath(text, { folderOf: name => path.isAbsolute(name) ? name : path.join(root, name), excludes: settings.excludes }); if (meaningOf(next) !== meaningOf(text)) { fs.writeFileSync(at, next); changed.push({ root, file: at, isWatched: true }); }
+  }
+  return { fed, changed, projects, processing, problems: [...new Set(problems)], missing: [...new Set(missing)] };
 }
 
 module.exports = { OUTPUT, TEST_OUTPUT, classpathOf, engineFolder, isDescribed, meaningOf, modulesOf, syncClasspaths };

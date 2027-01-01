@@ -11,8 +11,8 @@ const FORBIDDEN = 'org.eclipse.jdt.core.compiler.problem.forbiddenReference';
 const folderOf = uri => { try { return fileURLToPath(uri); } catch { return undefined; } };
 
 /** `engine` answers { request, notify, data } while the engine is ready, `roots` the open folders and `jreOf` the container of a JDK by its name. */
-function createModuleClasspaths({ engine, roots, jreOf, output, wait = 10000, pause = 500, limit = 5 }) {
-  let work = Promise.resolve(), projects = [], missing = [], timer, disposed = false;
+function createModuleClasspaths({ engine, roots, jreOf, settingsOf, output, wait = 10000, pause = 500, limit = 5 }) {
+  let work = Promise.resolve(), projects = [], missing = [], maven = [], processing = [], problems = [], edited = new Set(), timer, disposed = false;
   const waiting = new Set(), told = new Map(), strict = new WeakMap();
   const taken = root => new Promise(resolve => {
     const entry = { root, done(is) { clearTimeout(entry.timer); waiting.delete(entry); resolve(is); } };
@@ -21,13 +21,15 @@ function createModuleClasspaths({ engine, roots, jreOf, output, wait = 10000, pa
   async function bring(isAgain) {
     const running = !disposed && engine();
     if (!running) return { fed: [], changed: [], missing: [] };
-    if (isAgain) for (const [root, count] of told) if (count >= limit) { output?.appendLine(`Module classpath of ${path.basename(root)}: the Java engine keeps changing it.`); return { fed: [], changed: [], missing: [] }; }
-    const result = syncClasspaths({ data: running.data, roots: roots(), jreOf });
-    ({ projects, missing } = result);
+    if (isAgain) for (const [root, { count, at }] of told) if (Date.now() - at > 60 * wait) told.delete(root); else if (count >= limit) { output?.appendLine(`Module classpath of ${path.basename(root)}: the Java engine keeps changing it.`); return { fed: [], changed: [], missing: [] }; }
+    const result = syncClasspaths({ data: running.data, roots: roots(), jreOf, maven, settingsOf });
+    ({ projects, missing, processing, problems } = result);
     for (const item of result.changed) {
-      if (isAgain) told.set(item.root, (told.get(item.root) ?? 0) + 1); else told.delete(item.root);
+      if (isAgain) told.set(item.root, { count: (told.get(item.root)?.count ?? 0) + 1, at: Date.now() }); else told.delete(item.root); if (!projects.some(one => same(one.root, item.root))) edited.add(item.root);
       const answer = taken(item.root);
-      await running.notify('java/projectConfigurationUpdate', { uri: pathToFileURL(item.root).href });
+      // Another import of a module of Maven would write its class path anew: the engine reads the file again when it hears that it is another one.
+      if (item.isWatched) await running.notify('workspace/didChangeWatchedFiles', { changes: [{ uri: pathToFileURL(path.join(item.root, '.classpath')).href, type: 2 }] });
+      else await running.notify('java/projectConfigurationUpdate', { uri: pathToFileURL(item.root).href });
       item.taken = await answer;
       output?.appendLine(`Module classpath of ${path.basename(item.root)}: ${item.taken ? 'written' : 'written, the Java engine has not confirmed it'}.`);
     }
@@ -44,11 +46,17 @@ function createModuleClasspaths({ engine, roots, jreOf, output, wait = 10000, pa
   return {
     /** Answers the folders of the engine's projects that follow the module files (`fed`), what was `changed` and what is `missing`. */
     sync: () => sync(false),
+    /** The same with the modules that the engine has, whose class paths are its own work with a build tool. */
+    follow(modules) { maven = modules.filter(one => one.tool === 'maven' && !one.buildOnly).map(one => one.root); return sync(false); },
+    /** The annotation processors that a project of the engine runs because of the compiler settings, as a text that is another one with everything that counts. */
+    processingOf: root => processing.find(one => same(one.root, root))?.mark,
+    /** What of these settings the engine cannot do. */
+    problems: () => problems,
     /** The engine says that the classpath of a project is another one: the answer to a change from here, or its own doing. */
     changed(uri) {
       const folder = folderOf(uri), mine = [...waiting].find(entry => folder && same(entry.root, folder));
       if (mine) { mine.done(true); return; }
-      if (!folder || !projects.some(item => same(item.root, folder))) return;
+      if (!folder || !projects.some(item => same(item.root, folder)) && ![...edited].some(root => same(root, folder))) return;
       clearTimeout(timer); timer = setTimeout(() => void sync(true).catch(error => output?.appendLine('Module classpath: ' + error.message)), pause);
     },
     /** Whether the engine's project of this folder is made from its module files. */

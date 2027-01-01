@@ -2,6 +2,8 @@ import { createGitTree, createTabAim, gitButton, gitCount, gitPart } from './roc
 import type { GitTreeRow } from './rocketbrainGitDialogs.js';
 import { findSplitter } from './rocketbrainFindWindow.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
+import { consoleFoldText, consoleFolding, createConsoleFolder } from './rocketbrainConsoleFolds.js';
+import type { ConsoleFold } from './rocketbrainConsoleFolds.js';
 
 // BEGIN ROCKETBRAIN BUILD WINDOW
 // The Build tool window as IntelliJ IDEA 2026.3 shows it (docs/desktop-03170-build-window.md): the problems of a build by their
@@ -112,6 +114,8 @@ export function createBuildWindow(host: BuildWorkbench) {
 	const running = () => tabs.some(tab => tab.build.state === 'running');
 
 	const inner = (list: readonly GitTreeRow[]): GitTreeRow[] => list.flatMap(row => [row, ...inner(row.rows ?? [])]), isProblem = (row: GitTreeRow) => (row.data as { problem?: BuildProblem } | undefined)?.problem !== undefined, problems = () => inner(rows).filter(isProblem);
+	// Nothing is asked, and the build that is shown stays as it is: the next one leaves the file out.
+	const exclude = (from: 'Compile' | 'Validation', row: GitTreeRow | undefined): RecordedMenuEntry => { const uri = (row?.data as { file?: BuildFile } | undefined)?.file?.uri; return { title: `Exclude from ${from}`, ...uri?.startsWith('file:') ? { run: () => void host.run('rocketbrain.java.compiler.build', { action: 'exclude', from: from.toLowerCase(), uri }).catch(host.say) } : {} }; };
 	const place = (row: GitTreeRow | undefined) => { const data = row?.data as { file?: BuildFile; problem?: BuildProblem } | undefined, problem = data?.problem ?? data?.file?.problems[0]; return data?.file && problem ? { uri: data.file.uri, line: problem.line, column: problem.column } : undefined; };
 	// The reason of a build that the engine could not finish stands in the log of the Java part.
 	const openLog = () => void host.run('rocketbrain.java.build.log').catch(host.say), hasLog = (row: GitTreeRow | undefined) => (row?.data as { log?: boolean } | undefined)?.log === true;
@@ -126,7 +130,7 @@ export function createBuildWindow(host: BuildWorkbench) {
 	const filters = (): RecordedMenuEntry[] => [{ title: 'Show Warnings', checked: options.warnings, run: () => toggle('warnings') }, { title: 'Show Successful Steps', checked: options.passed, run: () => toggle('passed') }];
 	const entries = (row: GitTreeRow | undefined): RecordedMenuEntry[] => {
 		const busy = running(), many = problems().length > 0;
-		return [{ title: 'Rerun \'Build\'', ...busy ? {} : { run: rerun } }, { title: 'Stop', ...busy ? { run: stop } : {} }, '-', { title: 'Jump to Source', key: 'F4', ...place(row) ? { run: () => jump() } : {} }, '-', { title: 'Exclude from Compile' }, { title: 'Exclude from Validation' }, '-', ...filters(), '-',
+		return [{ title: 'Rerun \'Build\'', ...busy ? {} : { run: rerun } }, { title: 'Stop', ...busy ? { run: stop } : {} }, '-', { title: 'Jump to Source', key: 'F4', ...place(row) ? { run: () => jump() } : {} }, '-', exclude('Compile', row), exclude('Validation', row), '-', ...filters(), '-',
 			{ title: 'Previous Problem', key: 'Ctrl+Alt+Up', ...many ? { run: () => step(-1) } : {} }, { title: 'Next Problem', key: 'Ctrl+Alt+Down', ...many ? { run: () => step(1) } : {} }];
 	};
 	const closed = new Set<string>();
@@ -141,17 +145,38 @@ export function createBuildWindow(host: BuildWorkbench) {
 	side.append(again, halt, gitPart(document, 'hr'), gitButton(document, 'gear', 'Compiler Properties', () => host.settings()), gitPart(document, 'hr'), pin, eye);
 	const wrap = gitButton(document, 'word-wrap', 'Soft-Wrap', () => { options.wrap = !options.wrap; save(); press(); });
 	const end = gitButton(document, 'fold-down', 'Scroll to End', () => { options.end = !options.end; save(); press(); if (options.end) text.scrollTop = text.scrollHeight; });
-	const wipe = () => { if (active) { active.build.lines = []; shownText = ''; text.replaceChildren(); } };
+	const wipe = () => { if (active) { active.build.lines = []; shownText = ''; empty(); } };
 	tools.append(wrap, end, gitButton(document, 'trash', 'Clear All', wipe));
 	const line = findSplitter(document, true, () => body, share => { options.share = share; save(); arrange(); });
 	const arrange = () => { left.style.flex = `0 0 ${Math.round(options.share * 100)}%`; };
-	text.addEventListener('contextmenu', event => { event.preventDefault(); event.stopPropagation(); host.menu({ x: event.clientX, y: event.clientY }, 'Build output', [{ title: 'Compare with Clipboard' }, { title: 'Fold Lines Like This' }, '-', { title: 'Clear All', run: wipe }]); });
+	/** What is chosen in the text, or all of it, and the line that lines are folded like. */
+	const textEntries = (event: MouseEvent): RecordedMenuEntry[] => {
+		const chosen = document.getSelection(), inside = !!chosen && !chosen.isCollapsed && text.contains(chosen.anchorNode) && text.contains(chosen.focusNode) ? chosen.toString() : '', all = inside || lines().map(item => item.text).join('\n');
+		const at = (event.target as HTMLElement | null)?.closest?.<HTMLElement>('.rb-bw-line'), like = (inside.split('\n').find(item => item.trim()) ?? shownLines.get(at!)?.text ?? '').trim(), ask = consoleFolding.ask;
+		return [{ title: 'Compare with Clipboard', ...all.trim() ? { run: () => void host.run('rocketbrain.java.debugWindow.compare', all).catch(host.say) } : {} }, { title: 'Fold Lines Like This', ...like && ask ? { run: () => ask(like) } : {} }, '-', { title: 'Clear All', run: wipe }];
+	};
+	text.addEventListener('contextmenu', event => { event.preventDefault(); event.stopPropagation(); host.menu({ x: event.clientX, y: event.clientY }, 'Build output', textEntries(event)); });
 	node.addEventListener('keydown', event => { if (event.key === 'Escape') return; if (event.ctrlKey && event.altKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); event.stopPropagation(); step(event.key === 'ArrowDown' ? 1 : -1); } });
 	right.append(bar, text, tools); left.append(tree.node); body.append(left, line, right); content.append(side, body); arrange();
 
 	const press = () => {
 		const busy = running(); again.disabled = busy; halt.disabled = !busy; pin.setAttribute('aria-pressed', String(!!active?.pinned)); wrap.setAttribute('aria-pressed', String(options.wrap)); end.setAttribute('aria-pressed', String(options.end));
 		text.classList.toggle('rb-bw-wrap', options.wrap); bar.hidden = active?.build.state !== 'running';
+	};
+	// The lines that the consoles fold are folded here, too. What stands in their place is at the end of the line before them, and a click opens and closes them.
+	const shownLines = new Map<HTMLElement, BuildLine>(), lines = () => [...shownLines.values()]; let folder = createConsoleFolder<HTMLElement>({ ...consoleFolding.rules(), trace: undefined }), folds = new Map<ConsoleFold<HTMLElement>, { mark: HTMLElement; open: boolean }>();
+	const empty = () => { text.replaceChildren(); shownLines.clear(); folder = createConsoleFolder<HTMLElement>({ ...consoleFolding.rules(), trace: undefined }); folds = new Map(); };
+	const put = (items: readonly { line: BuildLine; error?: boolean }[]) => {
+		for (const { line: item, error } of items) {
+			const line = row(item, error), fold = folder(line, item.text).internal; text.append(line); shownLines.set(line, item); if (!fold) continue;
+			let look = folds.get(fold);
+			if (!look) {
+				const mark = gitPart(document, 'span', 'rb-dbg-fold rb-dbg-folded rb-bw-fold'), own: { mark: HTMLElement; open: boolean } = look = { mark, open: false }; folds.set(fold, own); mark.setAttribute('role', 'button');
+				const press = () => { mark.title = own.open ? 'Click to collapse' : 'Click to expand'; mark.setAttribute('aria-expanded', String(own.open)); for (const one of fold.lines) one.hidden = !own.open; }; mark.addEventListener('click', () => { own.open = !own.open; press(); }); press();
+				if (fold.before) fold.before.append(mark); else { const place = gitPart(document, 'div', 'rb-bw-line'); place.append(mark); line.before(place); }
+			}
+			look.mark.textContent = consoleFoldText('internal', fold.lines.length); line.hidden = !look.open;
+		}
 	};
 	const row = (item: BuildLine, error = false) => gitPart(document, 'div', `rb-bw-line${item.bold ? ' rb-bw-bold' : ''}${error ? ' rb-bw-error' : ''}`, item.text || '​');
 	const drawText = () => {
@@ -161,8 +186,8 @@ export function createBuildWindow(host: BuildWorkbench) {
 		const step = data?.step, wrote = step ? stepText(build.lines, step.path) : [], left = step ? [...(build.reasons ?? []).filter(reason => reason.step === step.id).map(reason => reason.details), ...build.files.filter(file => file.step === step.id).map(saidOf)].filter(item => item && !wrote.join('\n').includes(firstLine(item))) : [];
 		const own = step ? [...wrote, ...left].join('\n') : data?.failure ?? (data?.problem ? said(data.problem) : data?.file ? saidOf(data.file) : undefined);
 		const key = own === undefined ? `log ${build.id}` : own;
-		if (own !== undefined) { if (key !== shownText) { text.replaceChildren(...own.split('\n').map((item, index) => row({ text: item }, !step || index >= wrote.length))); if (data?.log) { const link = gitPart(document, 'button', 'rb-se-link', 'Open Log'); link.type = 'button'; link.addEventListener('click', openLog); text.append(link); } text.scrollTop = 0; } }
-		else { const from = key === shownText ? text.childElementCount : 0; if (!from) text.replaceChildren(); text.append(...build.lines.slice(from).map(item => row(item))); if (options.end) text.scrollTop = text.scrollHeight; }
+		if (own !== undefined) { if (key !== shownText) { empty(); put(own.split('\n').map((item, index) => ({ line: { text: item }, error: !step || index >= wrote.length }))); if (data?.log) { const link = gitPart(document, 'button', 'rb-se-link', 'Open Log'); link.type = 'button'; link.addEventListener('click', openLog); text.append(link); } text.scrollTop = 0; } }
+		else { const from = key === shownText ? shownLines.size : 0; if (!from) empty(); put(build.lines.slice(from).map(line => ({ line }))); if (options.end) text.scrollTop = text.scrollHeight; }
 		shownText = key;
 	};
 	const draw = () => {
@@ -211,7 +236,9 @@ export function createBuildWindow(host: BuildWorkbench) {
 		if (!event.quiet && (event.state === 'errors' || event.state === 'failed')) void host.show(false).then(() => first && event.showError !== false ? host.open({ uri: first.file.uri, line: first.problem.line, column: first.problem.column }, false) : undefined).catch(host.say);
 	};
 	select(undefined);
-	return {
+	const made = {
+		// The rules of the consoles are others now. They hold only weakly who hears them, so this is the window itself.
+		refold() { shownText = ''; empty(); drawText(); },
 		// What the menus of the window ask about its tabs, and what they do.
 		option(name: string): boolean { const tab = aim.at(tabs, active); return name === 'any' ? tabs.length > 0 : name === 'many' ? tabs.length > 1 : name === 'pinned' ? tab?.pinned === true : name === 'loose' ? !!tab && !tab.pinned : false; },
 		tab(name: 'next' | 'previous' | 'close' | 'closeAll' | 'closeOthers' | 'pin') {
@@ -228,6 +255,7 @@ export function createBuildWindow(host: BuildWorkbench) {
 		},
 		dispose() { aim.dispose(); view.clearInterval(clock); tabs = []; strip?.remove(); node.remove(); },
 	};
+	consoleFolding.hear(made); return made;
 }
 
 export function connectBuild(host: BuildWorkbench) {
