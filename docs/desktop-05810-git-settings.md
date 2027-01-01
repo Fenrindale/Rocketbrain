@@ -60,3 +60,7 @@
 - 원본에서 rebase 중의 커밋 경고와 Windows에서 쓸 수 없는 이름의 경고 글
 - 원본에서 Auto-update를 켰을 때, Push 창을 껐을 때, Fetch tags, 작업 트리 비우기, 기록 한도의 자세한 모습
 - 저장소가 여럿인 프로젝트에서 원본이 GPG 키를 묻는 방법
+
+## 설치본 확인
+
+이 버전은 0.582.0과 함께 묶어 공개한다. [Windows x64 빌드 53116202415](https://github.com/Fenrindale/Rocketbrain/actions/runs/53116202415)의 격리 설치본과 이 컴퓨터의 Git에서 **20건**을 확인했다. Git 설정 페이지와 Apply, CRLF와 큰 파일을 커밋하기 전의 질문, 거절된 푸시를 Rebase로 다시 보내기, Update Info, 보호 브랜치의 Force Push, Confirmation을 검사했다. 전역 Git 설정을 바꾸는 `Fix and Commit`은 누르지 않았다.

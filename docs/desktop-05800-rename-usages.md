@@ -49,4 +49,8 @@ DataGrip 2026.3은 표, 뷰, 열, 루틴의 이름을 바꿀 때 그 이름을 �
 
 ## 확인
 
-실제 PostgreSQL 서버에서 표, 열, 뷰의 이름을 바꾸고 남은 수정을 모두 보내 루틴이 다시 도는 것을 시험한다(`test/rename-usages.integration.test.js`). MySQL과 MariaDB는 `test/rename-usages-mysql.integration.test.js`다. 설치본에서 확인한 결과는 릴리스 노트에 적는다.
+실제 PostgreSQL 서버에서 표, 열, 뷰의 이름을 바꾸고 남은 수정을 모두 보내 루틴이 다시 도는 것을 시험한다(`test/rename-usages.integration.test.js`). MySQL과 MariaDB는 `test/rename-usages-mysql.integration.test.js`다.
+
+## 설치본 확인
+
+이 버전은 0.582.0과 함께 묶어 공개한다. [Windows x64 빌드 53116202415](https://github.com/Fenrindale/Rocketbrain/actions/runs/53116202415)의 격리 설치본에서 일회용 PostgreSQL 18.7 40건, MySQL 8.4.13 44건, 모두 **84건**을 확인했다. 표·열·뷰·함수의 이름 바꾸기, 미리 보기와 `Open in Console`, 콘솔 글의 변경, 보내지 않은 정의의 파란 이름과 `Submit`, `Roll Back`을 검사했다.

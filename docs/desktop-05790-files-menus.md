@@ -59,3 +59,7 @@ DataGrip 2026.3의 Files 창에서는 파일과 디렉터리뿐 아니라 프로
 - 작업 공간 밖의 파일의 `Copy Reference`는 `/`로 쓴 절대 경로다. 원본이 무엇을 복사하는지는 보지 못했다.
 - Files에서 `Ctrl+Q`와 `Ctrl+Alt+Enter`가 무엇을 하는지는 보지 못해 넣지 않았다.
 - `Expand All` 도중에 트리가 새로 그려지면 닫힌 줄을 다시 연다. 세 번 물어도 내용이 오지 않는 줄은 그대로 둔다.
+
+## 설치본 확인
+
+이 버전은 0.582.0과 함께 묶어 공개한다. [Windows x64 빌드 53116202415](https://github.com/Fenrindale/Rocketbrain/actions/runs/53116202415)의 격리 설치본과 일회용 PostgreSQL 18.7에서 **28건**을 확인했다. Database Explorer 머리글의 단추 셋, Files에서 콘솔·스크래치·폴더의 메뉴와 키, 콘솔 폴더를 지울 때의 질문, 탭의 `Shorten Tab Titles`를 검사했다.

@@ -101,5 +101,8 @@ DataGrip 2026.3처럼 데이터 소스마다 `SSH/SSL` 탭에서 SSH 터널과 S
 
 - **SQL Server, Oracle, ClickHouse, Firebird, CockroachDB, MariaDB의 터널과 SSL을 진짜 서버로.** 드라이버에 넘기는 URL만 확인했다.
 - `OpenSSH config and authentication agent`를 진짜 에이전트로. 시험은 사용자의 키를 쓰지 않는다.
-- **설치한 앱에서는 아직 눌러 보지 않았다.** 화면은 브라우저에서 앱의 모양과 진짜 저장소로 확인했다. 서버 키 질문과 암호 칸이 Settings 창 앞에 나오는지는 설치한 앱에서 볼 것이다.
 - 원본의 SSH 설정 칸, 복사 단추가 하는 일, 서버 키 질문의 모양
+
+## 설치본 확인
+
+이 버전은 0.582.0과 함께 묶어 공개한다. [Windows x64 빌드 53116202415](https://github.com/Fenrindale/Rocketbrain/actions/runs/53116202415)의 격리 설치본, 시험 안에서 띄운 SSH 서버, 그 뒤의 일회용 PostgreSQL 18.7에서 **17건**을 확인했다. 새 서버의 키를 묻는 창이 Settings와 데이터 소스 창 앞에 나오는 것, 틀린 암호, 터널을 지나는 콘솔, 터널이 끊긴 뒤의 다시 연결, SSH 암호가 설정과 결과에 남지 않는 것을 검사했다.
