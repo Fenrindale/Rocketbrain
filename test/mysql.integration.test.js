@@ -137,13 +137,13 @@ live('LIVE MariaDB: nonfatal SQL error preserves connection; server disconnect r
   assert.notEqual((await service.query('SELECT CONNECTION_ID()')).rows[0][0], id);
 }));
 
-live('LIVE MariaDB: cancellation and timeout return promptly, lose the session and never silently rerun', () => withDatabase(async service => {
+live('LIVE MariaDB: cancellation keeps the session, a timeout loses it, and neither silently reruns', () => withDatabase(async service => {
   await service.openSession('cancel');
   const id = service.getSessionState('cancel').connectionId;
   const pending = service.query('SELECT SLEEP(0.5)', { sessionId: 'cancel' });
   const rejected = assert.rejects(pending, { code: 'ROCKETBRAIN_CANCELLED' });
   await pause(30); await service.cancel('cancel'); await rejected;
-  assert.equal(service.getSessionState('cancel').needsReconnect, true);
+  assert.equal(service.getSessionState('cancel').needsReconnect, false); assert.equal(service.getSessionState('cancel').connectionId, id);
   await service.reconnect('cancel');
   assert.notEqual(service.getSessionState('cancel').connectionId, id);
   await service.setReadOnly(false);

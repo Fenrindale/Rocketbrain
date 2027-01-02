@@ -1362,7 +1362,7 @@ class MysqlService {
         if (left<1) throw fail('ROCKETBRAIN_TIMEOUT','The reviewed transaction ran out of time.');
         return Math.min(left,review.bounded.timeoutMs);
       };
-      const stop=()=>{session.cancellationVersion++;if(session.active)this._lose(session,fail('ROCKETBRAIN_CANCELLED','The script cancellation closed its owned console connection. Inspect a write outcome before reconnecting.'),session.active.mayWrite);};
+      const stop=()=>{session.cancellationVersion++;this._stop(session,fail('ROCKETBRAIN_CANCELLED','The script was cancelled.'));};
       if(cancellation?.onCancellationRequested)subscription=cancellation.onCancellationRequested(stop);
       else if(cancellation?.addEventListener){cancellation.addEventListener('abort',stop,{once:true});subscription={dispose:()=>cancellation.removeEventListener('abort',stop)};}
       try{
@@ -1561,7 +1561,8 @@ class MysqlService {
         if (finished) return;
         // MySQL can finish EXPLAIN ANALYZE with a partial TREE and a normal
         // end packet after KILL QUERY. The deadline still applies to it.
-        error ??= active.ending;
+        // A write that ended well was done before the server heard of the cancellation, and its user has to know that.
+        if (!(active.isStopped && mayWrite)) error ??= active.ending;
         finished = true; clearTimeout(timer);
         if (session.active === active) session.active = null;
         try { reportOutcome?.(outcomeOf(error && (error.code || true), result.truncated)); } catch { /* Recording is independent of the query. */ }
@@ -1579,7 +1580,7 @@ class MysqlService {
           resolve(result);
         }
       };
-      const active = { mayWrite, isSchemaRead: activity?.category === 'metadata' && Boolean(onRows), plan: activity?.plan === true, abort: finish };
+      const active = { mayWrite, isStatement: true, isSchemaRead: activity?.category === 'metadata' && Boolean(onRows), plan: activity?.plan === true, abort: finish };
       session.active = active;
       const lose = () => this._lose(session, fail('ROCKETBRAIN_TIMEOUT', 'The query exceeded ' + timeoutMs + ' ms. Its server session was closed; reconnect explicitly.'));
       // Others ask on the metadata session too, and a session of the user holds a transaction and temporary tables. A late question about the
@@ -1733,6 +1734,29 @@ class MysqlService {
       if (!isRunning()) clearTimeout(timer);
     }
   }
+  /** Undefined where nothing runs, so that a service without work is closed at once. */
+  _endStatements() {
+    const reason = fail('ROCKETBRAIN_CLOSED', 'The MySQL connection has been closed.'), all = new Set([...this._sessions.values(), this._metadataSession, this._measurementSession, this._rowSearchSession]);
+    const running = [...all].filter(session => session?.connected && session.active?.isStatement && !session.active.ending); if (!running.length) return undefined;
+    let timer; for (const session of all) if (session) { session.closed = true; session.cancellationVersion++; }
+    return Promise.race([Promise.all(running.map(session => { session.active.ending = reason; return this._interrupt(session, session.active, () => {}); })), new Promise(done => { timer = setTimeout(done, 2000); })]).finally(() => clearTimeout(timer));
+  }
+  /**
+   * Ends what a session runs because its user asked for it, on the server too: a connection that is only closed leaves a statement running there.
+   * The session stays, with its transaction and its temporary tables. `stopped` is the error of the statement. False where nothing runs.
+   */
+  _stop(session, stopped) {
+    const { active } = session;
+    if (!active) return false;
+    if (active.ending) return true;
+    const mayWrite = Boolean(active.mayWrite), lose = () => this._lose(session, fail('ROCKETBRAIN_CANCELLED', 'The server did not confirm the end of the statement, so its connection was closed. ' +
+      (mayWrite ? 'It may still run there, and its outcome is not known. ' : 'It may still run there. ') + 'Reconnect explicitly.'), mayWrite);
+    // COMMIT and its like are over in a moment, and nobody could tell what became of one that was interrupted.
+    if (!active.isStatement || !session.connected) { lose(); return true; }
+    active.ending = stopped; active.isStopped = true;
+    void this._interrupt(session, active, lose);
+    return true;
+  }
   async _transaction(sql, options = {}, { requireIdle = false, commitRisk = false } = {}) {
     const session = this._session(options.sessionId);
     return this._enqueue(session, async () => {
@@ -1848,7 +1872,7 @@ class MysqlService {
     const session = this._session(id);
     session.cancellationVersion++;
     if (session.cancelPlan) session.cancelPlan();
-    else if (session.active) this._lose(session, fail('ROCKETBRAIN_CANCELLED', 'Cancellation requested. The connection was closed; the server outcome is unconfirmed. Reconnect explicitly.'), Boolean(session.active.mayWrite));
+    else this._stop(session, fail('ROCKETBRAIN_CANCELLED', 'The statement was cancelled.' + (session.active?.mayWrite ? ' A table without transactions, such as one of MyISAM, may keep a part of it.' : '')));
     return this._state(session);
   }
   async reconnect(id = 'default') {
@@ -1871,7 +1895,11 @@ class MysqlService {
   async closeSession(id = 'default') {
     const session = this._sessions.get(this._id(id));
     if (!session) return;
-    session.closed = true; this._lose(session, fail('ROCKETBRAIN_SESSION_CLOSED', 'This console session has been closed.'));
+    session.closed = true;
+    const reason = fail('ROCKETBRAIN_SESSION_CLOSED', 'This console session has been closed.'), { active } = session;
+    // The server ends the statement of a closed console first. It is not waited for longer than a moment.
+    const isRunning = active?.isStatement === true && session.connected && !active.ending;
+    if (isRunning) active.ending = reason; else this._lose(session, reason);
     this._editor.invalidate(id);
     for(const [reviewId,review]of this._scriptReviews)if(review.sessionId===id)this._scriptReviews.delete(reviewId);
     this._sessions.delete(id);
@@ -1882,6 +1910,10 @@ class MysqlService {
       if (this._sessionControl === MODES.SINGLE_SHARED) this._metadataSession = replacement;
       this._catalogConnections = new WeakMap();
     }
+    if (!isRunning) return;
+    const mayWrite = Boolean(active.mayWrite); let timer;
+    await Promise.race([this._interrupt(session, active, () => {}), new Promise(done => { timer = setTimeout(done, 2000); })]);
+    clearTimeout(timer); this._lose(session, reason, mayWrite && session.active === active);
   }
   serverTlsEvidence() {
     return this._metadataSession.connected ? this._metadataSession.tlsEvidence || null : null;
@@ -2220,7 +2252,7 @@ class MysqlService {
       assertCurrent?.();
     };
     try {
-      subscription = cancellation?.onCancellationRequested?.(() => this._lose(session, cancelled()));
+      subscription = cancellation?.onCancellationRequested?.(() => { if (!this._stop(session, cancelled())) this._lose(session, cancelled()); });
       check();
       await this._ensureConnection(session);
       check();
@@ -2271,7 +2303,7 @@ class MysqlService {
     };
     let subscription;
     try {
-      subscription = cancellation?.onCancellationRequested?.(() => this._lose(session, cancelled()));
+      subscription = cancellation?.onCancellationRequested?.(() => { if (!this._stop(session, cancelled())) this._lose(session, cancelled()); });
       check();
       await this._ensureConnection(session);
       check();
@@ -2532,6 +2564,9 @@ class MysqlService {
   discardSchemaRename(reviewId) { return this._schemaRenamer.discard(reviewId); }
   async dispose() {
     if (this._disposed) return;
+    // The statements that still run are ended on the server first, in a moment. Nothing new begins meanwhile.
+    const ending = this._ending ??= this._endStatements();
+    if (ending) { await ending; if (this._disposed) return; }
     this._disposed = true;
     this._clock?.dispose(); this._watching?.dispose();
     if (this._measurementSession) {

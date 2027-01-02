@@ -22,7 +22,7 @@ function fakeServer(behaviors = []) {
       queueMicrotask(() => {
         if (c.destroyed) return;
         const response = behavior.resolve?.(request.sql, request.values, c) || behavior;
-        if (response.hang) return;
+        if (response.hang) { c.waiting = q; return; }
         if (response.error) { q.emit('error', response.error); return; }
         if (/^(INSERT|UPDATE|DELETE|REPLACE)/i.test(request.sql) && !(c.status & 2)) c.status |= 1;
         if (/^(ALTER|CREATE TABLE|DROP TABLE|TRUNCATE)/i.test(request.sql)) c.status &= ~1;
@@ -48,6 +48,8 @@ function fakeServer(behaviors = []) {
       queueMicrotask(() => {
         const error = behavior.controlError?.(request, c);
         if (error) { callback(error); return; }
+        const killed = connections.find(item => request === 'KILL QUERY ' + item.threadId), waiting = killed?.waiting;
+        if (waiting) { killed.waiting = undefined; queueMicrotask(() => waiting.emit('error', Object.assign(Error('Query execution was interrupted'), { code: 'ER_QUERY_INTERRUPTED', errno: 1317 }))); }
         if (request.startsWith('START TRANSACTION')) c.status |= 1;
         if (['COMMIT', 'ROLLBACK'].includes(request)) c.status &= ~1;
         if (request === 'SET SESSION autocommit = 0') c.status &= ~2;
@@ -615,8 +617,9 @@ test('cancel interrupts active query, and closing a console destroys only its pi
     const pending = service.query('SELECT SLEEP(100)', { sessionId: 'a' });
     const rejection = assert.rejects(pending, { code: 'ROCKETBRAIN_CANCELLED' });
     await until(() => server.connections[0].calls.some(call => call.sql === 'SELECT SLEEP(100)'));
-    const state = await service.cancel('a'); await rejection;
-    assert.equal(state.needsReconnect, true); assert.equal(state.outcomeUnknown, false);
+    await service.cancel('a'); await rejection; const state = service.getSessionState('a');
+    assert.deepEqual([state.connected, state.needsReconnect, state.outcomeUnknown, server.connections[0].destroyed], [true, false, false, false], 'the statement ends, and the session stays');
+    assert.deepEqual(server.connections[2].calls.map(call => call.sql).filter(sql => /^KILL/.test(sql)), ['KILL QUERY 10']);
     assert.equal(service.getSessionState('b').connected, true);
     await service.closeSession('b'); assert.equal(server.connections[1].destroyed, true);
   });
