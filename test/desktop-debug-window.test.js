@@ -107,7 +107,10 @@ async function withWindows(options, run) {
       const top = { name: 'Counter.add(int)', line: 12, file: 'Counter.java', values: { total: ['7', 'int'], values, 'value * 2': ['20', 'int'] }, scopes: [['Local', [['this', that], ['value', ['10', 'int']], ['sum', ['0', 'int']], ['item', ['10', 'int', undefined, true]]]]] };
       window.stopped = [{ id: 1, name: 'main', frames: [top, { name: 'Optional.map(Function)', line: 260, file: 'Optional.java', library: true, scopes: [] }, { name: 'Main.main(String[])', line: 5, file: 'Main.java', scopes: [['Local', [['args', ['String[0]@81', 'java.lang.String[]', []]]]]] }] }, { id: 2, name: 'worker' }];
     }, { source, frameInfo });
-    const texts = selector => page.$$eval(selector, items => items.filter(item => item.getClientRects().length).map(item => item.textContent.replaceAll('\u200b', ''))), settle = () => page.waitForTimeout(120);
+    const texts = selector => page.$$eval(selector, items => items.filter(item => item.getClientRects().length).map(item => item.textContent.replaceAll('\u200b', ''))), settle = async () => {
+      // What a row holds is asked for and comes a little later; on a busy computer that takes longer than the moment here.
+      await page.waitForTimeout(120); for (const end = Date.now() + 5000; Date.now() < end && (await texts('.rb-dbg-row')).some(text => text.includes('Collecting data…'));) await page.waitForTimeout(20);
+    };
     const menu = () => page.$$eval('.rb-tool-window-context-menu > button, .rb-tool-window-context-menu > hr', items => items.map(item => item.tagName === 'HR' ? '-' : `${item.disabled || item.getAttribute('aria-disabled') === 'true' ? '(off) ' : ''}${item.querySelector('span')?.textContent ?? item.textContent}`));
     await run({ page, calls, texts, settle, menu });
     assert.deepEqual(errors, []);
@@ -175,6 +178,20 @@ test('the views of Java: declared types, the order, muted renderers and the engi
   const sort = async () => { await page.click('.rb-dbg-button[aria-label="More"]'); await page.hover('.rb-tool-window-context-menu >> text=Debugger Settings'); await page.click('text=Sort Variables Alphabetically'); await settle(); };
   await sort(); assert.deepEqual([(await rows()).slice(0, 4), await page.evaluate(() => settings['rocketbrain.debug.sortValues'])], [['item = 10', 'sum = 0', 'this = {Counter@74} ', 'value = 10'], true]); await sort(); assert.equal((await rows())[0], 'this = {Counter@74} ');
   await pick('sum = 0', 'Customize Data Views…'); assert.deepEqual(calls.at(-1), ['rocketbrain.desktop.settingsDialog', { page: 'recorded:Build, Execution, Deployment > Debugger > Data Views > Java' }]);
+}));
+
+test('frames of skipped classes are hidden, auto expressions can be left out and a new variable is brought into sight', browser, () => withWindows({ height: 260, settings: { 'rocketbrain.java.stepFilters': { skipClasses: ['demo.Main'] } } }, async ({ page, texts, settle }) => {
+  const frames = () => texts('.rb-dbg-frame'), rows = () => texts('.rb-dbg-variables .rb-dbg-row'), change = (key, value) => page.evaluate(([key, value]) => host.change(key, value), [key, value]);
+  await page.evaluate(() => { window.program = maker.start('Counter'); program.stop(stopped); }); await settle();
+  assert.deepEqual(await frames(), ['add:12, Counter (demo)', '2 hidden frames'], 'the package stands in the file'); await change('rocketbrain.java.stepFilters', { skipClasses: ['demo.Main'], hideFrames: false }); await settle(); assert.deepEqual(await frames(), ['add:12, Counter (demo)', '1 hidden frame', 'main:5, Main (demo)']);
+  // The frame that was stepped into is always there.
+  await change('rocketbrain.java.stepFilters', { skipClasses: ['demo.*'] }); await settle(); assert.deepEqual(await frames(), ['add:12, Counter (demo)', '2 hidden frames']);
+  assert.deepEqual((await rows()).slice(-2), ['total = 7', 'values = {ArrayList@75} size = 1']); await change('rocketbrain.debug.autoExpressions', false); await settle(); assert.deepEqual([(await rows()).at(-1), await page.evaluate(() => inlineLines.length)], ['item = 10', 7], 'the values beside the code stay');
+  // With a low window the last rows are below its edge.
+  const sight = name => page.$$eval('.rb-dbg-variables .rb-dbg-row', (items, name) => { const row = items.find(item => item.textContent.startsWith(name)), box = row.closest('.rb-dbg-tree').getBoundingClientRect(), { top, bottom } = row.getBoundingClientRect(); return top >= box.top - 1 && bottom <= box.bottom + 1; }, name);
+  const more = (count, move = 1) => page.evaluate(([count, move]) => { const [, locals] = stopped[0].frames[0].scopes[0]; for (let index = 0; index < count; index++) locals.push([`more${locals.length}`, ['1', 'int']]); stopped[0].frames[0].line += move; program.stop(stopped); }, [count, move]);
+  await more(12); await settle(); const last = async () => (await rows()).at(-1).split(' ')[0]; assert.equal(await sight(await last()), true); assert.equal(await sight('this'), false);
+  await page.$eval('.rb-dbg-variables .rb-dbg-tree', tree => { tree.scrollTop = 0; }); await more(0); await settle(); assert.equal(await sight('this'), true, 'without a new one nothing moves'); await change('rocketbrain.java.debugger.dataViews', { scrollToNewLocals: false }); await settle(); await more(1, -1); await settle(); assert.equal(await sight(await last()), false);
 }));
 
 test('the order that was kept with the window becomes the setting', browser, () => withWindows({ state: JSON.stringify({ sort: true, threads: true }) }, async ({ page, calls }) => {
@@ -531,12 +548,12 @@ test('the connection tells every window of a test run, and shows the recent test
 const markedEditor = (lines, { language = 'java', path: name = '/project/src/demo/Steps.java' } = {}) => {
   const node = document.createElement('div'), margin = document.createElement('div'); node.className = 'monaco-editor'; node.style.cssText = 'position:absolute;top:100px;left:400px;width:500px;height:400px;z-index:9'; margin.className = 'margin'; margin.style.cssText = 'position:absolute;left:0;top:0;width:60px;height:400px'; node.append(margin); host.root.append(node);
   const never = () => ({ dispose() { } }), heard = {}, on = key => run => { heard[key] = run; return never(); }, drawn = { marks: [] }; let numbers = 40, version = 1;
-  const model = { uri: maker.uri(name), getVersionId: () => version, getLanguageId: () => language, getValue: () => lines.join('\n'), getLineContent: line => lines[line - 1], getLineCount: () => lines.length };
+  const model = { uri: maker.uri(name), getVersionId: () => version, getLanguageId: () => language, getValue: () => lines.join('\n'), getLineContent: line => lines[line - 1], getLineCount: () => lines.length, getAlternativeVersionId: () => version, onDidChangeContent: on('text'), onWillDispose: never };
   const editor = { isSimpleWidget: false, getDomNode: () => node, getContainerDomNode: () => node, getModel: () => model, getLayoutInfo: () => ({ glyphMarginLeft: 0, glyphMarginWidth: 20, lineNumbersLeft: 20, lineNumbersWidth: numbers }), focus() { }, revealLine() { }, getScrolledVisiblePosition: ({ lineNumber }) => ({ top: (lineNumber - 1) * 20, height: 20 }),
     getTargetAtClientPoint(x, y) { const line = Math.floor((y - node.getBoundingClientRect().top) / 20) + 1; if (line === drawn.zone) return { type: 5, position: { lineNumber: line - 1 }, detail: {} }; return { type: x - node.getBoundingClientRect().left <= 20 ? 2 : 3, position: { lineNumber: Math.min(line, lines.length) }, detail: { isAfterLines: line > lines.length } }; }, createDecorationsCollection: () => ({ get length() { return drawn.marks.length; }, set(list) { drawn.marks = list; }, clear() { drawn.marks = []; } }),
-    onDidChangeModel: on('model'), onDidLayoutChange: on('layout'), onDidChangeModelContent: on('content') };
+    onDidChangeModel: on('model'), onDidLayoutChange: on('layout'), onDidChangeModelContent: on('content'), onDidChangeCursorSelection: on('selection'), onDidDispose: never };
   const passed = []; for (const type of ['pointerdown', 'mousedown', 'contextmenu']) margin.addEventListener(type, event => { passed.push(type); if (type === 'contextmenu') event.preventDefault(); });
-  return { editor, drawn, passed, put(line, value) { lines.splice(line - 1, 0, value); version++; heard.content(); }, resize(width) { numbers = width; heard.layout(); } };
+  return { editor, drawn, passed, put(line, value) { lines.splice(line - 1, 0, value); version++; heard.content(); }, resize(width) { numbers = width; heard.layout(); }, pick() { heard.selection(); } };
 };
 test('a click on the number of a line sets, disables and removes a breakpoint, and the marks of methods and fields stand beside them', browser, () => withWindows({ width: 1400, height: 900 }, async ({ page, texts, settle }) => {
   await page.addScriptTag({ content: await connectBundle() }); await page.addScriptTag({ content: `window.markedEditor = ${markedEditor}` });
@@ -616,6 +633,60 @@ test('Settings > Debugger: a number runs to its line, the line of a stop stands 
   await page.check('.rb-dialog input[type=checkbox]'); await page.click('.rb-dialog-actions >> text=Remove'); await settle(); assert.deepEqual(await page.evaluate(() => [may, settings['rocketbrain.debug.confirmRemoval']]), [true, false]);
   await press(10, 10); assert.deepEqual([await points(), (await dialog())[0]], [[], []], 'it is not asked again');
   await page.evaluate(() => { settings['rocketbrain.debug.hideWindowOnEnd'] = true; program.end(); }); await settle(); assert.deepEqual(await done(), [['close', 'workbench.view.extension.rocketbrain-java-debug']]);
+}));
+
+test('Remove breakpoint: a mark is dragged to another line or away, and the other way turns it off and on', browser, () => withWindows({ width: 1400, height: 900 }, async ({ page, calls, settle }) => {
+  await page.addScriptTag({ content: await connectBundle() }); await page.addScriptTag({ content: `window.markedEditor = ${markedEditor}` });
+  await page.evaluate(source => {
+    const quiet = target => new Proxy(target, { get: (object, key) => key in object ? object[key] : () => ({ dispose() { } }) }), settings = window.settings = {}, { debug } = maker; window.java = markedEditor(source.split('\n'), { path: '/project/src/demo/Steps.java' });
+    const within = java.editor.getTargetAtClientPoint; java.editor.getTargetAtClientPoint = (x, y) => x - 400 > 60 ? { type: 6, position: { lineNumber: within(x, y).position.lineNumber } } : within(x, y);
+    Object.assign(debug, { getAdapterManager: () => ({ hasEnabledDebuggers: () => true }), canSetBreakpointsIn: () => true, async addBreakpoints(uri, [{ lineNumber, ...more }]) { maker.point(lineNumber, { uri, originalUri: uri, ...JSON.parse(JSON.stringify(more)) }); await debug.updateBreakpoints(uri, new Map()); } });
+    const given = { IDebugService: quiet(debug), ICodeEditorService: quiet({ listCodeEditors: () => [java.editor] }), IModelService: quiet({ getModel: () => java.editor.getModel() }) };
+    connecting.connectDebug({ root: host.root, dialogs: host, run: async () => undefined, menu() { }, closeMenu() { }, prompt() { }, copy() { }, mode: () => 'java', show() { }, pane: () => undefined, changed() { }, setting: key => settings[key], change() { }, read: () => null, write() { } });
+    rbCommands['rocketbrain.desktop.debug.connect']({ get: id => given[id] ?? quiet({}) });
+  }, source); await settle();
+  const points = () => page.evaluate(() => maker.breakpoints.map(point => `${point.lineNumber}${point.enabled ? '' : ' off'}${point.condition ? ` ${point.condition}` : ''}`)), at = (x, line) => [400 + x, 100 + line * 20 - 10], set = (...list) => page.evaluate(list => { maker.breakpoints.length = 0; for (const [line, more] of list) maker.point(line, { uri: java.editor.getModel().uri, originalUri: java.editor.getModel().uri, ...more }); java.passed.length = 0; }, list);
+  const drag = async ([x, line], [toX, to], { key, button = 'left' } = {}) => { if (key) await page.keyboard.down(key); await page.mouse.move(...at(x, line)); await page.mouse.down({ button }); if (line !== to || x !== toX) { await page.mouse.move(...at(toX, to), { steps: 3 }); } await page.mouse.up({ button }); if (key) await page.keyboard.up(key); await settle(); }, press = (x, line, options) => drag([x, line], [x, line], options);
+  // To another line it goes with all it has; where one stands already, and below the text, it stays. With Ctrl a copy goes.
+  await set([10, { condition: 'n > 1' }], [14]); await drag([45, 10], [45, 12]); assert.deepEqual([await points(), calls.filter(call => call[0] === 'updateBreakpoint').at(-1)], [['12 n > 1', '14'], ['updateBreakpoint', 'line-10', { lineNumber: 12 }]]);
+  await drag([45, 12], [45, 14]); await drag([45, 12], [45, 19]); assert.deepEqual(await points(), ['12 n > 1', '14']); await drag([45, 12], [45, 8], { key: 'Control' }); assert.deepEqual(await points(), ['12 n > 1', '14', '8 n > 1']); await press(45, 8, { key: 'Control' }); assert.deepEqual(await points(), ['12 n > 1', '14', '8 n > 1']);
+  // Usually a click removes it, also in the margin of the marks, and the middle button turns it off. Into the text it is not dragged away.
+  await set([10]); await drag([45, 10], [200, 10]); assert.deepEqual(await points(), ['10']); await press(45, 10, { button: 'middle' }); assert.deepEqual(await points(), ['10 off']); await press(45, 10, { button: 'middle' }); assert.deepEqual([await points(), await page.evaluate(() => java.passed)], [['10'], []]); await press(10, 10); assert.deepEqual(await points(), []);
+  await press(45, 10, { button: 'middle' }); assert.deepEqual([await points(), await page.evaluate(() => java.passed.splice(0))], [[], ['pointerdown', 'mousedown']], 'without a mark the button is left to the editor');
+  await page.evaluate(() => { settings['rocketbrain.debug.removeBreakpoint'] = 'drag'; }); await set([10], [11], [12]); await press(45, 10); await press(45, 11, { button: 'middle' }); await drag([45, 12], [200, 9]); assert.deepEqual(await points(), ['10 off']); await press(45, 10); assert.deepEqual([await points(), await page.evaluate(() => host.root.classList.contains('rb-bp-dragging'))], [['10'], false]);
+  // The marks of fields and methods have no line to go to.
+  await set(); await page.evaluate(() => { maker.field({ description: 'demo.Counter#total' }); maker.debug.addFunctionBreakpoint({ name: 'demo.Counter#add' }, 'method-a'); }); await page.waitForTimeout(80); const members = () => page.evaluate(() => [maker.fields, maker.methods].map(list => list.map(item => item.enabled)));
+  await press(45, 4); await drag([45, 8], [45, 10]); assert.deepEqual(await members(), [[false], [true]]); await press(45, 4, { button: 'middle' }); await drag([45, 8], [200, 8]); assert.deepEqual(await members(), [[], []]);
+}));
+
+test('Step Into asks for the call, a build asks for its classes, and a selected expression shows its value', browser, () => withWindows({ width: 1400, height: 900 }, async ({ page, texts, settle }) => {
+  await page.addScriptTag({ content: await connectBundle() }); await page.addScriptTag({ content: `window.markedEditor = ${markedEditor}` });
+  await page.evaluate(source => {
+    const quiet = target => new Proxy(target, { get: (object, key) => key in object ? object[key] : () => ({ dispose() { } }) }), settings = window.settings = {}, done = window.done = [], { debug } = maker; window.java = markedEditor(source.split('\n'), { path: '/project/src/demo/Counter.java' }); let state = 3; Object.defineProperty(debug, 'state', { get: () => state }); debug.onDidChangeState(next => { state = next; });
+    (window.rbCommands ??= {})['workbench.action.debug.stepInto'] = (services, ...args) => { done.push(['usual', ...args]); }; const range = { isEmpty: () => window.empty === true, getStartPosition: () => ({ lineNumber: 12, column: 9 }), containsPosition: ({ lineNumber }) => lineNumber === 12 };
+    Object.assign(java.editor, { hasTextFocus: () => true, getSelection: () => range, getContribution: () => ({ hoverWidget: { async showAt(position, focus) { done.push(['tooltip', position.lineNumber, focus, JSON.stringify(provider.provideEvaluatableExpression(java.editor.getModel(), position)?.expression), provider.provideEvaluatableExpression(java.editor.getModel(), { lineNumber: 3 })]); } } }) }); java.editor.getModel().getValueInRange = () => ' values.size() ';
+    const given = { IDebugService: quiet(debug), ICodeEditorService: quiet({ listCodeEditors: () => [java.editor], getActiveCodeEditor: () => java.editor }), IModelService: quiet({ getModel: () => null }), IInstantiationService: quiet({ invokeFunction: run => run({}) }), ILanguageFeaturesService: { evaluatableExpressionProvider: { register(selector, own) { window.provider = own; done.push(['provider', selector.language, selector.exclusive]); return { dispose: () => done.push(['provider gone']) }; } } } };
+    connecting.connectDebug({ root: host.root, dialogs: host, run: async (command, ...args) => { done.push([command.split('.').at(-1), ...args]); return window.answers?.(command); }, menu() { }, closeMenu() { }, prompt() { }, copy() { }, mode: () => 'java', show() { }, pane: () => undefined, changed() { }, setting: key => settings[key], change(key, value) { settings[key] = value; }, read: () => null, write() { } });
+    rbCommands['rocketbrain.desktop.debug.connect']({ get: id => given[id] ?? quiet({}) }); window.select = () => { const { onDidChangeCursorSelection: hear } = java.editor; return hear; };
+  }, source); await settle();
+  const done = () => page.evaluate(() => window.done.splice(0).filter(([name]) => !['connect', 'state', 'exceptions'].includes(name))), into = () => page.evaluate(async () => { await rbCommands['workbench.action.debug.stepInto']({}, 'asked'); }); await done();
+  // Without a stopped Java program the command is the one of Code OSS.
+  await into(); assert.deepEqual(await done(), [['usual', 'asked']]);
+  await page.evaluate(() => { window.program = maker.start('Counter'); program.stop(stopped); }); await settle(); await done();
+  await page.evaluate(() => { window.answers = command => command === 'rocketbrain.java.stepInto' ? window.stepped : undefined; window.stepped = false; }); await into(); assert.deepEqual(await done(), [['stepInto'], ['usual', 'asked']], 'a line with one call');
+  await page.evaluate(() => { window.stepped = true; }); await into(); assert.deepEqual(await done(), [['stepInto']]);
+  await page.evaluate(() => { settings['rocketbrain.java.stepFilters'] = { alwaysSmart: false }; }); await into(); assert.deepEqual(await done(), [['usual', 'asked']]); await page.evaluate(() => { delete settings['rocketbrain.java.stepFilters']; });
+  // While the extension is at it, the key does nothing more.
+  await page.evaluate(() => { window.stepped = new Promise(resolve => { window.stepDone = resolve; }); void rbCommands['workbench.action.debug.stepInto']({}); void rbCommands['workbench.action.debug.stepInto']({}); }); await settle(); assert.deepEqual(await done(), [['stepInto']]); await page.evaluate(() => stepDone(true)); await settle();
+  assert.equal(await page.evaluate(() => rbCommands['rocketbrain.desktop.debug.stepTargets'](undefined, { uri: 'file:///elsewhere/Main.java', targets: [] })), undefined, 'a file that is not open');
+  // After a build.
+  const ask = async act => { await page.evaluate(() => { window.told = undefined; void rbCommands['rocketbrain.desktop.debug.reloadClasses'](undefined, ['Counter']).then(answer => { window.told = answer; }); }); await settle(); const seen = [await texts('.rb-dialog-title'), await texts('.rb-dialog-actions button'), await texts('.rb-dialog label')]; await act(); await settle(); return [seen, await page.evaluate(() => told)]; };
+  assert.deepEqual(await ask(() => page.keyboard.press('Enter')), [[['Reload Changed Classes for Counter'], ['Reload', 'Cancel'], ['Do not show this dialog in the future']], { reload: true, again: true }]);
+  assert.deepEqual((await ask(async () => { await page.check('.rb-dialog input[type=checkbox]'); await page.click('.rb-dialog-actions >> text=Cancel'); }))[1], { reload: false, again: false }); assert.deepEqual((await ask(() => page.keyboard.press('Escape')))[1], { reload: false, again: true });
+  // Show value tooltip on code selection: a moment after the last change, for the text that is selected.
+  await done(); const select = async () => { await page.evaluate(() => { java.pick(); java.pick(); }); await page.waitForTimeout(380); return done(); }; assert.deepEqual(await select(), []);
+  await page.evaluate(() => { settings['rocketbrain.debug.valueTooltipOnSelection'] = true; }); assert.deepEqual(await select(), [['provider', 'java', true], ['tooltip', 12, false, '"values.size()"', undefined], ['provider gone']]);
+  await page.evaluate(() => { window.empty = true; }); assert.deepEqual(await select(), []); await page.evaluate(() => { window.empty = false; program.go(stopped); }); assert.deepEqual(await select(), [], 'nothing is evaluated while it runs');
 }));
 
 test('a breakpoint that the program took away after its first hit is forgotten for good, also by those that waited for it', browser, () => withWindows({}, async ({ page, calls, settle }) => {

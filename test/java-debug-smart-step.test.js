@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { test } = require('node:test');
-const { createSmartStep, mergeStepFilters, stepTargets, FORCE_STEP_REQUEST } = require('../src/java/debug-step');
+const { createSmartStep, mergeStepFilters, ownStepOptions, stepIntoOptions, stepTargets, FORCE_STEP_REQUEST } = require('../src/java/debug-step');
 const { FORCE_STEP_BUILD, FORCE_STEP_BUILDS, JVM_STRING_PAGE_BUILD, resolveDebugBundle } = require('../src/java/debug-runtime');
 const { resolveLaunch, serverSettings } = require('../src/java/runtime');
 const { StdioLsp, until } = require('./helpers/stdio-lsp');
@@ -26,7 +26,11 @@ test('Java step filter defaults merge with exact per-session overrides and legac
   assert.deepEqual(mergeStepFilters({ skipClasses: ['lib.*'], useSkipClasses: false, skipSynthetics: true }), { skipClasses: [], skipSynthetics: true });
   assert.deepEqual(mergeStepFilters({ skipClasses: ['lib.*'], useSkipClasses: false }, { skipClasses: ['own.*'] }), { skipClasses: ['own.*'] });
   const defaults = require('../package.json').contributes.configuration.properties['rocketbrain.java.stepFilters'].default;
-  assert.deepEqual(mergeStepFilters(defaults), defaults);
+  // What the engine does not know stays here.
+  const { skipClassLoaders, skipSimpleGetters, alwaysSmart, hideFrames, ...engine } = defaults; assert.deepEqual([skipClassLoaders, skipSimpleGetters, alwaysSmart, hideFrames], [true, false, true, true]);
+  assert.deepEqual(mergeStepFilters(defaults), engine); assert.throws(() => mergeStepFilters({ skipSimpleGetters: 1 }), /true or false/);
+  assert.deepEqual([stepIntoOptions(defaults), stepIntoOptions(defaults, { skipSimpleGetters: true, skipClassLoaders: false }), stepIntoOptions()], [{ getters: false, loaders: true }, { getters: true, loaders: false }, { getters: false, loaders: true }]);
+  assert.deepEqual(ownStepOptions({ skipSimpleGetters: true, hideFrames: 'no', skipClasses: ['a.*'] }), { skipSimpleGetters: true });
   assert.throws(() => mergeStepFilters({ skipConstructors: 'true' }), /true or false/);
   assert.deepEqual(stepTargets({ targets: [{ id: 1, label: 'call(\n)', line: 20, column: 14 }, { id: 0, label: 'invalid' }] }),
     [{ id: 1, label: 'call( )', line: 20, column: 14 }]);

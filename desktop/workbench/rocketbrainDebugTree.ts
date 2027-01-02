@@ -112,6 +112,8 @@ export function createDebugTree(document: Document, options: DebugTreeOptions) {
 		node, selected, toggle, redraw: later,
 		// New rows take the place of the old ones; what was open and chosen stays so.
 		show(list: DebugNode[]) { roots = list; const known = new Set<string>(); const walk = (items: readonly DebugNode[]) => { for (const item of items) known.add(item.key); }; walk(list); if (editing && !known.has(editing.key) && !rows.some(row => row.item.key === editing!.key)) editing = undefined; draw(); },
+		// Brings a row into sight without choosing it.
+		reveal: (key: string) => { [...node.querySelectorAll<HTMLElement>('.rb-dbg-row')].find(row => row.dataset.key === key)?.scrollIntoView?.({ block: 'nearest' }); },
 		choose: (key: string) => { const item = rows.find(row => row.item.key === key)?.item; if (item) choose(item, false); },
 		// Puts a field behind the name of a row, or into a new first row below another one. The answer is undefined when it is given up.
 		edit(item: DebugNode, value: string, label: string, under?: DebugNode): Promise<string | undefined> {

@@ -31,9 +31,9 @@ function jarCommand(args, jar) {
 
 class ProgramConsole {
   // `send` goes to the editor and `write` to the engine; `done` runs when the editor was told of the end and lets go.
-  constructor({ send, write, done, encoding, options = {}, start = options => new ProgramProcess(options.launch, options), dump = threadDump,
+  constructor({ send, write, done, encoding, options = {}, kills = () => false, start = options => new ProgramProcess(options.launch, options), dump = threadDump,
     setTimer = setTimeout, clearTimer = clearTimeout }) {
-    Object.assign(this, { send, write, done, encoding, options, start, dump, setTimer, clearTimer });
+    Object.assign(this, { send, write, done, encoding, options, kills, start, dump, setTimer, clearTimer });
     this.sequence = 0x70000000;
     this.own = new Set();
   }
@@ -121,6 +121,8 @@ class ProgramConsole {
   // Ctrl+C reaches only a program that runs, so a paused one is let go first.
   async stop() {
     if (!this.running) return;
+    // Kill the debug process immediately: no shutdown hook of the program runs.
+    if (this.program.address && this.kills()) { this.program.kill(); return; }
     if (this.program.address && !this.detached) {
       this.detached = true;
       this.engineRequest('disconnect', { terminateDebuggee: false, restart: false });

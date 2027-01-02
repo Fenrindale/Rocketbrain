@@ -1597,6 +1597,8 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
       if(ok && client && definitionReadiness?.isReady)refreshProjectModel(client);
     }});
   subscriptions.push(api.workbench);
+  // A build can give its classes to the programs that are debugged.
+  if (api.builds?.watch && debuggerController.builds) subscriptions.push(api.builds.watch(debuggerController.builds));
   if (api.workbench.onDidChange) subscriptions.push(onDidChangeModel(api.workbench, projects => projects.map(({ uri, usesLombok }) => [uri, usesLombok === true]),
     () => processors.modulesRead(api.workbench.getSnapshot().projects)));
   subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => {

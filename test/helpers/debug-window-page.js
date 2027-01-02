@@ -69,7 +69,7 @@ async function openDebugWindows(page, { css = '', state = null, width = 1303, he
   return { calls };
 }
 // What ties the windows to the workbench (rocketbrainDebugConnect.ts), with services of Code OSS that do nothing.
-const serviceNames = ['VSBuffer', 'IClipboardService', 'CodeEditorWidget', 'ICodeEditorService', 'IModelService', 'ITextModelService', 'IFileDialogService', 'IFileService', 'IInstantiationService', 'IOpenerService', 'IDebugService', 'Expression', 'IEditorService', 'IConfigurationService', 'ILanguageService', 'EditorExtensionsRegistry', 'IViewsService'];
+const serviceNames = ['VSBuffer', 'IClipboardService', 'CodeEditorWidget', 'ICodeEditorService', 'ILanguageFeaturesService', 'IModelService', 'ITextModelService', 'IFileDialogService', 'IFileService', 'IInstantiationService', 'IOpenerService', 'IDebugService', 'Expression', 'IEditorService', 'IConfigurationService', 'ILanguageService', 'EditorExtensionsRegistry', 'IViewsService'];
 const services = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, ({ path: name }) => ({ path: name, namespace: 'code-oss' }));
   build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents: `export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() {} }; }, getCommand: id => { const handler = globalThis.rbCommands?.[id]; return handler && { id, handler }; } }, MenuRegistry = { addCommand(row) { (globalThis.rbMenuCommands ??= []).push(row); return { dispose() {} }; } }, ContextKeyExpr = { has: key => key }, URI = { parse: text => ({ path: text, toString: () => text }) };${serviceNames.map(name => `export const ${name} = '${name}';`).join('')}` }));

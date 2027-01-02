@@ -75,7 +75,8 @@ test('Java debugger validates attach ports and directly asks its own language en
   adapter.implementation.send({ type:'response', command:'attach', success:true });
   assert.equal(controller.verifiedLocalPid(session), undefined, 'A manual host/port attach cannot claim an OS-verified PID');
   adapter.implementation.dispose();
-  await assert.rejects(() => controller.hotCodeReplace(), /Pause/);
+  // The unit engine answers a build with nothing that says it went well.
+  await assert.rejects(() => controller.hotCodeReplace(), /build failed/); await assert.rejects(() => controller.hotCodeReplace('another'), /Debug a Java program/);
   controller.dispose(); await assert.rejects(() => factory.createDebugAdapterDescriptor(), /disposed/);
 });
 

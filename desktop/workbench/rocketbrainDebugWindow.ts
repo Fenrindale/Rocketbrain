@@ -4,7 +4,7 @@ import { debugDumpRows, debugDumpText, debugFieldLines, debugFilters, debugFrame
 import type { DebugDumpFrame, DebugDumpRow, DebugFrameInfo, DebugLink, DebugThreadInfo } from './rocketbrainDebugText.js';
 import { createDebugTree } from './rocketbrainDebugTree.js';
 import type { DebugNode, DebugTree } from './rocketbrainDebugTree.js';
-import { addClassWatch, changeClassWatch, createDebugLook, debugBlock, debugEngineViews, debugFullType, debugRenderersSetting, debugShown, debugSortSetting, readDebugViews } from './rocketbrainDebugViews.js';
+import { addClassWatch, changeClassWatch, createDebugFrameFilter, createDebugLook, debugBlock, debugEngineViews, debugFullType, debugRenderersSetting, debugShown, debugSortSetting, debugStepFiltersSetting, readDebugViews } from './rocketbrainDebugViews.js';
 import type { DebugLook, DebugViewOptions, DebugViewRow } from './rocketbrainDebugViews.js';
 import { gitButton, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
@@ -42,8 +42,9 @@ export interface DebugWindowHost extends GitDialogHost {
 	write(value: string): void;
 	// Settings | Editor | General | Console: Use soft wraps in console. The button of the console is the same switch.
 	softWrap(value?: boolean): boolean;
-	// The text of a file that is open in an editor.
+	// The text of a file that is open in an editor, and that of any file.
 	text(frame: IStackFrame): string | undefined;
+	source?(frame: IStackFrame): Promise<string | undefined>;
 	inline(frame: IStackFrame | undefined, lines: readonly DebugInlineLine[]): void;
 	reveal(frame: IStackFrame, line: number): void;
 	evaluate(expression: string, frame: IStackFrame | undefined): void;
@@ -98,6 +99,8 @@ export interface RunContent extends Pick<TestRunner, 'node' | 'before' | 'after'
 export interface DebugRun {
 	session: IDebugSession; kind: DebugKind; name: string; order: number; ended: boolean; started: boolean; view: string; message: string; console?: DebugConsole; dumps: DebugDump[]; result?: DebugWatch; failed?: boolean;
 	threads: DebugThreadInfo[]; frames: Map<number, DebugDumpFrame[]>; info: Map<string, Promise<DebugFrameInfo | undefined>>; ticket: number; drop: (() => void)[]; all?: boolean; stopping?: boolean; paused?: boolean; actuator?: DebugActuator;
+	// The variables of the method that was shown last, to find the new ones.
+	locals?: { where: string; names: Set<string> };
 	// Mute Renderers: the values of this program as they are in memory.
 	muted?: boolean;
 	// A run of tests or of HTTP requests: their own view stands in place of the console, and its id names the run in the extension.
@@ -377,6 +380,14 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 	};
 	const library = (item: IStackFrame) => item.source.uri.scheme !== 'file' && item.source.uri.scheme !== 'vscode-remote' || item.source.presentationHint === 'deemphasize' || item.source.available === false;
 
+	// The debugger names the class of a frame without its package, which stands in the file.
+	const packages = new Map<string, string | undefined>();
+	const packageOf = (item: IStackFrame, known: () => void): string | undefined => {
+		const key = item.source.uri.toString(); if (packages.has(key)) return packages.get(key);
+		const read = (text: string | undefined) => text === undefined ? undefined : /^\s*package\s+([\p{L}\p{N}_$.\s]+?)\s*;/mu.exec(text)?.[1].replace(/\s+/gu, '') ?? '', open = read(host.text(item)); packages.set(key, open);
+		if (open === undefined) void host.source?.(item).then(text => { packages.set(key, read(text)); known(); }, () => undefined); return open;
+	};
+
 	// The threads, frames, variables and watches of the run on show.
 	let parts: ReturnType<typeof createParts> | undefined;
 	const createParts = () => {
@@ -402,10 +413,12 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 			head.hidden = !thread; hint.hidden = !options.hint; filter.setAttribute('aria-pressed', String(!options.library)); filter.title = options.library ? 'Hide Frames from Libraries' : 'Show All Frames';
 			if (!run || !thread) { list.replaceChildren(gitPart(document, 'div', 'rb-dbg-empty', 'Frames are not available')); return; }
 			const text = threadText(run, thread), cut = Math.max(0, text.length - 13); which.replaceChildren(gitPart(document, 'span', 'rb-dbg-icon rb-dbg-icon-paused'), gitPart(document, 'span', 'rb-dbg-thread-start', text.slice(0, cut)), gitPart(document, 'span', 'rb-dbg-thread-end', text.slice(cut))); which.title = text;
-			const now = frameOf(run), stack = thread.getCallStack(), rows: HTMLElement[] = []; let hidden: number[] = [];
+			const now = frameOf(run), stack = thread.getCallStack(), rows: HTMLElement[] = []; let hidden: number[] = [], waiting = false;
+			const filtered = !options.library && !run.all && debugJava(run.session) ? createDebugFrameFilter(telling.setting(debugStepFiltersSetting)) : undefined, later = () => { if (waiting) return; waiting = true; setTimeout(() => { if (active === run && stoppedThread(run) === thread) frames(); }, 0); };
+			const passed = (item: IStackFrame) => { if (!filtered) return false; const folder = packageOf(item, later); return folder !== undefined && filtered(item.name, folder); };
 			const flush = () => { if (!hidden.length) return; const row = gitPart(document, 'div', 'rb-dbg-frame rb-dbg-hidden', `${hidden.length} hidden frame${hidden.length > 1 ? 's' : ''}`); row.addEventListener('click', () => { run.all = true; frames(); }); rows.push(row); hidden = []; };
 			for (const [index, item] of stack.entries()) {
-				if (index && !options.library && !run.all && library(item)) { hidden.push(index); continue; }
+				if (index && !options.library && !run.all && (library(item) || passed(item))) { hidden.push(index); continue; }
 				flush();
 				const row = gitPart(document, 'div', 'rb-dbg-frame'), { text, detail } = frameText(run, thread, item, index); row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(item === now)); row.dataset.frame = String(index); row.classList.toggle('rb-dbg-faded', library(item) && index > 0);
 				if (!index && canReset(run, item)) { const back = tool('discard', 'Reset Frame', '', () => reset(item), 'rb-dbg-reset'); row.append(back); }
@@ -470,10 +483,14 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 			const statics = new Set(info?.fields.filter(entry => entry.static).map(entry => entry.name)), used = info && source ? debugUsedFields(source, info.first, info.end, info.fields.map(entry => entry.name), names) : [];
 			used.sort((a, b) => Number(statics.has(b)) - Number(statics.has(a)));
 			const near = await readNames(session, item, used.slice(0, 20), 'near', 'watch'); if (now !== ticket) return;
-			extraRows.push(...near, ...scopes.filter(scope => scope !== first).map(scope => ({ key: `scope:${scope.name}`, icon: 'object' as const, name: scope.name, children: async () => Promise.all((await scope.getChildren()).map(child => complete(node(`scope:${scope.name}/${child.name}`, child.name, simple(child) ? 'bits' as const : 'object' as const, child, { owner: scope as unknown as IExpression }, by), by))) })));
+			extraRows.push(...telling.setting('rocketbrain.debug.autoExpressions') === false ? [] : near, ...scopes.filter(scope => scope !== first).map(scope => ({ key: `scope:${scope.name}`, icon: 'object' as const, name: scope.name, children: async () => Promise.all((await scope.getChildren()).map(child => complete(node(`scope:${scope.name}/${child.name}`, child.name, simple(child) ? 'bits' as const : 'object' as const, child, { owner: scope as unknown as IExpression }, by), by))) })));
 			const result = run.result && !run.failed ? [{ ...node('result', 'result', 'result', run.result), changed: false }] : [];
 			const [above, below] = await Promise.all([[...result, ...watched.map((watch, index) => watchNode(watch, index, run, true))], extraRows].map(list => Promise.all(list.map(row => complete(row, by))))); if (now !== ticket || disposed) return;
-			put(above, below); showThreads(); showInline(item, info, source, own, that, near, now);
+			put(above, below);
+			// A variable that came with the last step is brought into sight.
+			const where = `${info?.type}#${info?.method}#${info?.depth}`, fresh = views.scrollToNewLocals && run.locals?.where === where ? own.filter(local => !run.locals!.names.has(local.name)).at(-1) : undefined; run.locals = { where, names };
+			if (fresh) variables.reveal(`local:${fresh.name}`);
+			showThreads(); showInline(item, info, source, own, that, near, now);
 		};
 		const readNames = async (session: IDebugSession, item: IStackFrame, list: string[], key: string, icon: DebugNode['icon']) => (await Promise.all(list.map(async name => { const value = host.expression(name); await value.evaluate(session, item, 'watch').catch(() => undefined); return { name, value }; })))
 			.filter(({ value }) => value.available !== false).map(({ name, value }) => node(`${key}:${name}`, name, icon, value));

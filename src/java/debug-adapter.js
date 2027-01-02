@@ -5,6 +5,7 @@ const { fileURLToPath } = require('node:url');
 const { TemporarySourceBreakpoints } = require('./debug-temporary-breakpoints');
 const { ProgramConsole } = require('./debug-console');
 const { BlockStep, STEP_OUT_OF_BLOCK, tellTypes } = require('./debug-views');
+const { StepInto } = require('./debug-step-into');
 
 function sameSource(raw, file) {
   if (typeof raw!=='string') return false;
@@ -19,7 +20,7 @@ const GOES_ON = /^(?:continue|next|stepIn|stepOut|rocketbrain\/force\w+)$/u;
 
 // Own DAP transport: the public Java engine still owns Java/JDI semantics.
 class JavaDebugAdapter {
-  constructor(vscode, port, observe = () => {}, output, observeRequest = () => {}, sourceLines, verifiedFieldPort, sourceLinePort, onTemporaryChange = () => {}, consoleEncoding, consoleOptions, exceptionActions, views = () => ({})) {
+  constructor(vscode, port, observe = () => {}, output, observeRequest = () => {}, sourceLines, verifiedFieldPort, sourceLinePort, onTemporaryChange = () => {}, consoleEncoding, consoleOptions, exceptionActions, views = () => ({}), stepping = () => ({}), kills) {
     this.emitter = new vscode.EventEmitter(); this.onDidSendMessage = this.emitter.event;
     this.buffer = Buffer.alloc(0); this.stops = 0; this.mutations = new Set(); this.disposed = false; this.observe = observe; this.output = output;
     this.observeRequest = observeRequest;
@@ -29,11 +30,12 @@ class JavaDebugAdapter {
     this.exceptionActions=exceptionActions;
     this.views=views;
     this.block = new BlockStep({ write: message => this.put(message), send: message => this.send(message), deliver: message => { this.deliver(message); this.flush(); }, stops: () => this.stops });
+    this.into = new StepInto({ write: message => this.put(message), deliver: message => { this.deliver(message); this.flush(); }, stops: () => this.stops, wants: stepping });
     this.vscode=vscode;
     this.temporaryBreakpoints = new TemporarySourceBreakpoints({
       write: message => this.write(message), publish: message => this.send(message), onChange: onTemporaryChange
     });
-    if (consoleEncoding) this.program = new ProgramConsole({ encoding: consoleEncoding, options: consoleOptions, send: message => this.send(message),
+    if (consoleEncoding) this.program = new ProgramConsole({ encoding: consoleEncoding, options: consoleOptions, kills, send: message => this.send(message),
       write: message => this.write(message), done: () => this.dispose() });
     this.socket = net.connect({ host: '127.0.0.1', port });
     this.socket.on('data', chunk => this.read(chunk));
@@ -81,7 +83,7 @@ class JavaDebugAdapter {
       }
       if (message.type === 'event' && message.event === 'terminated') this.terminated = true;
       if (message.type === 'event' && message.event === 'stopped') this.stops++;
-      if (!this.block.take(message)) this.deliver(message);
+      if (!this.block.take(message) && !this.into.take(message)) this.deliver(message);
     }
   }
   deliver(message) {
@@ -92,7 +94,7 @@ class JavaDebugAdapter {
   handleMessage(message) {
     if (this.disposed || this.program?.fromClient(message)) return;
     if (message.type === 'request' && message.command === STEP_OUT_OF_BLOCK) return this.block.start(message);
-    if (message.type === 'request' && message.command === 'pause') this.block.pause();
+    if (message.type === 'request' && message.command === 'pause') { this.block.pause(); this.into.pause(); }
     let outgoing = message;
     if (message.type==='request' && message.command==='attach') {
       const args={...message.arguments};
@@ -125,6 +127,7 @@ class JavaDebugAdapter {
     }
     // Another thread can stop the program while this request is on its way: the engine then knows that nobody has seen it yet.
     if (message.type === 'request' && GOES_ON.test(message.command)) {
+      this.into.request(message);
       outgoing = { ...message, arguments: { ...message.arguments, rocketbrainStops: this.stops } };
     }
     if (message.type === 'request' && message.command === 'setExpression') {
@@ -153,6 +156,7 @@ class JavaDebugAdapter {
     this.program?.dispose();
     this.mutations.clear();
     this.block.dispose();
+    this.into.dispose();
     this.temporaryBreakpoints.dispose();
     this.socket.destroy();
     this.emitter.dispose();

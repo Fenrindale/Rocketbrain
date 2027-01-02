@@ -70,6 +70,8 @@ function stateOf(answer, token, reason = () => undefined) {
 // reason: says for a build that the engine could not finish which module it was, or nothing. judge: answers which warnings a build tells and
 // where one ends it, by the settings of the moment. hidden: answers the warnings of the engine that only a build tells, as the editor has its own.
 function registerBuilds(vscode, { output, backgroundTasks, reason, judge = () => usual, hidden = () => [], quiet = 250, longest = 2000 } = {}) {
+  // Who wants to know of the builds that somebody asked for: { started(), ended(state) }.
+  const watchers = new Set(), watched = (name, ...args) => { for (const watcher of watchers) Promise.resolve().then(() => watcher[name]?.(...args)).catch(error => output?.appendLine('Build: ' + error.message)); };
   let number = 0, current, last, changed = true, disposed = false;
   const root = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   const title = () => vscode.workspace.name || (root() ? path.basename(root()) : 'Project');
@@ -113,7 +115,7 @@ function registerBuilds(vscode, { output, backgroundTasks, reason, judge = () =>
     if (disposed) throw Error('The project is closing.');
     if (current) throw Error('A build is already running.');
     const source = new vscode.CancellationTokenSource(), build = current = { id: ++number, source }; build.done = new Promise(resolve => { build.end = resolve; });
-    if (again) last = { kind, work, inside, engine, console: written, steps, whole };
+    if (again) { last = { kind, work, inside, engine, console: written, steps, whole }; watched('started'); }
     const started = Date.now(); let still = whole && kind === 'build' && !written && !changed;
     if (whole) changed = false;
     let text = '', state = 'failed', problems = [], failure, isInLog = false; const projects = [], reasons = [], stepsOf = ({ steps }, index) => steps.map(step => ({ id: `${index}${step.path}`, ...step }));
@@ -171,6 +173,7 @@ function registerBuilds(vscode, { output, backgroundTasks, reason, judge = () =>
     const settings = vscode.workspace.getConfiguration('rocketbrain.java.build');
     await send({ type: 'end', id: build.id, state, ended: Date.now(), files, ...(told && { steps: told }), ...(reasons.length && { reasons }), ...(failure && { failure }), ...(isInLog && { log: true }), ...(isQuiet && { quiet: true }), upToDate: still && state === 'succeeded' && !files.length,
       showError: settings.get('showFirstError', true) !== false, notify: settings.get('notifyOnCompletion', true) !== false });
+    if (again) watched('ended', state);
     return { state, files, ...(failure && { failure }) };
   }
   const rerun = () => last && run(last);
@@ -179,17 +182,18 @@ function registerBuilds(vscode, { output, backgroundTasks, reason, judge = () =>
   return { run, rerun, stop, reason, get running() { return Boolean(current); },
     /** A line in the text of the build that runs now, from what works for it elsewhere. */
     tell(text) { current?.line?.(text); },
+    watch(watcher) { watchers.add(watcher); return { dispose() { watchers.delete(watcher); } }; },
     // Waits for the build that runs now.
     idle: async () => { while (current) await current.done; },
     dispose() { disposed = true; stop(); for (const item of subscriptions.splice(0)) item.dispose(); } };
 }
 
 // The build before a run stands in the same window, which opens when it finds errors. compile gets the token of the window's Stop button.
-async function buildBefore(builds, compile, { isQuiet = false } = {}) {
+async function buildBefore(builds, compile, { isQuiet = false, told = 'Compiling what has changed before the start' } = {}) {
   // Several programs that start together are built one after the other.
   while (builds.running) await builds.idle();
   const { state } = await builds.run({ again: false, ...(isQuiet && { isQuiet }), work: async ({ token, line }) => {
-    line('Compiling what has changed before the start');
+    line(told);
     // Whoever has to finish something first, as the start of the engine, may hear of the end later than the window.
     let heard; const stopped = new Promise(resolve => { heard = token.onCancellationRequested?.(resolve); });
     try { return stateOf(await Promise.race([compile(token), stopped]), token, builds.reason); } finally { heard?.dispose(); }

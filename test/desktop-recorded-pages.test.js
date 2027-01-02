@@ -21,7 +21,7 @@ return { recordedSettingsPages, recordedPageSettings, recordedPageId, recordedPa
 const nothing = { value: () => undefined, stage() {}, redraw() {}, state: { classRow: -1, customBrowser: false } };
 const stepFilters = require('../package.json').contributes.configuration.properties['rocketbrain.java.stepFilters'].default;
 
-const debugSettings = Object.fromEntries(Object.entries(require('../package.json').contributes.configuration.properties).filter(([key]) => /^rocketbrain\.(?:debug|java\.debugger)\./u.test(key)).map(([key, { default: usual }]) => [key, usual]));
+const debugSettings = Object.fromEntries(Object.entries(require('../package.json').contributes.configuration.properties).filter(([key]) => /^rocketbrain\.(?:debug|java\.(?:debugger|hotSwap))\./u.test(key)).map(([key, { default: usual }]) => [key, usual]));
 
 async function open(mode, pagePath, stored = {}, project = {}) {
   const writes = [], values = new Map(Object.entries(stored)), known = new Map(Object.entries({
@@ -119,22 +119,34 @@ test('Debugger: the window at the end, the line of a stop, the numbers and the q
     assert.deepEqual(names.map(row => [view.box(row).checked, view.box(row).disabled]), [[false, false], [false, false], [true, false], [false, false]]);
     for (const row of names) view.tick(row, !view.box(row).checked); await view.apply();
     assert.deepEqual(view.writes, [['rocketbrain.debug.hideWindowOnEnd', true], ['rocketbrain.debug.centerExecutionPoint', true], ['rocketbrain.debug.runToCursorByNumber', false], ['rocketbrain.debug.confirmRemoval', true]]);
-    for (const row of ['Click with left mouse button', ...mode === 'intellij' ? ['Socket', 'Attach memory agent'] : []]) assert.equal(view.box(row).disabled, true, row);
+    // One of the two ways takes a breakpoint away.
+    view.writes.length = 0; assert.deepEqual(['Click with left mouse button', 'Drag to the editor or click with middle mouse button'].map(row => [view.box(row).checked, view.box(row).disabled]), [[true, false], [false, false]]);
+    view.tick('Drag to the editor or click with middle mouse button', true); await view.apply(); assert.deepEqual(view.writes, [['rocketbrain.debug.removeBreakpoint', 'drag']]);
+    if (mode === 'intellij') { view.writes.length = 0; view.tick('Kill the debug process immediately', true); await view.apply(); assert.deepEqual(view.writes, [['rocketbrain.java.debugger.killImmediately', true]]); }
+    for (const row of mode === 'intellij' ? ['Socket', 'Attach memory agent'] : []) assert.equal(view.box(row).disabled, true, row);
   }
   for (const [mode, name] of [['intellij', 'Build, Execution, Deployment > Debugger > Data Views'], ['datagrip', 'Tools > Debugger > Data Views']]) {
     const view = await open(mode, name), delay = () => view.control('Value tooltip delay (ms):'), type = text => { delay().value = text; delay().listeners.get('input')({}); };
     assert.deepEqual([view.box('Sort values alphabetically').checked, view.box('Show value tooltip.').checked, delay().value, delay().disabled], [false, true, '700', false]);
     view.tick('Sort values alphabetically', true); type('250'); type('fast'); view.tick('Show value tooltip.', false); assert.equal(delay().disabled, true); await view.apply();
     assert.deepEqual(view.writes, [['rocketbrain.debug.sortValues', true], ['rocketbrain.debug.valueTooltipDelay', 250], ['rocketbrain.debug.valueTooltip', false]]);
-    assert.equal(view.box('Show value tooltip on code selection').disabled, true);
+    view.writes.length = 0; assert.deepEqual(['Enable auto expressions in Variables view', 'Show value tooltip on code selection'].map(row => [view.box(row).checked, view.box(row).disabled]), [[true, false], [false, false]]);
+    view.tick('Enable auto expressions in Variables view', false); view.tick('Show value tooltip on code selection', true); await view.apply(); assert.deepEqual(view.writes, [['rocketbrain.debug.autoExpressions', false], ['rocketbrain.debug.valueTooltipOnSelection', true]]);
   }
+});
+
+test('HotSwap: the build before, the bar in the editor and what a build leads to', async () => {
+  const view = await open('intellij', 'Build, Execution, Deployment > Debugger > HotSwap'), rows = ['Build project before reloading classes', 'Suggest HotSwap in the editor when code is modified', 'Always', 'Never', 'Ask'];
+  assert.deepEqual(rows.map(row => [view.box(row).checked, view.box(row).disabled]), [[true, false], [true, false], [false, false], [false, false], [true, false]]);
+  view.tick(rows[0], false); view.tick(rows[1], false); view.tick('Never', true); await view.apply();
+  assert.deepEqual(view.writes, [['rocketbrain.java.hotSwap.buildFirst', false], ['rocketbrain.java.hotSwap.suggest', false], ['rocketbrain.java.hotSwap.afterBuild', 'never']]);
 });
 
 test('Data Views > Java: what goes with another box, and the classes whose toString is used', async () => {
   const view = await open('intellij', 'Build, Execution, Deployment > Debugger > Data Views > Java'), key = 'rocketbrain.java.debugger.dataViews', state = name => [view.box(name).checked, view.box(name).disabled];
   const own = ['Declared type', 'Synthetic fields', '$val fields as local variables', 'Fully qualified names', 'Object id', 'Static fields', 'Show hex value for primitives', 'Hide null elements in arrays and collections', 'Enable alternative view for Collections classes', "Enable 'toString()' object view:"];
   assert.deepEqual(own.map(name => state(name)), [false, true, true, false, true, false, false, true, true, true].map(checked => [checked, false])); assert.deepEqual(state('Static final fields'), [false, true]);
-  for (const name of ['Show type for strings', 'Autoscroll to new local variables', "Auto populate Throwable object's stack trace"]) assert.equal(view.box(name).disabled, true, name);
+  assert.deepEqual([state('Show type for strings'), state('Autoscroll to new local variables')], [[false, false], [true, false]]); assert.equal(view.box("Auto populate Throwable object's stack trace").disabled, true);
   view.tick('Static fields', true); view.tick('Static final fields', true); view.tick('Synthetic fields', false); assert.deepEqual([state('$val fields as local variables'), state('Static final fields')], [[false, true], [true, false]]);
   view.tick('Show hex value for primitives', true); await view.apply(); const [[written, value]] = view.writes; assert.equal(written, key);
   assert.deepEqual(value, { ...debugSettings[key], staticFields: true, staticFinalFields: true, syntheticFields: false, hexValues: true }); view.writes.length = 0;
@@ -219,13 +231,14 @@ test('Stepping: the list of classes can be switched off, unticked, removed from 
   const tick = view.classes().children[0].children[0].children[0]; tick.checked = false; tick.listeners.get('change')({});
   assert.equal(view.classRows()[0], '> [ ] com.sun.*');
   await view.apply();
-  assert.deepEqual(view.writes, [['rocketbrain.java.stepFilters', { skipSynthetics: true, skipClasses: stepFilters.skipClasses.filter(name => name !== 'java.*'), inactiveClasses: ['com.sun.*'] }]]);
+  assert.deepEqual(view.writes, [['rocketbrain.java.stepFilters', { ...stepFilters, skipClasses: stepFilters.skipClasses.filter(name => name !== 'java.*'), inactiveClasses: ['com.sun.*'] }]]);
   // The list's own box turns all of it off and leaves the list as it is.
   view.tick('Do not step into the classes', false);
   assert.equal(view.button('Add').disabled, true);
   assert.equal(view.box('Do not step into the classes').checked, false);
-  view.tick('Skip constructors', true);
-  await view.apply();
+  view.tick('Skip constructors', true); assert.deepEqual(['Always do smart step into', 'Skip class loaders', 'Skip simple getters', 'Hide stack frames using stepping filters'].map(row => [view.box(row).checked, view.box(row).disabled]), [[true, false], [true, false], [false, false], [true, false]]);
+  view.tick('Skip simple getters', true); view.tick('Always do smart step into', false);
+  await view.apply(); assert.deepEqual([view.writes.at(-1)[1].skipSimpleGetters, view.writes.at(-1)[1].alwaysSmart, view.writes.at(-1)[1].hideFrames], [true, false, true]);
   assert.deepEqual([view.writes.at(-1)[1].useSkipClasses, view.writes.at(-1)[1].skipConstructors, view.writes.at(-1)[1].skipClasses.length], [false, true, stepFilters.skipClasses.length - 1]);
 });
 

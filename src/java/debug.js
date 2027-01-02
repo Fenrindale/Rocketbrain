@@ -13,8 +13,9 @@ const { createJavaBreakpointTools } = require('./debug-breakpoints');
 const { createTemporaryBreakpointTools } = require('./debug-temporary-breakpoints');
 const { createExceptionControls, EXCEPTION_ACTIONS_REQUEST } = require('./debug-exceptions');
 const { createDebugViews } = require('./debug-views');
-const {createSmartStep,mergeStepFilters,FORCE_STEP_REQUEST,FORCE_OVER_REQUEST,FORCE_CURSOR_REQUEST} = require('./debug-step');
+const {createSmartStep,mergeStepFilters,ownStepOptions,stepIntoOptions,FORCE_STEP_REQUEST,FORCE_OVER_REQUEST,FORCE_CURSOR_REQUEST} = require('./debug-step');
 const { createFrameRestart } = require('./debug-frames');
+const { createHotSwap } = require('./hot-swap');
 const { createExpressionEvaluation } = require('./debug-evaluate');
 const { createLocalValueInspection } = require('./debug-local-values');
 const { createKotlinLocalEditor } = require('./debug-kotlin-local');
@@ -23,6 +24,8 @@ const { createDebugProcessDiscovery, processId } = require('./debug-processes');
 const { assertManagedAttach } = require('../devcontainer/java-attach');
 const DEBUG_TYPE = 'rocketbrain-java';
 const PROCESS_SELECTION = '__rocketbrainJavaProcessSelection';
+// What stepFilters of launch.json says beside that which the engine knows.
+const STEP_OPTIONS = '__rocketbrainStepOptions';
 const VERIFIED_ATTACH = '__rocketbrainVerifiedAttach';
 const KMP_DEBUG_MARKER = '__rocketbrainKmpDebugSession';
 const GROOVY_DEBUG_MARKER = '__rocketbrainGroovyDebugSession';
@@ -60,13 +63,15 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
       const pending = pendingAttaches.get(config?.[VERIFIED_ATTACH]);
       if (pending) pendingAttaches.delete(config[VERIFIED_ATTACH]);
       const verifiedPid = pending && pending.expires > Date.now() && config.hostName === pending.hostName && config.port === pending.port ? pending.pid : undefined;
-      sessions.set(session.id, { session, verifiedPid, state: 'starting', stopVersion: 0, buildVersion: 0, appliedVersion: 0, hcrEvents: [] });
+      sessions.set(session.id, { session, verifiedPid, state: 'starting', stopVersion: 0, buildVersion: 0, appliedVersion: 0, classesAt: Date.now(), hcrEvents: [] });
     }
     return sessions.get(session.id);
   }
   function observe(session, message) {
     const info = sessions.get(session.id); if (!info) return;
+    smartStep.watch(session, message);
     if (message.type === 'response' && message.command === 'initialize' && message.success) info.capabilities = message.body;
+    if (message.type === 'response' && ['launch', 'attach'].includes(message.command) && message.success) info.started = true;
     if (message.type === 'response' && message.command === 'attach') {
       info.attached = message.success === true;
     }
@@ -95,6 +100,7 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
       }
     }
   }
+  const javaSettings = () => vscode.workspace.getConfiguration?.('rocketbrain.java');
   const ensureTrusted = () => { if (disposed) throw new Error('Java debugger is disposed.'); if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace before running or attaching Java code.'); };
   function registerSourceLines(token, target, evidence, groovy) {
     ensureTrusted();
@@ -159,6 +165,7 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
     if (token?.isCancellationRequested) return undefined;
     const stepFilters = mergeStepFilters(vscode.workspace.getConfiguration?.('rocketbrain.java').get('stepFilters'), value.stepFilters);
     if (Object.keys(stepFilters).length || value.stepFilters) config.stepFilters = stepFilters;
+    const own = ownStepOptions(value.stepFilters); if (Object.keys(own).length) config[STEP_OPTIONS] = own;
     if (config.request === 'attach') {
       if (config.processId !== undefined) {
         if (value.hostName !== undefined || value.port !== undefined) throw Error('Choose either a local process ID or a host and port.');
@@ -267,7 +274,8 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
       session.configuration.hostName==='127.0.0.1' ? session.configuration.port : undefined,
       evidence ? owned.target.port : undefined, temporary.refresh,
       session.configuration[CONSOLE_MARKER] === true ? session.configuration.encoding || 'UTF-8' : undefined, session.configuration[LAUNCH_OPTIONS],
-      info.debugBuild === BREAKPOINT_ACTIONS_BUILD ? exceptions.actions : undefined, values.read);
+      info.debugBuild === BREAKPOINT_ACTIONS_BUILD ? exceptions.actions : undefined, values.read,
+      () => stepIntoOptions(javaSettings()?.get('stepFilters'), session.configuration[STEP_OPTIONS]), () => javaSettings()?.get('debugger.killImmediately') === true);
     info.adapter = adapter;
     try { await temporary.prepare(session,adapter.temporaryBreakpoints); }
     catch (error) {
@@ -295,29 +303,13 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
       ...target, projectName, sourcePaths
     }, { suppressSaveBeforeStart: true });
   }
-  async function hotCodeReplace(sessionId) {
-    ensureTrusted();
-    if (vscode.workspace.getConfiguration?.('rocketbrain.java').get('hotCodeReplace', 'manual') === 'never') throw new Error('Hot code replace is disabled in Rocketbrain Java settings.');
-    const session = sessionId ? sessions.get(sessionId)?.session : vscode.debug.activeDebugSession;
-    const info = session && sessions.get(session.id);
-    if (!info || session.type !== DEBUG_TYPE || info.state !== 'stopped') throw new Error('Pause a Rocketbrain Java debug session before applying code changes.');
-    if (info.reloading) throw new Error('Hot code replacement is already running for this session.');
-    if (vscode.workspace.textDocuments.some(document => document.languageId === 'java' && document.isDirty)) throw new Error('Save Java source changes before applying hot code replacement.');
-    info.reloading = true;
-    try {
-      const config = session.configuration;
-      const build = await run('vscode.java.buildWorkspace', JSON.stringify({ mainClass: config.mainClass || '', projectName: config.projectName || '', isFullBuild: false }));
-      if (build !== 'SUCCEED' && build !== 1) throw new Error(`Hot code replacement build failed (${String(build)}).`);
-      ensureTrusted();
-      if (info.state === 'terminated') throw new Error('The debug session ended during compilation.');
-      const result = await session.customRequest('redefineClasses');
-      if (result?.errorMessage) throw new Error(`JVM rejected hot code replacement: ${result.errorMessage}. Structural changes may require restarting the JVM.`);
-      info.appliedVersion = info.buildVersion; info.lastHcrResult = { success: true, changedClasses: result?.changedClasses || [] };
-      output.appendLine(`Hot code replace applied: ${info.lastHcrResult.changedClasses.join(', ') || 'No pending class changes.'}`);
-      return { ...info.lastHcrResult, events: info.hcrEvents.slice(-5) };
-    } catch (error) { info.lastHcrResult = { success: false, error: error.message }; throw error; }
-    finally { info.reloading = false; }
-  }
+  const hotSwap = createHotSwap(vscode, { sessions, debugType: DEBUG_TYPE, ensureTrusted, output, desktop, async build(options) {
+    const compile = stopped => run('vscode.java.buildWorkspace', JSON.stringify({ ...options, isFullBuild: false }), ...stopped && api.engineBuilds ? [stopped] : []);
+    // The Build tool window shows the errors and opens with them.
+    if (desktop && api.builds) { if (!await buildBefore(api.builds, compile, { told: 'Compiling what has changed for the running program' })) throw new Error('The build did not succeed, so the running program keeps its classes.'); return; }
+    const answer = await compile(); if (answer !== 'SUCCEED' && answer !== 1) throw new Error(`Hot code replacement build failed (${String(answer)}).`);
+  } });
+  const { hotCodeReplace } = hotSwap;
   const disposables = [exceptions, localValues, evaluation, temporary, vscode.debug.registerDebugConfigurationProvider(DEBUG_TYPE, provider), vscode.debug.registerDebugAdapterDescriptorFactory(DEBUG_TYPE, factory), vscode.debug.onDidStartDebugSession(session => { if (session.type === DEBUG_TYPE) record(session); }), vscode.debug.onDidTerminateDebugSession(session => { sessions.delete(session.id); evaluation.refresh(); temporary.release(session); }), vscode.commands.registerCommand('rocketbrain.java.hotCodeReplace', async sessionId => {
     try { return await hotCodeReplace(typeof sessionId === 'string' ? sessionId : undefined); }
     catch (error) { output.appendLine(error.message); void vscode.window.showErrorMessage(`Rocketbrain Java: ${error.message}`); return { success: false, error: error.message }; }
@@ -327,6 +319,8 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
   }),
   breakpointCommand('rocketbrain.java.configureExceptionBreakpoints', () => exceptions.edit()),
   breakpointCommand('rocketbrain.java.smartStepInto', () => smartStep.choose()),
+  // Step Into of the desktop, with "Always do smart step into": false when the usual step is wanted.
+  breakpointCommand('rocketbrain.java.stepInto', () => smartStep.into()),
   breakpointCommand('rocketbrain.java.forceStepInto', () => smartStep.force()),
   breakpointCommand('rocketbrain.java.forceStepOver', () => smartStep.forceOver()),
   breakpointCommand('rocketbrain.java.forceRunToCursor', () => smartStep.forceRunToCursor()),
@@ -369,7 +363,7 @@ function registerJavaDebugger(vscode, api, output, request, workspaceState, { de
     evaluation.refresh();
     temporary.refresh();
   }));
-  return { breakpoints, exceptions, showValues, smartStep, frames, localValues, kotlinLocals, kotlinFields, processes: { ...discovery, attach: attachProcess }, hotCodeReplace,
+  return { breakpoints, exceptions, showValues, smartStep, frames, localValues, kotlinLocals, kotlinFields, processes: { ...discovery, attach: attachProcess }, hotCodeReplace, builds: hotSwap.builds,
     registerKotlinSourceLines: (token,target,evidence) => registerSourceLines(token,target,evidence,false),
     registerGroovySourceLines: (token,target,evidence) => registerSourceLines(token,target,evidence,true),
     verifiedLocalPid(session) {

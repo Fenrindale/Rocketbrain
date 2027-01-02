@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.596.163",
+  "version": "0.597.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -6107,6 +6107,20 @@
           "scope": "application",
           "description": "Ask before a breakpoint with a condition or an expression to log is removed in the editor."
         },
+        "rocketbrain.debug.removeBreakpoint": {
+          "type": "string",
+          "enum": ["click", "drag"],
+          "enumDescriptions": ["A click on the mark removes the breakpoint, and the middle button turns it off and on.", "The middle button removes the breakpoint, and so does dragging its mark into the text. A click turns it off and on."],
+          "default": "click",
+          "scope": "application",
+          "description": "How a breakpoint is removed beside the text of an editor."
+        },
+        "rocketbrain.debug.autoExpressions": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Show the expressions near the line where a program stopped among its variables in the Debug tool window."
+        },
         "rocketbrain.debug.sortValues": {
           "type": "boolean",
           "default": false,
@@ -6127,6 +6141,37 @@
           "scope": "application",
           "description": "Milliseconds the pointer has to rest on an expression before its value is shown."
         },
+        "rocketbrain.debug.valueTooltipOnSelection": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Show the value of an expression as soon as it is selected in the editor while a program is paused. Methods in the expression are run."
+        },
+        "rocketbrain.java.debugger.killImmediately": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "End a Java program at once when it is stopped. Its shutdown hooks do not run."
+        },
+        "rocketbrain.java.hotSwap.buildFirst": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Build what has changed before the classes of a running Java program are reloaded."
+        },
+        "rocketbrain.java.hotSwap.suggest": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Offer to reload the changed classes in the Java editors when the code of a debugged program is modified."
+        },
+        "rocketbrain.java.hotSwap.afterBuild": {
+          "type": "string",
+          "enum": ["ask", "always", "never"],
+          "default": "ask",
+          "scope": "window",
+          "description": "Whether the debugged Java programs get the new classes after a build."
+        },
         "rocketbrain.java.debugger.dataViews": {
           "type": "object",
           "default": {
@@ -6140,7 +6185,9 @@
             "hexValues": false,
             "hideNulls": true,
             "collectionView": true,
-            "toStringView": true
+            "toStringView": true,
+            "typeOfStrings": false,
+            "scrollToNewLocals": true
           },
           "scope": "window",
           "additionalProperties": false,
@@ -6157,6 +6204,8 @@
             "hideNulls": { "type": "boolean", "description": "Leave out the elements of arrays and collections that are null." },
             "collectionView": { "type": "boolean", "description": "Show the size and the elements of collections and maps in place of their fields." },
             "toStringView": { "type": "boolean", "description": "Show what toString() returns beside an object." },
+            "typeOfStrings": { "type": "boolean", "description": "Show the type of strings as that of other objects." },
+            "scrollToNewLocals": { "type": "boolean", "description": "Scroll the variables to one that a step has added." },
             "toStringClasses": { "type": "array", "items": { "type": "string" }, "description": "Classes whose toString() is used when rocketbrain.java.debugger.toStringFor is \"listed\". A pattern may start or end with *." },
             "inactiveToStringClasses": { "type": "array", "items": { "type": "string" }, "description": "Entries of toStringClasses that are kept in the list but not used." }
           }
@@ -6198,6 +6247,10 @@
           "type": "object",
           "default": {
             "skipSynthetics": true,
+            "skipClassLoaders": true,
+            "skipSimpleGetters": false,
+            "alwaysSmart": true,
+            "hideFrames": true,
             "skipClasses": ["com.sun.*", "java.*", "javax.*", "org.omg.*", "sun.*", "jdk.internal.*", "junit.*", "org.junit.*", "org.mockito.*", "kotlin.*", "kotlinx.*"]
           },
           "scope": "window",
@@ -6210,7 +6263,11 @@
             "useSkipClasses": { "type": "boolean", "description": "Set to false to step into the classes listed in skipClasses." },
             "skipSynthetics": { "type": "boolean", "description": "Skip compiler-generated methods during Java step-in." },
             "skipStaticInitializers": { "type": "boolean", "description": "Skip Java static initializers during step-in." },
-            "skipConstructors": { "type": "boolean", "description": "Skip Java constructors during step-in." }
+            "skipConstructors": { "type": "boolean", "description": "Skip Java constructors during step-in." },
+            "skipClassLoaders": { "type": "boolean", "description": "Skip the methods of class loaders that belong to the program during step-in." },
+            "skipSimpleGetters": { "type": "boolean", "description": "Skip methods that only return a field during step-in." },
+            "alwaysSmart": { "type": "boolean", "description": "Let Step Into choose among the calls of a line that has more than one. Desktop only." },
+            "hideFrames": { "type": "boolean", "description": "Leave the frames of the skipped classes out of the list of the frames, as those of libraries. Desktop only." }
           }
         },
         "rocketbrain.java.projectJdks": {

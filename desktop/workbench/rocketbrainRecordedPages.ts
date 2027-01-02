@@ -35,6 +35,10 @@ const focusOnBreakpoint: MiscSetting = { key: 'debug.focusWindowOnBreak' };
 // Debugger: what the Debug window and the editor do (rocketbrainDebugConnect.ts, desktop/debug-value-tooltip.cjs), and how the values of a
 // Java program are shown (rocketbrainDebugViews.ts).
 const debugging = (name: string): MiscSetting => ({ key: `rocketbrain.debug.${name}` });
+// Remove breakpoint: with a click, or with the middle button and by dragging it out, when a click only turns it off and on.
+const removesBreakpoint = (on: string) => ({ key: 'rocketbrain.debug.removeBreakpoint', on });
+// Debugger > HotSwap (src/java/hot-swap.js, rocketbrainDebugEditor.ts).
+const hotSwap = (name: string): MiscSetting => ({ key: `rocketbrain.java.hotSwap.${name}` }), swapsAfterBuild = (on: string) => ({ key: 'rocketbrain.java.hotSwap.afterBuild', on });
 const tooltipDelay = { key: 'rocketbrain.debug.valueTooltipDelay', read: (value: unknown) => String(value ?? ''), write: (text: string, current: unknown) => /^\d{1,5}$/u.test(text.trim()) && Number(text) <= 10000 ? Number(text) : current };
 const dataViewsKey = 'rocketbrain.java.debugger.dataViews', toStringForKey = 'rocketbrain.java.debugger.toStringFor';
 const dataViewsOf = (page: RecordedPageContext) => { const value = page.value(dataViewsKey); return (value && typeof value === 'object' ? value : {}) as Record<string, unknown>; };
@@ -69,7 +73,7 @@ export const stepFiltersKey = 'rocketbrain.java.stepFilters';
 interface StepFilters { skipClasses?: string[]; inactiveClasses?: string[]; useSkipClasses?: boolean }
 const stepFiltersOf = (value: unknown): StepFilters => value && typeof value === 'object' && !Array.isArray(value) ? value as StepFilters : {};
 const classList = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
-const stepFilter = (prop: 'skipSynthetics' | 'skipConstructors'): MiscSetting => ({ key: stepFiltersKey, prop });
+const stepFilter = (prop: 'skipSynthetics' | 'skipConstructors' | 'skipClassLoaders' | 'skipSimpleGetters' | 'alwaysSmart' | 'hideFrames'): MiscSetting => ({ key: stepFiltersKey, prop });
 const skipListedClasses: MiscSetting = { key: stepFiltersKey, redraws: true, test: value => stepFiltersOf(value).useSkipClasses !== false,
 	change: (value, checked) => {
 		const { useSkipClasses: _, ...rest } = stepFiltersOf(value);
@@ -439,15 +443,15 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 		{ kind: 'box', text: 'Scroll execution point to center', top: 89, left: 0, checked: false, setting: debugging('centerExecutionPoint') },
 		{ kind: 'box', text: 'Click line number to perform run to cursor', top: 118, left: 0, checked: true, setting: debugging('runToCursorByNumber') },
 		{ kind: 'text', text: 'Remove breakpoint:', top: 151, left: 4 },
-		{ kind: 'radio', text: 'Click with left mouse button', top: 172, left: 24, checked: true },
-		{ kind: 'radio', text: 'Drag to the editor or click with middle mouse button', top: 201, left: 24, checked: false },
+		{ kind: 'radio', text: 'Click with left mouse button', top: 172, left: 24, checked: true, setting: removesBreakpoint('click') },
+		{ kind: 'radio', text: 'Drag to the editor or click with middle mouse button', top: 201, left: 24, checked: false, setting: removesBreakpoint('drag') },
 		{ kind: 'box', text: 'Confirm removal of conditional or logging breakpoints', top: 230, left: 24, checked: false, setting: debugging('confirmRemoval') },
 		{ kind: 'heading', text: 'Java', top: 274, width: w },
 		{ kind: 'text', text: 'Transport:', top: 304, left: 0 },
 		{ kind: 'radio', text: 'Socket', top: 300, left: 63, checked: true },
 		{ kind: 'radio', text: 'Shared memory', top: 300, left: 137, checked: false },
 		{ kind: 'box', text: 'Show alternative source switcher', top: 325, left: 0, checked: true },
-		{ kind: 'box', text: 'Kill the debug process immediately', top: 350, left: 0, checked: false },
+		{ kind: 'box', text: 'Kill the debug process immediately', top: 350, left: 0, checked: false, setting: { key: 'rocketbrain.java.debugger.killImmediately' } },
 		{ kind: 'box', text: 'Attach memory agent', top: 375, left: 0, checked: false },
 		{ kind: 'heading', text: 'Kotlin', top: 417, width: w },
 		{ kind: 'box', text: 'Attach coroutine agent', top: 443, left: 0, checked: true },
@@ -459,16 +463,16 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 	] },
 	{ path: 'Build, Execution, Deployment > Debugger > Data Views', mode: 'java', height: 230, rows: w => [
 		{ kind: 'box', text: 'Sort values alphabetically', top: -4, left: -4, checked: false, setting: debugging('sortValues') },
-		{ kind: 'box', text: 'Enable auto expressions in Variables view', top: 25, left: -4, checked: true },
+		{ kind: 'box', text: 'Enable auto expressions in Variables view', top: 25, left: -4, checked: true, setting: debugging('autoExpressions') },
 		{ kind: 'heading', text: 'Editor', top: 78, width: w },
 		{ kind: 'box', text: 'Show values inline', top: 103, left: 20, checked: true, setting: inlineValues },
 		{ kind: 'field', text: 'Value tooltip delay (ms):', nameLeft: 158, top: 133, at: 293, width: 50, nameDy: 8, value: '700', setting: tooltipDelay, enabledBy: 'rocketbrain.debug.valueTooltip' },
 		{ kind: 'box', text: 'Show value tooltip.', top: 137, left: 20, checked: true, room: 136, setting: debugging('valueTooltip') },
 		{ kind: 'comment', text: 'Hold Alt to show or hide a value when this is off', top: 170, left: 48, width: w - 48 },
-		{ kind: 'box', text: 'Show value tooltip on code selection', top: 195, left: 20, checked: false },
+		{ kind: 'box', text: 'Show value tooltip on code selection', top: 195, left: 20, checked: false, setting: debugging('valueTooltipOnSelection') },
 	] },
 	{ path: 'Build, Execution, Deployment > Debugger > Data Views > Java', mode: 'java', height: 594, rows: (_width, page) => { const views = dataViewsOf(page), on = (name: string) => views[name] === true; return [
-		{ kind: 'box', text: 'Autoscroll to new local variables', top: 4, left: 0, checked: true },
+		{ kind: 'box', text: 'Autoscroll to new local variables', top: 4, left: 0, checked: true, setting: dataView('scrollToNewLocals') },
 		{ kind: 'box', text: 'Predict condition values and exceptions based on data flow analysis', top: 33, left: 0, checked: true },
 		{ kind: 'box', text: 'Gray out blocks of code that are predicted to be unreachable', top: 62, left: 0, checked: true },
 		{ kind: 'heading', text: 'Show', top: 98, width: 580 },
@@ -480,7 +484,7 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 		{ kind: 'box', text: 'Object id', top: 153, left: 20, checked: true, setting: dataView('objectIds') },
 		{ kind: 'box', text: 'Static fields', top: 153, left: 132, checked: false, setting: dataView('staticFields', true) },
 		{ kind: 'box', text: 'Static final fields', top: 153, left: 252, checked: on('staticFinalFields'), ...on('staticFields') && { setting: dataView('staticFinalFields') } },
-		{ kind: 'box', text: 'Show type for strings', top: 188, left: 0, checked: false },
+		{ kind: 'box', text: 'Show type for strings', top: 188, left: 0, checked: false, setting: dataView('typeOfStrings') },
 		{ kind: 'box', text: 'Show hex value for primitives', top: 217, left: 0, checked: false, setting: dataView('hexValues') },
 		{ kind: 'box', text: 'Hide null elements in arrays and collections', top: 246, left: 0, checked: true, setting: dataView('hideNulls') },
 		{ kind: 'box', text: 'Auto populate Throwable object\'s stack trace', top: 275, left: 0, checked: true },
@@ -497,12 +501,12 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 	] },
 	{ path: 'Build, Execution, Deployment > Debugger > HotSwap', mode: 'java', height: 550, rows: w => [
 		{ kind: 'heading', text: 'Java', top: 2, width: w },
-		{ kind: 'box', text: 'Build project before reloading classes', top: 28, left: 0, checked: true },
+		{ kind: 'box', text: 'Build project before reloading classes', top: 28, left: 0, checked: true, setting: hotSwap('buildFirst') },
 		{ kind: 'box', text: 'Enable \'JVM will hang\' warning', top: 57, left: 0, checked: false },
-		{ kind: 'box', text: 'Suggest HotSwap in the editor when code is modified', top: 86, left: 0, checked: true },
-		{ kind: 'radio', text: 'Always', top: 115, left: 191, checked: false },
-		{ kind: 'radio', text: 'Never', top: 115, left: 268, checked: false },
-		{ kind: 'radio', text: 'Ask', top: 115, left: 339, checked: true },
+		{ kind: 'box', text: 'Suggest HotSwap in the editor when code is modified', top: 86, left: 0, checked: true, setting: hotSwap('suggest') },
+		{ kind: 'radio', text: 'Always', top: 115, left: 191, checked: false, setting: swapsAfterBuild('always') },
+		{ kind: 'radio', text: 'Never', top: 115, left: 268, checked: false, setting: swapsAfterBuild('never') },
+		{ kind: 'radio', text: 'Ask', top: 115, left: 339, checked: true, setting: swapsAfterBuild('ask') },
 		{ kind: 'text', text: 'Reload classes after compilation:', top: 119, left: 4, room: 185 },
 		{ kind: 'heading', text: 'Groovy', top: 161, width: w },
 		{ kind: 'box', text: 'Enable hot-swap agent for Groovy code', top: 187, left: 0, checked: true },
@@ -510,14 +514,14 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 	] },
 	{ path: 'Build, Execution, Deployment > Debugger > Stepping', mode: 'java', height: 702, rows: (w, page) => [
 		{ kind: 'heading', text: 'Java', top: 0, width: w - 14 },
-		{ kind: 'box', text: 'Always do smart step into', top: 26, left: 0, checked: true },
+		{ kind: 'box', text: 'Always do smart step into', top: 26, left: 0, checked: true, setting: stepFilter('alwaysSmart') },
 		{ kind: 'box', text: 'Skip synthetic methods', top: 59, left: 0, checked: true, setting: stepFilter('skipSynthetics') },
 		{ kind: 'box', text: 'Skip constructors', top: 84, left: 0, checked: false, setting: stepFilter('skipConstructors') },
-		{ kind: 'box', text: 'Skip class loaders', top: 109, left: 0, checked: true },
-		{ kind: 'box', text: 'Skip simple getters', top: 134, left: 0, checked: false },
+		{ kind: 'box', text: 'Skip class loaders', top: 109, left: 0, checked: true, setting: stepFilter('skipClassLoaders') },
+		{ kind: 'box', text: 'Skip simple getters', top: 134, left: 0, checked: false, setting: stepFilter('skipSimpleGetters') },
 		{ kind: 'box', text: 'Do not step into the classes', top: 167, left: 0, checked: true, setting: skipListedClasses },
 		stepFilterTable(page, { top: 192, left: 5, width: w - 19, height: 237 }),
-		{ kind: 'box', text: 'Hide stack frames using stepping filters', top: 437, left: 0, checked: true },
+		{ kind: 'box', text: 'Hide stack frames using stepping filters', top: 437, left: 0, checked: true, setting: stepFilter('hideFrames') },
 		{ kind: 'text', text: 'Evaluate finally blocks on pop frame and early return:', top: 470, left: 4, room: 296 },
 		{ kind: 'radio', text: 'Always', top: 466, left: 302, checked: false },
 		{ kind: 'radio', text: 'Never', top: 466, left: 377, checked: false },
@@ -589,19 +593,19 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 		{ kind: 'box', text: 'Scroll execution point to center', top: 89, left: 0, checked: false, setting: debugging('centerExecutionPoint') },
 		{ kind: 'box', text: 'Click line number to perform run to cursor', top: 118, left: 0, checked: true, setting: debugging('runToCursorByNumber') },
 		{ kind: 'text', text: 'Remove breakpoint:', top: 151, left: 4 },
-		{ kind: 'radio', text: 'Click with left mouse button', top: 172, left: 24, checked: true },
-		{ kind: 'radio', text: 'Drag to the editor or click with middle mouse button', top: 201, left: 24, checked: false },
+		{ kind: 'radio', text: 'Click with left mouse button', top: 172, left: 24, checked: true, setting: removesBreakpoint('click') },
+		{ kind: 'radio', text: 'Drag to the editor or click with middle mouse button', top: 201, left: 24, checked: false, setting: removesBreakpoint('drag') },
 		{ kind: 'box', text: 'Confirm removal of conditional or logging breakpoints', top: 230, left: 24, checked: false, setting: debugging('confirmRemoval') },
 	] },
 	{ path: 'Tools > Debugger > Data Views', mode: 'database', height: 230, rows: w => [
 		{ kind: 'box', text: 'Sort values alphabetically', top: -4, left: -4, checked: false, setting: debugging('sortValues') },
-		{ kind: 'box', text: 'Enable auto expressions in Variables view', top: 25, left: -4, checked: true },
+		{ kind: 'box', text: 'Enable auto expressions in Variables view', top: 25, left: -4, checked: true, setting: debugging('autoExpressions') },
 		{ kind: 'heading', text: 'Editor', top: 78, width: w },
 		{ kind: 'box', text: 'Show values inline', top: 103, left: 20, checked: true, setting: inlineValues },
 		{ kind: 'field', text: 'Value tooltip delay (ms):', nameLeft: 158, top: 133, at: 293, width: 50, nameDy: 8, value: '700', setting: tooltipDelay, enabledBy: 'rocketbrain.debug.valueTooltip' },
 		{ kind: 'box', text: 'Show value tooltip.', top: 137, left: 20, checked: true, room: 136, setting: debugging('valueTooltip') },
 		{ kind: 'comment', text: 'Hold Alt to show or hide a value when this is off', top: 170, left: 48, width: w - 48 },
-		{ kind: 'box', text: 'Show value tooltip on code selection', top: 195, left: 20, checked: false },
+		{ kind: 'box', text: 'Show value tooltip on code selection', top: 195, left: 20, checked: false, setting: debugging('valueTooltipOnSelection') },
 	] },
 	{ path: 'Tools > Debugger > Stepping', mode: 'database', height: 200, rows: w => [
 		{ kind: 'combo', text: 'Stepping mode:', nameLeft: 5, top: 31, at: 91, width: 93, value: 'Graceful' },
@@ -1699,17 +1703,18 @@ export function recordedPageText(page: RecordedPage): string {
 const markdownSettings = [{ key: 'markdown.preview.fontSize', label: 'Preview font size' }, { key: 'markdown.preview.scrollPreviewWithEditor', label: 'Sync scroll in the editor and preview' }, { key: 'markdown.preview.scrollEditorWithPreview', label: 'Sync scroll in the editor and preview' }];
 const schemaSettings = [{ key: 'json.schemaDownload.enable', label: 'Allow downloading JSON Schemas from remote sources' }];
 const debuggerSettings = [['debug.openDebug', 'Show debug window on breakpoint'], ['debug.focusWindowOnBreak', 'Focus application on breakpoint'], ['rocketbrain.debug.hideWindowOnEnd', 'Hide debug window on process termination'], ['rocketbrain.debug.centerExecutionPoint', 'Scroll execution point to center'],
-	['rocketbrain.debug.runToCursorByNumber', 'Click line number to perform run to cursor'], ['rocketbrain.debug.confirmRemoval', 'Confirm removal of conditional or logging breakpoints']].map(([key, label]) => ({ key, label }));
-const valueSettings = [['rocketbrain.debug.sortValues', 'Sort values alphabetically'], ['debug.inlineValues', 'Show values inline'], ['rocketbrain.debug.valueTooltip', 'Show value tooltip'], ['rocketbrain.debug.valueTooltipDelay', 'Value tooltip delay']].map(([key, label]) => ({ key, label }));
+	['rocketbrain.debug.runToCursorByNumber', 'Click line number to perform run to cursor'], ['rocketbrain.debug.removeBreakpoint', 'Remove breakpoint'], ['rocketbrain.debug.confirmRemoval', 'Confirm removal of conditional or logging breakpoints']].map(([key, label]) => ({ key, label }));
+const valueSettings = [['rocketbrain.debug.sortValues', 'Sort values alphabetically'], ['rocketbrain.debug.autoExpressions', 'Enable auto expressions in Variables view'], ['debug.inlineValues', 'Show values inline'], ['rocketbrain.debug.valueTooltip', 'Show value tooltip'], ['rocketbrain.debug.valueTooltipDelay', 'Value tooltip delay'], ['rocketbrain.debug.valueTooltipOnSelection', 'Show value tooltip on code selection']].map(([key, label]) => ({ key, label }));
 // The settings behind a page's rows, for its own Apply and Revert changes.
 export const recordedPageSettings: Readonly<Record<string, readonly { key: string; label: string }[]>> = {
 	'Build, Execution, Deployment > Compiler': [{ key: showFirstError.key, label: 'Automatically show first error in editor' }, { key: notifyBuild.key, label: 'Display notification on build completion' }],
 	'Build, Execution, Deployment > Coverage': [['whenGathered', 'When New Coverage Is Gathered'], ['activateView', 'Activate Coverage View'], ['showInProject', 'Show coverage in the project view'], ['collectTests', 'Collect coverage in test folders']].map(([name, label]) => ({ key: `rocketbrain.java.coverage.${name}`, label })),
-	'Build, Execution, Deployment > Debugger': debuggerSettings, 'Tools > Debugger': debuggerSettings,
+	'Build, Execution, Deployment > Debugger': [...debuggerSettings, { key: 'rocketbrain.java.debugger.killImmediately', label: 'Kill the debug process immediately' }], 'Build, Execution, Deployment > Debugger > HotSwap': [['buildFirst', 'Build project before reloading classes'], ['suggest', 'Suggest HotSwap in the editor when code is modified'], ['afterBuild', 'Reload classes after compilation']].map(([name, label]) => ({ key: `rocketbrain.java.hotSwap.${name}`, label })),
+	'Tools > Debugger': debuggerSettings,
 	'Build, Execution, Deployment > Debugger > Data Views': valueSettings, 'Tools > Debugger > Data Views': valueSettings,
 	'Build, Execution, Deployment > Debugger > Data Views > Java': [{ key: dataViewsKey, label: 'Data Views of Java' }, { key: toStringForKey, label: 'Enable \'toString()\' object view' }],
 	'Build, Execution, Deployment > Debugger > Data Views > Java Type Renderers': [{ key: renderersKey, label: 'Java Type Renderers' }],
-	'Build, Execution, Deployment > Debugger > Stepping': [{ key: stepFiltersKey, label: 'Do not step into the classes' }],
+	'Build, Execution, Deployment > Debugger > Stepping': [{ key: stepFiltersKey, label: 'Stepping' }],
 	'Tools > HTTP Client': [{ key: httpMethods.key, label: 'Custom HTTP methods' }],
 	'Tools > Diff & Merge': [{ key: contextLines.key, label: 'Context lines' }, { key: 'rocketbrain.merge.applyNonConflicting', label: 'Automatically apply non-conflicting changes' }, { key: 'rocketbrain.merge.resolveImports', label: 'Automatically resolve conflicts in import statements' }],
 	'Tools > Diff & Merge > External Diff Tools': [['enabled', 'Enable external tools'], ['tools', 'Configure external tools'], ['associations', 'Tools of file types']].map(([name, label]) => ({ key: `rocketbrain.externalDiff.${name}`, label })),

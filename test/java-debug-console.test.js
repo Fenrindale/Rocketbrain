@@ -142,6 +142,13 @@ test('a paused program is let go before it is asked to stop', async () => {
   assert.equal(sent.at(-1).request_seq, 12); assert.equal(log.at(-1), 'done');
 });
 
+test('a debugged program can be ended at once, without its shutdown hooks', async () => {
+  for (const [address, kills, expected] of [['127.0.0.1:5', true, ['kill']], ['127.0.0.1:5', false, ['disconnect', 'soft']], [undefined, true, ['soft']]]) {
+    const { console, log } = scripted({ address }); console.kills = () => kills; console.fromEngine({ type: 'request', seq: 3, command: 'runInTerminal', arguments: { args: ['java'] } }); await Promise.resolve(); await Promise.resolve(); log.length = 0;
+    console.fromClient({ type: 'request', seq: 9, command: REQUEST, arguments: { action: 'stop' } }); assert.deepEqual(log.map(item => item.command ?? item), expected, `${address} ${kills}`);
+  }
+});
+
 test('a program that is let go stays, and nothing of it is told any more', () => {
   const sent = [], written = []; let finish, killed = 0;
   const program = { address: '127.0.0.1:1', args: ['java'], finished: false, started: () => Promise.resolve(7), kill: () => { killed++; } };

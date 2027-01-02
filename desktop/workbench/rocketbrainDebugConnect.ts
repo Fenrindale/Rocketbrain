@@ -4,6 +4,7 @@ import type { ICodeEditor } from '../../editor/browser/editorBrowser.js';
 import { ICodeEditorService } from '../../editor/browser/services/codeEditorService.js';
 import { CodeEditorWidget } from '../../editor/browser/widget/codeEditor/codeEditorWidget.js';
 import type { ITextModel } from '../../editor/common/model.js';
+import { ILanguageFeaturesService } from '../../editor/common/services/languageFeatures.js';
 import { IModelService } from '../../editor/common/services/model.js';
 import { ITextModelService } from '../../editor/common/services/resolverService.js';
 import { MenuRegistry } from '../../platform/actions/common/actions.js';
@@ -24,10 +25,12 @@ import { IViewsService } from '../services/views/common/viewsService.js';
 import { breakpointAction, breakpointDrawn, breakpointGrounds, breakpointLineKind, breakpointMarks, breakpointMemberLine, breakpointNumbersSetting, breakpointSight, isBreakpointByNumber, isBreakpointOverNumber, toggleFieldWatchpoint } from './rocketbrainBreakpointLook.js';
 import { consoleFolding } from './rocketbrainConsoleFolds.js';
 import { connectConsoleFolds } from './rocketbrainDebugConsole.js';
-import { showDebugAsk, showDebugBreakpoints, showDebugEvaluate, showDebugFilter, showDebugInspect, showDebugParallel, showDebugPointPopup, showDebugRemoval, showDebugTerminate, showDebugText } from './rocketbrainDebugDialogs.js';
+import { showDebugAsk, showDebugBreakpoints, showDebugEvaluate, showDebugFilter, showDebugInspect, showDebugParallel, showDebugPointPopup, showDebugReload, showDebugRemoval, showDebugTerminate, showDebugText } from './rocketbrainDebugDialogs.js';
 import type { DebugExceptionState, DebugExpressionHost, DebugPointData, DebugPoints } from './rocketbrainDebugDialogs.js';
+import { chooseDebugStep, connectHotSwap } from './rocketbrainDebugEditor.js';
+import type { DebugStepChoice, DebugStepTarget } from './rocketbrainDebugEditor.js';
 import { createHttpViewer } from './rocketbrainHttpViewer.js';
-import { debugRenderersSetting, debugSortSetting, debugTextsSetting, debugViewsSetting } from './rocketbrainDebugViews.js';
+import { debugRenderersSetting, debugSortSetting, debugStepFiltersSetting, debugTextsSetting, debugViewsSetting } from './rocketbrainDebugViews.js';
 import { createDebugWindows, debugOwner, debugWay, debugWindowStorageKey, readDebugOptions } from './rocketbrainDebugWindow.js';
 import type { DebugInlineLine, DebugKind, DebugRun, DebugWatch, DebugWay, DebugWindowHost } from './rocketbrainDebugWindow.js';
 import { openTraceLink, showStackTrace, stackTraceType } from './rocketbrainStackTrace.js';
@@ -78,7 +81,9 @@ export function readDebugPoints(raw: string | null): DebugPointStore {
 }
 export const debugSoftWrapSetting = 'rocketbrain.editor.consoleSoftWraps';
 // Settings > Debugger: the line where a program stops, the numbers of the lines, and breakpoints with something written into them.
-const debugCenterSetting = 'rocketbrain.debug.centerExecutionPoint', debugNumberSetting = 'rocketbrain.debug.runToCursorByNumber', debugRemovalSetting = 'rocketbrain.debug.confirmRemoval', debugToggleCommand = 'editor.debug.action.toggleBreakpoint';
+const debugCenterSetting = 'rocketbrain.debug.centerExecutionPoint', debugNumberSetting = 'rocketbrain.debug.runToCursorByNumber', debugRemovalSetting = 'rocketbrain.debug.confirmRemoval', debugToggleCommand = 'editor.debug.action.toggleBreakpoint', debugIntoCommand = 'workbench.action.debug.stepInto';
+// How a breakpoint goes, what is shown of the selected text, and the classes of a running program (Settings > Debugger and its pages).
+const debugRemovesSetting = 'rocketbrain.debug.removeBreakpoint', debugSelectionSetting = 'rocketbrain.debug.valueTooltipOnSelection', debugExpressionsNearSetting = 'rocketbrain.debug.autoExpressions', debugSwapSetting = 'rocketbrain.java.hotSwap', debugReplaceSetting = 'rocketbrain.java.hotCodeReplace';
 const debugScheme = (session: IDebugSession) => session.configuration.type === 'rocketbrain-java';
 
 export function connectDebug(workbench: DebugWorkbench) {
@@ -89,7 +94,7 @@ export function connectDebug(workbench: DebugWorkbench) {
 	// Runs once, with the services of the workbench.
 	const start = (accessor: ServicesAccessor) => {
 		if (windows) return;
-		const debug = accessor.get(IDebugService), models = accessor.get(IModelService), texts = accessor.get(ITextModelService), editors = accessor.get(IEditorService), opener = accessor.get(IOpenerService), files = accessor.get(IFileService), pick = accessor.get(IFileDialogService), make = accessor.get(IInstantiationService), code = accessor.get(ICodeEditorService), clipboard = accessor.get(IClipboardService), views = accessor.get(IViewsService), model = debug.getModel();
+		const debug = accessor.get(IDebugService), models = accessor.get(IModelService), texts = accessor.get(ITextModelService), editors = accessor.get(IEditorService), opener = accessor.get(IOpenerService), files = accessor.get(IFileService), pick = accessor.get(IFileDialogService), make = accessor.get(IInstantiationService), code = accessor.get(ICodeEditorService), clipboard = accessor.get(IClipboardService), views = accessor.get(IViewsService), languages = accessor.get(ILanguageFeaturesService), model = debug.getModel();
 		const options = readDebugOptions(workbench.read(debugWindowStorageKey));
 		// "Do not show this dialog in the future" of Stop and Rerun is a row of Advanced Settings since 0.595.0.
 		if (!asks('parallel')) { asks('parallel', true); workbench.change(debugRerunSetting, false); }
@@ -115,7 +120,7 @@ export function connectDebug(workbench: DebugWorkbench) {
 			expression: name => new Expression(name) as unknown as DebugWatch, read: () => workbench.read(debugWindowStorageKey), write: value => workbench.write(debugWindowStorageKey, value),
 			history: text => { if (text) { options.history = [text, ...options.history.filter(item => item !== text)].slice(0, Math.max(1, Number(workbench.setting(debugExpressionsSetting)) || 50)); host.write(JSON.stringify(options)); } return options.history; },
 			softWrap: value => { if (value !== undefined) workbench.change(debugSoftWrapSetting, wrapped = value); return wrapped ?? workbench.setting(debugSoftWrapSetting) === true; },
-			text: frame => models.getModel(frame.source.uri)?.getValue(), inline: (frame, lines) => { if (frame) mark(frame.source.uri, lines); else unmark(); },
+			text: frame => models.getModel(frame.source.uri)?.getValue(), source: async frame => frame.source.uri.scheme === 'file' ? (await files.readFile(frame.source.uri)).value.toString() : undefined, inline: (frame, lines) => { if (frame) mark(frame.source.uri, lines); else unmark(); },
 			reveal: (frame: IStackFrame, line: number) => fail(editors.openEditor({ resource: frame.source.uri, options: { selection: { startLineNumber: line, startColumn: 1 }, pinned: !options.preview, ...options.preview ? { rocketbrainPreview: true } : {} } })),
 			evaluate: expression => showDebugEvaluate(host, expression), ask: title => showDebugAsk(host, title), inspect: (name, value, known) => showDebugInspect(host, name, value, known), setting: workbench.setting, change: workbench.change, filter: type => showDebugFilter(host, type),
 			hide: kind => { if (kind === 'debug') { views.closeViewContainer('workbench.view.extension.rocketbrain-java-debug'); workbench.changed(); } }, viewText: text => showDebugText(host, text),
@@ -180,16 +185,37 @@ export function connectDebug(workbench: DebugWorkbench) {
 			return [{ id: point.getId(), range: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 }, options: { description: 'rocketbrain-breakpoint', glyphMargin: { position: 3 /* the right one, as for lines */ }, stickiness: 1 /* never grows */, ...breakpointMarks(named.slice(named.lastIndexOf('.') + 1).replace('#', '.'), breakpointSight(kind, point, model.getSessions(), model.areBreakpointsActivated()), point, isOver(editor)) } }];
 		});
 		const drawMembers = () => { for (const [editor, own] of members) { const text = editor.getModel(), marks = text ? memberMarks(editor, text) : []; own.at = new Map(marks.map(mark => [mark.range.startLineNumber, mark.id])); if (marks.length || own.marks.length) own.marks.set([...marks.map(({ range, options }) => ({ range, options })), ...breakpointGrounds(marks)]); } };
-		const drawMembersSoon = (delay = 30) => { if (membersTimer !== undefined) clearTimeout(membersTimer); membersTimer = setTimeout(() => { membersTimer = undefined; drawMembers(); }, delay); };
+		const drawMembersSoon = (delay = 30) => { if (membersTimer !== undefined) clearTimeout(membersTimer); membersTimer = setTimeout(() => { membersTimer = undefined; drawMembers(); swap.update(); }, delay); };
+
+		// The bar of changed code. The texts that are open are heard from the start of this window on.
+		const followed = new Map<ITextModel, { dispose(): void }[]>();
+		const swap = connectHotSwap({ root: workbench.root, editors: () => code.listCodeEditors().filter(editor => !editor.isSimpleWidget), models: () => [...followed.keys()], debugged: () => model.getSessions().some(session => debugScheme(session) && !session.configuration.noDebug && session.state >= 2),
+			wanted: () => workbench.setting(`${debugSwapSetting}.suggest`) !== false && workbench.setting(debugReplaceSetting) !== 'never', reload: () => workbench.run('rocketbrain.java.hotCodeReplace') });
+		const follow = (text: ITextModel | null) => {
+			if (!text || followed.has(text) || text.uri.scheme !== 'file' || text.getLanguageId() !== 'java') return; swap.opened(text);
+			followed.set(text, [text.onDidChangeContent(() => swap.edited(text)), text.onWillDispose(() => { for (const item of followed.get(text) ?? []) item.dispose(); followed.delete(text); })]);
+		};
+		const followMore = models.onModelAdded(follow); drops.push(() => { followMore.dispose(); for (const heard of followed.values()) for (const item of heard) item.dispose(); followed.clear(); swap.dispose(); });
+
+		// Show value tooltip on code selection: the tooltip of the debugger, asked for the selected text in place of the word under the pointer.
+		let picking: ReturnType<typeof setTimeout> | undefined; drops.push(() => { if (picking !== undefined) clearTimeout(picking); });
+		const showPicked = async (editor: ICodeEditor) => {
+			const text = editor.getModel(), range = editor.getSelection(), frame = debug.getViewModel().focusedStackFrame; if (!text || !range || range.isEmpty() || !editor.hasTextFocus() || debug.state !== 2 || frame?.source.uri.toString() !== text.uri.toString()) return;
+			const expression = text.getValueInRange(range).trim(), tooltip = (editor.getContribution('editor.contrib.debug') as unknown as { hoverWidget?: { showAt(at: unknown, focus: boolean): Promise<unknown> } } | null)?.hoverWidget; if (!expression || expression.length > 2000 || !tooltip) return;
+			const answer = languages.evaluatableExpressionProvider.register({ language: text.getLanguageId(), scheme: text.uri.scheme, exclusive: true }, { provideEvaluatableExpression: (asked, position) => asked === text && range.containsPosition(position) ? { range, expression } : undefined });
+			try { await tooltip.showAt(range.getStartPosition(), false); } finally { answer.dispose(); }
+		};
+		const pickedText = (editor: ICodeEditor) => { if (picking !== undefined) clearTimeout(picking); picking = undefined; if (workbench.setting(debugSelectionSetting) === true && debug.state === 2) picking = setTimeout(() => { picking = undefined; void showPicked(editor).catch(() => undefined); }, 300); };
 		const hearEditor = (editor: ICodeEditor) => {
 			// The Breakpoints window draws the mark of its preview itself.
 			if (members.has(editor) || editor.isSimpleWidget) return;
 			// While somebody types, the marks move with their lines; which line the member has is looked up after a pause.
-			members.set(editor, { marks: editor.createDecorationsCollection(), at: new Map(), drops: [editor.onDidChangeModel(() => drawMembersSoon()), editor.onDidLayoutChange(() => drawMembersSoon()), editor.onDidChangeModelContent(() => { if (model.getFunctionBreakpoints().length + model.getDataBreakpoints().length) drawMembersSoon(500); })] }); drawMembersSoon();
+			follow(editor.getModel());
+			members.set(editor, { marks: editor.createDecorationsCollection(), at: new Map(), drops: [editor.onDidChangeCursorSelection(() => pickedText(editor)), editor.onDidChangeModel(() => { follow(editor.getModel()); drawMembersSoon(); }), editor.onDidLayoutChange(() => drawMembersSoon()), editor.onDidChangeModelContent(() => { if (model.getFunctionBreakpoints().length + model.getDataBreakpoints().length) drawMembersSoon(500); })] }); drawMembersSoon();
 		};
 		for (const editor of code.listCodeEditors()) hearEditor(editor);
 		const memberDrops = [code.onCodeEditorAdd(hearEditor), code.onCodeEditorRemove((editor: ICodeEditor) => { for (const item of members.get(editor)?.drops ?? []) item.dispose(); members.delete(editor); }), model.onDidChangeBreakpoints(() => drawMembersSoon()), debug.onDidChangeState(() => drawMembersSoon()),
-			accessor.get(IConfigurationService).onDidChangeConfiguration((event: { affectsConfiguration(key: string): boolean }) => { if (event.affectsConfiguration(breakpointNumbersSetting)) drawMembersSoon(); })];
+			accessor.get(IConfigurationService).onDidChangeConfiguration((event: { affectsConfiguration(key: string): boolean }) => { if (event.affectsConfiguration(breakpointNumbersSetting)) drawMembersSoon(); if (event.affectsConfiguration(debugSwapSetting) || event.affectsConfiguration(debugReplaceSetting)) swap.update(); })];
 		drops.push(() => { if (membersTimer !== undefined) clearTimeout(membersTimer); for (const own of members.values()) { for (const item of own.drops) item.dispose(); own.marks.clear(); } members.clear(); for (const item of memberDrops) item.dispose(); });
 
 		// The editor has opened the frame by now and shows its line, wherever it stands.
@@ -208,6 +234,21 @@ export function connectDebug(workbench: DebugWorkbench) {
 			const editor = code.getFocusedCodeEditor() ?? code.getActiveCodeEditor(), uri = editor?.getModel()?.uri, line = editor?.getPosition()?.lineNumber, here = uri && line && workbench.setting(debugRemovalSetting) === true ? model.getBreakpoints({ uri, lineNumber: line }) : [];
 			return here.some((point: IBreakpoint) => point.condition || breakpointAction(point).log) ? removeHere(here) : toggling.handler(services, ...args);
 		}); drops.push(() => item.dispose()); }
+		// Always do smart step into: in a line with more than one call Step Into asks for the call, and the same key takes the marked one.
+		const usualInto = CommandsRegistry.getCommand?.(debugIntoCommand); let choice: DebugStepChoice | undefined, entering = false;
+		if (usualInto) { const item = CommandsRegistry.registerCommand(debugIntoCommand, (services: ServicesAccessor, ...args: unknown[]) => {
+			if (choice) { choice.accept(); return undefined; } if (entering) return undefined;
+			const session = debug.getViewModel().focusedSession, filters = workbench.setting(debugStepFiltersSetting) as { alwaysSmart?: unknown } | undefined;
+			if (!session || !debugScheme(session) || debug.state !== 2 || filters?.alwaysSmart === false) return usualInto.handler(services, ...args);
+			entering = true;
+			return workbench.run<boolean>('rocketbrain.java.stepInto').catch(() => false).then(done => done === false ? make.invokeFunction(inner => usualInto.handler(inner, ...args)) : undefined).finally(() => { entering = false; });
+		}); drops.push(() => item.dispose()); }
+		const stepTargets = async (uri: string, targets: readonly DebugStepTarget[]): Promise<{ id?: number } | undefined> => {
+			const shows = (editor: ICodeEditor | null | undefined) => !!editor && !editor.isSimpleWidget && editor.getModel()?.uri.toString() === URI.parse(uri).toString(), now = code.getActiveCodeEditor(), editor = shows(now) ? now : code.listCodeEditors().find(shows);
+			choice?.cancel(); const own = choice = editor ? chooseDebugStep(editor, targets) : undefined; if (!own) return undefined;
+			try { return { id: await own.done }; } finally { if (choice === own) choice = undefined; }
+		};
+		const leftLine = [debug.onDidChangeState(() => { if (debug.state !== 2) choice?.cancel(); }), debug.getViewModel().onDidFocusStackFrame(() => choice?.cancel())]; drops.push(() => { choice?.cancel(); for (const item of leftLine) item.dispose(); });
 		// A breakpoint that was hit may go, or let the one that waited for it sleep again.
 		const hits = (session: IDebugSession) => {
 			for (const thread of session.getAllThreads()) {
@@ -228,7 +269,7 @@ export function connectDebug(workbench: DebugWorkbench) {
 		};
 		const listeners = [model.onDidChangeBreakpoints(event => { filters(); for (const point of event?.removed ?? []) { for (const name of ['once', 'stay'] as const) points.option(point.getId(), name, false); if (breakpointAction(point).once) setTimeout(() => spent(point.getId(), 'uri' in point ? 'line' : 'name' in point ? 'method' : 'field'), 0); } }), debug.onWillNewSession(() => { filters(); classes(); }),
 			debug.getViewModel().onDidFocusStackFrame(({ stackFrame, session }) => { if (session) hits(session); if (stackFrame && workbench.setting(debugCenterSetting) === true) center(stackFrame); }),
-			accessor.get(IConfigurationService).onDidChangeConfiguration((event: { affectsConfiguration(key: string): boolean }) => { if ([debugViewsSetting, debugTextsSetting, debugRenderersSetting, debugSortSetting].some(key => event.affectsConfiguration(key))) windows?.viewed(); })];
+			accessor.get(IConfigurationService).onDidChangeConfiguration((event: { affectsConfiguration(key: string): boolean }) => { if ([debugViewsSetting, debugTextsSetting, debugRenderersSetting, debugSortSetting, debugStepFiltersSetting, debugExpressionsNearSetting].some(key => event.affectsConfiguration(key))) windows?.viewed(); })];
 		drops.push(() => { for (const item of listeners) item.dispose(); });
 		// The classes chosen before this page existed stay chosen.
 		if (workbench.read(debugPointsStorageKey) === null) void workbench.run<string[]>('rocketbrain.java.debugWindow.exceptions', {}).then(types => { if (types?.length && !store.types.length) { store.types = types.map(name => ({ name, enabled: true })); save(); } }).catch(() => undefined);
@@ -244,39 +285,53 @@ export function connectDebug(workbench: DebugWorkbench) {
 		};
 		// A press on the number of a line and its release there run a paused program to the line. The numbers are free for it only where no breakpoints stand over them.
 		let numbered: { editor: ICodeEditor; line: number } | undefined;
+		// A mark that is pressed may be dragged to another line, with Ctrl a copy of it. Dropped on its own line it was clicked.
+		let held: { editor: ICodeEditor; line: number; points: readonly IBreakpoint[]; member?: string; copies: boolean } | undefined; const byDrag = () => workbench.setting(debugRemovesSetting) === 'drag';
+		const removeMark = (points: readonly IBreakpoint[], member?: string) => { if (points.length) fail(removeHere(points)); else if (member) fail(model.getDataBreakpoints().some((point: IDataBreakpoint) => point.getId() === member) ? debug.removeDataBreakpoints(member) : debug.removeFunctionBreakpoints(member)); };
+		const turnMark = (points: readonly IBreakpoint[], member?: string) => { const all = points.length ? points : [...model.getDataBreakpoints(), ...model.getFunctionBreakpoints()].filter(point => point.getId() === member), on = !all.some(point => point.enabled); for (const point of all) fail(debug.enableOrDisableBreakpoints(on, point)); };
+		const dropped = (event: MouseEvent) => {
+			const from = held; held = undefined; if (!from) return; workbench.root.classList.remove('rb-bp-dragging'); const uri = from.editor.getModel()?.uri, spot = from.editor.getTargetAtClientPoint(event.clientX, event.clientY), line = spot?.position?.lineNumber; if (event.button || !uri || !spot) return;
+			const beside = [2, 3, 4].includes(spot.type) && !(spot as { detail?: { isAfterLines?: boolean } }).detail?.isAfterLines;
+			if (beside && line === from.line) { if (!from.copies) (byDrag() ? turnMark : removeMark)(from.points, from.member); return; }
+			if (!beside) { if (byDrag() && spot.type > 5 && !from.copies) removeMark(from.points, from.member); return; }
+			if (!line || !from.points.length || model.getBreakpoints({ uri, lineNumber: line }).length) return;
+			if (from.copies) fail(debug.addBreakpoints(uri, from.points.slice(0, 1).map(({ enabled, condition, hitCondition, logMessage, triggeredBy, mode, modeLabel }) => ({ lineNumber: line, enabled, condition, hitCondition, logMessage, triggeredBy, mode, modeLabel }))));
+			else fail(debug.updateBreakpoints(uri, new Map(from.points.map(point => [point.getId(), { lineNumber: line, column: undefined }])), false));
+		};
+		const dragged = (event: MouseEvent) => { if (!held) return; if (!(event.buttons & 1)) { held = undefined; workbench.root.classList.remove('rb-bp-dragging'); return; } workbench.root.classList.add('rb-bp-dragging'); };
 		const released = (event: MouseEvent) => {
-			const from = numbered; numbered = undefined; if (!from || event.button) return; const uri = from.editor.getModel()?.uri, spot = from.editor.getTargetAtClientPoint(event.clientX, event.clientY);
+			dropped(event); const from = numbered; numbered = undefined; if (!from || event.button) return; const uri = from.editor.getModel()?.uri, spot = from.editor.getTargetAtClientPoint(event.clientX, event.clientY);
 			if (uri && spot?.type === 3 && spot.position?.lineNumber === from.line && debug.state === 2) fail(debug.runTo(uri, from.line));
 		};
 		const pressed = (event: MouseEvent) => {
 			numbered = undefined;
-			const target = event.target as Element | null, right = event.button === 2; if (!right && (event.button || event.type === 'contextmenu') || !target?.closest?.('.margin') || target.closest('.rb-dialog')) return;
+			const target = event.target as Element | null, right = event.button === 2, middle = event.button === 1; if (!right && !middle && (event.button || event.type === 'contextmenu') || !target?.closest?.('.margin') || target.closest('.rb-dialog')) return;
 			// An editor may stand in another one, as in a peek. A row between the lines, as that of the usages, names the line beside it and is none (type 5).
 			const own = target.closest('.monaco-editor'), editor = code.listCodeEditors().find(item => item.getDomNode() === own), spot = editor?.getTargetAtClientPoint(event.clientX, event.clientY), line = spot?.position?.lineNumber, text = editor?.getModel(); if (!editor || !line || !text || spot.type === 5) return;
 			const { uri } = text, here = model.getBreakpoints({ uri, lineNumber: line }), member = members.get(editor)?.at.get(line);
 			const { glyphMarginLeft, glyphMarginWidth, lineNumbersLeft, lineNumbersWidth } = editor.getLayoutInfo(), x = event.clientX - editor.getDomNode()!.getBoundingClientRect().left, onNumber = isOver(editor) && x >= lineNumbersLeft && x < lineNumbersLeft + lineNumbersWidth;
-			if (!right && event.type === 'mousedown' && !isOver(editor) && x >= lineNumbersLeft && x < lineNumbersLeft + lineNumbersWidth && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && debug.state === 2 && debug.getViewModel().focusedStackFrame && workbench.setting(debugNumberSetting) !== false && debug.canSetBreakpointsIn(text)) { numbered = { editor, line }; return; }
-			if (!onNumber && (x < glyphMarginLeft || x > glyphMarginLeft + glyphMarginWidth) || right && !here.length && !member) return;
-			if (!right) {
-				if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey && !(onNumber && here.length)) return;
-				// Beside the numbers the debugger of Code OSS answers a click on a line; what it would ask about, and the marks it does not know, are for us.
-				if (!onNumber && !here.some((point: IBreakpoint) => point.condition || point.hitCondition || point.logMessage || point.triggeredBy) && !(member && target.closest('.rb-bp'))) return;
+			if (!right && !middle && event.type === 'mousedown' && !isOver(editor) && x >= lineNumbersLeft && x < lineNumbersLeft + lineNumbersWidth && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && debug.state === 2 && debug.getViewModel().focusedStackFrame && workbench.setting(debugNumberSetting) !== false && debug.canSetBreakpointsIn(text)) { numbered = { editor, line }; return; }
+			if (!onNumber && (x < glyphMarginLeft || x > glyphMarginLeft + glyphMarginWidth) || (right || middle) && !here.length && !member) return;
+			if (!right && !middle) {
+				if (event.ctrlKey && !here.length || event.altKey || event.metaKey || event.shiftKey && !(onNumber && here.length)) return;
+				// Beside the numbers the debugger of Code OSS answers a click on a line that has no mark.
+				if (!onNumber && !here.length && !(member && target.closest('.rb-bp'))) return;
 				if (!here.length && !member && ((spot as { detail?: { isAfterLines?: boolean } }).detail?.isAfterLines || onNumber && !isBreakpointByNumber(true, text.getLanguageId(), uri.scheme) || !debug.getAdapterManager().hasEnabledDebuggers() || !debug.canSetBreakpointsIn(text))) return;
 			}
 			// Without its default a pressed pointer brings no click of the mouse.
 			if (event.type !== 'pointerdown') event.preventDefault(); event.stopImmediatePropagation();
 			if (event.type === 'contextmenu') { if (here.length) pointPopup(editor, line); else showDebugBreakpoints(host, points, member); }
 			else if (event.type !== 'mousedown' || right) return;
+			else if (middle) (byDrag() ? removeMark : turnMark)(here, member);
 			else if (event.shiftKey) { const on = !here.some((point: IBreakpoint) => point.enabled); for (const point of here) fail(debug.enableOrDisableBreakpoints(on, point)); }
 			// A click takes a breakpoint with a condition away without a question, unless the settings want one; its popup can bring the condition back.
-			else if (here.length) fail(removeHere(here));
-			else if (member) fail(model.getDataBreakpoints().some((point: IDataBreakpoint) => point.getId() === member) ? debug.removeDataBreakpoints(member) : debug.removeFunctionBreakpoints(member));
+			else if (here.length || member) held = { editor, line, points: here, member: here.length ? undefined : member, copies: event.ctrlKey };
 			else {
 				const field = points.java() && toggleFieldWatchpoint(debug, text, line);
 				fail(field || debug.addBreakpoints(uri, [{ lineNumber: line }]));
 			}
 		};
-		const page = workbench.root.ownerDocument; page.addEventListener('mouseup', released, true); drops.push(() => page.removeEventListener('mouseup', released, true)); for (const type of ['mousedown', 'pointerdown', 'contextmenu']) { page.addEventListener(type, pressed as EventListener, true); drops.push(() => page.removeEventListener(type, pressed as EventListener, true)); } drops.push(() => popup?.close());
+		const page = workbench.root.ownerDocument; page.addEventListener('mouseup', released, true); page.addEventListener('mousemove', dragged, true); drops.push(() => { page.removeEventListener('mouseup', released, true); page.removeEventListener('mousemove', dragged, true); }); for (const type of ['mousedown', 'pointerdown', 'contextmenu']) { page.addEventListener(type, pressed as EventListener, true); drops.push(() => page.removeEventListener(type, pressed as EventListener, true)); } drops.push(() => popup?.close());
 		// The earlier test runs, for Run > Test History.
 		const testHistory = (rows: unknown) => { const known = Array.isArray(rows) ? (rows as TestRunnerPast[]).map(row => ({ id: row.id, title: testHistoryTitle(row) })) : []; nameTestHistoryRows(() => known); workbench.rows?.(); };
 		const commands: Record<string, (...args: never[]) => unknown> = {
@@ -297,6 +352,10 @@ export function connectDebug(workbench: DebugWorkbench) {
 			// Run Recent Tests: what the extension knows was tested last. The answer is the pressed row and how.
 			recentTests: (rows: RecentTest[]) => showRecentTests(workbench.root, Array.isArray(rows) ? rows : []),
 			testHistory,
+			// Step Into with several calls in the line, and the classes of a program after a change (src/java/debug-step.js, hot-swap.js).
+			stepTargets: ({ uri, targets }: { uri: string; targets: DebugStepTarget[] }) => stepTargets(uri, targets),
+			hotSwap: (on: boolean, done?: boolean) => swap.tell(on, done === true),
+			reloadClasses: (names: string[]) => showDebugReload(host, names),
 			exportTests: (asked: Partial<TestExport> & { name: string; folder: string }) => showTestExport(host, asked, options => workbench.run<string>('rocketbrain.desktop.pickPath', options)),
 			httpRun: (id: string) => { if (typeof id === 'string') for (const kind of ['run', 'services'] as const) windows?.side(kind).testChanged(id); },
 			actuator: (id: string) => windows?.actuator(typeof id === 'string' ? id : undefined),

@@ -9,7 +9,7 @@ import type { IDebugSession, IExpression, IStackFrame } from '../contrib/debug/c
 
 export const debugViewsSetting = 'rocketbrain.java.debugger.dataViews', debugTextsSetting = 'rocketbrain.java.debugger.toStringFor', debugRenderersSetting = 'rocketbrain.java.debugger.typeRenderers';
 export const debugSortSetting = 'rocketbrain.debug.sortValues';
-const debugUsualViews = { declaredType: false, objectIds: true, syntheticFields: true, valFieldsAsLocals: true, staticFields: false, staticFinalFields: false, qualifiedNames: false, hexValues: false, hideNulls: true, collectionView: true, toStringView: true };
+const debugUsualViews = { declaredType: false, objectIds: true, syntheticFields: true, valFieldsAsLocals: true, staticFields: false, staticFinalFields: false, qualifiedNames: false, hexValues: false, hideNulls: true, collectionView: true, toStringView: true, typeOfStrings: false, scrollToNewLocals: true };
 export type DebugViewOptions = typeof debugUsualViews & { textsOf?: string[]; sort: boolean; muted: boolean; renderers: DebugRenderer[] };
 export interface DebugRendererRow { name?: string; expression: string }
 // `children`: the expression whose parts stand below the object, or expressions of its own with a row for each.
@@ -45,6 +45,18 @@ export function changeClassWatch(raw: unknown, renderer: DebugRenderer, index: n
 	});
 }
 
+// Settings > Debugger > Stepping: what Step Into goes past, which the list of the frames may leave out too.
+export const debugStepFiltersSetting = 'rocketbrain.java.stepFilters';
+/** Whether a frame is hidden by the stepping filters. `name` is as the debugger gives it, `Main$Part.run(int)`, and `folder` the package of its file. */
+export function createDebugFrameFilter(raw: unknown): ((name: string, folder: string) => boolean) | undefined {
+	const set = (raw && typeof raw === 'object' ? raw : {}) as { hideFrames?: unknown; useSkipClasses?: unknown; skipSynthetics?: unknown }, off = new Set(debugWords((raw as { inactiveClasses?: unknown } | undefined)?.inactiveClasses));
+	if (set.hideFrames === false) return undefined; const patterns = set.useSkipClasses === false ? [] : debugWords((raw as { skipClasses?: unknown } | undefined)?.skipClasses).filter(item => !off.has(item));
+	return (name, folder) => {
+		const [, type = '', method = ''] = /^(?:(.+)\.)?([^.()]+)(?:\(.*\))?$/u.exec(name) ?? [], full = folder && !type.startsWith(`${folder}.`) ? `${folder}.${type}` : type; if (!type) return false;
+		return set.skipSynthetics === true && /^access\$\d+$/u.test(method) || patterns.some(item => item.startsWith('*') ? full.endsWith(item.slice(1)) : item.endsWith('*') ? full.startsWith(item.slice(0, -1)) : full === item);
+	};
+}
+
 export interface DebugShown { type?: string; text: string; kind: 'text' | 'number' | 'plain' }
 interface DebugMarked { readonly type?: string; readonly value: string; readonly presentationHint?: { attributes?: string[] } }
 const debugTypeMark = 'rocketbrain:', debugShort = (type: string) => type.slice(type.lastIndexOf('.') + 1);
@@ -53,8 +65,10 @@ export const debugFullType = (item: DebugMarked): string | undefined => (item.pr
 const debugBits: Record<string, number> = { byte: 8, short: 16, int: 32, long: 64 }, debugPlainType = /^(?:byte|short|int|long|char|float|double|boolean|void)$/u;
 const debugLetters: Record<string, string> = { '\n': '\\n', '\r': '\\r', '\t': '\\t', '\b': '\\b', '\f': '\\f', '\0': '\\u0000', '\'': '\\\'', '\\': '\\\\' };
 /** A value as the window writes it. */
-export function debugShown(item: DebugMarked, views: Pick<DebugViewOptions, 'hexValues' | 'objectIds'>): DebugShown {
+export function debugShown(item: DebugMarked, views: Pick<DebugViewOptions, 'hexValues' | 'objectIds'> & { readonly typeOfStrings?: boolean }): DebugShown {
 	const { value: raw, type = '' } = item;
+	// The engine gives a string without the number of its object.
+	if (views.typeOfStrings && raw.startsWith('"') && /^(?:java\.lang\.)?String$/u.test(type)) return { type, text: raw, kind: 'text' };
 	if (type === 'char' && raw.length === 1) { const code = raw.charCodeAt(0); return { text: `'${debugLetters[raw] ?? raw}' ${views.hexValues ? `(0x${code.toString(16).toUpperCase()})` : code}`, kind: 'text' }; }
 	const bits = debugBits[type]; if (bits && views.hexValues && /^-?\d+$/u.test(raw)) return { text: `${raw} (0x${BigInt.asUintN(bits, BigInt(raw)).toString(16).toUpperCase()})`, kind: 'number' };
 	const shown = debugValue(raw); return shown.type && !views.objectIds ? { ...shown, type: shown.type.replace(/@\d+$/u, '') } : shown;

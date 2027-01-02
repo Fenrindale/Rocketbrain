@@ -35,6 +35,16 @@ test('numbers and characters with their hexadecimal value, and objects without t
   assert.deepEqual([shown('12', 'int', hex), shown('65535', 'long', hex), shown('-1', 'int', hex), shown('-1', 'byte', hex), shown('-2', 'short', hex), shown('-1', 'long', hex), shown('x', 'char', hex)], ['12 (0xC)', '65535 (0xFFFF)', '-1 (0xFFFFFFFF)', '-1 (0xFF)', '-2 (0xFFFE)', '-1 (0xFFFFFFFFFFFFFFFF)', "'x' (0x78)"]);
   assert.deepEqual([shown('x', 'char'), shown('\n', 'char'), shown("'", 'char'), shown('12', 'int'), shown('true', 'boolean', hex), shown('1.5', 'double', hex), shown('"12"', 'String', hex), shown('Integer@21 "255"', 'Integer', hex)], ["'x' 120", "'\\n' 10", "'\\'' 39", '12', 'true', '1.5', '"12"', '{Integer@21} 255']);
   assert.deepEqual([shown('ArrayList@19 size=3', 'ArrayList', { objectIds: false }), shown('java.lang.Integer@21 "255"', 'java.lang.Integer', { objectIds: false }), shown('String[3]@18', 'String[]', { objectIds: false })], ['{ArrayList} size = 3', '{java.lang.Integer} 255', '{String[3]} ']);
+  // Show type for strings. The engine gives no number for them.
+  const typed = { typeOfStrings: true }; assert.deepEqual([shown('"oak"', 'java.lang.String', typed), shown('"oak"', 'String', typed), shown('"12"', 'String'), shown('12', 'int', typed), shown('Oak@3 "x"', 'demo.Oak', typed)], ['{java.lang.String} "oak"', '{String} "oak"', '"12"', '12', '{Oak@3} "x"']);
+});
+
+test('frames of the classes that stepping goes past are left out of the list', () => {
+  const hides = raw => { const filter = views.createDebugFrameFilter(raw); return filter && ((...names) => names.map(([name, folder]) => filter(name, folder))); }, usual = { skipSynthetics: true, skipClasses: ['java.*', 'lib.Tool', '*Proxy', 'gen.*'], inactiveClasses: ['gen.*'] };
+  assert.deepEqual(hides(usual)(['Main.main(String[])', 'shop'], ['Tool.run()', 'lib'], ['Tool.run()', 'shop'], ['Tool$Part.run()', 'lib'], ['lib.Tool.run(int)', 'lib'], ['Loud$Proxy.call(Object, int)', 'shop'], ['Code.made()', 'gen'], ['Main.access$000(Main)', 'shop'], ['Main.accessAll()', 'shop'], ['Main.main(String[])', '']),
+    [false, true, false, false, true, true, false, true, false, false]);
+  assert.equal(views.createDebugFrameFilter({ ...usual, hideFrames: false }), undefined); assert.deepEqual(hides({ ...usual, useSkipClasses: false, skipSynthetics: false })(['Tool.run()', 'lib'], ['Main.access$000(Main)', 'shop']), [false, false]);
+  assert.deepEqual(hides(undefined)(['Tool.run()', 'lib'], ['run', 'lib']), [false, false]);
 });
 
 const source = `package shop;

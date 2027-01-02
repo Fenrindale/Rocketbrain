@@ -11035,6 +11035,15 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .monaco-editor .overlayWidgets:has(> .find-widget.visible.replaceToggled) > .rb-sync-changes { margin-top: 96px; }
 .monaco-workbench.rb-workbench .monaco-editor .overlayWidgets:has(> .find-widget.visible):has(> .rb-sync-changes:not(.rb-auto-tests)) > .rb-auto-tests { margin-top: 100px; }
 .monaco-workbench.rb-workbench .monaco-editor .overlayWidgets:has(> .find-widget.visible.replaceToggled):has(> .rb-sync-changes:not(.rb-auto-tests)) > .rb-auto-tests { margin-top: 130px; }
+/* Changed code of a debugged program, and the calls of a line that Step Into can go into (rocketbrainDebugEditor.ts). */
+.monaco-workbench.rb-workbench .monaco-editor .rb-hot-swap { align-items: center; margin-top: 38px; margin-right: 30px; padding: 4px; font: 13px/18px var(--vscode-workbench-font-family, "Segoe UI", sans-serif); }
+.monaco-workbench.rb-workbench .rb-hot-swap .rb-auto-tests-text { padding: 0 6px; white-space: nowrap; }
+.monaco-workbench.rb-workbench .rb-hot-swap.rb-busy { opacity: .7; }
+.monaco-workbench.rb-workbench .rb-hot-swap .rb-sync-button[aria-disabled="true"] { cursor: default; }
+.monaco-workbench.rb-workbench .monaco-editor .rb-step-target { border-radius: 3px; background: var(--vscode-editor-wordHighlightBackground, rgba(128, 128, 128, .3)); cursor: pointer; }
+.monaco-workbench.rb-workbench .monaco-editor .rb-step-target-now { background: var(--vscode-editor-selectionBackground); box-shadow: 0 0 0 1px var(--vscode-focusBorder); }
+.monaco-workbench.rb-workbench .rb-step-hint { padding: 6px 10px; border: 1px solid var(--vscode-editorHoverWidget-border, var(--vscode-widget-border, rgba(128, 128, 128, .35))); border-radius: 6px; background: var(--vscode-editorHoverWidget-background, var(--vscode-editorWidget-background)); color: var(--vscode-editorHoverWidget-foreground, inherit); font: 13px/18px var(--vscode-workbench-font-family, "Segoe UI", sans-serif); white-space: nowrap; }
+.monaco-workbench.rb-workbench.rb-bp-dragging .monaco-editor .margin, .monaco-workbench.rb-workbench.rb-bp-dragging .monaco-editor .margin * { cursor: grabbing !important; }
 /* The find bar lies over the same corner. */
 .monaco-workbench.rb-workbench .monaco-editor .overlayWidgets:has(> .find-widget.visible) > .rb-inspections { margin-top: 38px; }
 .monaco-workbench.rb-workbench .monaco-editor .overlayWidgets:has(> .find-widget.visible.replaceToggled) > .rb-inspections { margin-top: 68px; }

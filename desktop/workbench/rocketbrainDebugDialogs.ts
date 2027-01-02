@@ -65,6 +65,14 @@ export function showDebugParallel(host: GitDialogHost, name: string): Promise<{ 
 		return { read: () => ({ again: !box.input.checked }) };
 	});
 }
+// After a build: whether the programs that are debugged get the new classes.
+export async function showDebugReload(host: GitDialogHost, names: readonly string[]): Promise<{ reload: boolean; again: boolean }> {
+	let box: ReturnType<typeof gitChoice> | undefined;
+	const reload = await gitDialog<true>(host, { title: `Reload Changed Classes for ${names.join(', ')}`, width: 420, ok: 'Reload', mark: 'question', text: 'The build has compiled classes that the running program does not have yet.' }, body => {
+		box = gitChoice(host.root.ownerDocument, 'checkbox', 'Do not show this dialog in the future', false); body.append(box.row); return { read: () => true as const };
+	});
+	return { reload: reload === true, again: !box?.input.checked };
+}
 export function showDebugText(host: GitDialogHost, text: string): void {
 	void gitDialog<string>(host, { title: 'View Text', width: 340, height: 306, ok: 'Close', cancel: null }, (body, frame) => {
 		const area = gitPart(host.root.ownerDocument, 'textarea', 'rb-dbgd-text'); area.readOnly = true; area.value = text; area.setAttribute('aria-label', 'Value'); body.append(area); frame.accept.classList.remove('rb-dialog-primary');
