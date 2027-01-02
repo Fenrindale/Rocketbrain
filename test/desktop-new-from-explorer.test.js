@@ -123,16 +123,18 @@ test('below PostgreSQL, Oracle, SQL Server and H2 File > New has the rows of New
 });
 
 test('Alt+Insert in Database Explorer lists what File > New shows for the chosen row', () => {
-  assert.equal(drawn(popup(tree('', 'source'))), `~Project…, | SQL File, | New Scratch File, Query Console, Query File…, | ~Virtual View, | ${sources}, | ~Create a New Folder, Driver`);
-  assert.equal(drawn(popup(tree('', 'folder'))), `~Project…, | SQL File, | New Scratch File, | ${sources}, | Create a New Folder, Driver`);
-  assert.equal(drawn(popup(tree('sqlite.schema'))), `~Project…, | SQL File, | New Scratch File, Query Console, Query File…, | Table, View, Virtual View, | ${sources}, | Driver`);
-  assert.equal(drawn(popup(tree('', 'other'))), `~Project…, | SQL File, | New Scratch File, Query Console, Query File…, | ${sources}, | Driver`);
+  assert.equal(drawn(popup(tree('', 'source'))), `SQL File, | New Scratch File, Query Console, Query File…, | ${sources}, | Create a New Folder, Driver`);
+  assert.equal(drawn(popup(tree('', 'ddl'))), `SQL File, | New Scratch File, | ${sources}, | Create a New Folder, Driver`, 'a DDL data source has no console');
+  assert.equal(drawn(popup(tree('', 'folder'))), `SQL File, | New Scratch File, | ${sources}, | Create a New Folder, Driver`);
+  assert.equal(drawn(popup(tree('sqlite.schema'))), `SQL File, | New Scratch File, Query Console, Query File…, | Table, View, Virtual View, | ${sources}, | Driver`);
+  assert.equal(drawn(popup(tree('', 'other'))), `SQL File, | New Scratch File, Query Console, Query File…, | ${sources}, | Driver`);
 });
 
 test('the toolbar New lists the consoles of the row, the data source rows, Folder and Driver wherever the focus was', () => {
   const editor = keys => ({ ...keys, 'rocketbrain.lastPlace': 'editor', 'rocketbrain.sql.modifyAtCaret': 'table' });
-  assert.equal(drawn(popup(editor(tree('sqlite.schema')), true)), `Query Console, Query File…, | ${sources}, | ~Folder, Driver`);
-  assert.equal(drawn(popup(editor(tree('', 'source')), true)), `Query Console, Query File…, | ${sources}, | ~Folder, Driver`);
+  assert.equal(drawn(popup(editor(tree('sqlite.schema')), true)), `Query Console, Query File…, | ${sources}, | Folder, Driver`);
+  const list = popup(editor(tree('', 'source')), true); assert.equal(drawn(list), `Query Console, Query File…, | ${sources}, | Folder, Driver`);
+  assert.deepEqual(list.commands.get(list.rows.find(row => row.label === 'Folder').id), { c: 'rocketbrain.connections.newFolder' });
   assert.equal(drawn(popup(editor(tree('', 'folder')), true)), `${sources}, | Folder, Driver`);
 });
 
@@ -149,7 +151,7 @@ test('a chosen row runs the command of its row in File > New', () => {
   const id = label => list.rows.find(row => row.label === label).id;
   assert.deepEqual(list.commands.get(id('Table')), { c: 'rocketbrain.db.tree.newTable' });
   assert.deepEqual(list.commands.get(id('Unique Key')), { c: 'rocketbrain.db.tree.newKey' });
-  assert.equal(list.commands.has(id('Sequence')), false);
+  assert.equal(list.rows.some(row => row.label === 'Sequence'), false, 'nothing that cannot be made');
   const engine = list.rows.find(row => row.label === 'Data Source').rows[0];
   assert.deepEqual(list.commands.get(engine.id), { c: 'rocketbrain.desktop.dataSourcesDialog', a: { engine: engine.label } });
   assert(list.rows.every(row => !row.rows || row.rows.every(inner => !inner.rows)), 'one level of rows inside a row');

@@ -38,10 +38,10 @@ test('More Tool Windows drops DataGrip\'s tool window list below the button, wit
   assert.equal(row(menu, 'Bookmarks').disabled, false, 'DataGrip opens Bookmarks from this list');
   // DataGrip opens Hierarchy and Coverage on the right, and Database Changes below.
   for (const label of ['Hierarchy', 'Coverage', 'Database Changes']) assert.equal(row(menu, label).disabled, false, label);
-  // The three tool windows in the bar show their pin; the others cannot be pinned yet.
+  // The three tool windows in the bar show their pin; the others that Rocketbrain has can be pinned.
   const pin = label => row(menu, label).children.at(-1);
   for (const label of ['Database Explorer', 'Database Output', 'Files']) assert.ok(pin(label).classList.contains('rb-pinned'), label);
-  assert.ok(pin('Commit').classList.contains('rb-unpinnable'));
+  assert.deepEqual(['Commit', 'Agent Sessions'].map(label => [pin(label).classList.contains('rb-pinned'), pin(label).classList.contains('rb-unpinnable')]), [[false, false], [false, true]]);
 });
 
 test('a pin in More Tool Windows unpins the tool window and keeps the list open; a row opens its tool window', async () => {
@@ -68,7 +68,7 @@ test('Database Changes opens below from DataGrip\'s More list and gets no button
   const workbench = createWorkbench('datagrip', false, 1, []);
   const menu = await openMore(workbench);
   const header = workbench.header.children.find(group => group.className === 'rb-database-top-tools');
-  assert.ok(row(menu, 'Database Changes').children.at(-1).classList.contains('rb-unpinnable'));
+  assert.equal(row(menu, 'Database Changes').children.at(-1).classList.contains('rb-pinned'), false);
   row(menu, 'Database Changes').listeners.get('click')();
   await flush();
   assert.ok(workbench.events.some(event => event[0] === 'open-container' && event[1] === 'workbench.view.extension.rocketbrain-database-changes'));

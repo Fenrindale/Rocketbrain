@@ -73,6 +73,19 @@ test('the folders of the objects follow View Options', async () => {
   assert.deepEqual(await drawn({ hiddenKinds: ['table', 'view', 'materialized view'] }, kinds), ['shop', '  dictionaries | 1']);
 });
 
+test('without Generated Objects Oracle leaves out the tables it made by itself', async () => {
+  const options = { ...defaults, generatedObjects: false, groupSchemaObjects: false }, rows = createTreeRows(vscode, () => options), root = Object.assign(new TreeItem('source'), { kind: 'oracle-profile' });
+  const names = ['ORDERS', 'MLOG$_ORDERS', 'RUPD$_ORDERS', 'DR$NOTES$I', 'MDRT_1F2A$', 'TOTALS', 'DR$', 'MLOG'], found = outline([...names.map(name => [name, 'table']), ['TOTALS', 'materialized view'], ['MLOG$_V', 'view']]), shown = async () => { const [schema] = rows.outlineRows(root, found); return (await schema.children()).map(row => row.label); };
+  assert.deepEqual((await shown()).sort(), ['DR$', 'MLOG', 'MLOG$_V', 'ORDERS', 'TOTALS']);
+  options.generatedObjects = true; assert.equal((await shown()).length, 10); Object.assign(options, { generatedObjects: false }); root.kind = 'postgresql-profile'; assert.equal((await shown()).length, 10, 'PostgreSQL has none of them');
+});
+
+test('without Generated Objects SQLite leaves out sqlite_master, and the folder still counts it', async () => {
+  const options = { ...defaults, generatedObjects: false }, rows = createTreeRows(vscode, () => options), root = Object.assign(new TreeItem('source'), { kind: 'sqlite-profile' }), found = outline(['box', 'shelf', 'sqlite_master'].map(name => [name, 'table']));
+  const tables = async () => { const [schema] = rows.outlineRows(root, found), [folder] = await schema.children(); return [line(folder), (await folder.children()).map(row => row.label)]; };
+  assert.deepEqual(await tables(), ['tables | 3', ['box', 'shelf']]); options.generatedObjects = true; assert.deepEqual(await tables(), ['tables | 3', ['box', 'shelf', 'sqlite_master']]);
+});
+
 test('the elements of a table stand in folders, in the table itself or below the schema', async () => {
   const sale = async changes => { const found = await drawn({ groupSchemaObjects: false, ...changes }), at = found.findIndex(row => row.startsWith('  sale')); return found.slice(at, found.findIndex((row, place) => place > at && /^ {2}\S/u.test(row))); };
   assert.deepEqual(await sale({}), ['  sale', '    columns | 1', '      id | INT', '    keys | 1', '      PRIMARY | (id)', '    indexes | 1', '      by_day | (day)']);
@@ -180,6 +193,9 @@ test('the files attached to a data source stand in its Query Files folder', asyn
   assert.deepEqual([all.label, all.command.command, all.command.arguments[0].toString()], ['all.sql', 'vscode.open', 'file:///work/all.sql']);
   options.queryFiles = false;
   assert.deepEqual(await shown(), ['PUBLIC']);
+  // What the user added without the server goes with Virtual Objects.
+  tree.attachVirtualObjects({ belowRow: (_rows, _row, below) => [...below, new TreeItem('virtual views')], onDidChange: () => ({ dispose() {} }) });
+  assert.deepEqual(await shown(), ['PUBLIC', 'virtual views']); options.virtualObjects = false; assert.deepEqual(await shown(), ['PUBLIC']);
   Object.assign(options, { queryFiles: true, showEmptyGroups: true });
   await files.set(vscode.Uri.parse('file:///work/report.sql'), undefined);
   await files.set(vscode.Uri.parse('file:///work/all.sql'), undefined);

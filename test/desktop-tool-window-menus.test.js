@@ -7,7 +7,7 @@ const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
-const shared = ['View Mode (disabled)', 'Move to', 'Resize', '-', 'Remove from Sidebar (disabled)'], choices = ['Navigate with Single Click', 'Sort Members Alphabetically', 'Open Results in New Tab'];
+const shared = ['View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar'], choices = ['Navigate with Single Click', 'Sort Members Alphabetically', 'Open Results in New Tab'];
 
 async function open(mode, id, label) {
   const workbench = createWorkbench(mode); await flush(); await flush();
@@ -16,9 +16,11 @@ async function open(mode, id, label) {
   const named = list => list.map(item => item.attributes.get('role') === 'separator' ? '-' : (row(item).classList.contains('rb-tool-window-context-inner') ? '> ' : '') + (row(item).textContent || item.textContent) + (row(item).disabled && row(item).textContent !== 'Resize' ? ' (disabled)' : '')
     + (row(item).attributes.get('aria-checked') === 'true' ? ' ✓' : ''));
   const find = (text, list = menu().children) => list.map(row).find(item => item.textContent === text);
+  const targets = workbench.instance.toolWindowTargets, own = targets.has(id) ? id : [...targets].find(([, item]) => item.label === label && item.kind === 'view')?.[0] ?? id;
+  if (own !== id) { await workbench.instance.views.openView(own, true); await flush(); await flush(); }
   const button = workbench.toolHeader('panel').children.find(child => child.className.includes('rb-tool-header-options'));
   return { workbench, named, find, rows: () => named(menu().children),
-    show: place => { workbench.instance.showToolWindowContextMenu(button, label, id, 'container', place && { x: 40, y: 40 }, undefined, place); },
+    show: place => { workbench.instance.showToolWindowContextMenu(button, label, own, targets.get(own)?.kind ?? 'container', place && { x: 40, y: 40 }, undefined, place); },
     choices: () => menu().children.find(item => row(item).textContent === 'View Options').children[1].children,
     async close() { workbench.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} }); await flush(); },
     last: () => workbench.events.filter(event => event[0] === 'command').at(-1), menu };
@@ -28,16 +30,16 @@ for (const mode of ['intellij', 'datagrip']) test(`the menus of Find in ${mode} 
   const view = await open(mode, 'workbench.view.extension.rocketbrain-find-panel', 'Find'), { workbench, show, rows, named, find, last } = view;
   const on = new Set(), finding = workbench.instance.finding; finding.option = name => on.has(name);
   // Nothing found yet.
-  show(); assert.deepEqual(rows(), ['View Options', '-', 'Speed Search', '-', 'Close All (disabled)', ...shared, '-', 'Help (disabled)']);
+  show(); assert.deepEqual(rows(), ['View Options', '-', 'Speed Search', '-', 'Close All (disabled)', ...shared, '-', 'Help']);
   assert.deepEqual(named(view.choices()), choices); await view.close();
   // One tab.
   for (const name of ['any', 'loose']) on.add(name);
   show('tab'); assert.deepEqual(rows(), ['Close Tab', 'Close All Tabs', 'Close Other Tabs (disabled)', '-', 'Pin Tab', '-', 'Select Next Tab (disabled)', 'Select Previous Tab (disabled)', '-', 'View Options', '-', 'Speed Search', '-',
-    'Close All', ...shared, '-', 'Hide', '-', 'Help (disabled)']);
+    'Close All', ...shared, '-', 'Hide', '-', 'Help']);
   find('Pin Tab').click(); await flush(); assert.deepEqual(last(), ['command', 'rocketbrain.desktop.findTab.pin']);
   // Two tabs, the one under the mouse pinned.
   on.delete('loose'); on.add('pinned'); on.add('many');
-  show('tab'); assert.deepEqual(rows().slice(0, 16), ['Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Unpin Tab ✓', '-', 'Select Next Tab', 'Select Previous Tab', 'Show List of Tabs', '-', 'View Options', '-', 'Speed Search', '-', 'Close All', 'Group Tabs (disabled)']);
+  show('tab'); assert.deepEqual(rows().slice(0, 16), ['Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Unpin Tab ✓', '-', 'Select Next Tab', 'Select Previous Tab', 'Show List of Tabs', '-', 'View Options', '-', 'Speed Search', '-', 'Close All', 'Group Tabs']);
   find('Close Other Tabs').click(); await flush(); assert.deepEqual(last(), ['command', 'rocketbrain.desktop.findTab.closeOthers']);
   // A press on a choice keeps the menu open and turns its mark at once.
   on.add('sortMembers'); show(); assert.deepEqual(named(view.choices()), ['Navigate with Single Click', 'Sort Members Alphabetically ✓', 'Open Results in New Tab']);
@@ -57,14 +59,14 @@ test('the menus of Build have no View Options and no Help', async () => {
 for (const mode of ['intellij', 'datagrip']) test(`the menus of TODO in ${mode} have Group By with Flatten View below Packages`, async () => {
   const view = await open(mode, 'workbench.view.extension.rocketbrain-db-todo', 'TODO'), { workbench, show, rows, named, find, last } = view;
   const group = () => named(view.choices());
-  show(); assert.deepEqual(rows(), ['View Options', '-', 'Speed Search', '-', 'Group Tabs (disabled)', ...shared, '-', 'Help (disabled)']);
+  show(); assert.deepEqual(rows(), ['View Options', '-', 'Speed Search', '-', 'Group Tabs', ...shared, '-', 'Help']);
   assert.deepEqual(group(), ['Navigate with Single Click', '-', 'Group By', 'Modules', 'Packages', '> Flatten View (disabled)']); await view.close();
   workbench.updateContext('rocketbrain.todo.packages', true); show();
   assert.deepEqual(group(), ['Navigate with Single Click', '-', 'Group By', 'Modules', 'Packages ✓', '> Flatten View']);
   find('Modules', view.choices()).click(); await flush(); assert.deepEqual(last(), ['command', 'rocketbrain.todo.modules']); assert.ok(group().includes('Modules ✓'), 'the menu stays');
   await view.close();
-  show('fixedTab'); assert.deepEqual(rows(), ['Close All Tabs (disabled)', 'Close Other Tabs (disabled)', '-', 'Select Next Tab', 'Select Previous Tab', 'Show List of Tabs', '-', 'View Options', '-', 'Speed Search', '-', 'Group Tabs (disabled)',
-    ...shared, '-', 'Hide', '-', 'Help (disabled)']);
+  show('fixedTab'); assert.deepEqual(rows(), ['Close All Tabs (disabled)', 'Close Other Tabs (disabled)', '-', 'Select Next Tab', 'Select Previous Tab', 'Show List of Tabs', '-', 'View Options', '-', 'Speed Search', '-', 'Group Tabs',
+    ...shared, '-', 'Hide', '-', 'Help']);
   find('Select Next Tab').click(); await flush(); assert.deepEqual(last(), ['command', 'rocketbrain.desktop.tool.nextTab']);
   show(); find('Speed Search').click(); await flush(); assert.deepEqual(last(), ['command', 'rocketbrain.todo.speedSearch']);
 });
@@ -100,7 +102,7 @@ test('Services has the options of its window in both modes, and each window keep
   for (const [mode, id, own, other] of [['datagrip', 'workbench.view.extension.rocketbrain-db-services-panel', 'dbServices', 'services'], ['intellij', 'rocketbrain.java.servicesTool', 'services', 'dbServices']]) {
     const { workbench, show, rows, find, last } = await open(mode, id, 'Services');
     show(); assert.deepEqual(rows(), ['Navigate with Single Click', `Always Select Opened Element${mode === 'datagrip' ? ' ✓' : ''}`, 'Always Select Active Service ✓', 'Show Services Tree ✓', 'Configure Services Tool Window', 'Double Click to Run Configuration ✓', '-',
-      'Speed Search', '-', ...shared, '-', 'Help (disabled)'], mode);
+      'Speed Search', '-', ...shared, '-', 'Help'], mode);
     find('Navigate with Single Click').click(); await flush(); assert.deepEqual(last(), ['command', 'rocketbrain.desktop.services.single']);
     assert.deepEqual([workbench.instance[own].option('single'), workbench.instance[other].option('single')], [true, false], mode);
   }

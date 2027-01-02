@@ -29,9 +29,9 @@ function registerExplorerSelection(context, vscode, { state, sources, view, sche
     const place = treePlace(row), value = place ? placeValue(place).replace('rocketbrain.tree.', '') : serverPlace(row) ?? nameValue(row && namePlace(row))?.replace('rocketbrain.names.', 'names-') ?? virtualValue(row)?.replace('rocketbrain.virtual.', 'virtual-') ?? '';
     void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreePlace', value && value + guardMark(row, schemaTree.isReadOnlySource) + (schemaTree.virtualMark?.(row) ?? ''));
     void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreeSeveral', view.visible && (view.selection?.length ?? 0) > 1);
-    // File > New after Database Explorer: a folder of data sources, a data source, or a row below one.
+    // File > New after Database Explorer: a folder of data sources, a data source, a DDL data source, which has no console, or a row below one.
     void vscode.commands.executeCommand('setContext', 'rocketbrain.databaseTreeRow', !row?.kind ? '' : row.kind === 'source-folder' && typeof row.folderPath === 'string' && row.folderPath ? 'folder'
-      : row.kind === 'profile' || /-profile$/u.test(row.kind) ? 'source' : row.kind === 'group' ? '' : 'other');
+      : row.kind === 'profile' || /-profile$/u.test(row.kind) ? 'source' : row.kind === 'ddl-source' ? 'ddl' : row.kind === 'group' ? '' : 'other');
     databaseTreeSelectionEvents.fire();
   }
   // A refresh forgets the selected row until the view has asked for the rows again, and nobody says when it has. A row that was chosen before is looked for until it is

@@ -188,6 +188,7 @@ class SchemaTree {
   virtualMark(item) { return this.virtualObjects?.hasFile(item) ? '.external' : ''; }
   /** What the user added without the server: { belowRow, hasFile, onDidChange } of db/virtual-objects-vscode.js. */
   attachVirtualObjects(objects) { this.virtualChanges?.dispose(); this.virtualObjects = objects; this.virtualChanges = objects.onDidChange(({ sourceId }) => { if (sourceId !== undefined) this.refresh(); }); this.refresh(); }
+  /** A level that is left out is no row of the view: what stands in it has the next one above. */
   getParent(item) { return item.parent; }
   setQuickStartVisible(visible) {
     if (this.quickStartVisible === visible) return;
@@ -395,7 +396,7 @@ class SchemaTree {
   }
   /** The schema rows of a data source, also when they stand in a folder. */
   schemaRowsOf(source) {
-    const rows = this.isSaved(source) ? this.kept.schemaRowsNow(source) : this.getChildren(source);
+    const rows = this.isSaved(source) ? this.kept.schemaRowsNow(source) : this.childrenOf(source);
     return rows.flatMap(item => item.schemaFolder ? item.children() : [item]).filter(item => item.kind === 'schema');
   }
   activeKindItems(parent) {
@@ -625,7 +626,7 @@ class SchemaTree {
     }) })];
   }
   getChildren(parent) {
-    const below = this.childrenOf(parent), found = this.virtualObjects && parent ? this.virtualObjects.belowRow(this.rows, parent, below) : below;
+    const below = this.childrenOf(parent), found = this.virtualObjects && parent && this.viewOptions().virtualObjects !== false ? this.virtualObjects.belowRow(this.rows, parent, below) : below;
     if (!/profile$/u.test(parent?.kind ?? '') || !parent.profileId || parent.command?.title === 'Connect' || parent.connectCommand) return found;
     const files = this.queryFileRows(parent);
     return !files.length ? found : typeof found?.then === 'function' ? found.then(rows => [...rows, ...files]) : [...found, ...files];

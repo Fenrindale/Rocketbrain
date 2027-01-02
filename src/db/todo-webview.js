@@ -207,11 +207,13 @@ function render(message){
   const scope=$('scope');scope.replaceChildren();
   for(const s of message.scopes||[]){const o=el('option','',s.label);o.value=s.id;o.disabled=Boolean(s.disabled);scope.append(o);}
   scope.value=message.scopeId||'';
-  $('main').classList.toggle('no-preview',!state.preview);$('preview').hidden=!state.preview;
+  placePreview();
   renderRows(at);
 }
+// The app has an editor beside this page. Until it says that it has none, the page leaves the place free.
+function placePreview(){const own=state.preview&&!(state.beside??state.desktop);$('main').classList.toggle('no-preview',!own);$('preview').hidden=!own;}
 function showPreview(message){
-  const code=$('code'),empty=$('empty');code.replaceChildren();
+  const code=$('code'),empty=$('empty');code.replaceChildren();state.beside=message.beside===true;placePreview();if(state.beside)return;
   if(!message.lines){empty.hidden=false;return;}
   empty.hidden=true;
   for(const [offset,text]of message.lines.entries()){

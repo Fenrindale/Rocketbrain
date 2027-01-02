@@ -30,13 +30,13 @@ test('DataGrip\'s Documentation tool window has the recorded header, Options and
   part.append(content);
   const options = () => title.children.find(child => child.className.includes('rb-tool-header-options')).click();
   const header = () => title.listeners.get('contextmenu')({ target: title, clientX: 120, clientY: 60, preventDefault() {}, stopImmediatePropagation() {} });
-  const shared = ['View Mode (disabled)', 'Move to', 'Resize', '-', 'Remove from Sidebar (disabled)'];
+  const shared = ['View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar'];
   const checks = ['Show Documentation Popup First ✓', 'Show on Mouse Move ✓'];
   for (const key of ['PopupFirst', 'MouseMove']) workbench.updateContext('rocketbrain.sql.documentation' + key, true);
   // One kept tab, "crate" (DataGrip 2026.3, console_17).
   workbench.updateContext('rocketbrain.sql.documentationHasTabs', true);
   options();
-  assert.deepEqual(rows(), [...checks, 'Auto-Update from Source', 'Adjust Font Size…', '-', 'Close All', ...shared, '-', 'Help (disabled)']);
+  assert.deepEqual(rows(), [...checks, 'Auto-Update from Source', 'Adjust Font Size…', '-', 'Close All', ...shared, '-', 'Help']);
   // A press on a check mark keeps the menu open and turns the mark at once; the other rows close it.
   find('Auto-Update from Source').click();
   await flush();
@@ -54,14 +54,14 @@ test('DataGrip\'s Documentation tool window has the recorded header, Options and
   assert.equal(menu(), undefined);
   workbench.updateContext('rocketbrain.sql.documentationFollowsCaret', true);
   header();
-  assert.deepEqual(rows(), [...checks, 'Auto-Update from Source ✓', '-', 'Close All', ...shared, '-', 'Hide', '-', 'Help (disabled)']);
+  assert.deepEqual(rows(), [...checks, 'Auto-Update from Source ✓', '-', 'Close All', ...shared, '-', 'Hide', '-', 'Help']);
   await escape();
   // The tabs stand in the title, and a right click on one opens its menu and leaves the chosen tab as it is.
   const tell = rows => workbench.commands.executeCommand('rocketbrain.desktop.documentationTabs', 'rocketbrain.sql.documentation', rows), tabs = () => title.children.find(child => child.attributes.get('aria-label') === 'Documentation tabs').children;
   const onTab = at => { const tab = tabs()[at]; tab.closest = selector => selector.includes('.rb-terminal-tab') ? tab : null; tab.querySelector = selector => selector === 'button' ? {} : null; title.listeners.get('contextmenu')({ target: tab, clientX: 120, clientY: 60, preventDefault() {}, stopImmediatePropagation() {} }); };
   await tell([{ id: 4, title: 'crate', shown: true }]); assert.deepEqual(tabs().map(tab => [tab.attributes.get('aria-label'), tab.attributes.get('aria-selected')]), [['crate', 'true']]); onTab(0);
   assert.deepEqual(rows(), ['Close Tab', 'Close All Tabs', 'Close Other Tabs (disabled)', '-', 'Select Next Tab (disabled)',
-    'Select Previous Tab (disabled)', '-', ...checks, 'Auto-Update from Source ✓', '-', ...shared, '-', 'Hide', '-', 'Help (disabled)']);
+    'Select Previous Tab (disabled)', '-', ...checks, 'Auto-Update from Source ✓', '-', ...shared, '-', 'Hide', '-', 'Help']);
   find('Close Tab').click();
   await flush();
   assert.equal(JSON.stringify(lastCommand()), JSON.stringify(['command', 'rocketbrain.sql.documentationCloseTab', { id: 4 }]));
@@ -71,19 +71,19 @@ test('DataGrip\'s Documentation tool window has the recorded header, Options and
   await tell([{ id: 4, title: 'crate', shown: true }, { title: '* label', shown: false }]); onTab(0); assert.equal(rows()[0], 'Close Tab', 'a kept tab is kept already'); await escape();
   await tell([{ id: 4, title: 'crate', shown: false }, { title: '* label', shown: true }]); onTab(1);
   assert.deepEqual(rows(), ['Keep This Documentation', '-', 'Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Select Next Tab',
-    'Select Previous Tab', 'Show List of Tabs', '-', ...checks, 'Auto-Update from Source ✓', '-', 'Close All', 'Group Tabs (disabled)',
-    ...shared, '-', 'Hide', '-', 'Help (disabled)']);
+    'Select Previous Tab', 'Show List of Tabs', '-', ...checks, 'Auto-Update from Source ✓', '-', 'Close All', 'Group Tabs',
+    ...shared, '-', 'Hide', '-', 'Help']);
   find('Keep This Documentation').click();
   await flush();
   assert.equal(JSON.stringify(lastCommand()), JSON.stringify(['command', 'rocketbrain.sql.documentationPin', { id: null }]));
   tabs()[0].click(); await flush(); assert.equal(JSON.stringify(lastCommand()), JSON.stringify(['command', 'rocketbrain.sql.documentationShowTab', { id: 4 }]));
   header();
-  assert.deepEqual(rows(), ['Keep This Documentation', ...checks, 'Auto-Update from Source ✓', '-', 'Close All', 'Group Tabs (disabled)',
-    ...shared, '-', 'Hide', '-', 'Help (disabled)']);
+  assert.deepEqual(rows(), ['Keep This Documentation', ...checks, 'Auto-Update from Source ✓', '-', 'Close All', 'Group Tabs',
+    ...shared, '-', 'Hide', '-', 'Help']);
   await escape();
   options();
-  assert.deepEqual(rows(), [...checks, 'Auto-Update from Source ✓', 'Adjust Font Size…', '-', 'Close All', 'Group Tabs (disabled)',
-    ...shared, '-', 'Help (disabled)']);
+  assert.deepEqual(rows(), [...checks, 'Auto-Update from Source ✓', 'Adjust Font Size…', '-', 'Close All', 'Group Tabs',
+    ...shared, '-', 'Help']);
   find('Close All').click();
   await flush();
   assert.deepEqual(lastCommand(), ['command', 'rocketbrain.sql.documentationCloseAll']);
@@ -124,10 +124,10 @@ test('IntelliJ IDEA\'s Documentation tool window has the same tab menu, run by t
   const title = workbench.toolHeader('auxiliarybar'), tell = () => workbench.commands.executeCommand('rocketbrain.desktop.documentationTabs', 'rocketbrain.java.documentation', [{ id: 1, title: 'first()', kind: 'method', shown: false }, { title: '* second()', kind: 'method', shown: true }]);
   await tell(); const tab = title.children.find(child => child.attributes.get('aria-label') === 'Documentation tabs').children[1]; tab.closest = selector => selector.includes('.rb-terminal-tab') ? tab : null; tab.querySelector = () => ({});
   title.listeners.get('contextmenu')({ target: tab, clientX: 120, clientY: 60, preventDefault() {}, stopImmediatePropagation() {} });
-  const shared = ['View Mode (disabled)', 'Move to', 'Resize', '-', 'Remove from Sidebar (disabled)'];
+  const shared = ['View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar'];
   assert.deepEqual(rows(), ['Keep This Documentation', '-', 'Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Select Next Tab',
     'Select Previous Tab', 'Show List of Tabs', '-', 'Show Documentation Popup First', 'Show on Mouse Move ✓',
-    'Auto-Update from Source ✓', '-', 'Close All', 'Group Tabs (disabled)', ...shared, '-', 'Hide', '-', 'Help (disabled)']);
+    'Auto-Update from Source ✓', '-', 'Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help']);
   menu().children.map(row).find(item => item.textContent === 'Close All Tabs').click();
   await flush();
   assert.deepEqual(lastCommand(), ['command', 'rocketbrain.java.documentationCloseAll']);

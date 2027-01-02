@@ -23,6 +23,12 @@ function kindOf(type) {
   return /MATERIALIZED/u.test(name) ? 'materialized view' : /VIEW/u.test(name) ? 'view' : /VIRTUAL/u.test(name) ? 'virtual table' : 'table';
 }
 
+/** What Oracle makes by itself: the logs and the tables of materialized views, and the tables of text and spatial indexes. */
+function isGenerated(dialect, object, objects) {
+  if (object.kind !== 'table') return false; if (dialect === 'sqlite') return object.name === 'sqlite_master';
+  return dialect === 'oracle' && (/^(?:MLOG\$_|RUPD\$_|DR\$.+\$|MDRT_.+\$$|MDXT_.+\$)/u.test(object.name) || objects.some(other => other.kind === 'materialized view' && other.name === object.name));
+}
+
 /** The rows of what a driver only names. A routine has its own icon. */
 const NAME_ICONS = { sequence: 'symbol-numeric', type: 'symbol-class', package: 'package', synonym: 'references', constant: 'symbol-constant' };
 
@@ -135,19 +141,21 @@ function createTreeRows(vscode, options = () => defaults, { partsByName = false,
   const sorted = objects => [...objects].sort((one, other) => order(options())(one.name, other.name)), byLabel = (one, other) => order(options())(String(one.label), String(other.label));
 
   function objectRows(parent, schema) {
-    const view = options(), { groupSchemaObjects, showEmptyGroups, elementsUnderSchema } = view, found = [], shown = schema.objects.filter(object => visible(object.kind));
+    const view = options(), { groupSchemaObjects, showEmptyGroups, elementsUnderSchema } = view, found = [], dialect = dialectOf(parent), shown = schema.objects.filter(object => visible(object.kind));
+    // The number of a folder counts what the engine made by itself as well, as in the original.
+    const seen = objects => view.generatedObjects !== false ? objects : objects.filter(object => !isGenerated(dialect, object, schema.objects));
     const groups = nameGroups(schema, view);
-    if (!groupSchemaObjects) found.push(...prefixed(parent, sorted([...shown, ...groups.flatMap(group => group.entries)]), objectRow));
+    if (!groupSchemaObjects) found.push(...prefixed(parent, sorted([...seen(shown), ...groups.flatMap(group => group.entries)]), objectRow));
     else for (const [kind, label] of KINDS) {
       const objects = sorted(shown.filter(object => object.kind === kind));
-      if (objects.length || showEmptyGroups && visible(kind) && !RARE.has(kind)) found.push(folder(parent, label, objects.length, { objectKind: kind, children: self => prefixed(self, objects, objectRow) }));
+      if (objects.length || showEmptyGroups && visible(kind) && !RARE.has(kind)) found.push(folder(parent, label, objects.length, { objectKind: kind, children: self => prefixed(self, seen(objects), objectRow) }));
     }
     for (const { id, label, entries, partial } of groups) {
       if (groupSchemaObjects) found.push(folder(parent, label, entries.length, { id, children: self => prefixed(self, sorted(entries), objectRow),
         ...(partial && { description: `${entries.length}+`, tooltip: `The list of ${label} may be incomplete.` }) }));
       else if (partial) found.push(incomplete(parent, label));
     }
-    return elementsUnderSchema && (!schema.lastKnown || shown.some(object => object.details)) ? [...found, ...schemaElements(parent, shown)] : found;
+    return elementsUnderSchema && (!schema.lastKnown || shown.some(object => object.details)) ? [...found, ...schemaElements(parent, seen(shown))] : found;
   }
   /** The elements of all objects of a schema in folders beside them. */
   function schemaElements(parent, objects) {
@@ -182,7 +190,7 @@ function createTreeRows(vscode, options = () => defaults, { partsByName = false,
   /** The rows below a data source. `outline` is { schemas: [{ name, objects }], server, loadedAt }. */
   function outlineRows(parent, outline) {
     const { databasesAndSchemas, serverObjects } = options(), schemas = self => outline.schemas.map(schema => schemaRow(self, schema, outline.loadedAt));
-    const found = databasesAndSchemas ? [folder(parent, 'schemas', outline.schemas.length, { children: schemas })] : schemas(parent);
+    const found = databasesAndSchemas ? [folder(parent, 'schemas', outline.schemas.length, { schemaFolder: true, children: schemas })] : schemas(parent);
     if (!outline.server || !serverRows(parent, outline.server).length) return found;
     if (serverObjects) found.push(row(parent, 'Server Objects', { id: 'server', kind: 'source-folder', icon: 'server', children: self => serverRows(self, outline.server) }));
     else found.push(...serverRows(parent, outline.server));

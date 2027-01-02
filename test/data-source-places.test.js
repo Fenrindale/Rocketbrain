@@ -222,7 +222,11 @@ test('Rename… and New > Folder of the extension ask as the original does, and 
     await host.commands.executeCommand('rocketbrain.connections.newFolder', await folder());
     assert.deepEqual(asked.at(-1), ['rocketbrain.desktop.newFolderPopup', { title: 'Create a New Folder', value: 'New Folder' }]);
     assert.deepEqual((await view.shown()).slice(0, 3), ['Kept', '  Inner', '  second.sqlite']);
-    const source = (await tree.getChildren()).find(row => row.profileId);
+    // For a data source the folder stands beside it: in its folder, or at the top.
+    answers.push('Beside', 'Top'); const inFolder = (await (await folder()).children()).find(row => row.profileId); await host.commands.executeCommand('rocketbrain.connections.newFolder', inFolder);
+    assert.deepEqual((await view.shown()).slice(0, 4), ['Kept', '  Beside', '  Inner', '  second.sqlite']);
+    const source = (await tree.getChildren()).find(row => row.profileId); await host.commands.executeCommand('rocketbrain.connections.newFolder', source);
+    assert.ok((await view.shown()).includes('Top'));
     await assert.rejects(Promise.resolve().then(() => commands.get('rocketbrain.connections.renameFolder')(source)), /folder of data sources/u);
   } finally { await api.dispose(); }
 });

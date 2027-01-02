@@ -6,6 +6,7 @@ const M = require('./workbench-model');
 const {mavenTasks} = require('./workbench-tasks');
 const {pomTree} = require('./dependency-builds');
 const {librariesOf} = require('./workbench-source-layout');
+const {BASIC, DEFAULTS, identity, arrange, pluginName} = require('./maven-window');
 
 const TOOLS = Object.freeze(['maven', 'gradle']);
 const GONE = 'The folder of the project is gone.';
@@ -18,11 +19,15 @@ function descriptor(project, roots) {
   throw M.fail('The observed build descriptor is unavailable. Refresh the Java project model.');
 }
 
-function profiles(project, file) {
-  if (project.tool !== 'maven') return [];
+function pomOf(file) {
   const stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.size > M.LIMITS.fileBytes) throw M.fail('Use a bounded regular Maven POM.');
-  const tree = pomTree({path:file,text:fs.readFileSync(file,'utf8')});
+  return pomTree({path:file,text:fs.readFileSync(file,'utf8')});
+}
+
+function profiles(project, file) {
+  if (project.tool !== 'maven') return [];
+  const tree = pomOf(file);
   const profilesNode = tree.children.find(child => child.name === 'profiles' && child.namespace === tree.namespace);
   const records = profilesNode?.children.filter(child => child.name === 'profile' && child.namespace === tree.namespace) || [];
   if (records.length > 100) throw M.fail('Inspect at most 100 Maven profiles.');
@@ -36,7 +41,7 @@ function existingTasks(workbench, project) {
   return tasks?.children?.filter(child => child.kind === 'task' && child.tool === project.tool) || [];
 }
 
-function buildWindowModel(tool, snapshot, workbench, roots, recent = []) {
+function buildWindowModel(tool, snapshot, workbench, roots, recent = [], view = DEFAULTS) {
   if (!TOOLS.includes(tool)) throw M.fail('Choose a Maven or Gradle tool window.');
   const nodes = new Map(), rootsOut = [];
   const add = (kind, id, label, project, parent, extra = {}) => {
@@ -47,8 +52,18 @@ function buildWindowModel(tool, snapshot, workbench, roots, recent = []) {
     if (parent) parent.children.push(node); else rootsOut.push(node);
     return node;
   };
-  for (const project of snapshot.projects.filter(item => item.tool === tool)) {
-    const root = add('project',tool+':'+project.id,project.name,project,null,{root:project.root});
+  const projects = snapshot.projects.filter(item => item.tool === tool);
+  // The names stay while a POM is being edited: what cannot be read now keeps the name that the engine gave it.
+  const known = new Map(tool !== 'maven' ? [] : projects.flatMap(project => {
+    try { return [[project, identity(pomOf(path.join(project.root,'pom.xml')), project.root)]]; } catch { return []; }
+  }));
+  const rows = tool === 'maven' ? arrange(projects,known,view) : projects.map(project => ({project,label:project.name,children:[]}));
+  const fill = ({project,label,isIgnored,children}, above) => {
+    const root = add('project',tool+':'+project.id,label,project,above,{root:project.root,...(isIgnored && {isIgnored})});
+    fillProject(project,root);
+    for (const row of children) fill(row,root);
+  };
+  const fillProject = (project, root) => {
     let file;
     try {
       if (!fs.existsSync(project.root)) throw M.fail(GONE);
@@ -57,7 +72,7 @@ function buildWindowModel(tool, snapshot, workbench, roots, recent = []) {
       file = descriptor(project,roots);
     } catch (problem) {
       add('stale',root.id+':stale','Refresh the Java project model',project,root,{detail:problem.message});
-      continue;
+      return;
     }
     root.descriptor = file;
     const observed = existingTasks(workbench,project);
@@ -66,7 +81,7 @@ function buildWindowModel(tool, snapshot, workbench, roots, recent = []) {
       try { available = observed.length ? observed : mavenTasks(project); declaredProfiles = profiles(project,file); }
       catch (problem) {
         add('stale',root.id+':unsupported','Maven POM needs review',project,root,{detail:problem.message});
-        continue;
+        return;
       }
       const lifecycle = add('group',root.id+':lifecycle','Lifecycle',project,root);
       const plugins = add('group',root.id+':plugins','Plugins',project,root);
@@ -75,16 +90,17 @@ function buildWindowModel(tool, snapshot, workbench, roots, recent = []) {
         const name = task.name;
         if (seenTasks.has(name)) continue;
         seenTasks.add(name);
+        if (task.group === 'Lifecycle' && view.basic && !BASIC.has(name)) continue;
         let parent = lifecycle;
         if (task.group !== 'Lifecycle') {
           const plugin = name.split(':').slice(0,-1).join(':') || 'Other goals';
           parent = pluginGroups.get(plugin);
           if (!parent) {
-            parent = add('group',plugins.id+':'+plugin,plugin,project,plugins);
+            parent = add('group',plugins.id+':'+plugin,pluginName(plugin),project,plugins,{detail:`(${plugin})`,isPlugin:true});
             pluginGroups.set(plugin,parent);
           }
         }
-        add('task',parent.id+':'+name,parent === lifecycle ? name : name.split(':').at(-1),project,parent,
+        add('task',parent.id+':'+name,parent === lifecycle ? name : `${parent.label}:${name.split(':').at(-1)}`,project,parent,
           {taskName:name,taskId:task.id || null,detail:task.description || task.provenance});
       }
       if (declaredProfiles.length) {
@@ -115,7 +131,8 @@ function buildWindowModel(tool, snapshot, workbench, roots, recent = []) {
         {detail:library.unavailable ? 'Unavailable classpath metadata' : library.kind,libraryPath:library.path});
     }
     if (!dependencies.children.length) add('empty',dependencies.id+':empty','No imported classpath entries',project,dependencies);
-  }
+  };
+  for (const row of rows) fill(row,null);
   return {tool,roots:rootsOut,nodes};
 }
 

@@ -2,7 +2,9 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{SaxesParser}=require('saxes');
 const M=require('./workbench-model'),{independentJavaExecutable}=require('./debug-runtime');
 const {execute:executeProcess}=require('./testing/provision');
-const PHASES=['clean','validate','compile','test-compile','test','package','verify','install'];
+// As the Maven window of IntelliJ IDEA lists them (maven-window.js knows the basic ones).
+const PHASES=['clean','validate','generate-sources','process-sources','generate-resources','process-resources','compile','process-classes','generate-test-sources','process-test-sources',
+  'generate-test-resources','process-test-resources','test-compile','process-test-classes','test','prepare-package','package','pre-integration-test','integration-test','post-integration-test','verify','install','site','deploy'];
 const gradle = require('./gradle-task-catalog');
 const {mavenExecutionArgument}=require('./maven-source-execution');
 function taskName(value,tool){if(typeof value!=='string'||value.length>256||!(tool==='gradle'?/^:?[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+)*$/:/^[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+){0,3}$/).test(value))throw M.fail('The discovered build task has an unsupported name.');return value;}

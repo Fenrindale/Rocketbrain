@@ -856,13 +856,16 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       async openViewContainer(id, focus) {
         events.push(['open-container', id]);
         await settings.beforeOpenViewContainer?.(id, focus);
+        const own = instance?.apart?.opening('container', id); if (own) return own(focus);
         const place = instance?.places.opening('container', id);
         if (place?.view) { showTool(place.view); if (focus) takeFocus(place.view, containerOf(place.view)); }
         else { showTool(id); if (focus) takeFocus(lastFocusedIn.get(id) ?? id, id); }
         place?.then?.();
         containerListener({ id, visible: true });
+        return settings.composite?.(id);
       },
       async openView(id, focus) {
+        const own = instance?.apart?.opening('view', id); if (own) return own(focus);
         const place = instance?.places.opening('view', id), view = await this.showView(id, focus);
         place?.then?.();
         return view;
@@ -899,6 +902,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         } : null;
       },
       closeViewContainer(id) {
+        if (instance?.apart?.closing('container', id)) return undefined;
         if (instance?.places.closing('container', id)) return containerListener({ id, visible: false });
         events.push(['close-container', id]);
         const location = kinds.get(id);
@@ -910,6 +914,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       },
       closeView(id) {
         events.push(['close-view', id]);
+        if (instance?.apart?.closing('view', id)) return undefined;
         if (instance?.places.closing('view', id)) return viewListener({ id, visible: false });
         const location = kinds.get(id);
         if (visible.get(location) === containerOf(id)) {
@@ -922,7 +927,7 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
         ? visible.get(kinds.get(id)) === (id === 'rocketbrain.project'
           ? 'workbench.view.extension.rocketbrain' : 'workbench.view.explorer') && viewExpanded.get(id)
         : visible.get(kinds.get(id)) === (viewContainers.get(id) ?? id),
-      isViewContainerVisible(id) { const at = instance?.places.joined(id) ?? id; return visible.get(kinds.get(at)) === at; },
+      isViewContainerVisible(id) { if (instance?.apart?.composite(id)) return true; const at = instance?.places.joined(id) ?? id; return visible.get(kinds.get(at)) === at; },
       getFocusedView: () => contextValues.get('focusedView') ? { id: contextValues.get('focusedView') } : null,
       getVisibleViewContainer(location) {
         const id = staleVisibleContainers.get(location) ?? visible.get(location);

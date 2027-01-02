@@ -244,7 +244,7 @@ test('headless Chromium places the rendered failure balloon above Test Connectio
     document.body.append(root, container);
     const disposable = () => ({ dispose() {} });
     const contribution = Object.assign(Object.create(window.Contribution.prototype), {
-      root, layout: {}, commands: { executeCommand: window.dialogService }, notifications: { error(e) { throw e; } },
+      root, layout: {}, workspace: { getWorkspace: () => ({ folders: [] }) }, hostService: {}, commands: { executeCommand: window.dialogService }, notifications: { error(e) { throw e; } },
       nativeHost: { async writeClipboardText(text) { window.copiedText = text; } },
       auxiliaryWindows: { async open() { return { container, window, onUnload: disposable,
         onBeforeUnload: disposable, onDidLayout: disposable, whenStylesHaveLoaded: Promise.resolve(),

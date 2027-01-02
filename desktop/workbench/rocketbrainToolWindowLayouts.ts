@@ -106,6 +106,12 @@ const treeRows = (...rows: string[]) => [...rows, '-', 'Speed Search', '-'];
 const bookmarks = recorded(['Ask Before Rewriting Mnemonic', 'Ask Before Deleting Multiple Bookmarks', '-', 'Speed Search', '-'],
 	['Group Line Bookmarks by File', 'Ask Before Rewriting Mnemonic', 'Ask Before Deleting Multiple Bookmarks', '-',
 		'Enable Preview Tab', 'Navigate with Single Click', '-', 'Speed Search', '-'], true);
+// The choices of the Maven window (src/java/maven-window.js): a press leaves the menu open.
+const mavenOptions = { 'Group Modules': 'group', 'Show Ignored Projects': 'ignored', 'Show Basic Phases Only': 'basic', 'Always Show ArtifactId': 'artifact', 'Maven tool window: Show project version next to name': 'version' };
+function mavenMenus(): RecordedMenus {
+	const made = recorded(treeRows(...Object.keys(mavenOptions)), undefined, true), names = Object.fromEntries(Object.entries(mavenOptions).map(([title, name]) => [title, 'rocketbrain.java.maven.option.' + name])), keys = { commands: names, checks: names, stays: true as const };
+	return { ...made, header: withRowKeys(made.header, keys), options: withRowKeys(made.options, keys) };
+}
 // DataGrip's Structure shows the same Options and header menus as IntelliJ IDEA's.
 const structure = recorded(treeRows('Expand All', 'Collapse All', '-', 'Navigate with Single Click', 'Always Select Opened Element'));
 // The Git window has the same menus in IntelliJ IDEA and DataGrip.
@@ -239,8 +245,8 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 		'Evaluate JSONPath': recorded(['Close All'], undefined, true), Messages: recorded(['Close All'], undefined, true),
 		'Dependency Viewer': recorded(['Speed Search', '-', 'Close All'], undefined, true), 'Module Dependencies': recorded(['Speed Search', '-', 'Close All'], undefined, true),
 		Documentation: documentationMenus('rocketbrain.java.documentation'),
-		Maven: recorded(treeRows('Group Modules', 'Show Ignored Projects', 'Show Basic Phases Only', 'Always Show ArtifactId',
-			'Maven tool window: Show project version next to name'), undefined, true),
+		Gradle: recorded(['Speed Search', '-'], undefined, true),
+		Maven: mavenMenus(),
 	},
 	database: {
 		'Database Explorer': databaseExplorerMenus,
@@ -250,7 +256,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 		Structure: structure,
 		Problems: problemsMenus, Find: findMenus, TODO: todoMenus, Notifications: notificationsMenus,
 		'Version Control': versionControl, Commit: commitMenus,
-		Debug: debugMenus, Services: servicesMenus,
+		Run: runMenus, Debug: debugMenus, Services: servicesMenus,
 		// The header of Database Output has no menu; its Options button ends with Hide and Help.
 		Changes: changesMenus, Repositories: changesMenus,
 		'Database Output': { header: [], options: ['Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help'] },
@@ -260,10 +266,11 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 	},
 };
 // Every IntelliJ IDEA bar button has the same menu; in DataGrip the recorded button is a tool window pinned to the main
-// toolbar. Tool windows that were not recorded keep the Rocketbrain menu.
+// toolbar. Tool windows that were not recorded have the rows that all of them share.
+const plainMenus = recorded([]);
 export function toolWindowMenuFor(mode: 'java' | 'database', place: ToolWindowMenuPlace, label: string, pinned: boolean):
 	ToolWindowMenuRow[] | undefined {
-	const menus = toolWindowMenus[mode][label];
+	const menus = toolWindowMenus[mode][label] ?? toolWindowMenus.java[label] ?? plainMenus;
 	return place === 'stripe' ? mode === 'java' || pinned ? stripeMenus[mode] : undefined : menus?.[place] ?? menus?.header;
 }
 // Rocketbrain rows whose action a recorded row uses under another title.
@@ -498,6 +505,33 @@ export function setTitleInView(layout: unknown, part: string, container: HTMLEle
 	}
 	if (!layOutAgain(own!)) host.layout?.();
 }
+// Help opens the page about the window in the documentation of the original.
+const helpPages: Record<string, string> = {
+	Project: 'project-tool-window', Bookmarks: 'bookmarks', Find: 'find-tool-window', TODO: 'todo-tool-window', Commit: 'commit-and-push-changes', Run: 'run-tool-window', Debug: 'debug-tool-window', Cover: 'code-coverage', Coverage: 'code-coverage', Services: 'services-tool-window', Documentation: 'documentation-tool-window',
+	Hierarchy: 'viewing-structure-and-hierarchy-of-the-source-code', Endpoints: 'endpoints-tool-window', 'Evaluate JSONPath': 'json', Messages: 'build-sync-tool-window', 'Dependency Viewer': 'dependencies-analysis', 'Module Dependencies': 'dependencies-analysis', Maven: 'maven-projects-tool-window', Gradle: 'jetgradle-tool-window',
+	'Database Explorer': 'database-explorer', Files: 'files-tool-window', 'Database Output': 'data-editor-and-viewer',
+};
+const dataGripPages = new Set(['Bookmarks', 'Find', 'TODO', 'Commit', 'Run', 'Debug', 'Services', 'Documentation', 'Database Explorer', 'Files', 'Database Output']);
+export const toolWindowHelp = (mode: 'java' | 'database', label: string): string | undefined => !helpPages[label] ? undefined : `https://www.jetbrains.com/help/${mode === 'database' && dataGripPages.has(label) ? 'datagrip' : 'idea'}/${mode === 'java' && label === 'Database Explorer' ? 'database-tool-window' : helpPages[label]}.html`;
+/**
+ * Group Tabs: the header shows the chosen tab alone, and a list has the others. The window draws its tabs as always; the ones that are not chosen
+ * are only not to be seen (rocketbrainWorkbench.css).
+ */
+const groupedLists = new WeakMap<HTMLElement, () => void>();
+export function groupHeaderTabs(options: HTMLButtonElement, isOn: boolean, menu: (point: { x: number; y: number }, rows: { title: string; run(): void }[]) => void): void {
+	const header = options.parentElement, strip = header?.querySelector<HTMLElement>(':scope > .rb-terminal-tabs, :scope > .rb-problems-tabs'), known = header?.querySelector<HTMLElement>(':scope > .rb-group-tabs'); if (!header) return;
+	const tabs = () => strip ? [...strip.querySelectorAll<HTMLElement>('.rb-terminal-tab, .rb-problems-tab')] : [], isGrouped = isOn && !!strip && tabs().length > 1;
+	header.classList.toggle('rb-tabs-grouped', isGrouped); if (!isGrouped || !strip) { known?.remove(); return; }
+	if (!groupedLists.has(strip)) strip.addEventListener('click', event => {
+		const tab = (event.target as HTMLElement).closest<HTMLElement>('.rb-terminal-tab, .rb-problems-tab'), button = (event.target as HTMLElement).closest('button'); if (!event.isTrusted || !tab || !header.classList.contains('rb-tabs-grouped') || button && button !== tab && tab.contains(button)) return;
+		event.preventDefault(); event.stopImmediatePropagation(); groupedLists.get(strip)?.();
+	}, true);
+	const list = () => { const box = strip.getBoundingClientRect(); menu({ x: box.left, y: box.bottom + 2 }, tabs().map(tab => ({ title: tab.getAttribute('aria-label') ?? tab.textContent?.trim() ?? '', run: () => tab.click() }))); };
+	groupedLists.set(strip, list); if (known?.previousSibling === strip) return; known?.remove();
+	const button = header.ownerDocument.createElement('button'); button.type = 'button'; button.className = 'rb-group-tabs codicon codicon-chevron-down'; button.title = 'Show List of Tabs'; button.setAttribute('aria-label', 'Show List of Tabs'); button.setAttribute('aria-haspopup', 'menu');
+	button.addEventListener('click', event => { event.stopPropagation(); groupedLists.get(strip)?.(); });
+	strip.after(button);
+}
 // Put the rows of a filled submenu in the recorded order; see arrangeToolWindowMenu. The record shows the Project view,
 // and rows other views add stay.
 export function arrangeToolWindowRows(submenu: HTMLElement, rows: ToolWindowMenuRow[]): void {
@@ -557,7 +591,7 @@ export const statusBarWidgetEntries: Record<string, string> = {
 	'Status Text': 'rocketbrain-local.rocketbrain', 'Line:Column Number': 'status.editor.selection',
 	'Line Separator': 'status.editor.eol', 'File Encoding': 'status.editor.encoding', Indentation: 'status.editor.indentation', 'Editor Selection Mode': 'status.editor.columnSelectionMode',
 	'Git Branch': 'rocketbrain.gitBranch', 'Read-Only Attribute': 'rocketbrain-local.rocketbrain.readOnlyAttribute', 'JSON Schema': 'rocketbrain-local.rocketbrain.jsonSchema', Notifications: 'status.notifications',
-	Aggregator: 'rocketbrain.aggregator', 'Grid Position': 'rocketbrain.gridPosition', 'Power Save Mode': 'rocketbrain.powerSaveMode', 'Memory Indicator': 'rocketbrain.memoryIndicator',
+	'File System Sync': 'rocketbrain.fileSystemSync', Aggregator: 'rocketbrain.aggregator', 'Grid Position': 'rocketbrain.gridPosition', 'Power Save Mode': 'rocketbrain.powerSaveMode', 'Memory Indicator': 'rocketbrain.memoryIndicator',
 };
 // A popup of recorded rows, such as the status bar's own menu. A row runs, checks or opens a submenu; a row with
 // nothing to run is disabled. Returns the function that closes it.

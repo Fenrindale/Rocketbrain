@@ -21,7 +21,7 @@ const isSequence = table => table.columns.map(column => column.name).join() === 
 const OPTION_ROWS = [['View in Groups', [['Databases and Schemas', 'databasesAndSchemas'], ['Server and Database Objects', 'serverObjects'], ['Schema Objects', 'groupSchemaObjects'], ['Object Elements', 'objectElements'],
   ['Schema Objects by Prefix', 'objectsByPrefix'], '-', ['Separate Procedures and Functions', 'separateRoutines'], ['Place Table Elements Under Schema', 'elementsUnderSchema'], ['Use Natural Order When Sorting', 'naturalOrder'],
   ['Sort Folders and Data Sources', 'sortSources']]],
-['Show Elements', [['All Namespaces', 'allNamespaces'], ['Empty Groups', 'showEmptyGroups'], ['Single-Object Levels', null, true], ['Generated Objects', null, true], ['Virtual Objects', null, true], ['Query Files', 'queryFiles']]],
+['Show Elements', [['All Namespaces', 'allNamespaces'], ['Empty Groups', 'showEmptyGroups'], ['Single-Object Levels', null, true], ['Generated Objects', 'generatedObjects'], ['Virtual Objects', 'virtualObjects'], ['Query Files', 'queryFiles']]],
 ['Node Details', [['Comments Instead of Details', 'commentsInsteadOfDetails'], ['Schema Refresh Time', 'schemaRefreshTime'], ['Introspection Level Icons', 'levelIcons'], ['Bold Folders and Data Sources', 'boldSources']]]];
 
 /**

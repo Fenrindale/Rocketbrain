@@ -1,4 +1,7 @@
 import { colorSchemeEffects } from './rocketbrainColorSchemeData.js';
+import { findSplitter } from './rocketbrainFindWindow.js';
+import type { FindHost, FindPreviewPlace } from './rocketbrainFindWindow.js';
+import { gitPart } from './rocketbrainGitDialogs.js';
 
 // BEGIN ROCKETBRAIN TODO PATTERN
 // Add and Edit Pattern and Add and Edit Filter of Editor > TODO, over the Settings dialog, and what may stand in rocketbrain.database.todoPatterns
@@ -101,5 +104,43 @@ export function showTodoEditor(host: TodoEditorHost, state: TodoSettingsDraft, a
 		else if (event.key === 'Enter' && event.target !== cancel && (event.target as HTMLElement | null)?.tagName !== 'SELECT') { event.preventDefault(); event.stopPropagation(); accept.click(); }
 	});
 	first.focus(); return close;
+}
+
+// Preview Source of the TODO window: an editor with the file of the chosen item (docs/desktop-06020-tool-windows-apart.md). The list is a page of the
+// extension, which Code OSS lays over an element of the window (webviewViewPane.ts). That element gives a part of its width to the editor.
+export interface TodoPane { element?: HTMLElement; _container?: HTMLElement; layoutWebview?(): void }
+export interface TodoPreviewHost {
+	view(): TodoPane | undefined;
+	command(id: string, run: (request?: unknown) => unknown): { dispose(): void };
+	read(key: string): string | null;
+	write(key: string, value: string): void;
+	preview(box: HTMLElement): ReturnType<FindHost['preview']>;
+}
+const todoShareKey = 'rocketbrain.todo.previewShare.v1';
+/** The command takes the place of an item, null when nothing with a place is chosen, and false without the preview. It tells whether the editor is there. */
+export function connectTodoPreview(host: TodoPreviewHost): { dispose(): void } {
+	const kept = Number(host.read(todoShareKey)); let share = kept >= 0.12 && kept <= 0.88 ? kept : 0.5, shown = '';
+	let at: { pane: TodoPane; body: HTMLElement; list: HTMLElement; line: HTMLElement; box: HTMLElement; none: HTMLElement; editor: ReturnType<FindHost['preview']> } | undefined;
+	const size = () => { if (at) { at.list.style.flexBasis = `${share * 100}%`; at.box.style.flexBasis = `${(1 - share) * 100}%`; at.pane.layoutWebview?.(); } };
+	const close = () => {
+		if (!at) return; const { pane, body, list, line, box, editor } = at; at = undefined; shown = ''; editor.dispose();
+		for (const part of [list, line, box]) part.remove(); body.classList.remove('rb-todo-beside'); if (pane._container === list) { pane._container = body; pane.layoutWebview?.(); }
+	};
+	const open = (pane: TodoPane, body: HTMLElement) => {
+		const document = body.ownerDocument, list = gitPart(document, 'div', 'rb-todo-list'), box = gitPart(document, 'div', 'rb-todo-preview'), none = gitPart(document, 'div', 'rb-todo-none', 'Select a TODO item to see its source here.');
+		box.setAttribute('role', 'region'); box.setAttribute('aria-label', 'Preview Source'); const line = findSplitter(document, true, () => body, next => { share = next; size(); host.write(todoShareKey, String(Math.round(share * 1000) / 1000)); });
+		body.classList.add('rb-todo-beside'); body.append(list, line, box); box.append(none); pane._container = list; at = { pane, body, list, line, box, none, editor: host.preview(box) }; size();
+	};
+	const command = host.command('rocketbrain.desktop.todoPreview', request => {
+		if (request === false) { close(); return true; }
+		const pane = host.view(), body = at && at.pane === pane ? at.body : pane?._container; if (!pane || !body) return false;
+		if (at?.pane !== pane || !at.list.isConnected) { close(); open(pane, body); }
+		const { uri, line, column, length } = (request ?? {}) as { uri?: unknown; line?: unknown; column?: unknown; length?: unknown };
+		const place: FindPreviewPlace | undefined = typeof uri === 'string' && typeof line === 'number' && typeof column === 'number' ? { uri, line, column, endLine: line, endColumn: column + (typeof length === 'number' ? length : 0) } : undefined;
+		// What is typed in the editor moves the items. It keeps its caret meanwhile.
+		const key = JSON.stringify(place ?? null), own = at!; if (key === shown || own.box.contains(own.box.ownerDocument.activeElement)) return true;
+		shown = key; own.none.hidden = !!place; own.editor.show(place, place ? [place] : []); return true;
+	});
+	return { dispose() { command.dispose(); close(); } };
 }
 // END ROCKETBRAIN TODO PATTERN

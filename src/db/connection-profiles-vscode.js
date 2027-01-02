@@ -1625,12 +1625,12 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     for (const path of before) await colors.move(folderKey(path), folderKey(to + path.slice(row.folderPath.length)));
     database.refreshDatabaseExplorer?.();
    });
-   // New > Folder of a folder row: "Create a New Folder" (f3.png) makes an empty folder inside it.
+   // New > Folder: "Create a New Folder" (f3.png) makes an empty folder inside the folder row, and for any other row beside its data source.
    command('rocketbrain.connections.newFolder', async item => {
-    const row = folderTarget(item);
+    let inside = ''; for (let at = item?.kind ? item : database.selectedDatabaseExplorerItem?.(); at && !inside; at = at.parent) if (at.kind === 'source-folder' && typeof at.folderPath === 'string') inside = at.folderPath;
     const name = await vscode.commands.executeCommand('rocketbrain.desktop.newFolderPopup', { title: 'Create a New Folder', value: 'New Folder' });
     if (typeof name !== 'string' || !name.trim()) return;
-    places.newFolder(row.folderPath, name);
+    places.newFolder(inside, name);
     database.refreshDatabaseExplorer?.();
    });
    command('rocketbrain.connections.moveToFolder', async item => {

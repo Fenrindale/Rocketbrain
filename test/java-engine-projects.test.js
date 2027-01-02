@@ -102,7 +102,7 @@ test('Reload All Maven Projects goes through for a root whose modules are not pr
     const run = await shop(t), { status, told, root, uri, engineOf, asked } = run, sources = path.join(root, 'core', 'src', 'main', 'java');
     fs.writeFileSync(path.join(root, 'pom.xml'), `<project>${own}${rest}</project>`); fs.rmSync(path.join(root, 'src'), { recursive: true }); fs.mkdirSync(sources, { recursive: true }); fs.writeFileSync(path.join(sources, 'Main.java'), 'class Main {}'); fs.writeFileSync(path.join(root, 'core', 'pom.xml'), core); fs.mkdirSync(path.join(root, 'tool'));
     Object.assign(engineOf, { others: [uri], projects: [pathToFileURL(path.join(root, 'core')).href], sources: [sources] }); const { press, errors, questions, rows } = buildWindows(t, run);
-    await status('ServiceReady'); await until(() => told.length === 1); assert.deepEqual(rows().map(([name]) => name).sort(), ['core', 'shop']);
+    await status('ServiceReady'); await until(() => told.length === 1); assert.deepEqual(rows().map(list => [list[0], list.at(-1)]), [['all', 'core']], 'the module stands below the project that names it, each with the name of its POM');
     assert.equal((await press('reloadAll'))?.length, 2, rest); assert.deepEqual([errors, questions.slice(1), asked.filter(name => name === 'java.project.changeImportedProjects').length], [[], expected, 2], rest);
     // An engine that no longer has the root did not reload it.
     engineOf.on = (command, given) => { if (command === 'java.project.changeImportedProjects' && given[1].includes(uri)) engineOf.others = []; }; assert.equal(await press('reloadAll'), null, rest); assert.match(errors[0], /did not confirm the selected maven project model/u);

@@ -123,6 +123,13 @@ export function createToolWindowHalves(host: HalvesHost) {
 			if (!kept || !viewOf(kept) || !own) return inOther();
 			return { ...inOther(), then: () => { if (joined(kept)) leave(kept); enter(kept, own); settleShare(own); } };
 		},
+		/** Opens a window over its whole side, also where the other one of the side would stay. */
+		async openAlone(id: string, open: () => Promise<unknown>): Promise<void> {
+			const tool = toolWith(id), view = tool && viewOf(tool); if (!tool) return; if (joined(tool)) leave(tool);
+			const side = sideOf(tool), own = view ? host.containerOf(view) : tool.id, other = own && inside(own).second; if (other && other.id !== id) leave(other);
+			if (view && side && sharedContainers.has(own ?? '')) host.alone(view, side); const isNew = !staying.has(id); staying.add(id);
+			try { await open(); } finally { if (isNew) staying.delete(id); }
+		},
 		/** Whether another window stands beside this one once it is open. */
 		accompanied(id: string): boolean {
 			const tool = toolWith(id), side = tool && sideOf(tool), shown = side && host.shown(side); if (!tool || !shown) return false;

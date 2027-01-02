@@ -3915,18 +3915,33 @@ const toolbarMenu = (workbench, point = { clientX: 120, clientY: 30 }) => {
   walk(menu); return rows;
 };
 
+const openShop = { workspaceFolders: [{ name: 'orderService', index: 0, uri: { scheme: 'file', fsPath: 'C:\\Projects\\orderService', path: '/C:/Projects/orderService', toString: () => 'file:///c%3A/Projects/orderService' } }] };
 test('the menu of the main toolbar has the rows of the original', async () => {
-  const add = ['Back / Forward', 'Update Project / Push', 'Commit…', 'Show History…', 'Rollback…', 'Build'], places = ['Main Menu ▸', 'Hide under Hamburger Button', 'Merge with Main Toolbar', 'Show above Main Toolbar', '-', 'Change Project Color', 'Set Custom Project Icon…', 'Show Project Gradient'];
+  const add = ['Back / Forward', 'Update Project / Push', 'Commit…', 'Show History…', 'Rollback…', 'Build'], colors = ['Amber', 'Rust', 'Olive', 'Grass', 'Ocean', 'Sky', 'Cobalt', 'Violet', 'Plum'], places = ['Main Menu ▸', 'Hide under Hamburger Button', 'Merge with Main Toolbar', 'Show above Main Toolbar', '-', 'Change Project Color ▸', ...colors, '-', 'Custom Color…', 'Set Custom Project Icon…', 'Show Project Gradient'];
   for (const mode of ['intellij', 'datagrip']) {
-    const workbench = createWorkbench(mode, false, 1), rows = toolbarMenu(workbench);
-    assert.deepEqual(rows.map(row => row.title), ['Customize Toolbar…', 'Add Action to Main Toolbar ▸', ...add, ...mode === 'datagrip' ? ['Run Widget'] : [], 'Save All', ...places]);
-    assert.deepEqual(rows.filter(row => row.off).map(row => row.title), ['Show History…', 'Rollback…', ...mode === 'datagrip' ? ['Build', 'Run Widget'] : [], ...places.slice(5)]);
-    assert.deepEqual(rows.filter(row => row.checked === 'true').map(row => row.title), ['Hide under Hamburger Button']);
+    const workbench = createWorkbench(mode, false, 1, [], openShop); await flush(); const rows = toolbarMenu(workbench);
+    assert.equal(rows.filter(row => row.title.endsWith(' (Current)')).length, 1); assert.deepEqual(rows.map(row => row.title.replace(' (Current)', '')), ['Customize Toolbar…', 'Add Action to Main Toolbar ▸', ...add, ...mode === 'datagrip' ? ['Run Widget'] : [], 'Save All', ...places]);
+    assert.deepEqual(rows.filter(row => row.off).map(row => row.title), ['Show History…', 'Rollback…', ...mode === 'datagrip' ? ['Build', 'Run Widget'] : []]);
+    assert.deepEqual(rows.filter(row => row.checked === 'true').map(row => row.title), ['Hide under Hamburger Button', 'Show Project Gradient']);
     for (const title of ['Merge with Main Toolbar', 'Hide under Hamburger Button']) {
       toolbarMenu(workbench).find(row => row.title === title).item.click(); await flush();
-      assert.deepEqual(toolbarMenu(workbench).filter(row => row.checked === 'true').map(row => row.title), [title]);
+      assert.deepEqual(toolbarMenu(workbench).filter(row => row.checked === 'true').map(row => row.title), [title, 'Show Project Gradient']);
     }
   }
+});
+
+test('the open project has a color, letters or an icon, and a gradient in the main toolbar', async () => {
+  const profileStorage = new Map(), png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB'; let workbench = createWorkbench('intellij', false, 1, [], { ...openShop, profileStorage }); await flush();
+  const widget = () => workbench.button(workbench.instance.projectWidget.title), sign = () => widget().children[0], row = title => toolbarMenu(workbench).find(item => item.title.replace(' (Current)', '') === title), key = workbench.instance.openProjectKey();
+  assert.match(key, /^\|file:/u); assert.deepEqual([sign().tag, sign().className, sign().textContent], ['span', 'rb-project-sign rb-project-letters', 'OS']);
+  for (const color of ['Ocean', 'Plum']) { row(color).item.click(); assert.ok(toolbarMenu(workbench).some(item => item.title === color + ' (Current)')); }
+  assert.deepEqual(JSON.parse(profileStorage.get('rocketbrain.workbench.projectColors.v1')), [[key, 'Plum']]);
+  row('Show Project Gradient').item.click(); assert.equal(profileStorage.get('rocketbrain.workbench.projectGradient.v1'), 'false'); assert.equal(row('Show Project Gradient').checked, 'false'); assert.equal(workbench.root.classList.contains('rb-project-tinted'), false);
+  // The icon that is chosen for it, which the start page shows too, and the next start.
+  workbench.instance.homeRecentIcons.set(key, png); workbench.instance.saveHomeRecentIcons(); workbench.instance.projectLook.update(); assert.deepEqual([sign().tag, sign().src], ['img', png]);
+  workbench = createWorkbench('intellij', false, 1, [], { ...openShop, profileStorage }); await flush(); assert.deepEqual([sign().tag, sign().src], ['img', png]); assert.ok(toolbarMenu(workbench).some(item => item.title === 'Plum (Current)'));
+  // Without a project there is nothing to draw.
+  const home = createWorkbench('intellij', false, 0, [], {}); await flush(); assert.equal(home.instance.openProjectKey(), undefined); assert.equal(home.instance.projectWidget.children.some(child => /rb-project-sign/u.test(child.className)), false);
 });
 
 test('Add Action puts a button on the main toolbar and keeps it for each mode', async () => {
@@ -5106,7 +5121,7 @@ test('View Appearance Status Bar Widgets lists the recorded widgets and toggles 
     'Grid Position', 'Line:Column Number', 'Language Services', 'Line Separator', 'File Encoding', 'Power Save Mode',
     'Editor Selection Mode', 'Indentation', 'MCP Server', 'JSON Schema', 'Git Branch', 'Read-Only Attribute', 'Memory Indicator']);
   assert.deepEqual([...new Set(submenu().map(entry => entry.group))], ['text', 'widgets']);
-  assert.equal(item('File System Sync').command.precondition.serialize(), 'false');
+  assert.deepEqual(['Language Services', 'MCP Server'].map(title => item(title).command.precondition.serialize()), ['false', 'false']); assert.equal(item('File System Sync').command.precondition, undefined);
   assert.deepEqual(['Power Save Mode', 'Memory Indicator'].map(title => item(title).command.precondition), [undefined, undefined]);
   const line = item('Line:Column Number'), separator = item('Line Separator');
   assert.equal(workbench.contextValue(line.command.toggled.serialize().split(' ')[0]), true);
@@ -6451,7 +6466,7 @@ test('the Git window has a menu for its header, for a tab that can be closed and
     assert.deepEqual(rows(), ['Close All Tabs', 'Close Other Tabs', '-', 'Select Next Tab', 'Select Previous Tab', 'Show List of Tabs', '-', ...common, '-', 'Hide']);
     open(console_);
     assert.deepEqual(rows(), ['Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Pin Tab', '-', 'Select Next Tab', 'Select Previous Tab', 'Show List of Tabs', '-', ...common, '-', 'Hide']);
-    assert.deepEqual(['Close Tab', 'Pin Tab', 'Show List of Tabs', 'Group Tabs', 'Speed Search'].map(text => !!entry(text).disabled), [false, true, false, true, false]);
+    assert.deepEqual(['Close Tab', 'Pin Tab', 'Show List of Tabs', 'Group Tabs', 'Speed Search'].map(text => !!entry(text).disabled), [false, true, false, false, false]);
     entry('Select Next Tab').click();
     await flush();
     assert.deepEqual(workbench.events.filter(event => event[0] === 'command').at(-1), ['command', 'rocketbrain.desktop.gitTab.next']);
@@ -7168,7 +7183,7 @@ test('Database Explorer keeps one live tree through five view modes and restores
   assert.equal(workbench.auxiliaryWindows[0].options.alwaysOnTop, true);
   assert.equal(workbench.databaseTree.node.parentElement,
     workbench.auxiliaryWindows[0].container.children[0].children[1]);
-  workbench.auxiliaryWindows[0].container.children[0].children[0].children[2].click();
+  workbench.auxiliaryWindows[0].container.children[0].children[0].children[3].click();
   choices()[4].click();
   await flush();
   assert.equal(workbench.auxiliaryWindows.length, 2);
@@ -7182,7 +7197,7 @@ test('Database Explorer keeps one live tree through five view modes and restores
   assert.equal(restarted.auxiliaryWindows.length, 1);
   assert.equal(restarted.databaseTree.node.parentElement.className, 'rb-project-detached-body');
   assert.equal(restarted.profileStorage.get('rocketbrain.workbench.databaseToolWindowViewMode.v1'), 'window');
-  workbench.auxiliaryWindows[1].container.children[0].children[0].children[2].click();
+  workbench.auxiliaryWindows[1].container.children[0].children[0].children[3].click();
   choices()[0].click();
   await flush();
   // Code OSS asks before it closes a window while a key such as Shift is down, but not when Rocketbrain closes its own.
@@ -7230,7 +7245,7 @@ test('Database Explorer detached host failure restores its prior live tree and s
   const choices = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu')
     .children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children;
   options.click(); choices()[3].click(); await flush();
-  workbench.auxiliaryWindows[0].container.children[0].children[0].children[2].click();
+  workbench.auxiliaryWindows[0].container.children[0].children[0].children[3].click();
   choices()[4].click(); await flush();
   assert.equal(failures.length, 1);
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.databaseToolWindowViewMode.v1'), 'float');
@@ -7789,7 +7804,9 @@ test('Float and Window use a real auxiliary host, preserve bounds, and return th
   assert.ok(workbench.auxiliaryWindows[0].container.children[1].textContent.includes('.rb-project-detached-header'));
   assert.equal(workbench.projectTree.node.parentElement.className, 'rb-project-detached-body');
   assert.equal(workbench.visible.has(0), false);
-  const detachedHide = workbench.auxiliaryWindows[0].container.children[0].children[0].children[1];
+  // Dock stands before the two that every view mode has.
+  assert.equal(workbench.auxiliaryWindows[0].container.children[0].children[0].children[1].attributes.get('aria-label'), 'Dock');
+  const detachedHide = workbench.auxiliaryWindows[0].container.children[0].children[0].children[2];
   assert.equal(detachedHide.attributes.get('aria-label'), 'Hide Project tool window');
   detachedHide.click();
   await flush();
@@ -7847,7 +7864,7 @@ test('a failed detached mode switch restores the previous Project host and its s
   menu.children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children[3].click();
   await flush();
   const firstHost = workbench.auxiliaryWindows[0].container;
-  const detachedOptions = firstHost.children[0].children[0].children[2];
+  const detachedOptions = firstHost.children[0].children[0].children[3];
   detachedOptions.click();
   menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
   menu.children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children[4].click();
@@ -7875,7 +7892,7 @@ test('a second auxiliary window failure falls back to a consistent Dock Pinned P
   let menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
   menu.children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children[3].click();
   await flush();
-  const detachedOptions = workbench.auxiliaryWindows[0].container.children[0].children[0].children[2];
+  const detachedOptions = workbench.auxiliaryWindows[0].container.children[0].children[0].children.find(child => child.attributes.get('aria-label') === 'Options for Project');
   detachedOptions.click();
   menu = workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
   menu.children.find(row => row.children[0]?.textContent === 'View Mode').children[1].children[4].click();

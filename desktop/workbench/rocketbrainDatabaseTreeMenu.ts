@@ -253,7 +253,8 @@ export function databaseTreeMenus(sources: readonly MainMenuSpecRow[]): ContextM
 
 // The New popups of Database Explorer (DataGrip 2026.3, docs/desktop-04730-explorer-new-popup.md). Alt+Insert lists what File > New
 // shows after the tree, with Folder called Create a New Folder; the toolbar's New lists Query Console and Query File… of the chosen
-// row, the data source rows, Folder and Driver. A row without a command stays in the list, off.
+// row, the data source rows, Folder and Driver. DataGrip leaves out of both what cannot be used. What Rocketbrain cannot do stays in the
+// toolbar's list, off.
 export interface DatabaseNewRow { id: string; label: string; icon?: string; shortcut?: string; disabled?: boolean; separator?: boolean; rows?: DatabaseNewRow[] }
 const newIcons: Record<string, string> = {
 	'Project…': 'project', 'SQL File': 'database/blue', 'New Scratch File': 'note', 'Query Console': 'terminal', 'Query File…': 'file-code',
@@ -275,12 +276,14 @@ export function databaseNewList(rows: readonly MainMenuSpecRow[], holds: (condit
 		from.forEach((row, index) => {
 			if (row === '-') { gap = made.length > 0; return; }
 			if (top && toolbar && !toolbarNewRows.has(row.t)) return;
-			// The toolbar has one Folder, on at a folder of data sources.
+			// One Folder: in the list of the toolbar for every row, and with Alt+Insert where a folder can stand, beside a data source or in a folder.
 			const shown = !row.w || /^rocketbrain\./u.test(row.w) && holds(row.w);
-			if (top && toolbar && row.t === 'Folder') { if (folder) return; folder = true; } else if (!shown) return;
+			const isFolder = top && row.t === 'Folder';
+			if (isFolder) { if (folder || !shown && !toolbar && !holds('rocketbrain.lastPlace == databases && rocketbrain.databaseTreeRow == ddl')) return; folder = true; } else if (!shown) return;
 			const id = `${path}${index}`, inner = top && row.s?.length ? list(row.s, `${id}.`, false) : undefined;
-			const on = shown && Boolean(row.c) && (!row.e || holds(row.e));
-			if (on) commands.set(id, { c: row.c!, ...row.a === undefined ? {} : { a: row.a } });
+			const on = isFolder || shown && Boolean(row.c) && (!row.e || holds(row.e));
+			if (!on && top && !row.s?.length && !toolbar) return;
+			if (on) commands.set(id, { c: isFolder ? 'rocketbrain.connections.newFolder' : row.c!, ...row.a === undefined ? {} : { a: row.a } });
 			made.push({ id, label: !toolbar && row.t === 'Folder' ? 'Create a New Folder' : row.t, icon: newIcons[row.t] ?? 'database', ...row.k ? { shortcut: row.k } : {},
 				...inner?.length ? { rows: inner } : on ? {} : { disabled: true }, ...gap ? { separator: true } : {} });
 			gap = false;

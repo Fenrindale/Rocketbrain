@@ -75,7 +75,11 @@ const nativeKeyExclusions = [
   ['workbench.action.terminal.toggleFindCaseSensitive', 'alt+c'],
   ['workbench.action.terminal.toggleFindRegex', 'alt+r'],
   ['workbench.action.terminal.toggleFindWholeWord', 'alt+w'],
-  ['workbench.action.terminal.scrollUp', 'ctrl+alt+pageup'], ['workbench.action.terminal.scrollDown', 'ctrl+alt+pagedown']
+  ['workbench.action.terminal.scrollUp', 'ctrl+alt+pageup'], ['workbench.action.terminal.scrollDown', 'ctrl+alt+pagedown'],
+  // Copy Path and Paste from History have the chords with Shift (docs/desktop-06020-tool-windows-apart.md).
+  ...['copySelection', 'copyAndClearSelection'].map(command => ['workbench.action.terminal.' + command, 'ctrl+shift+c']), ['workbench.action.terminal.paste', 'ctrl+shift+v'],
+  ...[['next', 'down'], ['previous', 'up']].flatMap(([way, arrow]) => ['ctrl+', 'alt+', 'ctrl+alt+'].map(held => ['quickInput.' + way, held + arrow])),
+  ['acceptRenameInputWithPreview', 'ctrl+enter'], ['previewSelectedCodeAction', 'ctrl+enter']
 ];
 
 const sharedExtensionCommands = [

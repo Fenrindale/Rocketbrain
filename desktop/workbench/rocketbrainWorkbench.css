@@ -414,6 +414,11 @@
 	cursor: pointer;
 }
 
+.monaco-workbench.rb-workbench .rb-has-project-sign > .codicon { display: none; }
+.monaco-workbench.rb-workbench .rb-project-sign { flex: none; width: 18px; height: 18px; margin-right: 6px; border-radius: 4px; object-fit: contain; }
+.monaco-workbench.rb-workbench .rb-project-letters { display: inline-flex; align-items: center; justify-content: center; background: var(--rb-project-color); color: #fff; font-size: 9px; font-weight: 600; line-height: 1; }
+.monaco-workbench.rb-workbench .rb-project-color-picker { position: absolute; width: 1px; height: 1px; margin-top: 24px; padding: 0; border: 0; opacity: 0; }
+.monaco-workbench.rb-workbench.rb-project-tinted .rb-workbench-header { background-image: linear-gradient(90deg, color-mix(in srgb, var(--rb-project-color) 30%, transparent), transparent 420px); }
 .monaco-workbench.rb-workbench .rb-home-icon-dialog {
 	width: min(440px, 100%);
 	height: auto;
@@ -506,6 +511,7 @@
 .monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="status.editor.encoding"] { order: -3; }
 .monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain.macroRecording"] { order: -4; }
 .monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain.powerSaveMode"] { order: -5; }
+.monaco-workbench.rb-workbench .part.statusbar [id="rocketbrain.fileSystemSync"].rb-resting .codicon { opacity: .45; }
 .monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="status.editor.indentation"] { order: -6; }
 .monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain-local.rocketbrain.jsonSchema"] { order: -7; }
 .monaco-workbench.rb-workbench .part.statusbar > .right-items > [id="rocketbrain.gitBranch"] { order: -8; }
@@ -1949,6 +1955,7 @@
 	-webkit-app-region: drag;
 }
 
+.rb-project-detached-dock,
 .rb-project-detached-options,
 .rb-project-detached-hide {
 	-webkit-app-region: no-drag;
@@ -1960,6 +1967,8 @@
 	color: inherit;
 }
 
+.rb-project-detached-dock:hover,
+.rb-project-detached-dock:focus-visible,
 .rb-project-detached-options:hover,
 .rb-project-detached-options:focus-visible,
 .rb-project-detached-hide:hover,
@@ -6163,7 +6172,11 @@
 .monaco-workbench.rb-workbench .rb-problems-toolbar-button[hidden] { display: none; }
 .monaco-workbench.rb-workbench .rb-problems-toolbar-button[aria-pressed="true"] { background: var(--vscode-toolbar-activeBackground, var(--rb-hover)); }
 /* The editor beside the tree takes half of the window at first. */
-.monaco-workbench.rb-workbench .rb-problems-preview { position: relative; flex: 0 0 50%; min-width: 0; overflow: hidden; background: var(--vscode-editor-background); }
+.monaco-workbench.rb-workbench .rb-todo-beside { display: flex; }
+.monaco-workbench.rb-workbench .rb-todo-list { flex: 0 1 50%; min-width: 0; height: 100%; }
+.monaco-workbench.rb-workbench .rb-todo-none { position: absolute; inset: 33% 12px auto; text-align: center; color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-todo-none[hidden] { display: none; }
+.monaco-workbench.rb-workbench :is(.rb-problems-preview, .rb-todo-preview) { position: relative; flex: 0 0 50%; min-width: 0; overflow: hidden; background: var(--vscode-editor-background); }
 .monaco-workbench.rb-workbench .rb-problems-none { color: var(--vscode-descriptionForeground); line-height: 20px; text-align: center; }
 .monaco-workbench.rb-workbench .rb-problems-link { padding: 0; border: 0; background: none; color: var(--vscode-textLink-foreground) !important; font: inherit; cursor: pointer; }
 .monaco-workbench.rb-workbench .rb-problems-link:hover { text-decoration: underline; }
@@ -9962,7 +9975,7 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-tool-unread > .codicon { position: relative; }
 .monaco-workbench.rb-workbench .rb-tool-unread > .codicon::after { content: ''; position: absolute; top: 0; right: 1px; width: 6px; height: 6px; border-radius: 50%; background: var(--vscode-notificationsInfoIcon-foreground, #3574f0); }
 .monaco-workbench.rb-workbench .rb-run-detached .rb-project-detached-title { flex: none; }
-.monaco-workbench.rb-workbench .rb-run-detached .rb-project-detached-options { margin-left: auto; }
+.monaco-workbench.rb-workbench .rb-run-detached :is(.rb-project-detached-dock, .rb-project-detached-title + .rb-project-detached-options) { margin-left: auto; }
 
 .monaco-workbench.rb-workbench .rb-dbg-parts { display: flex; }
 .monaco-workbench.rb-workbench :is(.rb-dbg-frames, .rb-dbg-variables, .rb-dbg-threads, .rb-dbg-watches) { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -10707,6 +10720,26 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .monaco-pane-view .pane.rb-terminal-header.rb-header-actions > .pane-header.rb-left-bottom-header > .actions { display: flex !important; flex: none; margin-left: auto; }
 .monaco-workbench.rb-workbench .part.rb-terminal-header.rb-header-actions > .composite.title > .rb-tool-header-options,
 .monaco-workbench.rb-workbench .monaco-pane-view .pane.rb-terminal-header.rb-header-actions > .pane-header.rb-left-bottom-header > .rb-left-bottom-options { margin-left: 0; }
+/* A tool window that is not docked has the looks of a side of Code OSS, in a frame above the editor or in a window of its own (rocketbrainToolWindowModes.ts). */
+.monaco-workbench.rb-workbench .part.rb-apart { display: flex; flex-direction: column; }
+.monaco-workbench.rb-workbench .part.rb-apart.rb-project-undock { position: fixed; }
+.monaco-workbench.rb-workbench .part.rb-apart:is(.rb-project-float, .rb-project-window) { position: absolute; }
+.monaco-workbench.rb-workbench .part.rb-apart > .composite.title { display: flex; flex: none; align-items: center; }
+.monaco-workbench.rb-workbench .part.rb-apart > .rb-apart-body { flex: 1 1 auto; width: 100%; min-height: 0; overflow: hidden; }
+.monaco-workbench.rb-workbench .part.rb-apart > .rb-apart-body > .composite { width: 100%; height: 100%; }
+.monaco-workbench.rb-workbench .part.rb-apart.rb-title-in-view > .composite.title { display: none; }
+.rb-apart.rb-project-float > .composite.title { -webkit-app-region: drag; }
+.rb-apart.rb-project-float > .composite.title > :is(button, .title-actions, .rb-terminal-tabs, .rb-problems-tabs) { -webkit-app-region: no-drag; }
+.rb-apart-actions { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.rb-apart-action { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: inherit; }
+.rb-apart-action:hover:not(:disabled) { background: var(--vscode-toolbar-hoverBackground, var(--rb-hover)); }
+.rb-apart-action:disabled { opacity: .4; }
+/* Remove from Sidebar, and Group Tabs. */
+.monaco-workbench.rb-workbench .rb-workbench-tool-rail .rb-tool-removed { display: none !important; }
+.monaco-workbench.rb-workbench .rb-tabs-grouped > :is(.rb-terminal-tabs, .rb-problems-tabs) > :is(.rb-terminal-tab, .rb-problems-tab):not(.rb-selected) { display: none; }
+.monaco-workbench.rb-workbench .rb-tabs-grouped > .rb-header-tabs-more { display: none; }
+.monaco-workbench.rb-workbench .rb-group-tabs { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: inherit; }
+.monaco-workbench.rb-workbench .rb-group-tabs:hover { background: var(--vscode-toolbar-hoverBackground, var(--rb-hover)); }
 /* Tabs that keep their width; Show Hidden Tabs lists those without room (rocketbrainMessagesWindow.ts createHeaderTabs). */
 .monaco-workbench.rb-workbench .rb-terminal-tabs.rb-header-tabs > .rb-terminal-tab.rb-terminal-tab { flex: none; max-width: 220px; }
 .monaco-workbench.rb-workbench .rb-header-tabs > .rb-terminal-tab[hidden] { display: none; }

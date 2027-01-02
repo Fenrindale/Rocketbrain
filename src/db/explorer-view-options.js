@@ -6,7 +6,7 @@ const KEY = 'rocketbrain.databaseExplorer.viewOptions.v1';
 const defaults = Object.freeze({
   databasesAndSchemas: false, serverObjects: true, groupSchemaObjects: true, objectElements: true, objectsByPrefix: false,
   separateRoutines: false, elementsUnderSchema: false, naturalOrder: true, sortSources: false,
-  allNamespaces: false, showEmptyGroups: false, queryFiles: true,
+  allNamespaces: false, showEmptyGroups: false, generatedObjects: true, virtualObjects: true, queryFiles: true,
   commentsInsteadOfDetails: false, schemaRefreshTime: false, levelIcons: false, boldSources: false, hiddenKinds: Object.freeze([])
 });
 /** The kinds of the Filter row in its order. */

@@ -7,6 +7,7 @@ const {TOOLS, GONE, descriptor, existingTasks, buildWindowModel} = require('./bu
 const {onDidChangeModel} = require('../project-model-changes');
 const {reviewBuildImportSettings} = require('./build-import-settings');
 const {reviewGradleLink, verifyGradleLink} = require('./gradle-link');
+const {registerMavenView} = require('./maven-window');
 
 const WINDOWS = Object.freeze({
   maven: Object.freeze({view:'rocketbrain.mavenProjects',container:'rocketbrain-maven-tools',title:'Maven'}),
@@ -14,7 +15,9 @@ const WINDOWS = Object.freeze({
 });
 const command = (tool,action) => `rocketbrain.java.${tool}.${action}`;
 const ACTIONS = Object.freeze(['refresh','reload','reloadAll','discoverTasks','runTask','dependencies','openBuildFile']);
-const GRADLE_ACTIONS = Object.freeze(['linkProject','unlinkProject','relinkProject']);
+const GRADLE_ACTIONS = Object.freeze(['linkProject','unlinkProject','relinkProject']), MAVEN_ACTIONS = Object.freeze(['ignore','unignore']);
+// The pictures of the rows, by what they are.
+const ICONS = Object.freeze({project:'package',group:'folder',task:'gear',recent:'play',profile:'checklist',library:'library',loadTasks:'refresh',stale:'warning'});
 const samePhysical = (left,right) => {
   if (typeof left !== 'string' || typeof right !== 'string') return false;
   try {
@@ -42,6 +45,10 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     }
   };
   for (const tool of TOOLS) models[tool] = {tool,roots:[],nodes:new Map()};
+  // The modules of a Maven project stand below it.
+  const projectNodes = tool => [...models[tool].nodes.values()].filter(node => node.kind === 'project');
+  const mavenView = registerMavenView(vscode,context,() => refreshView());
+  subscriptions.push(mavenView);
   const roots = () => M.workspaceRoots(vscode.workspace.workspaceFolders || []);
   const check = () => {
     if (disposed) throw M.fail('The Maven and Gradle tool windows are closed.');
@@ -52,7 +59,7 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     if (disposed) return;
     for (const tool of TOOLS) {
       try {
-        models[tool] = vscode.workspace.isTrusted ? buildWindowModel(tool,snapshot(),workbench,roots(),recent) :
+        models[tool] = vscode.workspace.isTrusted ? buildWindowModel(tool,snapshot(),workbench,roots(),recent,mavenView.view) :
           {tool,roots:[],nodes:new Map()};
       } catch (problem) {
         output?.appendLine?.(`${WINDOWS[tool].title} tool window: ${problem.message}`);
@@ -79,10 +86,10 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     const node = selectedNode(tool,arg), model = models[tool];
     if (node) return model.nodes.get(tool+':'+node.projectId);
     if (arg?.projectUri) {
-      const found = model.roots.find(item => item.projectUri === arg.projectUri);
+      const found = projectNodes(tool).find(item => item.projectUri === arg.projectUri);
       if (found) return found;
     }
-    const projects = model.roots.filter(item => item.kind === 'project');
+    const projects = projectNodes(tool);
     if (projects.length === 1) return projects[0];
     const selected = await vscode.window.showQuickPick(projects.map(item => ({label:item.label,
       description:item.root,project:item})),{title:`${WINDOWS[tool].title} · Select project`});
@@ -197,7 +204,7 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     check();
     if (!models[tool].roots.length) return null;
     await saveFiles();
-    const nodes = [...models[tool].roots];
+    const nodes = projectNodes(tool).filter(node => !node.isIgnored);
     if (!nodes.length) return null;
     const reviewed = review(tool,nodes);
     const choice = await vscode.window.showWarningMessage(
@@ -241,7 +248,7 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     let isWhole = true;
     for (const tool of TOOLS) {
       const projects = snapshot().projects.filter(project => project.tool === tool);
-      const wanted = new Set(files.filter(file => file.tool === tool).map(({root}) => tool === 'maven' ? root :
+      const wanted = new Set(files.filter(file => file.tool === tool && !(tool === 'maven' && mavenView.isIgnored(file.root))).map(({root}) => tool === 'maven' ? root :
         projects.map(project => project.root).filter(other => M.inside(other,root)).sort((a,b) => a.length-b.length)[0] ?? root));
       if (!wanted.size) continue;
       const nodes = [...models[tool].nodes.values()].filter(node => node.kind === 'project' && wanted.has(node.root));
@@ -330,6 +337,12 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     if (group) await views[tool].reveal(group,{select:true,focus:true,expand:1});
     return group;
   }
+  /** An ignored project keeps its row, with a grey name, and is left out of Sync All Projects and Sync Changes. */
+  const ignoring = isOn => async (tool,arg) => {
+    const node = await chooseProject(tool,arg);
+    if (node) await mavenView.ignore(node.root,isOn);
+    return node ? isOn : null;
+  };
   async function openBuildFile(tool,arg) {
     const node = await chooseProject(tool,arg);
     if (!node) return null;
@@ -537,7 +550,7 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     }).finally(() => { if (isChange) busy.delete(tool); });
   }
   const action = {refresh:refreshProjects,reload:reloadOne,reloadAll,discoverTasks:discover,
-    runTask,dependencies,openBuildFile,linkProject,unlinkProject,relinkProject};
+    runTask,dependencies,openBuildFile,linkProject,unlinkProject,relinkProject,ignore:ignoring(true),unignore:ignoring(false)};
   for (const tool of TOOLS) {
     const changed = new vscode.EventEmitter();
     changes[tool] = changed;
@@ -555,10 +568,11 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
         const result = new vscode.TreeItem(item.label,!item.children.length ? vscode.TreeItemCollapsibleState.None :
           opened.has(item.id) ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed);
         result.id = item.id;
-        result.contextValue = `rocketbrainBuildTool.${tool}.${item.kind}`;
+        result.contextValue = `rocketbrainBuildTool.${tool}.${item.kind}${item.isIgnored ? '.ignored' : ''}`;
+        if (vscode.ThemeIcon) result.iconPath = new vscode.ThemeIcon(item.isPlugin ? 'plug' : ICONS[item.kind] ?? 'circle-outline');
+        if (item.isIgnored) result.resourceUri = mavenView.uri(item.root);
         result.tooltip = item.detail || item.descriptor || item.libraryPath || item.taskName || item.label;
-        if (item.kind === 'project') result.description = tool;
-        if (item.kind === 'task') result.description = item.detail;
+        if (item.isPlugin || item.kind === 'task' && tool === 'gradle') result.description = item.detail;
         if (item.kind === 'loadTasks' && current === item) result.command = {
           command:command(tool,'discoverTasks'),title:'Load Gradle tasks',arguments:[models[tool].nodes.get(tool+':'+item.projectId)]};
         return result;
@@ -572,9 +586,9 @@ function registerBuildToolWindows(vscode, workbench, output, context) {
     if (view.onDidChangeVisibility) subscriptions.push(view.onDidChangeVisibility(event => {
       if (event.visible) refreshView();
     }));
-    for (const name of tool === 'gradle' ? [...ACTIONS,...GRADLE_ACTIONS] : ACTIONS) subscriptions.push(vscode.commands.registerCommand(command(tool,name),
+    for (const name of [...ACTIONS,...tool === 'gradle' ? GRADLE_ACTIONS : MAVEN_ACTIONS]) subscriptions.push(vscode.commands.registerCommand(command(tool,name),
       // What only runs or opens something does not wait for a change of the projects.
-      arg => attempt(tool,!['runTask','dependencies','openBuildFile'].includes(name),() => action[name](tool,arg))));
+      arg => attempt(tool,!['runTask','dependencies','openBuildFile',...MAVEN_ACTIONS].includes(name),() => action[name](tool,arg))));
   }
   if (vscode.workspace.onDidChangeWorkspaceFolders) subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(refreshView));
   if (vscode.workspace.onDidSaveTextDocument) subscriptions.push(vscode.workspace.onDidSaveTextDocument(document => {

@@ -1,6 +1,6 @@
 'use strict';
 
-// The status bar's Aggregator, Grid Position, Power Save Mode and Memory Indicator (desktop/workbench/rocketbrainStatusWidgets.ts).
+// The status bar's Aggregator, Grid Position, Power Save Mode, Memory Indicator and File System Sync (desktop/workbench/rocketbrainStatusWidgets.ts).
 
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -29,14 +29,15 @@ test('the widgets follow the grid, power saving and the memory', t => {
   const open = () => connectStatusWidgets({ root, command: (id, run) => { commands[id] = run; return { dispose: () => delete commands[id] }; }, run: async (...args) => { ran.push(args); }, menu: (point, label, entries) => menus.push([point, label, entries]),
     add: (widget, id) => { shown[id] = widget; return { update: next => { shown[id] = next; }, dispose: () => delete shown[id] }; }, visible: id => !hidden.includes(id), hide: id => hidden.push(id), saving: () => saving, focusBack: previous => back.push(previous), read: key => kept.get(key) ?? null, write: (key, value) => kept.set(key, value) });
   const widgets = open(), say = value => commands['rocketbrain.desktop.gridStatus'](value), texts = () => Object.fromEntries(Object.entries(shown).map(([id, widget]) => [id, widget.text]));
-  // Power Save Mode and Memory Indicator are hidden once, and then as the user wants them.
-  assert.deepEqual(hidden, [statusWidgetIds.power, statusWidgetIds.memory]);
-  assert.deepEqual(texts(), { [statusWidgetIds.power]: '$(eye)', [statusWidgetIds.memory]: '150 of 2000M' }); assert.deepEqual(styles[statusWidgetIds.memory], ['--rb-memory', '7.5%']);
+  // Power Save Mode, Memory Indicator and File System Sync are hidden once, and then as the user wants them.
+  assert.deepEqual(hidden, [statusWidgetIds.power, statusWidgetIds.memory, statusWidgetIds.sync]);
+  assert.deepEqual(texts(), { [statusWidgetIds.power]: '$(eye)', [statusWidgetIds.memory]: '150 of 2000M', [statusWidgetIds.sync]: '$(sync)' }); const sync = value => { commands['rocketbrain.desktop.statusWidget.sync'](value); return [shown[statusWidgetIds.sync].text, styles[statusWidgetIds.sync][1]]; };
+  assert.deepEqual([sync(true), sync(true), sync(false), sync(false), sync(false), sync(true), sync(false)], [['$(sync~spin)', false], ['$(sync~spin)', false], ['$(sync~spin)', false], ['$(sync)', true], ['$(sync)', true], ['$(sync~spin)', false], ['$(sync)', true]]); assert.deepEqual(styles[statusWidgetIds.memory], ['--rb-memory', '7.5%']);
   used *= 2; t.mock.timers.tick(2000); assert.equal(shown[statusWidgetIds.memory].text, '150 of 2000M', 'a hidden one is not read'); hidden.length = 0; t.mock.timers.tick(2000); assert.equal(shown[statusWidgetIds.memory].text, '300 of 2000M');
   saving = true; widgets.refresh(); assert.deepEqual([shown[statusWidgetIds.power].tooltip, styles[statusWidgetIds.power]], ['Power save mode: on', ['rb-saving', true]]);
   // A grid speaks while it has the focus. The widgets stay a moment for the press on them.
   assert.equal(widgets.grid, false); say(status); assert.equal(widgets.grid, true); assert.equal(shown[statusWidgetIds.aggregator].text, 'SUM: 66');
-  say(undefined); assert.equal(widgets.grid, true); commands['rocketbrain.desktop.statusWidget.aggregator'](); commands['rocketbrain.desktop.statusWidget.position'](); t.mock.timers.tick(400); assert.equal(widgets.grid, false); assert.deepEqual(Object.keys(shown), [statusWidgetIds.power, statusWidgetIds.memory]);
+  say(undefined); assert.equal(widgets.grid, true); commands['rocketbrain.desktop.statusWidget.aggregator'](); commands['rocketbrain.desktop.statusWidget.position'](); t.mock.timers.tick(400); assert.equal(widgets.grid, false); assert.deepEqual(Object.keys(shown), [statusWidgetIds.power, statusWidgetIds.memory, statusWidgetIds.sync]);
   assert.deepEqual(ran, [['rocketbrain.db.gridStatusAction', 'goToRow']]); assert.deepEqual(back, ['the grid']);
   const [[point, label, entries]] = menus; assert.deepEqual([point, label, entries.map(entry => entry === '-' ? '-' : `${entry.checked ? '+' : ''}${entry.title}${entry.run ? '' : ' off'}`)], [{ x: 700, y: 820 }, 'Aggregator',
     ['Copy Aggregation Result (SUM)', '-', 'AVG', 'COEFFICIENT_OF_VARIATION', 'COLS', 'COUNT', 'COUNT_NUMS', 'MAX', 'MEDIAN', 'MIN', 'ROWS', '+SUM', '-', 'Show All Aggregators off']]);

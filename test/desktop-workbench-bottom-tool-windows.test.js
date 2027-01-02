@@ -67,8 +67,8 @@ test('Database Output draws its header in its view, so the part hides its title 
   const popup = () => workbench.root.children.find(child => child.className === 'rb-tool-window-context-menu');
   const rows = () => popup().children.map(row => row.attributes.get('role') === 'separator' ? '-'
     : (row.children[0] ?? row).textContent + ((row.children[0] ?? row).disabled ? ' (disabled)' : ''));
-  assert.deepEqual(rows(), ['Close All', 'Group Tabs', 'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar (disabled)', '-',
-    'Hide', '-', 'Help (disabled)']);
+  assert.deepEqual(rows(), ['Close All', 'Group Tabs', 'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar', '-',
+    'Hide', '-', 'Help']);
   // The menu opens under the view's Options button: the view's corner plus the button's point.
   assert.equal(popup().style.top, '70px');
   const start = workbench.events.length;

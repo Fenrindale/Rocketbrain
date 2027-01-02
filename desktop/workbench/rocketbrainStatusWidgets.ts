@@ -1,8 +1,8 @@
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN STATUS WIDGETS
-// Four widgets of the status bar: the aggregate of a grid's selected cells, the place in the grid, Power Save Mode and the
-// Memory Indicator. Notes of the original: docs/desktop-03170-build-window.md
+// Five widgets of the status bar: the aggregate of a grid's selected cells, the place in the grid, Power Save Mode, the
+// Memory Indicator and File System Sync, which turns while the files of the project are read again. Notes of the original: docs/desktop-03170-build-window.md
 
 // What the grid with the focus says. Rows and columns count from one.
 export interface GridStatus { row: number; column: number; cells: number; rows: number; aggregator: string; value: string; all: boolean; copy: boolean }
@@ -32,9 +32,9 @@ export function readStatusWidgetMenu(value: unknown): StatusWidgetMenu | undefin
 	const rows = menu.rows.filter(row => row === '-' || row && typeof row === 'object' && ('caption' in row ? text(row.caption) : text(row.id) && text(row.title)));
 	return rows.length === menu.rows.length ? { entry: menu.entry, label: menu.label, answer: menu.answer, rows } : undefined;
 }
-export const statusWidgetIds = { aggregator: 'rocketbrain.aggregator', position: 'rocketbrain.gridPosition', power: 'rocketbrain.powerSaveMode', memory: 'rocketbrain.memoryIndicator' };
+export const statusWidgetIds = { aggregator: 'rocketbrain.aggregator', position: 'rocketbrain.gridPosition', power: 'rocketbrain.powerSaveMode', memory: 'rocketbrain.memoryIndicator', sync: 'rocketbrain.fileSystemSync' };
 export const gridAggregators = ['AVG', 'COEFFICIENT_OF_VARIATION', 'COLS', 'COUNT', 'COUNT_NUMS', 'MAX', 'MEDIAN', 'MIN', 'ROWS', 'SUM'];
-const command = 'rocketbrain.desktop.statusWidget.', firstKey = 'rocketbrain.workbench.statusWidgets';
+const command = 'rocketbrain.desktop.statusWidget.', firstKey = 'rocketbrain.workbench.statusWidgets', syncKey = 'rocketbrain.workbench.statusWidgets.sync';
 
 export function gridStatusTexts(status: GridStatus): { aggregator: string; position: string } {
 	const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -91,6 +91,11 @@ export function connectStatusWidgets(host: StatusWidgetsHost) {
 		// An eye while the code is inspected, a battery while power is saved.
 		element(statusWidgetIds.power)?.classList.toggle('rb-saving', on);
 	};
+	// Every read that begins ends too, and several may be on their way.
+	let reads = 0; const showSync = () => {
+		const text = reads ? 'Synchronizing files' : 'Files are up to date'; show(statusWidgetIds.sync, { name: 'File System Sync', text: reads ? '$(sync~spin)' : '$(sync)', ariaLabel: text, tooltip: text }); element(statusWidgetIds.sync)?.classList.toggle('rb-resting', !reads);
+	};
+	drops.push(host.command(command + 'sync', isReading => { reads = Math.max(0, reads + (isReading === true ? 1 : -1)); showSync(); }));
 	// The memory of this window's scripts, of what they may take at most.
 	const heap = () => (view.performance as unknown as { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } } | undefined)?.memory;
 	const showMemory = () => {
@@ -110,7 +115,8 @@ export function connectStatusWidgets(host: StatusWidgetsHost) {
 	for (const kind of ['click', 'keydown']) { host.root.addEventListener(kind, ring, true); drops.push({ dispose: () => host.root.removeEventListener(kind, ring, true) }); }
 	// Both are off until they are chosen, as in the originals.
 	if (host.read(firstKey) === null) { host.hide(statusWidgetIds.power); host.hide(statusWidgetIds.memory); host.write(firstKey, '1'); }
-	showPower(); showMemory();
+	if (host.read(syncKey) === null) { host.hide(statusWidgetIds.sync); host.write(syncKey, '1'); }
+	showPower(); showMemory(); showSync();
 	const clock = heap() ? view.setInterval(showMemory, 2000) : 0;
 	return {
 		get grid() { return !!grid; },

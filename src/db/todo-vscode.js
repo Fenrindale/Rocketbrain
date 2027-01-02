@@ -284,6 +284,13 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   // The preview shows the selected item's file around its line with the item marked, from the open document or the disk.
   const sendPreview = async (isQuiet = false) => {
     const id = state.selected, row = rows[itemAt(id)?.item];
+    // The app draws it as an editor beside the page. Without the app the page shows the text.
+    if (desktop) {
+      const request = !state.preview ? false : row ? { uri: row.uri.toString(), line: row.line, column: row.column, length: row.length } : null;
+      let isBeside = false; try { isBeside = await vscode.commands.executeCommand('rocketbrain.desktop.todoPreview', request) === true; } catch { /* The page shows it. */ }
+      if (id !== state.selected || disposed) return;
+      if (isBeside) { post({ type: 'preview', id, beside: true }, isQuiet); return; }
+    }
     if (!state.preview || !row) { post({ type: 'preview', id }, isQuiet); return; }
     let text;
     try {

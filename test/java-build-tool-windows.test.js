@@ -10,6 +10,7 @@ const M = require('../src/java/workbench-model');
 const {buildWindowModel} = require('../src/java/build-tool-window-model');
 const {registerBuildToolWindows, command} = require('../src/java/build-tool-windows-vscode');
 const {registerJavaWorkbench} = require('../src/java/workbench');
+const {pluginName, registerMavenView} = require('../src/java/maven-window');
 const workbenchFixture = require('./java-workbench-fixture');
 
 function fixture(t) {
@@ -96,7 +97,7 @@ test('Maven and Gradle have separate project trees with observed lifecycle, prof
   assert.deepEqual(maven.roots[0].children.map(item=>item.label),['Lifecycle','Plugins','Profiles','Dependencies']);
   assert.equal(maven.roots[0].children.find(item=>item.label==='Lifecycle').children.some(item=>item.taskName==='compile'),true);
   const plugins=maven.roots[0].children.find(item=>item.label==='Plugins').children;
-  assert.equal(plugins[0].label,'org.apache.maven.plugins:maven-compiler-plugin:3.13.0');
+  assert.deepEqual([plugins[0].label,plugins[0].detail,plugins[0].children[0].label],['compiler','(org.apache.maven.plugins:maven-compiler-plugin:3.13.0)','compiler:compile']);
   assert.equal(plugins[0].children[0].taskName.endsWith(':compile'),true);
   assert.deepEqual(maven.roots[0].children.find(item=>item.label==='Profiles').children.map(item=>item.label),['local']);
   assert.equal(maven.roots[0].children.find(item=>item.label==='Dependencies').children[0].label,'maven-library.jar');
@@ -122,6 +123,63 @@ test('the rows that were opened are open again after a build file was saved',t =
   shut(row('Lifecycle')); save('<project><modelVersion>4.0.0</modelVersion></project>'); f.service.refreshView(); read();
   assert.deepEqual(states(),[['service',2],['Lifecycle',1],['Plugins',0],['Dependencies',2]]);
   f.service.dispose();
+});
+
+// A parent with two modules, one of which takes its name, its version or both from elsewhere.
+function shopFixture(t) {
+  const f=fixture(t), roots={};
+  for (const [name,folder,text] of [
+    ['shop','shop','<artifactId>shop-parent</artifactId><name>Shop</name><version>1.0</version><modules><module>core</module><module>web/pom.xml</module><module>${nowhere}</module></modules>'],
+    ['core','shop/core','<parent><artifactId>shop-parent</artifactId><version>1.0</version></parent><artifactId>core</artifactId><name>The ${project.artifactId}</name>'],
+    ['web','shop/web','<artifactId>web</artifactId><name>${unknown}</name><version>${rev}</version><properties><rev>${next}</rev><next>2.1</next></properties>'],
+  ]) {
+    const root=roots[name]=path.join(f.workspace,...folder.split('/')); fs.mkdirSync(root,{recursive:true});
+    fs.writeFileSync(path.join(root,'pom.xml'),`<project><modelVersion>4.0.0</modelVersion>${text}</project>`);
+    f.projects.push({id:name,uri:pathToFileURL(root).href,root,name:'engine-'+name,tool:'maven',libraries:[]});
+  }
+  for (const project of f.projects) project.buildFingerprint=M.buildFingerprint(project.root);
+  f.service.refreshView();
+  const seen=node=>node.children.some(item=>item.kind==='project')?[node.label,...node.children.filter(item=>item.kind==='project').map(seen)]:node.label;
+  return {...f,roots,seen:()=>f.service.getModel('maven').roots.map(seen),choose:name=>f.handlers.get('rocketbrain.java.maven.option.'+name)(),
+    nodeOf:name=>[...f.service.getModel('maven').nodes.values()].find(node=>node.kind==='project'&&node.root===roots[name])};
+}
+
+test('the Maven window groups modules and shows names, artifacts, versions and ignored projects as chosen',async t => {
+  const f=shopFixture(t);
+  assert.deepEqual(f.seen(),['service',['Shop','The core','web']]);
+  await f.choose('version'); assert.deepEqual(f.seen(),['service',['Shop:1.0','The core:1.0','web:2.1']]);
+  await f.choose('artifact'); assert.deepEqual(f.seen(),['service',['shop-parent:1.0','core:1.0','web:2.1']]);
+  await f.choose('version'); await f.choose('group'); assert.deepEqual(f.seen(),['core','service (root)','shop-parent (root)','web']);
+  await f.choose('group'); await f.choose('artifact');
+  // Nine phases, or all of Maven.
+  const phases=()=>f.nodeOf('shop').children.find(item=>item.label==='Lifecycle').children.map(item=>item.label);
+  assert.deepEqual(phases().toSorted(),['clean','compile','deploy','install','package','site','test','validate','verify']);
+  await f.choose('basic'); assert.ok(phases().length>20&&phases().includes('process-resources')); await f.choose('basic');
+
+  // An ignored project is grey, and its module stays where it is hidden.
+  assert.equal(await f.handlers.get(command('maven','ignore'))(f.nodeOf('shop')),true);
+  const item=()=>f.views.get('rocketbrain.mavenProjects').provider.getTreeItem(f.nodeOf('shop'));
+  assert.equal(item().contextValue,'rocketbrainBuildTool.maven.project.ignored'); assert.deepEqual(f.seen(),['service',['Shop','The core','web']]);
+  await f.choose('ignored'); assert.deepEqual(f.seen(),['service','The core','web']);
+  assert.deepEqual(f.stored.get('rocketbrain.java.maven.view.v1'),{group:true,ignored:false,basic:true,artifact:false,version:false,roots:[f.roots.shop]});
+  // The choices are those of the project: another start reads them again.
+  const marks=new Map(), again=registerMavenView({commands:{registerCommand:()=>({dispose(){}}),executeCommand:async(_set,key,value)=>{marks.set(key,value);}},window:{}},f.context,()=>{});
+  assert.equal(again.isIgnored(f.roots.shop),true); assert.equal(again.isIgnored(f.roots.web),false); assert.deepEqual([...marks],[['group',true],['ignored',false],['basic',true],['artifact',false],['version',false]].map(([name,isOn])=>['rocketbrain.java.maven.option.'+name,isOn]));
+  await f.choose('ignored'); await f.handlers.get(command('maven','unignore'))(f.nodeOf('shop')); assert.equal(item().contextValue,'rocketbrainBuildTool.maven.project');
+  f.service.dispose();
+});
+
+test('Sync leaves ignored Maven projects out',async t => {
+  const {f,second}=twoMavenFixture(t), nodeOf=root=>[...f.service.getModel('maven').nodes.values()].find(node=>node.kind==='project'&&node.root===root);
+  await f.handlers.get(command('maven','ignore'))(nodeOf(second)); f.answers.push('Reload All');
+  await f.handlers.get(command('maven','reloadAll'))(); assert.deepEqual(f.calls.reload.map(item=>item.projectUri),[pathToFileURL(f.maven).href]); assert.match(f.calls.warnings[0],/^Reload the Maven project service\?/u);
+  f.calls.reload.length=0; await f.service.loadChanged([{tool:'maven',root:second}]); assert.deepEqual(f.calls.reload,[]);
+  await f.handlers.get(command('maven','ignore'))(nodeOf(f.maven)); assert.equal(await f.handlers.get(command('maven','reloadAll'))(),null);
+  f.service.dispose();
+});
+
+test('the plugins of Maven have the short names of their goals',() => {
+  assert.deepEqual(['org.apache.maven.plugins:maven-clean-plugin:3.2.0','org.springframework.boot:spring-boot-maven-plugin:3.4.0','org.codehaus.mojo:flatten:1.0','odd'].map(pluginName),['clean','spring-boot','flatten','odd']);
 });
 
 test('reload binds the reviewed descriptor and fingerprint; Gradle discovery and task execution require explicit actions',async t => {
