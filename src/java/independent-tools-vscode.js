@@ -28,7 +28,8 @@ function registerIndependentJavaTools(context, vscode, { java, desktop, backgrou
     .registerJavaDebugWindow(vscode, { java, workbench: java.workbench, debugTools: java.debug, runs: () => runs }));
 
   const temporaryRuns = desktop && register('Temporary Java run configurations', () =>
-    require('./temporary-run-configurations').createTemporaryRunConfigurations(context.workspaceState), false);
+    require('./temporary-run-configurations').createTemporaryRunConfigurations(context.workspaceState,
+      { limit: () => vscode.workspace.getConfiguration?.('rocketbrain.run')?.get?.('temporaryConfigurationsLimit') }), false);
   const runSelection = desktop && register('Chosen Java run configuration', () =>
     require('./run-selection').createRunSelection(context.workspaceState, { getMode }), false);
   runs = desktop && register('Run configurations', () => require('./run-configurations-vscode')

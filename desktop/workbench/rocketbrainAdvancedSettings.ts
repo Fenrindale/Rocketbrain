@@ -30,6 +30,11 @@ export const advancedSettingKeys = {
 	headerIcons: 'rocketbrain.workbench.alwaysShowHeaderIcons', cyclic: 'rocketbrain.workbench.cyclicLists', idle: 'rocketbrain.workbench.saveWhenIdle', idleSeconds: 'rocketbrain.workbench.saveWhenIdleSeconds',
 	enter: 'rocketbrain.project.enterFocusesEditor', nested: 'rocketbrain.project.collapseNestedRows', scratches: 'rocketbrain.project.showScratchesAndConsoles',
 	shiftEnter: 'rocketbrain.terminal.shiftEnterSendsEscape', projectParent: 'rocketbrain.datagrip.newProject.defaultParent',
+	recentProjects: 'rocketbrain.workbench.recentProjectsLimit', recentFiles: 'rocketbrain.workbench.recentFilesLimit', recentLocations: 'rocketbrain.workbench.recentLocationsLimit',
+	localHistory: 'rocketbrain.localHistory.days', expressions: 'rocketbrain.debugger.recentExpressions', temporaryRuns: 'rocketbrain.run.temporaryConfigurationsLimit', confirmRerun: 'rocketbrain.run.confirmRerun',
+	requestsLog: 'rocketbrain.http.requestsLogLimit', codeVision: 'rocketbrain.java.codeVision.minimumUsages', safePush: 'rocketbrain.git.safeForcePush', warnPush: 'rocketbrain.git.warnForcePush', skipHooks: 'rocketbrain.git.skipHooks',
+	windowsCertificates: 'rocketbrain.git.windowsCertificates', updateInfo: 'rocketbrain.git.openUpdateInfo', submodules: 'rocketbrain.git.cloneSubmodules', branchSymbol: 'rocketbrain.git.branchNameSymbol',
+	findScope: 'rocketbrain.find.keepScope',
 } as const;
 type AdvancedSettingNode = { type: string; default: unknown; scope: number; enum?: string[]; minimum?: number; maximum?: number; description: string };
 const advancedSettingNode = (usual: boolean | number | string, description: string, more: Partial<AdvancedSettingNode> = {}): AdvancedSettingNode => ({ type: typeof usual, default: usual, scope: 1 /* the application */, description, ...more });
@@ -53,6 +58,23 @@ export const advancedSettingNodes: Record<string, AdvancedSettingNode> = {
 	[advancedSettingKeys.scratches]: advancedSettingNode(true, 'Lists scratch files and query consoles under the project in Project.'),
 	[advancedSettingKeys.shiftEnter]: advancedSettingNode(true, 'Shift+Enter in the terminal sends Escape and Enter, which programs can tell from Enter alone.'),
 	[advancedSettingKeys.projectParent]: advancedSettingNode('', 'The folder that is chosen at first where a project is opened or made.'),
+	[advancedSettingKeys.recentProjects]: advancedSettingNode(50, 'How many projects the lists of recent projects show.', { minimum: 1, maximum: 10000 }),
+	[advancedSettingKeys.recentFiles]: advancedSettingNode(50, 'How many files Recent Files shows.', { minimum: 1, maximum: 10000 }),
+	[advancedSettingKeys.recentLocations]: advancedSettingNode(25, 'How many places Recent Locations keeps.', { minimum: 1, maximum: 10000 }),
+	[advancedSettingKeys.localHistory]: advancedSettingNode(5, 'For how many days on which something changed Local History keeps its versions.', { minimum: 1, maximum: 10000 }),
+	[advancedSettingKeys.expressions]: advancedSettingNode(50, 'How many expressions the debugger remembers for its lists.', { minimum: 1, maximum: 10000 }),
+	[advancedSettingKeys.temporaryRuns]: advancedSettingNode(5, 'How many run configurations stay that were made by running something from its source.', { minimum: 1, maximum: 10000 }),
+	[advancedSettingKeys.confirmRerun]: advancedSettingNode(true, 'Asks before a program that still runs is stopped to run it again.'),
+	[advancedSettingKeys.requestsLog]: advancedSettingNode(50, 'How many requests the log of the HTTP client keeps.', { minimum: 1, maximum: 10000 }),
+	[advancedSettingKeys.codeVision]: advancedSettingNode(0, 'The number of usages from which on they are written above Java code. With 0 it also says that there are none.', { minimum: 0, maximum: 10000 }),
+	[advancedSettingKeys.safePush]: advancedSettingNode(true, 'Force Push does nothing when the branch of the remote has commits that were never fetched (--force-with-lease). Without this it takes the place of whatever is there (--force).'),
+	[advancedSettingKeys.warnPush]: advancedSettingNode(true, 'Asks before a branch of the remote is overwritten by Force Push.'),
+	[advancedSettingKeys.skipHooks]: advancedSettingNode(false, 'Commits are made without the hooks of the repository (--no-verify).'),
+	[advancedSettingKeys.windowsCertificates]: advancedSettingNode(false, 'Git trusts the certificates that Windows trusts when it connects to a server over HTTPS. Only on Windows.'),
+	[advancedSettingKeys.updateInfo]: advancedSettingNode(true, 'Shows the received commits in the Git window after Update Project.'),
+	[advancedSettingKeys.submodules]: advancedSettingNode(true, 'Clone Repository starts with its check box for submodules ticked.'),
+	[advancedSettingKeys.findScope]: advancedSettingNode(false, 'Find in Files starts with the place that was searched last, also after a restart. Without this it starts with the whole project.'),
+	[advancedSettingKeys.branchSymbol]: advancedSettingNode('-', 'What takes the place of a blank and of other signs that the name of a branch cannot have.'),
 };
 
 /** The file of a project's root that is its README.md, whatever the case of its letters. */

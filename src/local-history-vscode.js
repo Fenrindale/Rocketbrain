@@ -53,6 +53,8 @@ async function gitAction(root, since, seen = {}) {
 function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start = START, save = SAVE, storage = context.globalStorageUri?.fsPath } = {}) {
   const { workspace, window, commands, Uri } = vscode, stores = new Map(), disposables = [], open = new Map(), saving = new Map();
   const base = uri => path.basename(uri.fsPath);
+  // Duration of storing changes, of Advanced Settings. What is over goes when a project is opened.
+  const keptDays = () => { const days = workspace.getConfiguration?.('rocketbrain.localHistory')?.get?.('days'); return Number.isInteger(days) && days > 0 ? { days } : {}; };
   // ---- The folders that have a history ----
   const consoles = storage ? ['query-consoles', 'profile-sql-consoles', 'scratches'].map(name => path.join(storage, name)) : [];
   // They are there before the first scratch or console, so that their history starts with it. Where they cannot be made there will be none.
@@ -62,7 +64,7 @@ function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start 
     if (found || !storage) return found;
     // The folders of the consoles are the same for all windows; each project keeps its own history of them.
     const project = workspace.workspaceFolders?.[0]?.uri.fsPath, whose = consoles.some(folder => fold(folder) === key) && project ? `${key}|${fold(project)}` : key;
-    const history = new LocalHistoryStore({ root, directory: path.join(storage, 'local-history', createHash('sha256').update(whose).digest('hex').slice(0, 24)), limits });
+    const history = new LocalHistoryStore({ root, directory: path.join(storage, 'local-history', createHash('sha256').update(whose).digest('hex').slice(0, 24)), limits: { ...keptDays(), ...limits } });
     const stop = new AbortController(), watcher = workspace.createFileSystemWatcher(new vscode.RelativePattern(Uri.file(root), '**/*'));
     found = { key, root, name, history, stop, watcher, heard: new Map(), since: 0, timer: undefined, git: {} };
     stores.set(key, found);

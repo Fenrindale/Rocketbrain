@@ -73,7 +73,9 @@ test('a file that is no program is told of by its name', async () => {
 
 test('the settings have the defaults of package.json, and what does not fit counts as not set', async () => {
   const contributed = Object.assign({}, ...[require('../package.json').contributes.configuration].flat().map(part => part.properties));
-  for (const [name, [key]] of Object.entries(OPTIONS)) assert.deepEqual(contributed[key]?.default, DEFAULTS[name], key);
+  // The workbench registers those of Advanced Settings itself (desktop-advanced-settings.test.js).
+  const { own } = require('./helpers/advanced-settings');
+  for (const [name, [key]] of Object.entries(OPTIONS)) assert.deepEqual(contributed[key] ? contributed[key].default : own[key], DEFAULTS[name], key);
   assert.equal(contributed['rocketbrain.git.projectExecutablePaths'].scope, 'application');
   const values = { 'rocketbrain.git.updateMethod': 'octopus', 'rocketbrain.git.largeFileSize': 0, 'rocketbrain.git.protectedBranches': ['release/.*'], 'rocketbrain.vcs.confirm.update': false }, writes = [];
   const vscode = { workspace: { getConfiguration: () => ({ get: key => values[key], inspect: key => key.endsWith('dropCommits') ? { workspaceValue: true } : {}, update: async (...args) => { writes.push(args); values[args[0]] = args[1]; } }) } };

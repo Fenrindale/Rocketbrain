@@ -43,6 +43,7 @@ export interface FindWorkbench {
 	hide(): void;
 	read(key: string): string | null;
 	write(key: string, value: string): void;
+	setting?(key: string): unknown;
 }
 
 // File masks such as *.java, !Test*.java: what to look in, and what to leave out.
@@ -100,7 +101,7 @@ const findPath = (value: string) => value.replace(/[\\/]+$/u, '').toLowerCase().
 
 export function connectFind(workbench: FindWorkbench) {
 	let window: ReturnType<typeof createFindWindow> | undefined, librarySearches = 0, closePopup: { kind: string; close(): void } | undefined, closeNothing: (() => void) | undefined, previous: string[] = [];
-	const view = readFindView(workbench.read(findWindowStorageKey)), drops: (() => void)[] = [];
+	const view = readFindView(workbench.read(findWindowStorageKey), workbench.setting?.('rocketbrain.find.keepScope') === true), drops: (() => void)[] = [];
 	const say = (error: unknown) => { const text = error instanceof Error ? error.message : String(error); if (text && text !== 'Canceled') workbench.prompt(3, text, []); };
 
 	// Runs once, with the services of the workbench.

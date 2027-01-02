@@ -32,6 +32,14 @@ test('saves, file operations, outside changes and Git have their names', async t
   await rig.call('show', rig.vscode.Uri.file(path.join(rig.root, '..', 'other.txt'))); assert.deepEqual(rig.errors, ['Local History: other.txt does not belong to the project.']);
 });
 
+test('Advanced Settings say for how many days on which something changed the versions stay', async t => {
+  const first = await setting(t, { 'a.txt': 'one\n' }), store = first.history.storeOf(first.at('a.txt')); assert.equal(store.limits.days, 5, 'a window without the setting');
+  for (const [days, kept] of [[2, 2], [30, 30], [0, 5], [-1, 5], [1.5, 5], ['many', 5]]) {
+    const rig = await setting(t, { 'a.txt': 'one\n' }, { prepare: vscode => { vscode.workspace.getConfiguration = section => ({ get: name => `${section}.${name}` === 'rocketbrain.localHistory.days' ? days : undefined }); } });
+    assert.equal(rig.history.storeOf(rig.at('a.txt')).limits.days, kept, `${days}`);
+  }
+});
+
 test('a command of Git is known when its files are heard of late, and only once', async t => {
   const rig = await setting(t, { 'a.txt': 'one\n' }), line = (ago, text) => `${'0'.repeat(40)} ${'1'.repeat(40)} Solo <solo@example.invalid> ${Math.floor(Date.now() / 1000) - ago} +0900\t${text}\n`;
   const change = async text => { rig.put('a.txt', text); rig.outside('change', 'a.txt'); await rig.history.flush(); };

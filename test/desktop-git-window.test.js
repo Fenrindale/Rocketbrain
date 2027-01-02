@@ -263,7 +263,7 @@ test('Push Commits shows what would be sent and sends it, and Git Remotes keeps 
   // Another target is a new branch on the remote; the menu beside Push can force it.
   await page.evaluate('void window.shown.actions.push("feature/login")'); await page.waitForSelector('.rb-gitd-new'); await page.click('.rb-gitd-push-head [aria-label="Target branch"]'); await page.keyboard.type('login'); await page.keyboard.press('Enter');
   await until(() => document.querySelector('.rb-gitd-push-head')?.textContent === 'feature/login → origin : loginNew');
-  await page.click('.rb-gitd-split'); await entry('Force Push').click(); await noted('Pushed 1 commit to origin/login');
+  await page.click('.rb-gitd-split'); await entry('Force Push').click(); await page.getByRole('alertdialog', { name: 'Force Push', exact: true }).getByRole('button', { name: 'Force Push', exact: true }).click(); await noted('Pushed 1 commit to origin/login');
   assert.equal(git('rev-parse', 'origin/login'), git('rev-parse', 'feature/login'));
   await page.evaluate('void window.shown.actions.remotes()'); await page.waitForSelector('.rb-gitd-row'); await page.click('.rb-gitd [aria-label="Add"]');
   await last('.rb-dialog-input').nth(0).fill('second'); await last('.rb-dialog-input').nth(1).fill(path.join(item.folder, 'remote.git')); await last('.rb-dialog-primary').click();

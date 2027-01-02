@@ -11,7 +11,7 @@ const { sqlFilesOf } = require('./inspections/sql-files');
 const { nameMatcher, byRank } = require('./db/name-match');
 
 const HISTORY_KEY = 'rocketbrain.recentFiles';
-const MAX_RECENT_FILES = 30;
+const MAX_RECENT_FILES = 50;
 const MAX_FILES = 20000;
 // The Preview of a row of the current live connection reads its text from here (docs/desktop-04630-search-everywhere-sources.md).
 const LIVE_PREVIEW = 'rocketbrain-search-live';
@@ -48,7 +48,9 @@ const searchHint = 'Search files, symbols, actions, settings and Git · # symbol
 function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase = () => false, liveSourceName = () => undefined, keepsMysqlNames = false, isSourceSearched = () => true,
   getMode = () => undefined, desktop = false, declarationCommandRegistered = false, allTextTime = ALL_TEXT_TIME } = {}) {
   let disposed = false;
-  let recentFiles = readHistory(context.workspaceState.get(HISTORY_KEY, []));
+  // Maximum number of recent files, of Advanced Settings.
+  const most = () => { const value = vscode.workspace.getConfiguration?.('rocketbrain.workbench')?.get?.('recentFilesLimit'); return Number.isInteger(value) && value > 0 ? value : MAX_RECENT_FILES; };
+  let recentFiles = readHistory(context.workspaceState.get(HISTORY_KEY, []), most());
   let historyTask = Promise.resolve();
   const openPickers = new Set();
   const gitReports = new Map();
@@ -76,9 +78,9 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
 
   async function pruneHistory() {
     const uris = await Promise.all(recentFiles.map(existingUri));
-    recentFiles = uris.filter(Boolean).map(uri => uri.toString()).slice(0, MAX_RECENT_FILES);
+    recentFiles = uris.filter(Boolean).map(uri => uri.toString()).slice(0, most());
     if (!disposed) await context.workspaceState.update(HISTORY_KEY, recentFiles);
-    return uris.filter(Boolean).slice(0, MAX_RECENT_FILES);
+    return uris.filter(Boolean).slice(0, most());
   }
 
   function rememberEditor(editor) {
@@ -89,7 +91,7 @@ function registerNavigation(vscode, context, { databaseSearch, hasLiveDatabase =
       const existing = await existingUri(uri);
       if (disposed || !existing) return;
       const value = uri.toString();
-      recentFiles = [value, ...recentFiles.filter(entry => entry !== value)].slice(0, MAX_RECENT_FILES);
+      recentFiles = [value, ...recentFiles.filter(entry => entry !== value)].slice(0, most());
       await context.workspaceState.update(HISTORY_KEY, recentFiles);
     }).catch(() => {});
   }
@@ -734,9 +736,9 @@ function libraryOf(uri) {
   return /([^/\\]+)\.(?:jar|zip)(?:!|\/|$)/iu.exec(decodeURIComponent(uri.path ?? ''))?.[1] ?? '';
 }
 
-function readHistory(value) {
+function readHistory(value, most) {
   if (!Array.isArray(value)) return [];
-  return [...new Set(value.filter(entry => typeof entry === 'string'))].slice(0, MAX_RECENT_FILES);
+  return [...new Set(value.filter(entry => typeof entry === 'string'))].slice(0, most);
 }
 
 module.exports = { registerNavigation };

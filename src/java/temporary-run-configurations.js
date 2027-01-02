@@ -2,7 +2,7 @@
 
 const crypto = require('node:crypto');
 
-// Configurations made by running a program from its source. The last five stay with the project.
+// Configurations made by running a program from its source. The last ones stay with the project, as many as Advanced Settings say.
 const STORAGE_KEY = 'rocketbrain.java.temporaryRunConfigurations.v1';
 const MAX_TEMPORARY = 5;
 const clone = value => structuredClone(value);
@@ -15,9 +15,10 @@ const sameRun = (item, value) => item.type === value.type && (value.type === 'ht
 const usable = value => requests(value) || Boolean(value) && ['projectUri', 'mainClass', 'projectName', 'name']
   .every(key => typeof value[key] === 'string') && Boolean(value.projectUri && value.mainClass && value.name);
 
-function createTemporaryRunConfigurations(workspaceState = null) {
+function createTemporaryRunConfigurations(workspaceState = null, { limit = () => MAX_TEMPORARY } = {}) {
+  const most = () => { const value = limit(); return Number.isInteger(value) && value > 0 ? value : MAX_TEMPORARY; };
   const saved = workspaceState?.get?.(STORAGE_KEY);
-  const rows = (Array.isArray(saved) ? saved : []).filter(row => usable(row) && typeof row.id === 'string').slice(0, MAX_TEMPORARY)
+  const rows = (Array.isArray(saved) ? saved : []).filter(row => usable(row) && typeof row.id === 'string').slice(0, most())
     .map(row => requests(row) ? { id: row.id, type: row.type, name: row.name, values: row.values } : (({ id, name, projectUri, mainClass, projectName, values }) => ({ id, name, projectUri, mainClass, projectName, ...(values && typeof values === 'object' && { values }) }))(row));
   const listeners = new Set();
   const changed = () => {
@@ -34,7 +35,7 @@ function createTemporaryRunConfigurations(workspaceState = null) {
         // Run again from its file, a request takes the environment that is chosen there now; a SQL file keeps what was changed in the dialog.
         const values = value.type === 'http' ? { ...old?.values, ...value.values } : old?.values ?? value.values;
         rows.unshift(clone({ id: old?.id ?? 'temporary:' + crypto.randomUUID(), type: value.type, name: old?.name ?? value.name, values }));
-        rows.splice(MAX_TEMPORARY); changed(); return clone(rows[0]);
+        rows.splice(most()); changed(); return clone(rows[0]);
       }
       const previous = rows.findIndex(item => !Object.hasOwn(KEPT, item.type ?? '') && item.projectUri === value.projectUri &&
         item.mainClass === value.mainClass && item.projectName === value.projectName);
@@ -42,7 +43,7 @@ function createTemporaryRunConfigurations(workspaceState = null) {
       const [old] = previous >= 0 ? rows.splice(previous, 1) : [], id = old?.id ?? 'temporary:' + crypto.randomUUID();
       rows.unshift({ id, name: old?.values ? old.name : value.name, projectUri: value.projectUri,
         mainClass: value.mainClass, projectName: value.projectName, ...(old?.values && { values: old.values }) });
-      rows.splice(MAX_TEMPORARY);
+      rows.splice(most());
       const recorded = clone(rows[0]);
       changed();
       return recorded;

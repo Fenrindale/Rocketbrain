@@ -12,7 +12,7 @@ const changelists = require('./git-changelists');
 const shelf = require('./git-shelf');
 const { parseFiles } = require('./git-log-data');
 const { gitProgram, missingGit, notStarted } = require('./git-program');
-const { DEFAULTS, isProtectedBranch, pullTagFlags, tagFlags } = require('./git-settings');
+const { DEFAULTS, certificateFlags, isProtectedBranch, pullTagFlags, tagFlags } = require('./git-settings');
 
 const ID = /^[0-9a-f]{40,64}$/;
 const STASHES_CHANGED = 'The stashes changed. Look at the list again.';
@@ -60,13 +60,14 @@ function environment({ network = false, extra = {} } = {}) {
 
 // settings: what Settings > Version Control > Git says now (git-settings.js).
 function createActions({ report = () => {}, timeout = 10 * 60 * 1000, settings = () => PLAIN } = {}) {
+  const hooks = () => settings().skipHooks === true ? ['--no-verify'] : [];
   function git(root, args, { network = false, allow = [], input, extra, quiet = false } = {}) {
     const started = new Date();
     return new Promise((resolve, reject) => {
       const refuse = error => reject(new GitFailure(notStarted(error) ? missingGit() : error.message));
       let child;
       // A file that is no program throws here instead of telling later.
-      try { child = spawn(gitProgram(), ['-c', 'core.quotepath=false', ...args], { cwd: root, env: environment({ network, extra }), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }); } catch (error) { refuse(error); return; }
+      try { child = spawn(gitProgram(), ['-c', 'core.quotepath=false', ...(network ? certificateFlags(settings()) : []), ...args], { cwd: root, env: environment({ network, extra }), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }); } catch (error) { refuse(error); return; }
       let out = '', err = '', killed = false;
       const timer = setTimeout(() => { killed = true; child.kill(); }, timeout);
       child.stdout.setEncoding('utf8').on('data', text => { if (out.length < LIMIT) out += text; });
@@ -492,11 +493,11 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000, settings =
         if (fresh.length) await git(root, ['--literal-pathspecs', 'add', '--', ...fresh]);
         if (files.length) await git(root, ['--literal-pathspecs', 'add', '-A', '--', ...files]);
         // What a merge put aside comes back with its commit.
-        const result = await git(root, ['commit', ...(amend === true ? ['--amend'] : []), ...(author !== undefined ? ['--author=' + author.trim()] : []), ...(signoff === true ? ['--signoff'] : []), '-F', '-'], { input: message });
+        const result = await git(root, ['commit', ...hooks(), ...(amend === true ? ['--amend'] : []), ...(author !== undefined ? ['--author=' + author.trim()] : []), ...(signoff === true ? ['--signoff'] : []), '-F', '-'], { input: message });
         return { ...await keptBy(root, result), ...await bringBack(root), id: await commitOf(root, 'HEAD') };
       }
       if (fresh.length) await git(root, ['--literal-pathspecs', 'add', '--', ...fresh]);
-      await git(root, ['--literal-pathspecs', 'commit', '--only', ...(amend === true ? ['--amend'] : []), ...(author !== undefined ? ['--author=' + author.trim()] : []),
+      await git(root, ['--literal-pathspecs', 'commit', '--only', ...hooks(), ...(amend === true ? ['--amend'] : []), ...(author !== undefined ? ['--author=' + author.trim()] : []),
         ...(signoff === true ? ['--signoff'] : []), '-F', '-', '--', ...files], { input: message });
       return { id: await commitOf(root, 'HEAD') };
     },
@@ -646,7 +647,7 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000, settings =
       const commit = await commitOf(root, source), ref = await branchName(root, target);
       if (force && isProtectedBranch(ref, settings().protectedBranches)) throw new GitFailure(`${ref} is a protected branch, so nothing is forced on it (Settings > Version Control > Git).`);
       const spec = branch && commit === await commitOf(root, 'refs/heads/' + branch) ? 'refs/heads/' + await branchName(root, branch) : commit;
-      const send = () => git(root, ['push', '--porcelain', ...(force ? ['--force-with-lease'] : []), ...(tags === 'all' ? ['--tags'] : tags === 'branch' ? ['--follow-tags'] : []),
+      const send = () => git(root, ['push', '--porcelain', ...(force ? [settings().safeForcePush === false ? '--force' : '--force-with-lease'] : []), ...(tags === 'all' ? ['--tags'] : tags === 'branch' ? ['--follow-tags'] : []),
         ...(setUpstream && branch ? ['--set-upstream'] : []), to, `${spec}:refs/heads/${ref}`], { network: true }), to = await remoteName(root, remote);
       try { await send(); } catch (error) {
         // The branch of the remote has commits that are not here. What a rule or a hook of the server refuses is a failure.

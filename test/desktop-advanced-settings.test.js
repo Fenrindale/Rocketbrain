@@ -63,7 +63,7 @@ test('every setting has a row in the mode it is for', () => {
   const pages = made.createSettingsPages(new Proxy({}, { get: (_, name) => String(name) })).filter(page => /^(?:advanced|system)-settings/u.test(page.id)), keysOf = mode => new Set(pages.filter(page => !page.mode || page.mode === mode).flatMap(page => page.fields.filter(field => !field.mode || field.mode === mode).map(field => field.key)));
   const java = keysOf('java'), database = keysOf('database'), missing = keys => Object.keys(all).filter(key => !keys.has(key));
   // The banner is turned off by its own link, and each mode has its own project directory.
-  assert.deepEqual(missing(java), ['rocketbrain.editor.showLongLinesBanner', 'rocketbrain.datagrip.newProject.defaultParent']); assert.deepEqual(missing(database), ['rocketbrain.editor.showLongLinesBanner']);
+  assert.deepEqual(missing(java), ['rocketbrain.editor.showLongLinesBanner', 'rocketbrain.datagrip.newProject.defaultParent']); assert.deepEqual(missing(database), ['rocketbrain.editor.showLongLinesBanner', 'rocketbrain.http.requestsLogLimit', 'rocketbrain.java.codeVision.minimumUsages']);
 });
 
 test('a double-click on a tab hides the tool windows and, when it is on, maximizes the pane among several', async () => {

@@ -87,7 +87,7 @@ export function readDebugOptions(raw: string | null): DebugOptions {
 	for (const [key, usual] of Object.entries(debugUsual)) {
 		const value = saved[key];
 		if (typeof usual === 'number') { if (typeof value === 'number' && value >= 120 && value <= 1600) options[key] = value; }
-		else if (Array.isArray(usual)) { if (Array.isArray(value)) options[key] = value.filter(item => typeof item === 'string').slice(0, 20); }
+		else if (Array.isArray(usual)) { if (Array.isArray(value)) options[key] = value.filter(item => typeof item === 'string'); }
 		else if (typeof value === 'boolean') options[key] = value;
 	}
 	return options as unknown as DebugOptions;

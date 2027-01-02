@@ -1,7 +1,7 @@
 'use strict';
 
-// The settings behind the rows of Advanced Settings and of System Settings that 0.594.0 gave a behavior, with their values in a new profile
-// (docs/desktop-05940-advanced-settings.md).
+// The settings behind the rows of Advanced Settings and of System Settings that 0.594.0 and 0.595.0 gave a behavior, with their values in a new
+// profile (docs/desktop-05940-advanced-settings.md, docs/desktop-05950-advanced-settings-limits.md).
 
 /** Those the workbench registers itself (desktop/workbench/rocketbrainAdvancedSettings.ts). */
 const own = {
@@ -24,6 +24,23 @@ const own = {
   'rocketbrain.project.showScratchesAndConsoles': true,
   'rocketbrain.terminal.shiftEnterSendsEscape': true,
   'rocketbrain.datagrip.newProject.defaultParent': '',
+  'rocketbrain.workbench.recentProjectsLimit': 50,
+  'rocketbrain.workbench.recentFilesLimit': 50,
+  'rocketbrain.workbench.recentLocationsLimit': 25,
+  'rocketbrain.localHistory.days': 5,
+  'rocketbrain.debugger.recentExpressions': 50,
+  'rocketbrain.run.temporaryConfigurationsLimit': 5,
+  'rocketbrain.run.confirmRerun': true,
+  'rocketbrain.http.requestsLogLimit': 50,
+  'rocketbrain.java.codeVision.minimumUsages': 0,
+  'rocketbrain.git.safeForcePush': true,
+  'rocketbrain.git.warnForcePush': true,
+  'rocketbrain.git.skipHooks': false,
+  'rocketbrain.git.windowsCertificates': false,
+  'rocketbrain.git.openUpdateInfo': true,
+  'rocketbrain.git.cloneSubmodules': true,
+  'rocketbrain.git.branchNameSymbol': '-',
+  'rocketbrain.find.keepScope': false,
 };
 /** Those of Code OSS. */
 const shared = {

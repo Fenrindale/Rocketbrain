@@ -527,8 +527,19 @@ export const gitBrowse = (document: Document, input: HTMLInputElement, pick: (va
 	return box;
 };
 
+/** The name of a branch without the signs that Git refuses. What stands for them comes from Advanced Settings, and several in a row are one. */
+export function gitCleanBranchName(name: string, symbol: string): string {
+	const stands = /^[^\s~^:?*[\]\\\p{Cc}]*$/u.test(symbol) ? symbol : '-', own = stands && `(?:${stands.replace(/[.+(){}|$]/gu, '\\$&')})*`;
+	// The sign that is there already counts: a name is cleaned after every key.
+	return name.replace(new RegExp(`${own}(?:[\\s~^:?*[\\\\\\p{Cc}]|\\.\\.+|@\\{)+${own}`, 'gu'), () => stands).replace(/\/{2,}/gu, '/').replace(/^[-/]+/u, '');
+}
+/** Cleans the name while it is typed; the caret stays behind what was typed. */
+const cleanGitBranchName = (field: HTMLInputElement, symbol: string) => {
+	const text = field.value, clean = gitCleanBranchName(text, symbol); if (clean === text) return;
+	const at = gitCleanBranchName(text.slice(0, field.selectionStart ?? text.length), symbol).length; field.value = clean; field.setSelectionRange(at, at);
+};
 // Create Branch from X, and Create New Branch when there is no X.
-export function showGitNewBranch(host: GitDialogHost, request: { from?: string; name: string; existing: readonly string[] }): Promise<{ name: string; checkout: boolean; overwrite: boolean } | undefined> {
+export function showGitNewBranch(host: GitDialogHost, request: { from?: string; name: string; existing: readonly string[]; symbol?: string }): Promise<{ name: string; checkout: boolean; overwrite: boolean } | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog(host, { title: request.from ? `Create Branch from ${request.from}` : 'Create New Branch', width: 418, ok: 'Create' }, (body, frame) => {
 		const name = gitInput(document, request.name), checkout = gitChoice(document, 'checkbox', 'Checkout branch', true), overwrite = gitChoice(document, 'checkbox', 'Overwrite existing branch', false);
@@ -540,11 +551,11 @@ export function showGitNewBranch(host: GitDialogHost, request: { from?: string; 
 			frame.say(taken ? `'${name.value.trim()}' is already a branch. Choose another name or overwrite it.` : undefined);
 		};
 		const first = () => { frame.accept.disabled = !name.value.trim(); };
-		name.addEventListener('input', check); overwrite.input.addEventListener('change', check); first();
+		name.addEventListener('input', () => { cleanGitBranchName(name, request.symbol ?? '-'); check(); }); overwrite.input.addEventListener('change', check); first();
 		return { focus: name, read: () => { check(); return frame.accept.disabled ? undefined : { name: name.value.trim(), checkout: checkout.input.checked, overwrite: overwrite.input.checked }; } };
 	});
 }
-export function showGitRenameBranch(host: GitDialogHost, request: { name: string; existing: readonly string[]; upstream: boolean }): Promise<{ to: string; unsetUpstream: boolean } | undefined> {
+export function showGitRenameBranch(host: GitDialogHost, request: { name: string; existing: readonly string[]; upstream: boolean; symbol?: string }): Promise<{ to: string; unsetUpstream: boolean } | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog(host, { title: `Rename Branch ${request.name}`, width: 360, ok: 'Rename' }, (body, frame) => {
 		const name = gitInput(document, request.name), unset = gitChoice(document, 'checkbox', 'Unset upstream branch', false), line = gitPart(document, 'div', 'rb-gitd-line rb-gitd-indent');
@@ -553,7 +564,7 @@ export function showGitRenameBranch(host: GitDialogHost, request: { name: string
 			const value = name.value.trim(), taken = value !== request.name && request.existing.includes(value);
 			frame.accept.disabled = !value || taken; frame.say(taken ? `'${value}' is already a branch.` : undefined);
 		};
-		name.addEventListener('input', check);
+		name.addEventListener('input', () => { cleanGitBranchName(name, request.symbol ?? '-'); check(); });
 		return { focus: name, read: () => { check(); return frame.accept.disabled ? undefined : { to: name.value.trim(), unsetUpstream: unset.input.checked }; } };
 	});
 }

@@ -3174,7 +3174,7 @@ class RocketbrainWorkbench {
 			hideChanges: () => { if (this.currentMode() === 'java') hideSideTool('Changes'); else if (this.views.isViewContainerVisible(gitChangesContainer)) this.hideToolWindow(gitChangesContainer, 'container'); },
 			changesOpen: open => { this.gitChangesContext?.set(open); this.updateToolButtons(); } });
 		this.disposables.add(this.git);
-		this.finding = connectFind({ ...shared, dialogs: this.fileActionsHost(), changed: () => this.updateToolWindowHeaders(), hide: () => this.hideToolWindow(findContainer, 'container'), button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
+		this.finding = connectFind({ ...shared, setting: key => this.configuration.getValue?.(key), dialogs: this.fileActionsHost(), changed: () => this.updateToolWindowHeaders(), hide: () => this.hideToolWindow(findContainer, 'container'), button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element });
 		this.disposables.add(this.finding);
 		this.disposables.add(connectDefinitions(shared)); this.disposables.add(connectTargets(shared)); this.disposables.add(connectUsagesPopup(shared)); this.disposables.add(connectSchemaScope(shared)); this.disposables.add(connectSearchPreview());
@@ -8673,7 +8673,8 @@ class RocketbrainWorkbench {
 			for (const recent of visible) appendProject(recent, children);
 			section.append(header, children); list.append(section);
 		}
-		const ungrouped = this.homeRecents.filter(recent => !grouped.has(homeRecentKey(recent)) && matches(recent));
+		// What is in a group stays there, however many projects Advanced Settings let the list show.
+		const ungrouped = this.homeRecents.filter(recent => !grouped.has(homeRecentKey(recent))).slice(0, this.recentLimit('Projects')).filter(matches);
 		for (const recent of ungrouped) appendProject(recent, list);
 		if (!list.children.length) {
 			const empty = this.element('p', 'rb-home-empty');
@@ -10102,6 +10103,9 @@ class RocketbrainWorkbench {
 		return this.projectRecentControlLocation(this.editors.activeEditor?.resource);
 	}
 
+	/** A limit of Advanced Settings > IDE. */
+	private recentLimit(what: 'Projects' | 'Files' | 'Locations'): number { const value = this.configuration.getValue?.(`rocketbrain.workbench.recent${what}Limit`); return typeof value === 'number' && value > 0 ? Math.floor(value) : what === 'Locations' ? 25 : 50; }
+
 	private recordProjectRecentLocation(location: ProjectRecentLocation): void {
 		const key = location.resource.toString();
 		const index = this.projectRecentLocations.findIndex(entry => entry.resource.toString() === key &&
@@ -10109,7 +10113,7 @@ class RocketbrainWorkbench {
 		const edited = !!location.edited || (index >= 0 && !!this.projectRecentLocations[index].edited);
 		if (index >= 0) this.projectRecentLocations.splice(index, 1);
 		this.projectRecentLocations.unshift({ ...location, edited });
-		if (this.projectRecentLocations.length > 50) this.projectRecentLocations.length = 50;
+		const most = this.recentLimit('Locations'); if (this.projectRecentLocations.length > most) this.projectRecentLocations.length = most;
 		this.noteProjectRecent(edited ? 'record-edit' : 'record-navigation');
 	}
 
@@ -10253,8 +10257,8 @@ class RocketbrainWorkbench {
 		// A slow disk does not keep the popup waiting: a file it says nothing about in time is listed.
 		const view = this.root.ownerDocument.defaultView!, late = new Promise<boolean>(done => view.setTimeout(() => done(true), 300)), letters = lettersBeforeRecentFiles(view);
 		const there = async (rows: SwitcherRow[]) => {
-			const found = await Promise.all(rows.slice(0, 60).map(item => { const resource = places.get(item); return resource?.scheme === 'file' ? Promise.race([late, this.fileService.exists(resource).catch(() => false)]) : true; }));
-			return rows.filter((_, index) => found[index]).slice(0, 50);
+			const found = await Promise.all(rows.slice(0, this.recentLimit('Files') + 10).map(item => { const resource = places.get(item); return resource?.scheme === 'file' ? Promise.race([late, this.fileService.exists(resource).catch(() => false)]) : true; }));
+			return rows.filter((_, index) => found[index]).slice(0, this.recentLimit('Files'));
 		};
 		let recent: readonly (EditorInput | { resource: URI })[] = [], typed = '';
 		try { recent = history.getHistory() as typeof recent; } catch { /* Still show the active file. */ }
@@ -10309,7 +10313,7 @@ class RocketbrainWorkbench {
 	private async openProjectRecentLocations(edited: boolean): Promise<void> {
 		if (this.closeDialog || this.disposed) return;
 		this.noteProjectRecent('popup-request');
-		const entries = this.projectRecentLocations.filter(entry => this.projectRecentResource(entry.resource)).slice(0, 50);
+		const entries = this.projectRecentLocations.filter(entry => this.projectRecentResource(entry.resource)).slice(0, this.recentLimit('Locations'));
 		const previews = await Promise.all(entries.map(async entry => {
 			try {
 				const file = await this.fileService.readFile(entry.resource, { limits: { size: 128 * 1024 } });
@@ -13587,7 +13591,7 @@ class RocketbrainWorkbench {
 			if (closed || this.currentMode() !== 'java') return;
 			catalog = loaded.status === 'fulfilled' ? loaded.value : undefined;
 			const recentProjects = opened.status === 'fulfilled' ? opened.value.workspaces : [];
-			recents = recentProjects.slice(0, 50).map(recent => {
+			recents = recentProjects.slice(0, this.recentLimit('Projects')).map(recent => {
 				const uri = 'folderUri' in recent ? recent.folderUri : recent.workspace.configPath;
 				const path = uri.fsPath || uri.path;
 				return { kind: 'recent' as const,

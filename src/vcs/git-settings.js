@@ -27,6 +27,13 @@ const OPTIONS = Object.freeze({
   patchCreated: ['rocketbrain.vcs.confirm.patch', 'ask', oneOf('ask', 'nothing', 'explorer')],
   limitHistory: ['rocketbrain.vcs.history.limit', true, isFlag],
   historyRows: ['rocketbrain.vcs.history.rows', 1000, whole(1, 50000)],
+  // Those of Advanced Settings (desktop/workbench/rocketbrainAdvancedSettings.ts registers them).
+  safeForcePush: ['rocketbrain.git.safeForcePush', true, isFlag],
+  warnForcePush: ['rocketbrain.git.warnForcePush', true, isFlag],
+  skipHooks: ['rocketbrain.git.skipHooks', false, isFlag],
+  windowsCertificates: ['rocketbrain.git.windowsCertificates', false, isFlag],
+  openUpdateInfo: ['rocketbrain.git.openUpdateInfo', true, isFlag],
+  branchNameSymbol: ['rocketbrain.git.branchNameSymbol', '-', value => typeof value === 'string' && value.length <= 20],
 });
 const DEFAULTS = Object.freeze(Object.fromEntries(Object.entries(OPTIONS).map(([name, [, usual]]) => [name, usual])));
 
@@ -60,4 +67,7 @@ const tagFlags = Object.freeze({ auto: [], sync: ['--prune-tags'], always: ['--t
 /** git pull takes only these. */
 const pullTagFlags = Object.freeze({ auto: [], sync: [], always: ['--tags'], never: ['--no-tags'] });
 
-module.exports = { OPTIONS, DEFAULTS, gitSettings, changeGitSettings, isProtectedBranch, protectedRemotes, tagFlags, pullTagFlags };
+/** What git is told before its command so that it trusts what Windows trusts. */
+const certificateFlags = ({ windowsCertificates }, platform = process.platform) => windowsCertificates && platform === 'win32' ? ['-c', 'http.sslBackend=schannel'] : [];
+
+module.exports = { OPTIONS, DEFAULTS, certificateFlags, gitSettings, changeGitSettings, isProtectedBranch, protectedRemotes, tagFlags, pullTagFlags };

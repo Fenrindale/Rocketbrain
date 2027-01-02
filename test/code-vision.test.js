@@ -120,7 +120,7 @@ function uri(text) {
   const url = new URL(text);
   return { scheme: url.protocol.slice(0, -1), authority: url.host, query: decodeURIComponent(url.search.slice(1)), get fsPath() { return fileURLToPath(`file://${url.pathname}`); }, toString: () => url.href };
 }
-async function setup(t, { symbols = () => [], navigation = () => [], ready = () => true } = {}) {
+async function setup(t, { symbols = () => [], navigation = () => [], ready = () => true, least = () => undefined } = {}) {
   const parent = await fs.realpath(os.tmpdir()), root = await fs.mkdtemp(path.join(parent, 'rb-vision-'));
   t.after(async () => { const own = await fs.realpath(root); assert.equal(path.dirname(own), parent); assert.match(path.basename(own), /^rb-vision-/); await fs.rm(own, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 }); });
   const git = (args, date = '2026-01-02T03:04:05Z', name = 'Alpha Kim') => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8',
@@ -134,7 +134,7 @@ async function setup(t, { symbols = () => [], navigation = () => [], ready = () 
   };
   const vscode = { Uri: { parse: uri, file: file => uri(pathToFileURL(file).href), from: ({ scheme, path: name }) => ({ toString: () => `${scheme}:${name}` }) }, Position, Range,
     CancellationTokenSource: class { constructor() { this.token = { isCancellationRequested: false }; } cancel() { this.token.isCancellationRequested = true; } dispose() {} },
-    workspace: { isTrusted: true, textDocuments: documents, getWorkspaceFolder: () => ({ name: 'demo-project' }), onDidChangeTextDocument: none, registerTextDocumentContentProvider: none, onDidSaveTextDocument: none, onDidCloseTextDocument: none },
+    workspace: { isTrusted: true, getConfiguration: section => ({ get: name => `${section}.${name}` === 'rocketbrain.java.codeVision.minimumUsages' ? least() : undefined }), textDocuments: documents, getWorkspaceFolder: () => ({ name: 'demo-project' }), onDidChangeTextDocument: none, registerTextDocumentContentProvider: none, onDidSaveTextDocument: none, onDidCloseTextDocument: none },
     extensions: { getExtension: () => ({ isActive: true, exports: { getAPI: () => ({ repositories: [], onDidOpenRepository: none, toGitUri: (file, ref) => uri(`git://${new URL(file.toString()).pathname}?${encodeURIComponent(JSON.stringify({ path: file.fsPath, ref }))}`) }) } }) },
     commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose: () => commands.delete(id) }; },
       executeCommand: async (id, ...args) => { executed.push([id, ...args]); return id === 'vscode.executeDocumentSymbolProvider' ? symbols(args[0]) : undefined; } } };
@@ -174,9 +174,9 @@ test('the column gets every commit of a file, oldest first by number, and where 
 });
 
 test('usages of a method count for the whole family, and a service that is not ready is asked again', async t => {
-  let ready = false, known = [], asked = 0;
+  let ready = false, known = [], asked = 0, least;
   const locations = { references: { 4: [[40, 1], [41, 1]], 14: [[41, 1], [42, 1]], 3: [] }, implementation: { 4: [[14, 18]], 3: [[11, 6]] }, super: { 14: [[4, 11]] } };
-  const { document, run, service, git, root } = await setup(t, { symbols: () => known, ready: () => ready,
+  const { document, run, service, git, root } = await setup(t, { symbols: () => known, ready: () => ready, least: () => least,
     navigation: (kind, { textDocument, position }) => { asked++; return (locations[kind][position.line] ?? []).map(([line, character]) => ({ uri: textDocument.uri, range: { start: point(line, character), end: point(line, character + 1) } })); } });
   await fs.writeFile(path.join(root, 'Shape.java'), SHAPES); git(['add', '.']); git(['commit', '-qm', 'Shapes']);
   const open = document('Shape.java', SHAPES), request = { uri: open.uri.toString(), version: 1 };
@@ -194,6 +194,9 @@ test('usages of a method count for the whole family, and a service that is not r
   assert.deepEqual(await run(COMMANDS.count, { ...request, line: 3 }), { usages: 'no usages', inheritors: '1 implementation' });
   assert.deepEqual(await run(COMMANDS.count, { ...request, line: 17 }), { usages: '', inheritors: '' });
   assert.equal(await run(COMMANDS.count, { ...request, version: 2, line: 4 }), null);
+  // Advanced Settings: the usages show from a number on.
+  const texts = async () => [(await run(COMMANDS.count, { ...request, line: 4 })).usages, (await run(COMMANDS.count, { ...request, line: 3 })).usages];
+  least = 1; assert.deepEqual(await texts(), ['3 usages', '']); least = 3; assert.deepEqual(await texts(), ['3 usages', '']); least = 4; assert.deepEqual(await texts(), ['', '']); least = 0; assert.deepEqual(await texts(), ['3 usages', 'no usages']);
   const inheritors = await run(COMMANDS.inheritors, { ...request, line: 3 });
   assert.equal(inheritors.title, 'Shape');
   assert.deepEqual(inheritors.items.map(({ name, package: pack, module, anonymous }) => [name, pack, module, anonymous]), [['Circle', 'demo', 'demo-project', false]]);

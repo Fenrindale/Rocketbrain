@@ -95,7 +95,9 @@ export interface FindGrouping { directory: boolean; module: boolean; package: bo
 // The kinds of usages that are left out.
 export interface FindHidden { read: boolean; write: boolean; generated: boolean; imports: boolean; comments: boolean }
 export interface FindView { singleClick: boolean; sortMembers: boolean; usagesInNewTab: boolean; hidden: FindHidden; query: FindQuery; texts: string[]; replaces: string[]; folders: string[]; masks: string[]; pinned: boolean; newTab: boolean; split: number; preview: boolean; grouping: FindGrouping; mode?: 'java' | 'database' }
-export function readFindView(raw: string | null): FindView {
+const findKinds: readonly FindQuery['kind'][] = ['project', 'module', 'directory', 'scope'];
+/** `keep`: the place that was searched last counts as well, as Advanced Settings may say. */
+export function readFindView(raw: string | null, keep = false): FindView {
 	let saved: Record<string, unknown> = {};
 	try { const value = JSON.parse(raw ?? '{}'); if (value && typeof value === 'object') saved = value as Record<string, unknown>; } catch { /* Start with the usual choices. */ }
 	const list = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item.length > 0 && item.length <= 2000).slice(0, 30) : [];
@@ -105,7 +107,7 @@ export function readFindView(raw: string | null): FindView {
 		singleClick: on(saved.singleClick, false), sortMembers: on(saved.sortMembers, false), usagesInNewTab: on(saved.usagesInNewTab, false),
 		mode: saved.mode === 'java' || saved.mode === 'database' ? saved.mode : undefined,
 		query: { text: '', matchCase: on(query.matchCase, false), words: on(query.words, false), regex: on(query.regex, false), preserveCase: on(query.preserveCase, false), masked: on(query.masked, false), mask: word(query.mask), filter: 'anywhere',
-			kind: 'project', module: word(query.module), directory: word(query.directory), recursive: on(query.recursive, true), scope: query.scope === 'hierarchy' && !word(query.base) ? '' : word(query.scope), ...word(query.base) ? { base: word(query.base) } : {} },
+			kind: keep && findKinds.includes(query.kind as FindQuery['kind']) ? query.kind as FindQuery['kind'] : 'project', module: word(query.module), directory: word(query.directory), recursive: on(query.recursive, true), scope: query.scope === 'hierarchy' && !word(query.base) ? '' : word(query.scope), ...word(query.base) ? { base: word(query.base) } : {} },
 		texts: list(saved.texts), replaces: list(saved.replaces), folders: list(saved.folders), masks: list(saved.masks), pinned: on(saved.pinned, false), newTab: on(saved.newTab, false), preview: on(saved.preview, true),
 		split: typeof saved.split === 'number' && saved.split > 0.1 && saved.split < 0.9 ? saved.split : 0.36,
 		grouping: { directory: on(grouping.directory, false), module: on(grouping.module, true), package: on(grouping.package, true), test: on(grouping.test, false), type: on(grouping.type, true), merge: on(grouping.merge, true) },

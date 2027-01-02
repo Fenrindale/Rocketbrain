@@ -160,7 +160,7 @@ export function openCloneRepositoryDialog(host: CloneRepositoryHost): void {
 		stage: 'form' as 'form' | 'cloning' | 'confirmOpen' | 'trust' | 'windowChoice' | 'opening',
 		url: '', destination: '', parent: '', destinationEdited: false, parentPicked: false,
 		urlByProvider: {} as Partial<Record<CloneProvider, string>>,
-		shallow: false, depth: 1, recurseSubmodules: true, server: '', token: '', rememberToken: true,
+		shallow: false, depth: 1, recurseSubmodules: host.configuration.getValue?.('rocketbrain.git.cloneSubmodules') !== false, server: '', token: '', rememberToken: true,
 		serverByProvider: {} as Partial<Record<CloneProvider, string>>,
 		knownAccounts: [] as { provider: CloneProvider; server: string; accountLabel: string; accountId?: string }[],
 		pendingTrust: 'trust' as 'trust' | 'safeMode',

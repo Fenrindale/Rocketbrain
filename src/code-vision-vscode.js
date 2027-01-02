@@ -261,7 +261,9 @@ function registerCodeVision(vscode, { java, output, runGit = invokeGit, quiet = 
         const result = { usages: '', inheritors: '' };
         if (usages && !declaration.anonymous) {
           const number = script ? await scriptUsages(document, declaration) : await counted('usages', declaration.words, () => javaUsages(own, declaration, cancellation.token));
-          if (number || number === 0 && !(!script && quietWithoutUsages(declaration, entry.text))) result.usages = usagesText(number, script);
+          // Code Vision: Minimum usages, of Advanced Settings, for Java.
+          const least = script ? 0 : Number(vscode.workspace.getConfiguration?.('rocketbrain.java.codeVision')?.get?.('minimumUsages')) || 0;
+          if ((number || number === 0 && !(!script && quietWithoutUsages(declaration, entry.text))) && !(number < least)) result.usages = usagesText(number, script);
         }
         // No name in a method body gives or takes an inheritor.
         if (inheritors && inherits(declaration, entry.language)) result.inheritors = inheritorsText(await counted('inheritors', [], async () => (await inheritorsOf(own, declaration.position, cancellation.token)).length), declaration);
@@ -386,6 +388,7 @@ function registerCodeVision(vscode, { java, output, runGit = invokeGit, quiet = 
     });
     if (listener) subscriptions.push(listener);
   };
+  subscriptions.push(vscode.workspace.onDidChangeConfiguration?.(event => { if (event.affectsConfiguration('rocketbrain.java.codeVision')) tell(); }));
   // The Git extension makes a new object of a repository each time it is asked or tells of one: what stays is its folder.
   const unwatch = ({ rootUri }) => { for (const repository of heads.keys()) if (repository.rootUri?.fsPath === rootUri?.fsPath) heads.delete(repository); };
   void gitApi().then(api => {

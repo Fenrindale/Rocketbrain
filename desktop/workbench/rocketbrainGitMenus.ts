@@ -16,8 +16,8 @@ import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 export interface GitLocal { name: string; commit: string; current: boolean; upstream: string | null; gone: boolean; ahead: number; behind: number }
 export interface GitRefs { head: string | null; branch: string | null; local: GitLocal[]; remote: { name: string; remote: string; commit: string }[]; tags: { name: string; commit: string }[]; remotes: string[] }
 // What Settings > Version Control > Git and > Confirmation say of these menus (src/vcs/git-settings.js).
-export interface GitWindowSettings { protectedBranches: readonly string[]; updateMethod: 'merge' | 'rebase'; updateRejectedPush: boolean; showPushDialog: boolean; showPushDialogForProtected: boolean; stashDiff: 'local' | 'parent'; confirmUpdate: boolean; confirmDrop: boolean; patchCreated: 'ask' | 'nothing' | 'explorer' }
-const gitUsualSettings: GitWindowSettings = { protectedBranches: ['master', 'main'], updateMethod: 'merge', updateRejectedPush: false, showPushDialog: true, showPushDialogForProtected: false, stashDiff: 'local', confirmUpdate: true, confirmDrop: true, patchCreated: 'ask' };
+export interface GitWindowSettings { protectedBranches: readonly string[]; updateMethod: 'merge' | 'rebase'; updateRejectedPush: boolean; showPushDialog: boolean; showPushDialogForProtected: boolean; stashDiff: 'local' | 'parent'; confirmUpdate: boolean; confirmDrop: boolean; patchCreated: 'ask' | 'nothing' | 'explorer'; safeForcePush: boolean; warnForcePush: boolean; openUpdateInfo: boolean; branchNameSymbol: string }
+const gitUsualSettings: GitWindowSettings = { protectedBranches: ['master', 'main'], updateMethod: 'merge', updateRejectedPush: false, showPushDialog: true, showPushDialogForProtected: false, stashDiff: 'local', confirmUpdate: true, confirmDrop: true, patchCreated: 'ask', safeForcePush: true, warnForcePush: true, openUpdateInfo: true, branchNameSymbol: '-' };
 export const gitSettingsOf = (repo: { settings?: Partial<GitWindowSettings> } | undefined): GitWindowSettings => ({ ...gitUsualSettings, ...repo?.settings });
 export interface GitRepo { key: string; name: string; root: string; refs: GitRefs; settings?: Partial<GitWindowSettings>; favorites: string[]; user: { name: string; email: string }; during: string | null; recent: string[]; used: string[]; repositories: { key: string; name: string; root: string }[] }
 export interface GitMark { kind: 'head' | 'local' | 'remote' | 'tag'; name: string; current?: boolean; upstream?: string | null }
@@ -156,7 +156,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		return !!result;
 	};
 	const newBranch = async (from?: string, shown = from) => {
-		const choice = await showGitNewBranch(host, { from: shown, name: from ? shown!.replace(/^HEAD$/, '') && repo().refs.remote.some(item => item.name === from) ? from.split('/').slice(1).join('/') : repo().refs.local.some(item => item.name === from) ? from : '' : repo().refs.branch ?? '', existing: names() });
+		const choice = await showGitNewBranch(host, { from: shown, name: from ? shown!.replace(/^HEAD$/, '') && repo().refs.remote.some(item => item.name === from) ? from.split('/').slice(1).join('/') : repo().refs.local.some(item => item.name === from) ? from : '' : repo().refs.branch ?? '', existing: names(), symbol: settings().branchNameSymbol });
 		if (!choice) return;
 		const result = await around('newBranch', { ...choice, from }, `Couldn't create ${choice.name}`, 'Checkout');
 		if (result) host.notify('info', choice.checkout ? `Checked out new branch ${choice.name}` : `Branch ${choice.name} was created`);
@@ -166,7 +166,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		if (name && await act('newTag', { name, commit }, `Couldn't create tag ${name}`)) host.notify('info', `Created tag ${name}`);
 	};
 	const rename = async (name: string) => {
-		const choice = await showGitRenameBranch(host, { name, existing: names(), upstream: !!repo().refs.local.find(item => item.name === name)?.upstream });
+		const choice = await showGitRenameBranch(host, { name, symbol: settings().branchNameSymbol, existing: names(), upstream: !!repo().refs.local.find(item => item.name === name)?.upstream });
 		if (choice && choice.to !== name) { if (await act('renameBranch', { name, ...choice }, `Couldn't rename ${name}`)) host.notify('info', `Branch ${name} was renamed to ${choice.to}`); }
 	};
 	const worktree = async (from: string) => {
@@ -221,6 +221,8 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		} else await setSettings({ ...choice.how === updateMethod ? {} : { updateMethod: choice.how }, ...choice.again ? {} : { confirmUpdate: false } });
 		const result = await act<GitUpdated>('updateProject', { how: choice.how }, 'Update failed');
 		if (went(result, 'Update stopped')) host.notify('info', result!.commits ? `${result!.files} files updated in ${result!.commits} commits` : 'All files are up-to-date', undefined, result!.commits && place.log ? [{ title: 'View Commits', run: () => received(result!) }] : []);
+		// Advanced Settings: the received commits show by themselves.
+		if (result?.ok !== false && result?.commits && place.log && settings().openUpdateInfo) received(result);
 	};
 
 	const define = async (remote?: GitRemote) => {
@@ -237,6 +239,10 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 	// The branch of the remote may have commits that are not here. They come into the current branch, by the way chosen or kept, and it is pushed again.
 	const send = async (first: GitPushInfo, choice: GitPushChoice, tracked: boolean) => {
 		let info = first, count = 0; const name = `${choice.remote}/${choice.target}`, updates: GitUpdated[] = [];
+		if (choice.force && settings().warnForcePush) {
+			const answer = await showGitConfirm(host, { title: 'Force Push', mark: 'warning', ok: 'Force Push', again: true, text: `${name} will have the commits of ${info.branch ?? 'this commit'} only. ${settings().safeForcePush ? 'Commits of others that were fetched before are lost there.' : 'Commits of others are lost there, also those that were never fetched.'}` });
+			if (!answer) return; if (!answer.again) await setSettings({ warnForcePush: false });
+		}
 		for (let turn = 0; ; turn++) {
 			const done = await act<{ isRejected?: boolean; isCurrent?: boolean }>('push', { source: info.source, branch: info.branch, ...choice, setUpstream: !tracked }, 'Push rejected'); if (!done) return;
 			if (!done.isRejected) break;

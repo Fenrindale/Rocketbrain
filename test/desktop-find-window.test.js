@@ -360,6 +360,8 @@ test('Places move with the edits around them, and contexts tell comments from st
   assert.equal(findPattern({ text: 'a\nb' }).isMultiline, true); assert.equal(findPattern({ text: 'a b' }).isMultiline, undefined);
   const view = readFindView('{"query":{"text":"old","matchCase":true,"kind":"module"},"texts":["a",3],"split":7}');
   assert.deepEqual([view.query.text, view.query.matchCase, view.query.kind, view.texts, view.split, view.grouping.package], ['', true, 'project', ['a'], 0.36, true]);
+  // Keep last selected search scope, of Advanced Settings.
+  assert.deepEqual(['module', 'directory', 'scope', 'project', 'elsewhere', undefined].map(kind => readFindView(JSON.stringify({ query: { kind } }), true).query.kind), ['module', 'directory', 'scope', 'project', 'project', 'project']);
 });
 
 test('the definitions that a data source keeps are shown with their lines, also behind the first one', options, async t => {

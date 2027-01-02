@@ -714,7 +714,8 @@ function registerCloneRepository(context, vscode, options = {}) {
     let operationPhase = 'credential-preparation';
     try {
       const selectedGitPath = gitPath();
-      let gitOptions = { signal: controller.signal, ...(selectedGitPath && { gitPath: selectedGitPath }), onProgress: progress => {
+      let gitOptions = { signal: controller.signal, ...(selectedGitPath && { gitPath: selectedGitPath }),
+        ...(vscode.workspace?.getConfiguration?.('rocketbrain.git')?.get?.('windowsCertificates') === true && { windowsCertificates: true }), onProgress: progress => {
         if (!controller.signal.aborted) state = progress;
       } };
       if (request.provider !== 'url' && request.server && /^https:\/\//i.test(request.url) &&

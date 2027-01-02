@@ -65,7 +65,7 @@ export interface DebugWorkbench {
 const debugKinds = ['run', 'debug', 'cover', 'services', 'servicesDebug'] as const, debugTabKinds = ['run', 'debug', 'cover'] as const;
 /** `window` is the tool window of the program; a program in Services runs or is debugged there. */
 export interface DebugProgram { name: string; kind: DebugWay; window: DebugKind; configuration: string; main?: string; stop(): void }
-export const debugPointsStorageKey = 'rocketbrain.workbench.breakpoints.v1', debugAskStorageKey = 'rocketbrain.workbench.runQuestions.v1';
+export const debugPointsStorageKey = 'rocketbrain.workbench.breakpoints.v1', debugAskStorageKey = 'rocketbrain.workbench.runQuestions.v1', debugRerunSetting = 'rocketbrain.run.confirmRerun', debugExpressionsSetting = 'rocketbrain.debugger.recentExpressions';
 const debugUsualExceptions: DebugExceptionState = { any: false, caught: true, uncaught: true, types: [], filter: '' };
 export interface DebugPointStore extends DebugExceptionState { once: string[]; stay: string[] }
 export function readDebugPoints(raw: string | null): DebugPointStore {
@@ -91,6 +91,8 @@ export function connectDebug(workbench: DebugWorkbench) {
 		if (windows) return;
 		const debug = accessor.get(IDebugService), models = accessor.get(IModelService), texts = accessor.get(ITextModelService), editors = accessor.get(IEditorService), opener = accessor.get(IOpenerService), files = accessor.get(IFileService), pick = accessor.get(IFileDialogService), make = accessor.get(IInstantiationService), code = accessor.get(ICodeEditorService), clipboard = accessor.get(IClipboardService), views = accessor.get(IViewsService), model = debug.getModel();
 		const options = readDebugOptions(workbench.read(debugWindowStorageKey));
+		// "Do not show this dialog in the future" of Stop and Rerun is a row of Advanced Settings since 0.595.0.
+		if (!asks('parallel')) { asks('parallel', true); workbench.change(debugRerunSetting, false); }
 
 		drops.push(connectConsoleFolds({ root: workbench.root, get closeDialog() { return workbench.dialogs.closeDialog; }, set closeDialog(value) { workbench.dialogs.closeDialog = value; }, menu: workbench.menu,
 			pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined) }, workbench));
@@ -111,7 +113,7 @@ export function connectDebug(workbench: DebugWorkbench) {
 		host = { root: workbench.root, get closeDialog() { return workbench.dialogs.closeDialog; }, set closeDialog(value) { workbench.dialogs.closeDialog = value; }, menu: workbench.menu, copy: workbench.copy, say, debug,
 			pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined), run: (command, ...args) => workbench.run(command, ...args),
 			expression: name => new Expression(name) as unknown as DebugWatch, read: () => workbench.read(debugWindowStorageKey), write: value => workbench.write(debugWindowStorageKey, value),
-			history: text => { if (text) { options.history = [text, ...options.history.filter(item => item !== text)].slice(0, 20); host.write(JSON.stringify(options)); } return options.history; },
+			history: text => { if (text) { options.history = [text, ...options.history.filter(item => item !== text)].slice(0, Math.max(1, Number(workbench.setting(debugExpressionsSetting)) || 50)); host.write(JSON.stringify(options)); } return options.history; },
 			softWrap: value => { if (value !== undefined) workbench.change(debugSoftWrapSetting, wrapped = value); return wrapped ?? workbench.setting(debugSoftWrapSetting) === true; },
 			text: frame => models.getModel(frame.source.uri)?.getValue(), inline: (frame, lines) => { if (frame) mark(frame.source.uri, lines); else unmark(); },
 			reveal: (frame: IStackFrame, line: number) => fail(editors.openEditor({ resource: frame.source.uri, options: { selection: { startLineNumber: line, startColumn: 1 }, pinned: !options.preview, ...options.preview ? { rocketbrainPreview: true } : {} } })),
@@ -284,7 +286,7 @@ export function connectDebug(workbench: DebugWorkbench) {
 			exceptionBreakpoint: (name: string) => { if (!store.types.some(type => type.name === name && type.enabled)) points.keep({ ...points.exceptions(), types: [...store.types.filter(type => type.name !== name), { name, enabled: true }] }); showDebugBreakpoints(host, points, `exception:${name}`); },
 			// Asked by the extension, whose command removes the breakpoint of a line in a Java file.
 			mayRemove: (uri: string, line: number) => mayRemove(model.getBreakpoints({ uri: URI.parse(uri), lineNumber: line })),
-			parallel: async (name: string) => { if (!asks('parallel')) return true; const answer = await showDebugParallel(host, name); if (answer && !answer.again) asks('parallel', false); return !!answer; },
+			parallel: async (name: string) => { if (workbench.setting(debugRerunSetting) === false) return true; const answer = await showDebugParallel(host, name); if (answer && !answer.again) workbench.change(debugRerunSetting, false); return !!answer; },
 			...Object.fromEntries((['resetFrame', 'forceReturn', 'throwException', 'threadDump'] as const).map(name => [name, () => windows!.debugged.act(name)])),
 			// Code > Analyze Stack Trace or Thread Dump…
 			stackTrace: () => showStackTrace(host, { clipboard: () => clipboard.readText(), tell: (session, threads) => windows!.side('run').tell(session, threads) }),

@@ -246,6 +246,7 @@ async function runGitClone(request, options = {}) {
     // during checkout before the staging folder is published.
     const args = [...git.argsBeforeGit, ...(options.gitPrefixArgs || []),
       ...(git.windowsGit ? ['-c', 'core.longpaths=true'] : []),
+      ...(options.windowsCertificates && git.windowsGit ? ['-c', 'http.sslBackend=schannel'] : []),
       'clone', '--progress',
       ...(input.recurseSubmodules ? ['--recurse-submodules'] : []),
       ...(input.shallow ? ['--depth', String(input.depth)] : []), '--', input.url, git.convertPath(staging)];

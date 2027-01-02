@@ -57,7 +57,7 @@ const isResponse = name => /^\d{4}-\d\d-\d\dT\d{6}(?:-\d+)?\.\d{3}\.[\w-]+$/u.te
 
 // The requests of the log as texts, the newest first.
 const logEntries = text => text.split(/^###[^\n]*(?:\n|$)/mu).map(item => item.trim()).filter(Boolean);
-const addToLog = (text, entry) => `${[entry.trim(), ...logEntries(text.replace(/\r\n/gu, '\n'))].slice(0, MOST_REQUESTS).join('\n\n###\n\n')}\n\n###\n`;
+const addToLog = (text, entry, most = MOST_REQUESTS) => `${[entry.trim(), ...logEntries(text.replace(/\r\n/gu, '\n'))].slice(0, most).join('\n\n###\n\n')}\n\n###\n`;
 // A request as it was sent, with the name of its response file.
 function logEntry({ method, href, headers, body, version }, response) {
   const lines = [`${method} ${href}${version ? ` ${version}` : ''}`, ...headers.map(([name, value]) => `${name}: ${value}`)]; if (body) lines.push('', body.replace(/\s+$/u, '')); if (response) lines.push('', `<> ${response}`); return lines.join('\n');

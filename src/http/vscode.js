@@ -47,7 +47,9 @@ function registerHttpTools(context, vscode, { java = {}, getMode = () => 'intell
   };
   // The marks under names without a value follow the chosen environment, its files and what a script of a request keeps for all files.
   const seen = id => { tell(CHANGED, id); const names = Object.keys(service.memory?.global ?? {}).join('\n'); if (names !== globals) { globals = names; requestEditor?.refresh(); } };
-  const service = given ?? createHttpService({ changed: seen, proxy, services: grpcServices, linked: link, agent: vscode.env?.appName ? 'Rocketbrain-HTTP-Client' : undefined,
+  // Maximum amount of requests in the log, of Advanced Settings.
+  const logged = () => { const most = vscode.workspace.getConfiguration?.('rocketbrain.http')?.get?.('requestsLogLimit'); return Number.isInteger(most) && most > 0 ? most : undefined; };
+  const service = given ?? createHttpService({ changed: seen, logged, proxy, services: grpcServices, linked: link, agent: vscode.env?.appName ? 'Rocketbrain-HTTP-Client' : undefined,
     read: async file => { const document = opened(file); if (document?.isDirty) return Buffer.from(document.getText()); try { return await fs.promises.readFile(file); } catch (error) { if (error.code === 'ENOENT') return undefined; throw error; } },
     passphrase: () => vscode.window.showInputBox({ title: 'Certificate Passphrase', password: true, ignoreFocusOut: true }) });
 

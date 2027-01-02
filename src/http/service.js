@@ -29,7 +29,7 @@ async function secureOptions(value, folder, { read, passphrase }) {
 }
 
 // `read(file)` gives the bytes of a file, `changed(id)` is told what moves, `services()` gives the gRPC services.
-function createHttpService({ read = file => quiet(() => fs.readFile(file)), changed = () => {}, now = () => new Date(), scripts = createScripts, env, proxy, services, passphrase, agent, linked } = {}) {
+function createHttpService({ read = file => quiet(() => fs.readFile(file)), changed = () => {}, now = () => new Date(), scripts = createScripts, env, proxy, services, passphrase, agent, linked, logged = () => undefined } = {}) {
   const runs = new Map(), jars = new Map(), memory = createMemory(), authorization = createAuthorization(), writing = new Map();
   const readText = async file => { const bytes = await read(file); return bytes === undefined ? undefined : Buffer.from(bytes).toString('utf8'); };
   const environments = createEnvironments(readText), folderOf = root => path.join(root, ...FOLDER.split('/'));
@@ -60,7 +60,7 @@ function createHttpService({ read = file => quiet(() => fs.readFile(file)), chan
     for (const { item } of old) if (item !== name) await fs.rm(path.join(folder, item), { force: true });
     return { name, file };
   }
-  const keepRequest = async (root, sent, name) => { const file = path.join(await prepare(root), LOG); await fs.writeFile(file, addToLog(await quiet(() => fs.readFile(file, 'utf8'), ''), logEntry({ ...sent, body: sent.text }, name))); };
+  const keepRequest = async (root, sent, name) => { const file = path.join(await prepare(root), LOG); await fs.writeFile(file, addToLog(await quiet(() => fs.readFile(file, 'utf8'), ''), logEntry({ ...sent, body: sent.text }, name), logged())); };
 
   const brief = ({ number, label, method, url, file, line, state, head, time, length, stream, socket, tests, error, before, after }) => ({ number, name: label, method, url, file, line, state, status: head?.status, statusText: head?.statusText, time, length, stream: !!stream, socket: !!socket,
     tests: tests.length, failed: tests.filter(test => !test.ok).length, error: !!error, before, after });

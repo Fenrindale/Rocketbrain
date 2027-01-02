@@ -10718,6 +10718,17 @@ test('IntelliJ Home retains grouped recent projects past the first 50 and restor
   assert.ok(opened.every(argument => argument.openInNewWindow === true));
 });
 
+test('the lists of recent projects are as long as Advanced Settings say, and the groups of Home stay whole', async () => {
+  const address = name => ({ scheme: 'file', fsPath: `C:\\Projects\\${name}`, path: `/C:/Projects/${name}`, toString: () => `file:///C:/Projects/${name}` }), recentProjects = Array.from({ length: 70 }, (_, index) => ({ folderUri: address(`Project${index + 1}`), label: `Project${index + 1}` }));
+  const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]), key = 'rocketbrain.workbench.recentProjectsLimit';
+  const grouped = new Map([['rocketbrain.workbench.homeRecentGroups.v1', JSON.stringify([{ name: 'Old', expanded: true, projectKeys: recentProjects.slice(65).map(entry => `|${entry.folderUri.toString()}`) }])]]);
+  for (const [limit, shown] of [[undefined, 50], [3, 3], [60, 60], [0, 50]]) {
+    const workbench = createWorkbench('intellij', false, 0, [], { profileStorage: new Map(grouped), recentProjects, configurationService: { getValue: name => name === key ? limit : undefined, inspect: () => ({}), updateValue: async () => {}, onDidChangeConfiguration: () => ({ dispose() {} }) } }); await flush();
+    const rows = descendants(workbench.homeSidebar).filter(element => /(?:^| )rb-home-recent(?: |$)/.test(element.className ?? '')), members = descendants(workbench.homeSidebar).find(element => element.className === 'rb-home-group-members');
+    assert.equal(members.children.length, 5, `${limit}`); assert.equal(rows.length - 5, shown, `${limit}`);
+  }
+});
+
 test('empty Java Home quick actions open Markdown, file, terminal, Plugins, and Theme routes', async () => {
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   for (const [label, eventType, command] of [

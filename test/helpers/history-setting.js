@@ -12,7 +12,8 @@ class Emitter { constructor() { this.told = []; this.event = listener => { this.
 
 async function setting(t, files = {}, options = {}) {
   // share: another setting, whose folder and storage this window has as well.
-  const { share, ...given } = options, folder = share ? path.dirname(share.root) : await fs.promises.mkdtemp(path.join(os.tmpdir(), 'rb-history-host-')), root = path.join(folder, 'shop'), storage = path.join(folder, 'storage');
+  // prepare(vscode): what else the window has before its history begins.
+  const { share, prepare = () => {}, ...given } = options, folder = share ? path.dirname(share.root) : await fs.promises.mkdtemp(path.join(os.tmpdir(), 'rb-history-host-')), root = path.join(folder, 'shop'), storage = path.join(folder, 'storage');
   const at = name => path.join(root, name), put = (name, text) => { fs.mkdirSync(path.dirname(at(name)), { recursive: true }); fs.writeFileSync(at(name), text); };
   fs.mkdirSync(root, { recursive: true }); for (const [name, text] of Object.entries(files)) put(name, text);
   fs.mkdirSync(path.join(storage, 'query-consoles'), { recursive: true });
@@ -29,7 +30,7 @@ async function setting(t, files = {}, options = {}) {
       applyEdit: async edit => { for (const [uri, text] of edit.edits) vscode.workspace.textDocuments.find(one => one.uri.toString() === uri.toString()).text = text; return true; } }
   };
   const document = (name, text) => { const one = { uri: Uri.file(at(name)), text: text ?? fs.readFileSync(at(name), 'utf8'), getText: () => one.text, get isDirty() { return fs.existsSync(at(name)) && fs.readFileSync(at(name), 'utf8') !== one.text; }, get lineCount() { return one.text.split('\n').length; }, save: async () => { events.onWillSaveTextDocument.fire({ document: one }); fs.writeFileSync(at(name), one.text); await one.reported?.(); events.onDidSaveTextDocument.fire(one); return true; } }; vscode.workspace.textDocuments.push(one); return one; };
-  const history = registerLocalHistory(vscode, { context: { globalStorageUri: Uri.file(storage) }, settle: 5, ...given });
+  prepare(vscode); const history = registerLocalHistory(vscode, { context: { globalStorageUri: Uri.file(storage) }, settle: 5, ...given });
   t.after(async () => { await history.dispose(); await fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   await history.storeOf(at('x')).scan();
   const call = (id, ...values) => registered.get(`rocketbrain.localHistory.${id}`)(...values), outside = (kind, name) => watchers.find(({ base }) => base === root).kinds[kind].fire(Uri.file(at(name)));
