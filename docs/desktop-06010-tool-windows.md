@@ -77,3 +77,7 @@ Structure, Problems, Hierarchy, Bookmarks, TODO, Notifications, Documentation an
 Everything else above was watched in IntelliJ IDEA 2026.3 with a small project. The clipboard was not used.
 
 ## Tests
+
+## Installed build
+
+This version is published together with 0.602.0. In the isolated installation of the [Windows x64 build 53319867286](https://github.com/Fenrindale/Rocketbrain/actions/runs/53319867286), with the real Java engine, **31 checks** passed: Structure and `Ctrl+F12`, Type Hierarchy and its menu, the groups of Problems, TODO, the groups of Bookmarks, the search and the bell of Notifications, and the tabs of Terminal.

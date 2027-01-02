@@ -54,3 +54,11 @@ Every tool window can leave the main window or float over it, the Maven window h
 Maven, View Mode, Group Tabs and the menu of the status bar were watched in IntelliJ IDEA 2026.3 with a small project. The New popups, Generated Objects of SQLite and Window > Active Tool Window were watched in DataGrip 2026.3. Generated Objects of Oracle follows the help pages, and where New > Folder puts a folder for a data source was not pressed there. The clipboard was not used.
 
 ## Tests
+
+## Installed build
+
+In the isolated installation of the [Windows x64 build 53319867286](https://github.com/Fenrindale/Rocketbrain/actions/runs/53319867286), with the Maven of this computer and without a network, **39 checks** passed: Undock, Float and Window, Remove from Sidebar, the Maven window with its options, the preview of TODO, and the sign of the project.
+
+With 0.598.0 to 0.601.0, which are published together with it, that is **145 checks**, all of this build.
+
+The main menus keep the order, names and shortcuts of 0.597.0, with three differences that are meant: View Mode, Move to and Resize of Window > Active Tool Window are single rows that are off while no tool window has the focus, File System Sync of the status bar widgets can be turned on, and in Database Jump to Query Console… and Browse Query History are there only in an editor with a data source: 426 enabled and 89 disabled rows for Java, 255 and 57 for Database. **Convert Java to Kotlin** could not be reached on the screen and is counted as disabled.

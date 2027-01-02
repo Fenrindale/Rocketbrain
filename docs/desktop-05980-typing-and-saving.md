@@ -67,3 +67,7 @@ CamelHumps, Ctrl+W, double clicks, Home, the second Reformat Code, the lists of 
 - `test/java-live-inspections.test.js`, `test/inspect-code.test.js`: the cleanup, with the real Java engine too.
 - `test/desktop-bookmark-list.test.js`, `test/desktop-bookmarks.test.js`: the window and the lists.
 - `test/edit-keys.test.js`, `test/desktop-keymap-page.test.js`, `test/editor-breadcrumbs.test.js`, `test/desktop-workbench-sticky-lines.test.js`: the clicks and the color links.
+
+## Installed build
+
+This version is published together with 0.602.0. In the isolated installation of the [Windows x64 build 53319867286](https://github.com/Fenrindale/Rocketbrain/actions/runs/53319867286), with the real Java engine, **33 checks** passed: the parts of a name, pasted code with its indent and one Undo, what Reformat Code tells, Actions on Save with their file types, Bookmark Open Tabs…, and the clicks on a name, a file and the breadcrumbs.

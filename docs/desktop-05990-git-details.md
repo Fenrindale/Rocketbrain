@@ -72,3 +72,7 @@ Everything else above was watched in IntelliJ IDEA 2026.3 with a small repositor
 - `test/git-commit-changes.test.js`, `test/git-log-data.test.js`, `test/git-patch.test.js`: Git itself, on repositories on disk.
 - `test/desktop-git-details.test.js`, `test/desktop-git-details-dialogs.test.js`, `test/desktop-git-revert-state.test.js`: the windows, with a real repository behind them. Only the answers of a signature check stand for those of Git: no key was made.
 - `test/desktop-git-widget.test.js`, `test/desktop-git-changes-window.test.js`, `test/desktop-git-branch-widget.test.js`, `test/desktop-workbench-file-status-colors.test.js`: ignored files, the Repositories window, the widgets of each mode and the colors.
+
+## Installed build
+
+This version is published together with 0.602.0. In the isolated installation of the [Windows x64 build 53319867286](https://github.com/Fenrindale/Rocketbrain/actions/runs/53319867286), with the Git of this computer, **24 checks** passed: collapsed branches and links of the log, chosen changes as a commit of their own with Undo, the files of the project at a commit, two branches compared, a revert that stops and is aborted, the menu of an ignored file, and the color of a status.

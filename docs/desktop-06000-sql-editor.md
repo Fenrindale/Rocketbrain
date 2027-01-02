@@ -100,3 +100,7 @@ Oracle, SQL Server, CockroachDB, ClickHouse는 실제 서버에서 확인하지 
 - `Execute and Suppress`가 적는 주석과 `select *`의 `GROUP BY` 글은 DataGrip에서 보지 못했다.
 - PostgreSQL의 실행 계획은 아직 콘솔과 다른 세션에서 읽는다. 콘솔의 임시 테이블은 보이지 않는다.
 - SQL Resolution Scopes의 편집과 언어 주입은 아직 없다.
+
+## 설치본 확인
+
+0.602.0과 함께 공개한다. [Windows x64 빌드 53319867286](https://github.com/Fenrindale/Rocketbrain/actions/runs/53319867286)의 격리 설치본과 실제 PostgreSQL에서 **18건**을 확인했다. 조인과 함수 호출의 힌트, 직접 정한 별칭, `WHERE`가 없는 `UPDATE`의 막대, 결과의 제목, `Evaluate Expression`의 색과 완성과 오류 표시를 검사했다.
