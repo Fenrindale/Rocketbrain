@@ -50,3 +50,7 @@ Use Windows certificate store was tested for the command that Git gets, not with
 - `test/advanced-settings-limits.test.js`: the limits, both ways of Force Push and the hooks with real repositories, the certificates and the names of branches.
 - `test/desktop-git-settings.test.js`: the question before Force Push, Update Info and a new branch in the windows, in a browser.
 - `test/desktop-advanced-settings.test.js`, `test/desktop-workbench.test.js`, `test/local-history-vscode.test.js`, `test/code-vision.test.js`, `test/desktop-find-window.test.js`: what each row stores, recent projects, days, usages and the scope.
+
+## Installed build
+
+This version is published together with 0.597.0. In the isolated installation of the [Windows x64 build 53267265770](https://github.com/Fenrindale/Rocketbrain/actions/runs/53267265770), with the Git of this computer, **21 checks** passed: the values of the page, the usages beside the code and from which number on they show, Force Push with its question, commits without the hooks, the received commits after Update Project, and the sign for a blank in the name of a branch.

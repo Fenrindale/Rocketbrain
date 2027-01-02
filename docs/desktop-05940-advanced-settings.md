@@ -64,3 +64,7 @@ Copying and pasting were not tried, because the clipboard is shared with the per
 - `test/editor-extras.test.js`: the rows of the editor in the real editor of Code OSS.
 - `test/desktop-advanced-settings.test.js`: what each row stores, declarations, README.md, the idle time, closed rows of Project, the double-click and the banner.
 - `test/project-window.test.js`, `test/datagrip-projects-vscode.test.js`, `test/disk-news.test.js`, `test/desktop-keyboard-defaults.test.js`: Enter, scratches, the default directory, lists that go round and Shift+Enter.
+
+## Installed build
+
+This version is published together with 0.597.0. In the isolated installation of the [Windows x64 build 53267265770](https://github.com/Fenrindale/Rocketbrain/actions/runs/53267265770), with the real Java engine, **31 checks** passed: the first start of a project, signs that cannot be seen, the font size, long lines, the caret after Ctrl+/, where a declaration opens, the keys and folders of Project, saving after a while without work, and the default project directory of Database mode.

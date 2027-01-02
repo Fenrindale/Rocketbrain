@@ -62,3 +62,7 @@ The marks of the calls, their keys, the calls that are left after Step Out, the 
 - `test/debug-step-into.test.js`, `test/java-hot-swap.test.js`, `test/debug-views.test.js`, `test/java-debug-console.test.js`: the same rules without a program.
 - `test/desktop-debug-editor.test.js`: the marks and the bar in the real editor of Code OSS.
 - `test/desktop-debug-window.test.js`, `test/desktop-recorded-pages.test.js`: dragging, the question after a build, the frame list, the variables and the settings pages.
+
+## Installed build
+
+This version is published together with 0.597.0. In the isolated installation of the [Windows x64 build 53267265770](https://github.com/Fenrindale/Rocketbrain/actions/runs/53267265770), with the real Java engine and a running program, **38 checks** passed: the choice of the call to step into, the values beside the code, a breakpoint that is dragged, turned off and removed, and classes that are reloaded from the bar of the editor and after a build.

@@ -23,7 +23,7 @@ DataGrip은 키의 일부나 화면에 보이는 아무 열로 행을 찾기도 
 
 ### 고친 잘못
 
-0.596까지는 PostgreSQL과 Derby에서 `select shelf_id as id, title from book`처럼 다른 열에 키의 이름을 붙인 결과를 고치면 **다른 행이 바뀔 수 있었다.** 두 드라이버가 별명을 열의 이름으로 알려 주기 때문이다. 이제 열의 원래 이름을 문장에서 찾고, 분명하지 않으면 읽기 전용이다.
+0.312부터 0.577까지는 PostgreSQL, Derby, CockroachDB에서 `select shelf_id as id, title from book`처럼 다른 열에 키의 이름을 붙인 결과를 고치면 **다른 행이 바뀔 수 있었다.** 드라이버가 별명을 열의 이름으로 알려 주기 때문이었고, 0.582.0에서 고쳤다. 열의 원래 이름을 문장에서 찾고, 분명하지 않으면 읽기 전용이다.
 
 ## 설정
 
@@ -91,3 +91,11 @@ DataGrip은 키의 일부나 화면에 보이는 아무 열로 행을 찾기도 
 - `Copy Query to Console`이 여는 콘솔, `Compare Cells`가 나오는 자리
 
 여기에 없는 것: 스크립트로 만든 추출기(`Go to Scripts Directory`), `Set Highlighting Language…`, 편집기 안 결과의 옆 패널.
+
+## 설치본 확인
+
+[Windows x64 빌드 53267265770](https://github.com/Fenrindale/Rocketbrain/actions/runs/53267265770)의 격리 설치본과 실제 PostgreSQL에서 **16건**을 확인했다. 조인의 결과를 고쳐 `Submit`으로 보내는 것, 잘린 값을 모두 읽는 것, 설정의 줄을 검사했다. 엑셀 파일을 가져오는 것과 외래 키의 값은 소스 시험까지만 했다.
+
+함께 묶어 공개하는 0.593.0부터 0.596.0까지 더하면 **125건**이다. 위의 건수는 모두 이 빌드에서 확인한 것이다.
+
+주 메뉴의 순서, 이름, 단축키와 활성 상태는 0.592.0과 일치했다. Java는 활성 429행·비활성 98행, Database는 활성 260행·비활성 66행이다. 화면에서 도달할 수 없었던 Java의 **Convert Java to Kotlin**은 비활성으로 기록했다.

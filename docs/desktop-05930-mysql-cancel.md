@@ -38,3 +38,7 @@ DataGrip uses the driver of MySQL for this, which sends `KILL QUERY` too. Its me
 - `test/mysql-cancel.test.js`: the session, a waiting statement, a write that was done, a refused `KILL QUERY`, a connection that is closed and a script, with a stand-in for the server.
 - `test/explorer-selection.test.js`, `test/late-table.test.js`: Deactivate while the tree is drawn again.
 - `test/mysql-cancel.integration.test.js`: the same on real servers, where the list of processes tells what still runs. It was run with MySQL and MariaDB and needs a disposable server, so it is skipped elsewhere.
+
+## Installed build
+
+This version is published together with 0.597.0. In the isolated installation of the [Windows x64 build 53267265770](https://github.com/Fenrindale/Rocketbrain/actions/runs/53267265770), with a real MySQL 8.4 server, **19 checks** passed: a running statement that Cancel ends on the server, the console that goes on with the same connection, its variable and its uncommitted work, Deactivate, which asks for the end of a statement first and then leaves nothing of the console on the server, and a window that ends its statement when it closes.
