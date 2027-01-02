@@ -6237,6 +6237,12 @@
           "scope": "application",
           "description": "Show the expressions near the line where a program stopped among its variables in the Debug tool window."
         },
+        "rocketbrain.debug.inlineValues": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Show the values of variables beside the code while a program is paused."
+        },
         "rocketbrain.debug.sortValues": {
           "type": "boolean",
           "default": false,

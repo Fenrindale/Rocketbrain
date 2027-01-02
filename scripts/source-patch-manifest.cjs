@@ -61,6 +61,7 @@ const tracked = [
   'src/vs/workbench/browser/actions/listCommands.ts',
   'src/vs/editor/browser/viewParts/whitespace/whitespace.ts',
   'src/vs/editor/common/viewLayout/viewLineRenderer.ts',
+  'src/vs/editor/common/viewModel/inlineDecorations.ts',
   'src/vs/editor/common/cursor/cursorTypeEditOperations.ts',
   'src/vs/workbench/browser/actions/workspaceCommands.ts',
   'src/vs/workbench/browser/parts/editor/editor.ts',

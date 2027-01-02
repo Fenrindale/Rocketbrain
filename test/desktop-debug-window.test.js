@@ -194,6 +194,13 @@ test('frames of skipped classes are hidden, auto expressions can be left out and
   await page.$eval('.rb-dbg-variables .rb-dbg-tree', tree => { tree.scrollTop = 0; }); await more(0); await settle(); assert.equal(await sight('this'), true, 'without a new one nothing moves'); await change('rocketbrain.java.debugger.dataViews', { scrollToNewLocals: false }); await settle(); await more(1, -1); await settle(); assert.equal(await sight(await last()), false);
 }));
 
+test('the values beside the code follow the setting, and a window that kept them away gives it over', browser, () => withWindows({ state: JSON.stringify({ inline: false, threads: true }) }, async ({ page, calls, settle }) => {
+  assert.deepEqual(await page.evaluate(() => [settings['rocketbrain.debug.inlineValues'], JSON.parse(stored).inline, JSON.parse(stored).threads]), [false, true, true]); assert.equal(calls.filter(call => call[0] === 'change').length, 1);
+  const change = value => page.evaluate(value => host.change('rocketbrain.debug.inlineValues', value), value), shown = () => page.evaluate(() => inlineLines?.length ?? 0);
+  await page.evaluate(() => { window.program = maker.start('Counter'); program.stop(stopped); }); await settle(); assert.equal(await shown(), 0);
+  await change(true); await settle(); assert.equal(await shown(), 7); await change(false); await settle(); assert.equal(await shown(), 0);
+}));
+
 test('the order that was kept with the window becomes the setting', browser, () => withWindows({ state: JSON.stringify({ sort: true, threads: true }) }, async ({ page, calls }) => {
   assert.deepEqual([await page.evaluate(() => [settings['rocketbrain.debug.sortValues'], JSON.parse(stored).sort, JSON.parse(stored).threads])], [[true, false, true]]); assert.equal(calls.filter(call => call[0] === 'change').length, 1);
 }));
@@ -648,7 +655,7 @@ test('Remove breakpoint: a mark is dragged to another line or away, and the othe
   const points = () => page.evaluate(() => maker.breakpoints.map(point => `${point.lineNumber}${point.enabled ? '' : ' off'}${point.condition ? ` ${point.condition}` : ''}`)), at = (x, line) => [400 + x, 100 + line * 20 - 10], set = (...list) => page.evaluate(list => { maker.breakpoints.length = 0; for (const [line, more] of list) maker.point(line, { uri: java.editor.getModel().uri, originalUri: java.editor.getModel().uri, ...more }); java.passed.length = 0; }, list);
   const drag = async ([x, line], [toX, to], { key, button = 'left' } = {}) => { if (key) await page.keyboard.down(key); await page.mouse.move(...at(x, line)); await page.mouse.down({ button }); if (line !== to || x !== toX) { await page.mouse.move(...at(toX, to), { steps: 3 }); } await page.mouse.up({ button }); if (key) await page.keyboard.up(key); await settle(); }, press = (x, line, options) => drag([x, line], [x, line], options);
   // To another line it goes with all it has; where one stands already, and below the text, it stays. With Ctrl a copy goes.
-  await set([10, { condition: 'n > 1' }], [14]); await drag([45, 10], [45, 12]); assert.deepEqual([await points(), calls.filter(call => call[0] === 'updateBreakpoint').at(-1)], [['12 n > 1', '14'], ['updateBreakpoint', 'line-10', { lineNumber: 12 }]]);
+  await set([10, { condition: 'n > 1' }], [14]); await drag([45, 10], [45, 12]); assert.deepEqual([await points(), calls.filter(call => call[0] === 'updateBreakpoint').slice(-2)], [['12 n > 1', '14'], [['updateBreakpoint', 'line-10', { lineNumber: 12 }], ['updateBreakpoint', 'line-10', {}]]], 'and the extensions hear of the line when the program has answered');
   await drag([45, 12], [45, 14]); await drag([45, 12], [45, 19]); assert.deepEqual(await points(), ['12 n > 1', '14']); await drag([45, 12], [45, 8], { key: 'Control' }); assert.deepEqual(await points(), ['12 n > 1', '14', '8 n > 1']); await press(45, 8, { key: 'Control' }); assert.deepEqual(await points(), ['12 n > 1', '14', '8 n > 1']);
   // Usually a click removes it, also in the margin of the marks, and the middle button turns it off. Into the text it is not dragged away.
   await set([10]); await drag([45, 10], [200, 10]); assert.deepEqual(await points(), ['10']); await press(45, 10, { button: 'middle' }); assert.deepEqual(await points(), ['10 off']); await press(45, 10, { button: 'middle' }); assert.deepEqual([await points(), await page.evaluate(() => java.passed)], [['10'], []]); await press(10, 10); assert.deepEqual(await points(), []);

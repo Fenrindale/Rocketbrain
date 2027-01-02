@@ -220,7 +220,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 			if (!await showGitConfirm(host, { title: 'Reset to the Remote Branch', text: `Commits and changes of '${current()}' that are not in its remote branch will be lost.`, ok: 'Reset', mark: 'warning' })) return;
 		} else await setSettings({ ...choice.how === updateMethod ? {} : { updateMethod: choice.how }, ...choice.again ? {} : { confirmUpdate: false } });
 		const result = await act<GitUpdated>('updateProject', { how: choice.how }, 'Update failed');
-		if (went(result, 'Update stopped')) host.notify('info', result!.commits ? `${result!.files} files updated in ${result!.commits} commits` : 'All files are up-to-date', undefined, result!.commits && place.log ? [{ title: 'View Commits', run: () => received(result!) }] : []);
+		if (went(result, 'Update stopped')) host.notify('info', result!.commits ? `${result!.files} file${result!.files === 1 ? '' : 's'} updated in ${result!.commits} commit${result!.commits === 1 ? '' : 's'}` : 'All files are up-to-date', undefined, result!.commits && place.log ? [{ title: 'View Commits', run: () => received(result!) }] : []);
 		// Advanced Settings: the received commits show by themselves.
 		if (result?.ok !== false && result?.commits && place.log && settings().openUpdateInfo) received(result);
 	};

@@ -112,15 +112,31 @@ module.exports = { files: [{
   sourcePath: 'src/vs/editor/common/viewLayout/viewLineRenderer.ts',
   sourceSha256: '6ddd86b1e0f2181dabcd3d2d139e07d6f4b60a93092e048ce4dc17aa38dbc4fc',
   edits: [
+    ['import { InlineDecorationType } from \'../viewModel/inlineDecorations.js\';\n', 'import { InlineDecorationType, injectedTextClass } from \'../viewModel/inlineDecorations.js\';\n'],
+    // What the editor writes into a line by itself, such as a hint, has U+00A0 for its blanks. There only the signs count that Code OSS tells.
     ['function isControlCharacter(charCode: number): boolean {\n',
       '/** Rocketbrain: the short name that is drawn for a sign that cannot be seen. */\n' +
       'export const signNames: { of?(charCode: number): string | undefined } = {};\n\n' +
-      'function isControlCharacter(charCode: number): boolean {\n\tif (signNames.of) {\n\t\treturn signNames.of(charCode) !== undefined;\n\t}\n'],
+      'function isControlCharacter(charCode: number, isInjected: boolean): boolean {\n\tif (signNames.of && !isInjected) {\n\t\treturn signNames.of(charCode) !== undefined;\n\t}\n'],
+    ['\t\ttokens = extractControlCharacters(lineContent, tokens);\n', '\t\ttokens = extractControlCharacters(lineContent, tokens, input.lineDecorations.filter(one => one.className.includes(injectedTextClass)));\n'],
+    ['function extractControlCharacters(lineContent: string, tokens: LinePart[]): LinePart[] {\n', 'function extractControlCharacters(lineContent: string, tokens: LinePart[], injected: readonly LineDecoration[]): LinePart[] {\n'],
+    ['\t\t\tif (isControlCharacter(charCode)) {\n', '\t\t\tif (isControlCharacter(charCode, injected.some(one => one.startColumn <= charOffset + 1 && charOffset + 1 < one.endColumn))) {\n'],
+    // The signs of the text itself were drawn with their names before this place.
+    ['renderControlCharacters && isControlCharacter(charCode)) {\n', 'renderControlCharacters && isControlCharacter(charCode, true)) {\n'],
     ['\t\t} else {\n\n\t\t\tsb.appendASCIICharCode(CharCode.GreaterThan);\n',
       '\t\t} else {\n\t\t\tconst hasNames = renderControlCharacters && signNames.of !== undefined && partType.indexOf(\'mtkcontrol\') >= 0;\n\n\t\t\tsb.appendASCIICharCode(CharCode.GreaterThan);\n'],
     ['\t\t\t\tlet producedCharacters = 1;\n\t\t\t\tlet charWidth = 1;\n\n\t\t\t\tswitch (charCode) {\n',
       '\t\t\t\tlet producedCharacters = 1;\n\t\t\t\tlet charWidth = 1;\n\n\t\t\t\tconst signName = hasNames ? signNames.of!(charCode) : undefined;\n' +
       '\t\t\t\tif (signName) {\n\t\t\t\t\tsb.appendString(signName);\n\t\t\t\t\tproducedCharacters = charWidth = signName.length;\n\t\t\t\t} else switch (charCode) {\n'],
+  ],
+}, {
+  // Which pieces of a line the editor wrote there by itself: the names of signs stay out of them.
+  sourcePath: 'src/vs/editor/common/viewModel/inlineDecorations.ts',
+  sourceSha256: '8567e69c52958cb75cf819a38a407f5c5f79db726b8abef84a3d6200ef4a8d65',
+  edits: [
+    ['export class InlineDecoration {\n', '/** Rocketbrain: the class of every text that is not in the file. */\nexport const injectedTextClass = \'rb-injected\';\n\nexport class InlineDecoration {\n'],
+    ['\t\t\t\t\tif (options.inlineClassName) {\n', '\t\t\t\t\tif (options.inlineClassName || length) {\n'],
+    ['new InlineDecoration(range, options.inlineClassName, type)', 'new InlineDecoration(range, length ? `${options.inlineClassName ?? \'\'} ${injectedTextClass}`.trim() : options.inlineClassName!, type)'],
   ],
 }, {
   // Where a line goes that was copied without a selection.

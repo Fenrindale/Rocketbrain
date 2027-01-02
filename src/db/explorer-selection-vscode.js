@@ -38,12 +38,12 @@ function registerExplorerSelection(context, vscode, { state, sources, view, sche
   // back, for half a minute at most: the toolbar would stay off beside a row that looks chosen, and a click on it changes nothing. It may be gone for good. The same goes for
   // a row that is clicked meanwhile: the view says that no row is chosen then, as it does when none is. What the row allowed stays for three seconds after a refresh and for one
   // where none is known of, and a key that is pressed waits for the row (rowBack).
-  let selectionTimer, isLooking = false, isChosen = Boolean(view.activeItem), told;
-  const publish = () => { told = view.activeItem; publishTableSelection(); };
+  let selectionTimer, isLooking = false, isChosen = Boolean(view.activeItem), isMissed = false, told;
+  const publish = () => { told = view.activeItem; isMissed = false; publishTableSelection(); };
   const look = round => {
     clearTimeout(selectionTimer); isLooking = true;
     selectionTimer = setTimeout(() => {
-      const row = view.activeItem; if (row ? row !== told : round === HELD || round === ROUNDS || !isChosen && round === SETTLED) publish();
+      const row = view.activeItem; if (row ? row !== told || isMissed : round === HELD || round === ROUNDS || !isChosen && round === SETTLED) publish();
       if (round < SETTLED || isChosen && !row && round < ROUNDS) look(round + 1); else { isLooking = false; isChosen &&= Boolean(row); }
     }, round <= HELD ? 100 : 500); selectionTimer.unref?.();
   };
@@ -62,10 +62,13 @@ function registerExplorerSelection(context, vscode, { state, sources, view, sche
     if (item && vscode.workspace.isTrusted) return vscode.commands.executeCommand('rocketbrain.db.sqlGenerator', item);
   });
   publish();
+  const isAway = () => isLooking && isChosen && view.visible && !view.activeItem;
   return {
+    /** Whether the chosen row is away for a moment. Who tells what it allows does not do it then, and is called when the row is back, also where it is the same one. */
+    isAway() { const away = isAway(); isMissed ||= away; return away; },
     /** Undefined, or a promise that ends when the chosen row is back after a refresh, or does not come. */
     rowBack(wait = 3000) {
-      const isAway = () => isLooking && isChosen && view.visible && !view.activeItem; if (!isAway()) return undefined;
+      if (!isAway()) return undefined;
       return new Promise(resolve => { const end = Date.now() + wait, again = () => { if (!isAway() || Date.now() >= end) resolve(); else setTimeout(again, 50); }; again(); });
     }
   };

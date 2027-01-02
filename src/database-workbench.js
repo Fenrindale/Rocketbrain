@@ -2988,7 +2988,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       { treeDataProvider: schemaTree, canSelectMany: true, dragAndDropController: require('./db/explorer-drag-vscode').createExplorerDrag(vscode) });
     databaseTreeView = view;
     schemaTree.attachView?.(view);
-    schemaTree.rowBack = require('./db/explorer-selection-vscode').registerExplorerSelection(context, vscode, { state, sources, view, schemaTree, databaseTreeSelectionEvents, command }).rowBack;
+    const { rowBack, isAway: isRowAway } = require('./db/explorer-selection-vscode').registerExplorerSelection(context, vscode, { state, sources, view, schemaTree, databaseTreeSelectionEvents, command });
+    Object.assign(schemaTree, { rowBack, isRowAway });
     // The Project header ends its tree buttons with Collapse All, as in IntelliJ IDEA.
     const projectView = vscode.window.createTreeView('rocketbrain.project', { treeDataProvider: project, canSelectMany: true,
       showCollapseAll: true, ...desktop && { dragAndDropController: require('./project-files-vscode').createProjectDrag(vscode) } });
@@ -3282,6 +3283,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     selectedDatabaseExplorerItem() {
       return databaseTreeView?.visible ? databaseTreeView.activeItem : undefined;
     },
+    isDatabaseExplorerRowAway: () => schemaTree.isRowAway?.() === true,
     selectedDatabaseExplorerItems() {
       if (!databaseTreeView?.visible) return [];
       return databaseTreeView.selection?.length ? [...databaseTreeView.selection] :

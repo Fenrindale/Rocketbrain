@@ -16,7 +16,9 @@ Until now Cancel Running Statements closed the connection of a MySQL or MariaDB 
 - A write that was done before the server heard of the cancellation is shown as done.
 - COMMIT, ROLLBACK and START TRANSACTION are not interrupted. Cancel during one of them closes the connection, as before.
 
-Close Session, closing the console and Deactivate end the running statement in the same way before they close the connection. They wait at most two seconds for it.
+While a statement runs, Close Session and Deactivate ask to cancel or finish it first, as before. Closing the window ends it on the server in the same way, and waits at most two seconds for it.
+
+Deactivate could turn grey on a connected data source when a statement ended, and came back only when another row was chosen. Now it stays as long as there is a connection.
 
 ## Where the connection is closed after all
 
@@ -33,5 +35,6 @@ DataGrip uses the driver of MySQL for this, which sends `KILL QUERY` too. Its me
 
 ## Tests
 
-- `test/mysql-cancel.test.js`: the session, a waiting statement, a write that was done, a refused `KILL QUERY`, closing, disconnecting and a script, with a stand-in for the server.
+- `test/mysql-cancel.test.js`: the session, a waiting statement, a write that was done, a refused `KILL QUERY`, a connection that is closed and a script, with a stand-in for the server.
+- `test/explorer-selection.test.js`, `test/late-table.test.js`: Deactivate while the tree is drawn again.
 - `test/mysql-cancel.integration.test.js`: the same on real servers, where the list of processes tells what still runs. It was run with MySQL and MariaDB and needs a disposable server, so it is skipped elsewhere.

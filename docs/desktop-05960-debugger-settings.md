@@ -35,13 +35,14 @@ The program takes only changes within methods. When it refuses, a message says s
 
 ## Values
 
+- **Show values inline** says whether the values of a paused program stand beside the code, and takes them away. Until now the box was empty and changed nothing of them. It is the same choice as Debugger Settings > Show Variable Values in Editor in the menu of the Debug window.
 - **Show value tooltip on code selection**: the value of an expression shows as soon as it is selected while the program is paused. It is evaluated, so its methods run.
 - **Enable auto expressions in Variables view**: without it, only the variables are listed and not the fields and calls near the current line.
 - **Show type for strings**: `{String} "oak"` in place of `"oak"`.
 - **Autoscroll to new local variables** *: a variable that a step has added is scrolled into view.
 - **Kill the debug process immediately**: Stop ends the program without its shutdown hooks.
 
-Remove breakpoint, auto expressions and the tooltip on selection hold in Database mode too, as in DataGrip.
+Remove breakpoint, auto expressions, the values beside the code and the tooltip on selection hold in Database mode too, as in DataGrip.
 
 ## Where Rocketbrain differs
 

@@ -8,7 +8,7 @@ import type { IDebugSession, IExpression, IStackFrame } from '../contrib/debug/c
 // (src/java/debug-views.js); the others are a matter of what it answered.
 
 export const debugViewsSetting = 'rocketbrain.java.debugger.dataViews', debugTextsSetting = 'rocketbrain.java.debugger.toStringFor', debugRenderersSetting = 'rocketbrain.java.debugger.typeRenderers';
-export const debugSortSetting = 'rocketbrain.debug.sortValues';
+export const debugSortSetting = 'rocketbrain.debug.sortValues', debugInlineSetting = 'rocketbrain.debug.inlineValues';
 const debugUsualViews = { declaredType: false, objectIds: true, syntheticFields: true, valFieldsAsLocals: true, staticFields: false, staticFinalFields: false, qualifiedNames: false, hexValues: false, hideNulls: true, collectionView: true, toStringView: true, typeOfStrings: false, scrollToNewLocals: true };
 export type DebugViewOptions = typeof debugUsualViews & { textsOf?: string[]; sort: boolean; muted: boolean; renderers: DebugRenderer[] };
 export interface DebugRendererRow { name?: string; expression: string }

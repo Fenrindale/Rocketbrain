@@ -43,7 +43,6 @@ const tooltipDelay = { key: 'rocketbrain.debug.valueTooltipDelay', read: (value:
 const dataViewsKey = 'rocketbrain.java.debugger.dataViews', toStringForKey = 'rocketbrain.java.debugger.toStringFor';
 const dataViewsOf = (page: RecordedPageContext) => { const value = page.value(dataViewsKey); return (value && typeof value === 'object' ? value : {}) as Record<string, unknown>; };
 const dataView = (prop: string, redraws = false): MiscSetting => ({ key: dataViewsKey, prop, redraws });
-const inlineValues: MiscSetting = { key: 'debug.inlineValues', test: value => value !== 'off', change: (_, checked) => checked ? 'auto' : 'off' };
 // Context lines: how many unchanged lines a comparison keeps around a change when it folds the rest. The last mark, Disable, turns the
 // folding off, which Code OSS does with a button of the comparison itself, so the handle stops before it.
 export const contextLineSteps = [1, 2, 4, 8];
@@ -465,7 +464,7 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 		{ kind: 'box', text: 'Sort values alphabetically', top: -4, left: -4, checked: false, setting: debugging('sortValues') },
 		{ kind: 'box', text: 'Enable auto expressions in Variables view', top: 25, left: -4, checked: true, setting: debugging('autoExpressions') },
 		{ kind: 'heading', text: 'Editor', top: 78, width: w },
-		{ kind: 'box', text: 'Show values inline', top: 103, left: 20, checked: true, setting: inlineValues },
+		{ kind: 'box', text: 'Show values inline', top: 103, left: 20, checked: true, setting: debugging('inlineValues') },
 		{ kind: 'field', text: 'Value tooltip delay (ms):', nameLeft: 158, top: 133, at: 293, width: 50, nameDy: 8, value: '700', setting: tooltipDelay, enabledBy: 'rocketbrain.debug.valueTooltip' },
 		{ kind: 'box', text: 'Show value tooltip.', top: 137, left: 20, checked: true, room: 136, setting: debugging('valueTooltip') },
 		{ kind: 'comment', text: 'Hold Alt to show or hide a value when this is off', top: 170, left: 48, width: w - 48 },
@@ -601,7 +600,7 @@ export const recordedSettingsPages: readonly RecordedPage[] = [
 		{ kind: 'box', text: 'Sort values alphabetically', top: -4, left: -4, checked: false, setting: debugging('sortValues') },
 		{ kind: 'box', text: 'Enable auto expressions in Variables view', top: 25, left: -4, checked: true, setting: debugging('autoExpressions') },
 		{ kind: 'heading', text: 'Editor', top: 78, width: w },
-		{ kind: 'box', text: 'Show values inline', top: 103, left: 20, checked: true, setting: inlineValues },
+		{ kind: 'box', text: 'Show values inline', top: 103, left: 20, checked: true, setting: debugging('inlineValues') },
 		{ kind: 'field', text: 'Value tooltip delay (ms):', nameLeft: 158, top: 133, at: 293, width: 50, nameDy: 8, value: '700', setting: tooltipDelay, enabledBy: 'rocketbrain.debug.valueTooltip' },
 		{ kind: 'box', text: 'Show value tooltip.', top: 137, left: 20, checked: true, room: 136, setting: debugging('valueTooltip') },
 		{ kind: 'comment', text: 'Hold Alt to show or hide a value when this is off', top: 170, left: 48, width: w - 48 },
@@ -1704,7 +1703,7 @@ const markdownSettings = [{ key: 'markdown.preview.fontSize', label: 'Preview fo
 const schemaSettings = [{ key: 'json.schemaDownload.enable', label: 'Allow downloading JSON Schemas from remote sources' }];
 const debuggerSettings = [['debug.openDebug', 'Show debug window on breakpoint'], ['debug.focusWindowOnBreak', 'Focus application on breakpoint'], ['rocketbrain.debug.hideWindowOnEnd', 'Hide debug window on process termination'], ['rocketbrain.debug.centerExecutionPoint', 'Scroll execution point to center'],
 	['rocketbrain.debug.runToCursorByNumber', 'Click line number to perform run to cursor'], ['rocketbrain.debug.removeBreakpoint', 'Remove breakpoint'], ['rocketbrain.debug.confirmRemoval', 'Confirm removal of conditional or logging breakpoints']].map(([key, label]) => ({ key, label }));
-const valueSettings = [['rocketbrain.debug.sortValues', 'Sort values alphabetically'], ['rocketbrain.debug.autoExpressions', 'Enable auto expressions in Variables view'], ['debug.inlineValues', 'Show values inline'], ['rocketbrain.debug.valueTooltip', 'Show value tooltip'], ['rocketbrain.debug.valueTooltipDelay', 'Value tooltip delay'], ['rocketbrain.debug.valueTooltipOnSelection', 'Show value tooltip on code selection']].map(([key, label]) => ({ key, label }));
+const valueSettings = [['rocketbrain.debug.sortValues', 'Sort values alphabetically'], ['rocketbrain.debug.autoExpressions', 'Enable auto expressions in Variables view'], ['rocketbrain.debug.inlineValues', 'Show values inline'], ['rocketbrain.debug.valueTooltip', 'Show value tooltip'], ['rocketbrain.debug.valueTooltipDelay', 'Value tooltip delay'], ['rocketbrain.debug.valueTooltipOnSelection', 'Show value tooltip on code selection']].map(([key, label]) => ({ key, label }));
 // The settings behind a page's rows, for its own Apply and Revert changes.
 export const recordedPageSettings: Readonly<Record<string, readonly { key: string; label: string }[]>> = {
 	'Build, Execution, Deployment > Compiler': [{ key: showFirstError.key, label: 'Automatically show first error in editor' }, { key: notifyBuild.key, label: 'Display notification on build completion' }],

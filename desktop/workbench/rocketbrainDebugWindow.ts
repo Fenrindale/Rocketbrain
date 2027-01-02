@@ -4,7 +4,7 @@ import { debugDumpRows, debugDumpText, debugFieldLines, debugFilters, debugFrame
 import type { DebugDumpFrame, DebugDumpRow, DebugFrameInfo, DebugLink, DebugThreadInfo } from './rocketbrainDebugText.js';
 import { createDebugTree } from './rocketbrainDebugTree.js';
 import type { DebugNode, DebugTree } from './rocketbrainDebugTree.js';
-import { addClassWatch, changeClassWatch, createDebugFrameFilter, createDebugLook, debugBlock, debugEngineViews, debugFullType, debugRenderersSetting, debugShown, debugSortSetting, debugStepFiltersSetting, readDebugViews } from './rocketbrainDebugViews.js';
+import { addClassWatch, changeClassWatch, createDebugFrameFilter, createDebugLook, debugBlock, debugEngineViews, debugFullType, debugInlineSetting, debugRenderersSetting, debugShown, debugSortSetting, debugStepFiltersSetting, readDebugViews } from './rocketbrainDebugViews.js';
 import type { DebugLook, DebugViewOptions, DebugViewRow } from './rocketbrainDebugViews.js';
 import { gitButton, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
@@ -153,8 +153,9 @@ const debugClock = (document: Document) => new Intl.DateTimeFormat(document.defa
 
 export function createDebugWindows(host: DebugWindowHost, options = readDebugOptions(host.read())) {
 	const save = () => host.write(JSON.stringify(options));
-	// The order by name was an option of this window before it became the one of Settings.
+	// The order by name and the values beside the code were options of this window before they became those of Settings.
 	if (options.sort) { options.sort = false; save(); if (host.setting?.(debugSortSetting) !== true) host.change?.(debugSortSetting, true); }
+	if (!options.inline) { options.inline = true; save(); host.change?.(debugInlineSetting, false); }
 	const setting = (key: string) => host.setting?.(key); let told = JSON.stringify(debugEngineViews(readDebugViews(setting)));
 	const telling: DebugTelling = { setting, tell: async views => { const next = JSON.stringify(debugEngineViews(views)), before = told; if (next === told) return false; told = next; try { await host.run('rocketbrain.java.debugWindow.views', JSON.parse(next)); return true; } catch { told = before; return false; } } };
 	const sides: Partial<Record<DebugKind, DebugWindowSide>> = {}, side = (kind: DebugKind) => sides[kind] ??= createDebugSide(host, kind, options, save, telling);
@@ -349,7 +350,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 			{ title: 'Show Execution Point', key: 'Alt+F10', ...when(paused(), command('workbench.action.debug.callStackTop')) }, '-',
 			{ title: 'Evaluate Expression…', key: 'Alt+F8', ...when(!!run && !run.ended, () => host.evaluate('', run && frameOf(run))) }, ...run && canReset(run) ? [{ title: 'Reset Frame', run: () => reset(frameOf(run)) }] : [],
 			{ title: 'Get Thread Dump', ...when(!!run && !run.ended && java(), () => fail(dump(run!))) }, { title: 'Force Return', ...when(can && top, () => fail(forceReturn(run!))) }, { title: 'Throw Exception', ...when(can && top, () => fail(throwing(run!))) }, '-',
-			{ title: 'Debugger Settings', rows: [{ title: 'Open Files in Preview Tab', ...toggle('preview') }, { title: 'Show Variable Values in Editor', ...toggle('inline', () => refresh(true)) }, '-', { title: 'Show Method Return Values', checked: false }, { title: 'Show Variables Near Execution Point Only', checked: false },
+			{ title: 'Debugger Settings', rows: [{ title: 'Open Files in Preview Tab', ...toggle('preview') }, { title: 'Show Variable Values in Editor', checked: telling.setting(debugInlineSetting) !== false, ...when(!!host.change, () => { host.change!(debugInlineSetting, telling.setting(debugInlineSetting) === false); refresh(true); }) }, '-', { title: 'Show Method Return Values', checked: false }, { title: 'Show Variables Near Execution Point Only', checked: false },
 				{ title: 'Sort Variables Alphabetically', checked: telling.setting(debugSortSetting) === true, ...when(!!host.change, () => { host.change!(debugSortSetting, telling.setting(debugSortSetting) !== true); refresh(true); }) }, '-', { title: 'Unmute Breakpoints on Session Finish', ...toggle('unmute') }] }, ...run?.tests ? ['-' as const, ...run.tests.moreRows(modify)] : [modify]];
 	};
 	type DebugSwitch = { [K in keyof DebugOptions]: DebugOptions[K] extends boolean ? K : never }[keyof DebugOptions];
@@ -496,7 +497,7 @@ function createDebugSide(host: DebugWindowHost, kind: DebugKind, options: DebugO
 			.filter(({ value }) => value.available !== false).map(({ name, value }) => node(`${key}:${name}`, name, icon, value));
 		const staticRows = async (session: IDebugSession, item: IStackFrame, names: string[], by: DebugLook) => Promise.all((await readNames(session, item, names, 'static', 'field')).map(row => complete(row, by)));
 		const showInline = async (item: IStackFrame, info: DebugFrameInfo | undefined, source: string | undefined, locals: IExpression[], that: IExpression | undefined, near: DebugNode[], now: number) => {
-			if (!options.inline || !source) { host.inline(item, []); return; }
+			if (telling.setting(debugInlineSetting) === false || !source) { host.inline(item, []); return; }
 			const known = new Map<string, { value: string; changed: boolean }>(), here = item.range.startLineNumber; const start = info ? debugMethodLine(source, info.first > 0 ? info.first : here, info.method === '<init>' ? info.type.slice(Math.max(info.type.lastIndexOf('.'), info.type.lastIndexOf('$')) + 1) : info.method) : Math.max(1, here - 60);
 			const add = async (name: string, expression: IExpression) => {
 				let { value } = expression; const size = /\[(\d+)\]@\d+$/u.exec(value)?.[1];

@@ -123,6 +123,14 @@ test('a double click or Enter opens the chosen table, also of a source without a
   window.select(await window.row('A', 'other')); assert.equal(contexts.get('rocketbrain.databaseTableSelected'), false);
 });
 
+test('Deactivate stays on when a statement ends while the tree is drawn again', { timeout: 60000 }, async t => {
+  const h = await start(t), { window } = h, { contexts, views } = window.editor, isOn = () => contexts.get('rocketbrain.databaseSourceConnected'), view = views.get('rocketbrain.databases');
+  await window.refresh('A'); const document = await window.console('A', 'select 1;'), row = await window.row('A'); window.select(row); await delay(200); assert.equal(isOn(), true);
+  // No row is chosen until the view has them all again. Then it is the same one, and the view tells of no change.
+  view.activeItem = undefined; window.database.refreshDatabaseExplorer(); await window.execute(document); await delay(150); assert.equal(isOn(), true); view.activeItem = row; await delay(400); assert.equal(isOn(), true);
+  await window.run('rocketbrain.db.explorer.disconnectSource', row); await delay(400); assert.equal(isOn(), false);
+});
+
 test('a stopped server is told in the tab, and Load Data connects when it is there again', { timeout: 60000 }, async t => {
   const h = await start(t), { window } = h; await h.keep('A'); h.refusals.A = refused();
   assert.deepEqual(await h.open('A'), { at: 'A / app / trees', error: 'Connection refused: connect.' }); assert.equal((await h.again()).error, 'Connection refused: connect.');

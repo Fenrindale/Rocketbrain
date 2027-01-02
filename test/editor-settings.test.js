@@ -134,6 +134,20 @@ test('a small field inside another window keeps the wraps of Code OSS', { skip }
 });
 
 const signs = editor => { const box = editor.getContainerDomNode().getBoundingClientRect(), all = name => [...editor.getContainerDomNode().querySelectorAll('.' + name)].map(node => { const at = node.getBoundingClientRect(); return { line: Math.round((at.top - box.top) / 20), left: at.left, right: at.right }; }); return { on: all('rb-wrap-on'), from: all('rb-wrap-from') }; };
+// Code OSS writes the blanks of its hints as U+00A0. In 0.594 before its release such a hint read "2[U+00A0]usages".
+test('signs of the code show their names, and the hints of the editor do not', { skip }, async () => {
+  const { open, of, settle, errors } = await start();
+  const hint = editor => { editor.createDecorationsCollection([['2\u00a0usages', 'hint'], ['\u00a0\u00a0x:\u00a01', undefined], ['a\u202eb', 'other']].map(([content, inlineClassName]) => ({ range: { startLineNumber: 1, startColumn: 5, endLineNumber: 1, endColumn: 5 }, options: { description: 'hint', showIfCollapsed: true, after: { content, inlineClassName } } }))); };
+  const shown = editor => { const line = editor.getContainerDomNode().querySelector('.view-line'); return { text: line.textContent.replaceAll('\u00a0', ' '), named: [...line.querySelectorAll('.mtkcontrol')].map(node => node.textContent) }; };
+  for (const [name, text, before, after, named] of [['plain.java', 'int a = 1;', 'int ', 'a = 1;', []], ['signs.java', 'int \u200b\u00a0a = 1;', 'int ', 'ZWSPNBSPa = 1;', ['ZWSP', 'NBSP']]]) {
+    await open(name, text, 'java'); await of(hint); await settle(); const now = await of(shown);
+    for (const own of ['2 usages', '  x: 1']) assert.ok(now.text.includes(own), now.text); assert.ok(now.text.startsWith(before) && now.text.endsWith(after), now.text);
+    // A sign that turns the text around is told in a hint too, as Code OSS does.
+    assert.doesNotMatch(now.text, /U\+00A0/u); assert.match(now.text, /a(?:RLO|\[U\+202E\])b/u); assert.deepEqual(now.named.filter(one => !/^(?:RLO|\[U\+202E\])$/u.test(one)), named);
+  }
+  assert.deepEqual(errors, []);
+});
+
 test('the signs stand at the ends of the rows of the line with the caret, or of every line', { skip }, async () => {
   const { open, change, of, page, settle, press } = await start(); await open('a.txt', `|${LONG}\n${LONG}\nshort`); const count = (await of(rows)).length, per = (count - 1) / 2; assert.ok(per > 2);
   let now = await of(signs); assert.deepEqual(now.on.map(item => item.line), Array.from({ length: per - 1 }, (_, index) => index)); assert.deepEqual(now.from.map(item => item.line), Array.from({ length: per - 1 }, (_, index) => index + 1));

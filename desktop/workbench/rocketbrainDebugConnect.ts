@@ -30,7 +30,7 @@ import type { DebugExceptionState, DebugExpressionHost, DebugPointData, DebugPoi
 import { chooseDebugStep, connectHotSwap } from './rocketbrainDebugEditor.js';
 import type { DebugStepChoice, DebugStepTarget } from './rocketbrainDebugEditor.js';
 import { createHttpViewer } from './rocketbrainHttpViewer.js';
-import { debugRenderersSetting, debugSortSetting, debugStepFiltersSetting, debugTextsSetting, debugViewsSetting } from './rocketbrainDebugViews.js';
+import { debugInlineSetting, debugRenderersSetting, debugSortSetting, debugStepFiltersSetting, debugTextsSetting, debugViewsSetting } from './rocketbrainDebugViews.js';
 import { createDebugWindows, debugOwner, debugWay, debugWindowStorageKey, readDebugOptions } from './rocketbrainDebugWindow.js';
 import type { DebugInlineLine, DebugKind, DebugRun, DebugWatch, DebugWay, DebugWindowHost } from './rocketbrainDebugWindow.js';
 import { openTraceLink, showStackTrace, stackTraceType } from './rocketbrainStackTrace.js';
@@ -98,6 +98,8 @@ export function connectDebug(workbench: DebugWorkbench) {
 		const options = readDebugOptions(workbench.read(debugWindowStorageKey));
 		// "Do not show this dialog in the future" of Stop and Rerun is a row of Advanced Settings since 0.595.0.
 		if (!asks('parallel')) { asks('parallel', true); workbench.change(debugRerunSetting, false); }
+		// Before 0.596.0 Show values inline turned on the values of Code OSS, which stood beside those of Rocketbrain.
+		if (workbench.setting('debug.inlineValues') === 'auto') workbench.change('debug.inlineValues', undefined);
 
 		drops.push(connectConsoleFolds({ root: workbench.root, get closeDialog() { return workbench.dialogs.closeDialog; }, set closeDialog(value) { workbench.dialogs.closeDialog = value; }, menu: workbench.menu,
 			pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined) }, workbench));
@@ -269,7 +271,7 @@ export function connectDebug(workbench: DebugWorkbench) {
 		};
 		const listeners = [model.onDidChangeBreakpoints(event => { filters(); for (const point of event?.removed ?? []) { for (const name of ['once', 'stay'] as const) points.option(point.getId(), name, false); if (breakpointAction(point).once) setTimeout(() => spent(point.getId(), 'uri' in point ? 'line' : 'name' in point ? 'method' : 'field'), 0); } }), debug.onWillNewSession(() => { filters(); classes(); }),
 			debug.getViewModel().onDidFocusStackFrame(({ stackFrame, session }) => { if (session) hits(session); if (stackFrame && workbench.setting(debugCenterSetting) === true) center(stackFrame); }),
-			accessor.get(IConfigurationService).onDidChangeConfiguration((event: { affectsConfiguration(key: string): boolean }) => { if ([debugViewsSetting, debugTextsSetting, debugRenderersSetting, debugSortSetting, debugStepFiltersSetting, debugExpressionsNearSetting].some(key => event.affectsConfiguration(key))) windows?.viewed(); })];
+			accessor.get(IConfigurationService).onDidChangeConfiguration((event: { affectsConfiguration(key: string): boolean }) => { if ([debugViewsSetting, debugTextsSetting, debugRenderersSetting, debugSortSetting, debugInlineSetting, debugStepFiltersSetting, debugExpressionsNearSetting].some(key => event.affectsConfiguration(key))) windows?.viewed(); })];
 		drops.push(() => { for (const item of listeners) item.dispose(); });
 		// The classes chosen before this page existed stay chosen.
 		if (workbench.read(debugPointsStorageKey) === null) void workbench.run<string[]>('rocketbrain.java.debugWindow.exceptions', {}).then(types => { if (types?.length && !store.types.length) { store.types = types.map(name => ({ name, enabled: true })); save(); } }).catch(() => undefined);
@@ -296,7 +298,8 @@ export function connectDebug(workbench: DebugWorkbench) {
 			if (!beside) { if (byDrag() && spot.type > 5 && !from.copies) removeMark(from.points, from.member); return; }
 			if (!line || !from.points.length || model.getBreakpoints({ uri, lineNumber: line }).length) return;
 			if (from.copies) fail(debug.addBreakpoints(uri, from.points.slice(0, 1).map(({ enabled, condition, hitCondition, logMessage, triggeredBy, mode, modeLabel }) => ({ lineNumber: line, enabled, condition, hitCondition, logMessage, triggeredBy, mode, modeLabel }))));
-			else fail(debug.updateBreakpoints(uri, new Map(from.points.map(point => [point.getId(), { lineNumber: line, column: undefined }])), false));
+			// During a session a mark has the line the program told until it answers. Only then the extensions can hear of the new one.
+			else fail(debug.updateBreakpoints(uri, new Map(from.points.map(point => [point.getId(), { lineNumber: line, column: undefined }])), false).then(() => debug.updateBreakpoints(uri, new Map(from.points.map(point => [point.getId(), {}])), true)));
 		};
 		const dragged = (event: MouseEvent) => { if (!held) return; if (!(event.buttons & 1)) { held = undefined; workbench.root.classList.remove('rb-bp-dragging'); return; } workbench.root.classList.add('rb-bp-dragging'); };
 		const released = (event: MouseEvent) => {

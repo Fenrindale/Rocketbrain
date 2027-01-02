@@ -9,11 +9,11 @@ function explorer(t) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const events = new EventEmitter(), on = name => listener => { events.on(name, listener); return { dispose: () => events.off(name, listener) }; }, context = { subscriptions: [] }, keys = new Map(); let told = 0;
   const view = { visible: true, activeItem: undefined, onDidChangeActiveItem: on('active'), onDidChangeSelection: on('selection'), onDidChangeVisibility: on('visible'), dispose() {} };
-  const { rowBack } = registerExplorerSelection(context, { workspace: { isTrusted: true }, commands: { executeCommand: async (command, key, value) => { if (command === 'setContext') keys.set(key, value); } } },
+  const { rowBack, isAway } = registerExplorerSelection(context, { workspace: { isTrusted: true }, commands: { executeCommand: async (command, key, value) => { if (command === 'setContext') keys.set(key, value); } } },
     { state: {}, sources: new Map(), view, schemaTree: { onDidChangeTreeData: on('data') }, databaseTreeSelectionEvents: { fire: () => { told++; } }, command() {} });
   t.after(() => context.subscriptions.forEach(item => item.dispose()));
   const row = { kind: 'profile' };
-  return { view, row, choose: item => { view.activeItem = item; events.emit('active'); }, refresh: () => { view.activeItem = undefined; events.emit('data'); }, pass: ms => { for (let at = 0; at < ms; at += 100) t.mock.timers.tick(100); }, isOn: () => keys.get('rocketbrain.databaseRowSelected'), told: () => told, rowBack };
+  return { view, row, choose: item => { view.activeItem = item; events.emit('active'); }, refresh: () => { view.activeItem = undefined; events.emit('data'); }, pass: ms => { for (let at = 0; at < ms; at += 100) t.mock.timers.tick(100); }, isOn: () => keys.get('rocketbrain.databaseRowSelected'), told: () => told, rowBack, isAway };
 }
 
 test('the toolbar knows the chosen row again however late the view has its rows back', t => {
@@ -37,6 +37,13 @@ test('a row that is clicked while the view reads its rows again is known when it
   // Nobody may know of a refresh. The row that was clicked is there a moment later, or none is chosen.
   e.choose(undefined); assert.equal(e.isOn(), true); e.pass(300); e.view.activeItem = e.row; e.pass(100); assert.equal(e.told(), told + 1); e.pass(3000);
   e.choose(undefined); e.pass(1200); assert.equal(e.isOn(), false); assert.equal(e.told(), told + 2); e.pass(40000); const gone = e.told(); e.refresh(); e.pass(40000); assert.equal(e.isOn(), false); assert.ok(e.told() <= gone + 2);
+});
+
+test('who tells more of the chosen row waits while it is away, and hears of the same row when it is back', t => {
+  const e = explorer(t); assert.equal(e.isAway(), false); e.choose(e.row); assert.equal(e.isAway(), false); e.refresh(); e.pass(200); const told = e.told(); e.view.activeItem = e.row; e.pass(400); assert.equal(e.told(), told, 'nobody asked meanwhile');
+  e.refresh(); e.pass(100); assert.equal(e.isAway(), true); e.view.activeItem = e.row; e.pass(100); assert.deepEqual([e.isAway(), e.told()], [false, told + 1]); e.pass(3000); assert.equal(e.told(), told + 1);
+  // One that is gone for good is told as well, and then nobody waits any more.
+  e.refresh(); e.pass(400); assert.equal(e.isAway(), true); e.pass(40000); assert.deepEqual([e.isAway(), e.isOn()], [false, false]);
 });
 
 test('a key waits for the chosen row, and for no longer than it takes', async t => {

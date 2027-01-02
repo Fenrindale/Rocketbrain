@@ -25,7 +25,7 @@ const debugSettings = Object.fromEntries(Object.entries(require('../package.json
 
 async function open(mode, pagePath, stored = {}, project = {}) {
   const writes = [], values = new Map(Object.entries(stored)), known = new Map(Object.entries({
-    'rocketbrain.java.coverage.whenGathered': 'ask', 'rocketbrain.java.coverage.activateView': true, 'rocketbrain.java.coverage.showInProject': true, 'rocketbrain.java.coverage.collectTests': false, 'debug.openDebug': 'openOnDebugBreak', 'debug.focusWindowOnBreak': true, 'debug.inlineValues': 'auto', ...debugSettings, 'workbench.externalBrowser': undefined,
+    'rocketbrain.java.coverage.whenGathered': 'ask', 'rocketbrain.java.coverage.activateView': true, 'rocketbrain.java.coverage.showInProject': true, 'rocketbrain.java.coverage.collectTests': false, 'debug.openDebug': 'openOnDebugBreak', 'debug.focusWindowOnBreak': true, ...debugSettings, 'workbench.externalBrowser': undefined,
     'diffEditor.hideUnchangedRegions.contextLineCount': 4, 'rocketbrain.java.stepFilters': stepFilters, 'rocketbrain.sshWorkspace.profiles': [],
     'markdown.preview.fontSize': 14, 'markdown.preview.scrollPreviewWithEditor': true, 'markdown.preview.scrollEditorWithPreview': true, 'markdown.editor.drop.enabled': 'smart',
     'html.autoCreateQuotes': true, 'html.autoClosingTags': true, 'editor.linkedEditing': false, 'json.schemaDownload.enable': true, 'json.schemas': [],
@@ -107,10 +107,10 @@ test('Debugger: the debug window and focus boxes change Code OSS settings on App
     await view.apply();
     assert.equal(view.values.get('debug.openDebug') ?? 'openOnDebugBreak', 'openOnDebugBreak');
   }
-  const values = await open('intellij', 'Build, Execution, Deployment > Debugger > Data Views', { 'debug.inlineValues': 'on' });
+  const values = await open('intellij', 'Build, Execution, Deployment > Debugger > Data Views');
   assert.equal(values.box('Show values inline').checked, true);
   values.tick('Show values inline', false); await values.apply();
-  assert.deepEqual(values.writes, [['debug.inlineValues', 'off']]);
+  assert.deepEqual(values.writes, [['rocketbrain.debug.inlineValues', false]]);
 });
 
 test('Debugger: the window at the end, the line of a stop, the numbers and the question before a removal', async () => {

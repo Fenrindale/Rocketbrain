@@ -1526,7 +1526,8 @@ function registerConnectionProfiles(context,vscode,{database,desktop=false,jdbc,
     }
     const text = JSON.stringify(states), told = JSON.stringify(tooltips);
     if (text !== statesSent) { statesSent = text; void Promise.resolve(vscode.commands.executeCommand('rocketbrain.desktop.dataSourceStates', states)).catch(() => { statesSent = ''; }); }
-    publishSourceKeys(stateOf); showActivity();
+    // While the tree is drawn again no row is chosen for a moment. The keys stay, and are told when the row is back.
+    if (!database.isDatabaseExplorerRowAway?.()) publishSourceKeys(stateOf); showActivity();
     // A row takes its tooltip when it is drawn.
     if (told !== tooltipsSent) { tooltipsSent = told; if (database.attachSourceTooltips) database.refreshDatabaseExplorer?.(); }
    }, 0);
