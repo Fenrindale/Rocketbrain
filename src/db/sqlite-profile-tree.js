@@ -11,6 +11,8 @@ const { sqliteTarget } = require('./kept-outline');
 // Show table preview in Quick Documentation reads this many rows unless the settings say otherwise, as DataGrip 2026.3 did (docs/desktop-04390-table-documentation.md).
 const PREVIEW_ROWS = 10;
 const { previewRows } = require('./grid-reads');
+const { objectScript } = require('./sql-object-scope');
+const { queryColumnAt } = require('./sql-query-names');
 
 /** Reads the structure of a SQLite file in a process of its own. */
 async function readOutline(file) {
@@ -302,8 +304,10 @@ function createSqliteProfileTree(vscode, { adapter, options, contents, changed, 
       });
       const candidates = found.qualifier ? [named.get(found.qualifier.toLowerCase()) ?? table(found.qualifier)].filter(Boolean) : [...new Set(named.values())];
       const owners = candidates.filter(object => object.columns?.some(column => same(column.name, found.name)));
-      if (owners.length !== 1) return undefined;
-      const owner = owners[0], column = owner.columns.find(item => same(item.name, found.name)).name;
+      // A column of several tables is that of the first one in FROM, and one of a subquery that of the table below it.
+      const through = owners.length === 1 ? undefined : queryColumnAt(objectScript(text, { dialect: 'sqlite' }), offset, { dialect: 'sqlite', database: 'main', tables: tables.filter(object => object.kind === 'table'), views: tables.filter(object => object.kind === 'view') });
+      const owner = through ? table(through.table) : owners[0]; if (!owner || owners.length !== 1 && !through) return undefined;
+      const column = through?.column ?? owner.columns.find(item => same(item.name, found.name)).name;
       return owner.kind === 'view' ? tree.viewColumnDocumentation(id, owner.name, column) : tree.columnDocumentation(id, owner.name, column);
     },
     /** Quick Documentation of a schema: its name and when the tree read the file, which DataGrip 2026.3 calls the time it introspected

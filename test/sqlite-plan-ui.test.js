@@ -69,6 +69,7 @@ test('a SQLite plan shows Operation, Params and Raw Desc, the properties of a st
   assert.deepEqual(await visible(page.locator('.database-plan-table-header > span')), ['Operation', 'Params', 'Raw Desc']);
   const rows = await page.locator('#database-plan-tree li').evaluateAll(list => list.map(row => [...row.children].map(cell => cell.textContent.trim())));
   assert.deepEqual(rows, [['▾Select', '', ''], ['Full Scan', 'table: r;', 'SCAN r'], ['Index Scan', 'table: b;', 'SEARCH b USING INTEGER PRIMARY KEY (rowid=?)'], ['Order By', '', 'USE TEMP B-TREE FOR ORDER BY']]);
+  assert.deepEqual(await page.locator('#database-plan-tree li').evaluateAll(list => list.map(row => row.querySelector('svg')?.dataset.shape ?? '')), ['select', 'table', 'table', ''], 'a picture for the answer and for what reads tables');
   const properties = () => page.locator('#database-plan-details tbody tr').evaluateAll(list => list.map(row => [...row.children].map(cell => cell.textContent)));
   assert.deepEqual(await properties(), [['Operation', 'select']]);
   assert.equal(await page.locator('#database-plan-details strong').isHidden(), true);
@@ -79,9 +80,12 @@ test('a SQLite plan shows Operation, Params and Raw Desc, the properties of a st
   if (process.env.RB_PD_SHOTS) await page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, 'sqlite-plan-tree.png') });
 
   await page.locator('#database-plan-raw-toggle').click();
-  const raw = await page.locator('#database-plan-raw').textContent();
-  assert.match(raw.split('\n')[0], /^addr\s+opcode\s+p1\s+p2\s+p3\s+p4\s+p5\s+comment$/u);
-  assert.match(raw, /\n\d+\s+Init\b/u);
+  assert.deepEqual(await page.locator('#database-plan-raw thead th').allTextContents(), ['', 'addr', 'opcode', 'p1', 'p2', 'p3', 'p4', 'p5', 'comment']);
+  const cells = page.locator('#database-plan-raw tbody tr').first().locator('td'); assert.deepEqual((await cells.allTextContents()).slice(0, 2), ['0', 'Init']);
+  // The cell with the caret goes with the arrows and with a click, and its text is what Copy takes.
+  const at = () => page.evaluate(() => { const cell = document.activeElement; return [cell.parentElement.rowIndex, cell.cellIndex]; });
+  await cells.nth(1).click(); assert.deepEqual(await at(), [1, 2]); for (const key of ['ArrowDown', 'ArrowRight', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft']) await page.keyboard.press(key); assert.deepEqual(await at(), [2, 1]); await page.keyboard.press('End'); assert.deepEqual(await at(), [2, 8]); await page.keyboard.press('Control+Home'); assert.deepEqual(await at(), [1, 1]); await page.keyboard.press('ArrowUp'); assert.deepEqual(await at(), [1, 1]);
+  await cells.nth(1).click(); assert.equal(await page.evaluate(() => { const event = new ClipboardEvent('copy', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true }); document.activeElement.dispatchEvent(event); return event.clipboardData.getData('text/plain'); }), 'Init');
   assert.deepEqual(await page.locator('#database-plan-inner-tabs [role=tab]').allTextContents(), ['Operations Tree', 'Raw']);
   assert.equal(await page.locator('#database-plan-raw-toggle').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('#database-plan-raw-toggle').textContent(), 'Raw');
@@ -125,7 +129,7 @@ test('MySQL console TREE uses the original estimates, timings, properties and EX
     await rows.last().click();
     assert.match(await page.locator('#database-plan-details').textContent(), /Tableshelf/);
     await page.locator('#database-plan-raw-toggle').click();
-    assert.equal(await page.locator('#database-plan-raw').textContent(), `EXPLAIN\n${raw}`);
+    assert.deepEqual([await page.locator('#database-plan-raw th').allTextContents(), await page.locator('#database-plan-raw td').allTextContents()], [['', 'EXPLAIN', ''], [raw]]);
   }
 });
 
@@ -150,6 +154,6 @@ test('PostgreSQL Query Plan switches estimated and measured columns and preserve
     await row.click();
     assert.match(await page.locator('#database-plan-details').textContent(), /Indexitem_pkey/);
     await page.locator('#database-plan-raw-toggle').click();
-    assert.equal(await page.locator('#database-plan-raw').textContent(), `QUERY PLAN\n${measured ? raw : line}`);
+    assert.deepEqual([await page.locator('#database-plan-raw th').allTextContents(), await page.locator('#database-plan-raw td').allTextContents()], [['', 'QUERY PLAN', ''], [measured ? raw : line]]);
   }
 });

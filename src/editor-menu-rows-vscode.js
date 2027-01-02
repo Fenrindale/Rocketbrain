@@ -1,7 +1,7 @@
 'use strict';
 
-// Two rows of the editor's context menu, and of the menu of an editor tab, that Code OSS has no command for
-// (docs/desktop-04970-trust-menus-execute.md): Copy as Plain Text and Open In > Open in Associated Application.
+// Rows of the editor's context menu, and of the menu of an editor tab, that Code OSS has no command for
+// (docs/desktop-04970-trust-menus-execute.md): Copy as Plain Text, Open In > Open in Associated Application and Search with Google.
 
 const { openInAssociatedApplication } = require('./associated-application');
 
@@ -19,6 +19,11 @@ function registerEditorMenuRows(context, vscode, { open = openInAssociatedApplic
   command('rocketbrain.editor.copyAsPlainText', async () => {
     const editor = vscode.window.activeTextEditor, text = editor && selectedText(editor);
     if (text) await vscode.env.clipboard.writeText(text);
+  });
+  // The chosen text goes to the browser only when its user picks the row. An address may not be endless.
+  command('rocketbrain.editor.searchWithGoogle', async () => {
+    const editor = vscode.window.activeTextEditor, text = editor && selectedText(editor, false).replace(/\s+/gu, ' ').trim().slice(0, 1500).toWellFormed(); if (!text) return undefined;
+    return vscode.env.openExternal(vscode.Uri.parse('https://www.google.com/search?q=' + encodeURIComponent(text)));
   });
   // The rows of the Project and Files windows work on what is chosen in a tree and only inside the project; this one has the file of the
   // editor or of the tab, which may lie outside.

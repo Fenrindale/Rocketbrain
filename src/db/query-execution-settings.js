@@ -29,7 +29,7 @@ const SUPPORTED = Object.freeze({
   executeCaretInside: OPTIONS.executeCaretInside,
   executeCaretOutside: OPTIONS.executeCaretOutside,
   executeSelection: OPTIONS.executeSelection,
-  splitGenericAnsi: Object.freeze([])
+  splitGenericAnsi: OPTIONS.splitGenericAnsi
 });
 const BOOLEAN_KEYS = Object.freeze(['reviewParameters', 'showExecutionTime', 'warnUnsafeQueries']);
 const { TRAITS, lexemeAt, createBody, batchEnd } = require('./sql-lexis');
@@ -445,6 +445,28 @@ function trimmed(text, start, end) {
 }
 const oneRun = (text, { start, end }, scope) => ({ kind: 'execute', scope, statements: [text.slice(start, end)], marks: [{ start, end }], ranges: [{ start, end }] });
 
+// A statement of Generic SQL may end without a semicolon, where the next one begins. Only these words begin one on a line of its own.
+const NEXT_BEGINS = /\n[ \t]*(?:select|insert|update|delete|merge|with|values|create|alter|drop|truncate|call|grant|revoke|commit|rollback|set|explain)\b/iu, MOST_CUT = 1024 * 1024;
+/**
+ * The statements of Generic SQL as "Split a script for execution in Generic and ANSI SQL dialects" cuts them: what stands between two semicolons is read, and cut where
+ * a further statement begins. With the first choice only where all of it is known SQL, with the second one always, with the third one never.
+ */
+function* genericStatements(text, statements, options, choice) {
+  const [whenValid, , never] = OPTIONS.splitGenericAnsi;
+  for (const item of statements) {
+    const code = text.slice(item.firstCode, item.lastCode); if (choice === never || code.length > MOST_CUT || !NEXT_BEGINS.test(code)) { yield item; continue; }
+    const found = require('./syntax').parseScript(code, { dialect: options.dialect }).statements;
+    if (found.length < 2 || choice === whenValid && !found.every(({ tree }) => tree && tree.kind !== 'other')) { yield item; continue; }
+    for (const [at, { start }] of found.entries()) {
+      const from = at ? item.firstCode + start : item.start, [part] = scan(text.slice(from, at + 1 < found.length ? item.firstCode + found[at + 1].start : item.end), options); if (part) yield movedBy(part, from);
+    }
+  }
+}
+function movedBy(statement, by) {
+  const move = ({ start, end, ...rest }) => ({ ...rest, start: start + by, end: end + by });
+  return { ...move(statement), firstCode: statement.firstCode + by, lastCode: statement.lastCode + by, operators: statement.operators.map(move), tail: statement.tail.map(at => at + by), nestedRanges: statement.nestedRanges.map(range => ({ ...move(range), operators: range.operators.map(move) })) };
+}
+
 /** `input.wholeScript`: where the text has more than one statement, all of it is offered behind the one at the caret. */
 function resolveQueryExecution(input, settingsInput = DEFAULTS) {
   const settings = validateSettings(settingsInput);
@@ -456,17 +478,18 @@ function resolveQueryExecution(input, settingsInput = DEFAULTS) {
   if (![caret, start, end].every(value => Number.isInteger(value) && value >= 0 && value <= text.length) || start > end) {
     throw fail('The editor selection changed. Choose the SQL again.');
   }
-  const selection = start < end;
+  const selection = start < end, isGeneric = dialect === 'generic';
+  const cut = (own, statements, options) => isGeneric ? genericStatements(own, statements, options, settings.splitGenericAnsi) : statements;
   if (selection && settings.executeSelection === 'Smart expand to script') {
     // With the end of a statement in it, every statement that it touches runs as a whole; otherwise only what is selected runs.
     const { start: from, end: to } = trimmed(text, start, end); if (from === to) return { kind: 'none', reason: 'empty-selection' };
-    const touched = []; for (const item of statementsFrom(text, from, { dialect, noBackslashEscapes })) { if (item.firstCode >= to) break; if (item.lastCode > from) touched.push(item); }
+    const touched = []; for (const item of cut(text, statementsFrom(text, from, { dialect, noBackslashEscapes }), { dialect, noBackslashEscapes })) { if (item.end < from) continue; if (item.firstCode >= to) break; if (item.lastCode > from) touched.push(item); }
     if (touched.some(item => item.end <= to && item.end > from) || touched.length > 1) return runOf(text, touched, 'selection');
     if (!touched.length) return { kind: 'none', reason: 'empty-selection' };
     return oneRun(text, { start: from, end: to }, 'selection');
   }
   if (selection) {
-    const inside = text.slice(start, end), statements = splitVisibleStatements(inside, { dialect, noBackslashEscapes }).filter(item => !isEmptyStatement(inside, item));
+    const inside = text.slice(start, end), statements = [...cut(inside, splitVisibleStatements(inside, { dialect, noBackslashEscapes }), { dialect, noBackslashEscapes })].filter(item => !isEmptyStatement(inside, item));
     if (!statements.length) return { kind: 'none', reason: 'empty-selection' };
     if (settings.executeSelection === 'Exactly as a single statement') {
       if (statements.length !== 1) throw fail('The selection contains multiple SQL statements. Choose separate statements or select one.');
@@ -476,15 +499,16 @@ function resolveQueryExecution(input, settingsInput = DEFAULTS) {
       ranges: statements.map(item => ({ start: start + item.start, end: start + item.end })) };
   }
   // Only the statement around the caret is looked for: the first one that ends at or behind it.
-  const options = { dialect, noBackslashEscapes }, reader = statementsFrom(text, caret, options), near = reader.next().value;
+  const options = { dialect, noBackslashEscapes }, all = () => [...cut(text, splitVisibleStatements(text, options), options)], reader = cut(text, statementsFrom(text, caret, options), options);
+  let near = reader.next().value, isAfterOther = false; while (near && isGeneric && near.end < caret) { isAfterOther ||= !isEmptyStatement(text, near); near = reader.next().value; }
   const current = near && !isEmptyStatement(text, near) && caret >= near.firstCode && caret <= near.lastCode ? near : undefined;
   if (!current) {
     if (settings.executeCaretOutside === 'Nothing') return { kind: 'none', reason: 'caret-outside-statement' };
-    return runOf(text, splitVisibleStatements(text, options).filter(item => settings.executeCaretOutside === 'Whole script' || item.firstCode >= caret), 'script');
+    return runOf(text, all().filter(item => settings.executeCaretOutside === 'Whole script' || item.firstCode >= caret), 'script');
   }
   if (settings.executeCaretInside === 'Whole script' || settings.executeCaretInside === 'Everything from caret') {
     // From the caret on means from the statement that holds it.
-    return runOf(text, splitVisibleStatements(text, options).filter(item => settings.executeCaretInside === 'Whole script' || item.lastCode >= caret), 'script');
+    return runOf(text, all().filter(item => settings.executeCaretInside === 'Whole script' || item.lastCode >= caret), 'script');
   }
   if (settings.executeCaretInside === 'Largest statement or batch') { const batch = batchAt(text, current, dialect); if (batch) return oneRun(text, batch, 'batch'); }
   // Like DataGrip, ask when the caret is inside a subquery or a UNION, INTERSECT or EXCEPT branch, and when the text has more than one
@@ -498,7 +522,7 @@ function resolveQueryExecution(input, settingsInput = DEFAULTS) {
     const [smallest] = statementCandidates(text, current, at); if (smallest.start !== current.firstCode || smallest.end !== current.lastCode) return oneRun(text, smallest, 'subquery');
   }
   if (settings.executeCaretInside === 'Ask what to execute') {
-    const isSeveral = input.wholeScript === true && isOneOfSeveral(text, current, reader, options);
+    const isSeveral = input.wholeScript === true && (isAfterOther || isOneOfSeveral(text, current, reader, options));
     if (insideSubquery || insideBranch || isSeveral || explained !== undefined) {
       const candidates = statementCandidates(text, current, at, explained);
       const selected = candidates.length - (explained !== undefined ? 2 : 1);

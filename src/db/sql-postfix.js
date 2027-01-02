@@ -51,7 +51,7 @@ function joinTemplate(source, objects, schema, style) {
     budget -= (1 + item.columns.length) * target.columns.length;
     if (budget < 0) break;
     const incoming = relations(target, source), outgoing = relations(source, target);
-    const alias = style.joinAliases ? write(freeAlias(target.name, taken)) : undefined;
+    const alias = style.joinAliases ? write(freeAlias(target.name, taken, style.customAliases)) : undefined;
     const add = (list, links, back, rules) => {
       for (const condition of joinConditions(item, { ...target, foreignKeys: links }, alias, write, { foreignKeys: back }, rules)) {
         list.push(`${write(target.name)}${alias ? ` ${alias}` : ''} on ${condition}`);

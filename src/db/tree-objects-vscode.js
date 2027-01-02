@@ -22,8 +22,10 @@ const { jdbcTable, jdbcView, jdbcScriptText, scriptOrder } = require('./jdbc-ddl
 const { switchOf } = require('./live/jdbc-source');
 const { placeOf } = require('./table-ddl');
 const { createStoredRows, isStored } = require('./stored-rows-vscode');
-const { kindsOf, readSchemaParts, readsTexts } = require('./engine-definitions');
+const { kindsOf, readSchemaObjects, readSchemaParts, readsTexts } = require('./engine-definitions');
 const { registerSqlGeneratorWindow } = require('./sql-generator-window-vscode');
+const { readsOf } = require('./ddl-sources');
+const { createSqlFormatter } = require('./sql-code-style');
 const { createRenamePreview } = require('./rename-preview-vscode');
 const { sqliteRename } = require('./sqlite-rename-vscode');
 const { serverRename } = require('./server-rename-vscode');
@@ -41,12 +43,13 @@ const ACTIONS = {
   diagnosticFiles: ['rocketbrain.db.explorer.generateIntrospectorDiagnostics', 'profile']
 };
 const WORDS = { foreignKey: 'foreign key' };
-// What SQL Generator can do for each engine: its Generate choices, Place constraints and DROP CASCADE.
-const CAN = { sqlite: { modes: ['create', 'asIs', 'truncate', 'drop'], place: true, cascade: false }, mysql: { modes: ['create', 'asIs', 'truncate', 'drop'], place: false, cascade: true } };
-/** The same for the engine of a JDBC driver. IF EXISTS and CASCADE are not in the DROP of every one of them. */
+// What SQL Generator can do for each engine: its Generate choices, Place constraints, DROP CASCADE and the names that the server makes itself. SQLite makes none.
+const CAN = { sqlite: { modes: ['create', 'asIs', 'truncate', 'drop'], place: true, cascade: false, surrogate: false }, mysql: { modes: ['create', 'asIs', 'truncate', 'drop'], place: true, cascade: true, surrogate: true } };
+/** The same for the engine of a JDBC driver. IF EXISTS and CASCADE are not in the DROP of every one of them. ClickHouse has no constraints of this kind, and DuckDB takes none after the table. */
+const NAMES_KEYS = new Set(['h2', 'hsqldb', 'derby', 'firebird', 'oracle', 'sqlserver', 'postgresql', 'cockroach']);
 const canOf = names => {
   const { ifExists, cascade } = choicesFor(['table', 'view'].map(kind => ({ kind, name: 'one' })), names);
-  return { modes: ['create', 'truncate', 'drop'], place: false, cascade, ...(!ifExists && { exists: false }) };
+  return { modes: ['create', 'truncate', 'drop'], place: names.dialect !== 'clickhouse', cascade, surrogate: NAMES_KEYS.has(names.dialect), ...(!ifExists && { exists: false }), ...(names.dialect === 'duckdb' && { after: false }) };
 };
 // The boxes of Confirm Drop and what they choose.
 const DROP_BOXES = [['ifExists', 'Use IF EXISTS syntax'], ['cascade', 'Use DROP CASCADE syntax']];
@@ -388,7 +391,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (!hasTriggers) for (const kind of ['triggers', 'rules']) if (details.some(detail => detail[kind]?.length || detail[`${kind}Truncated`])) kinds.add(kind);
     return [...kinds];
   }
-  async function jdbcScript(source, row, qualified, warn = true) {
+  async function jdbcScript(source, row, qualified, warn = true, { place: keys, surrogate } = {}) {
     const { place, mixed } = treePlace(row), every = place === 'schema', objects = await jdbcObjects(row);
     // The catalog of the engine has the rest of a schema: its sequences and types come before the tables, its triggers after them.
     const extensions = new Set(), untold = new Set(), { dialect, naming } = source.names; let refused;
@@ -398,7 +401,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (!objects.length && !rest?.before && !rest?.among?.length && !rest?.after) throw Error('The JDBC driver gives no definition of these objects.');
     let left = 0;
     const details = await detailsOf(source, objects);
-    const tables = jdbcScriptText(objects, details, { dialect, naming, behind: rest?.behind, among: rest?.among,
+    const tables = jdbcScriptText(objects, details, { dialect, naming, behind: rest?.behind, among: rest?.among, place: keys, surrogate,
       qualified: qualified ?? !every, omit: (every || mixed) && (() => { left++; }) });
     const text = (rest?.before ?? '') + tables + (rest?.after ?? ''); if (!text) throw Error('The JDBC driver gives no definition of these objects.');
     if (warn) {
@@ -619,7 +622,7 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
 
   /** File ▸ New ▸ Column, Index, Table or View from an editor: the Create window of a table or view in the schema of the object at
    * the caret, or the Modify window of its table with a new column or index (docs/desktop-04700-editor-object-rows.md). */
-  async function newNamed({ schema, table, kind, uri } = {}) {
+  async function newNamed({ schema, table, kind, uri, name } = {}) {
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using the database connection.');
     if (!['column', 'index', 'table', 'view'].includes(kind)) throw Error('Choose a column, index, table or view to create.');
     const file = typeof uri === 'string' ? vscode.Uri?.parse?.(uri) ?? uri : undefined, mine = file && live()?.ofFile?.(file);
@@ -631,9 +634,17 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       own = schema || made.current; source = inSchema(made.source, own);
     }
     if (kind === 'view') return editors.openView(source, { schema: own });
-    if (kind === 'table') return editors.open(source, { schema: own });
+    const newName = typeof name === 'string' && name && name.length <= 128 ? name : undefined;
+    if (kind === 'table') return editors.open(source, { schema: own, newName });
     if (typeof table !== 'string' || !table) throw Error('Put the caret on a table of the data source.');
-    return openTable(source, { schema: own, name: table, add: kind });
+    return openTable(source, { schema: own, name: table, add: kind, newName });
+  }
+  /** Refresh schema at a name that is not known: what the data source of an editor holds is read again, in MySQL and MariaDB the schema its console stands in. */
+  async function refreshNamed({ uri } = {}) {
+    if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before using the database connection.');
+    const file = typeof uri === 'string' ? vscode.Uri?.parse?.(uri) ?? uri : undefined, mine = file && live()?.ofFile?.(file); if (mine) return live().refresh(mine);
+    const observed = file && await execute('rocketbrain.consoleToolbar.schemaState', file); if (!observed?.profileId || !observed.database) throw Error('Connect the data source of this console first.');
+    return execute('rocketbrain.schemaCatalog.introspectSchema', { profileId: observed.profileId, schema: observed.database });
   }
   /** Edit Data (F4) for a name in an editor: the data tab of that table or view, with the first cell of a named column chosen. */
   async function editDataNamed({ schema, table, column, view, uri } = {}) {
@@ -894,6 +905,16 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     const lite = item.engine === 'sqlite', source = liveSource(item, lite ? 'sqlite' : 'jdbc');
     return objectSources.locateSourceDefinition(lite ? sqliteDefinition(source, target) : jdbcDefinition(source, target));
   }
+  /**
+   * The same in a data source that is named by its id, for a file that belongs to none. Nothing is connected for it: of a source without a connection there is the table of MySQL and MariaDB
+   * that was read, and a SQLite file, which needs none.
+   */
+  async function locateIn(id, target) {
+    if (!vscode.workspace.isTrusted) return undefined; const item = live()?.find?.(id), { kind, name, schema, table, tableKind } = target;
+    if (item) { const isLite = item.engine === 'sqlite'; return isLite || live().catalogKey(id) ? objectSources.locateSourceDefinition(isLite ? sqliteDefinition(liveSource(item, 'sqlite'), target) : jdbcDefinition(liveSource(item, 'jdbc'), target)) : undefined; }
+    const object = { schema, name: table ?? name, kind: table ? tableKind ?? 'table' : kind }; if (!await objectSources.canShow(id, object)) return undefined;
+    return objectSources.locateSourceDefinition(objectSources.tableDefinition(object, table ? { kind, name } : undefined, undefined, { sourceId: id }));
+  }
   async function editData(item) {
     // F4 can arrive before the keys know that a data source was selected after an object.
     if (!treePlace(item ?? database.selectedDatabaseExplorerItem?.())) return execute('rocketbrain.connections.openFocusedDatabaseObject');
@@ -950,10 +971,13 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     if (!generator) throw Error('The SQL Generator window is not available.');
     const source = sourceOf(row), toConsole = text => newConsole(inSchema(source, schemaOf(row, source)), text);
     tellCut([row]);
-    if (family !== 'sqlite') return generator.show({ generate: otherText(row, source, family, place), console: toConsole, can: CAN[family] ?? canOf(source.names) });
+    const dumps = { dump: () => dumpOf(row), reads: readsOf(source.names.dialect ?? family) };
+    if (family !== 'sqlite') return generator.show({ ...dumps, generate: otherText(row, source, family, place), console: toConsole, can: CAN[family] ?? canOf(source.names), reformat: layoutOf(source.names.dialect ?? family) });
     const what = ['table', 'view'].includes(place) ? targetOf(row) : await folderOf(row, source);
-    return generator.show({ generate: options => source.script(what, { generator: options }), console: toConsole, can: CAN.sqlite });
+    return generator.show({ ...dumps, generate: options => source.script(what, { generator: options }), console: toConsole, can: CAN.sqlite, reformat: layoutOf('sqlite') });
   }
+  /** Reformat generated code: the text as the code style of SQL lays it out. */
+  const layoutOf = dialect => text => createSqlFormatter(vscode, { dialectOf: () => dialect }).lay(undefined, text, {}).text;
   /** The text of SQL Generator for the engines whose text SQLite does not write. */
   function otherText(row, source, family, place) {
     const byName = (one, other) => one.name < other.name ? -1 : one.name > other.name ? 1 : 0;
@@ -964,16 +988,16 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       const of = kinds => found.filter(target => kinds.includes(target.kind));
       return [...of(['view']).sort(byName), ...await inTurn(source, of(['table'])), ...of(['procedure', 'function']).sort(byName)];
     }
-    return async ({ mode = 'create', qualify = 'auto', ifExists = false, cascade = false } = {}) => {
+    return async ({ mode = 'create', qualify = 'auto', ifExists = false, cascade = false, place: keys = 'column', surrogate = false } = {}) => {
       source.assertCurrent();
       if (mode === 'truncate') return truncateAll(await inTurn(source, await tablesOf(row, children)), source.names).map(text => text + '\n\n').join('');
       if (mode === 'drop') return (await objects()).map(target => dropSql(target, source.names, { qualify, ifExists, cascade }) + '\n\n').join('');
-      const qualified = { always: true, never: false }[qualify], options = { ...(mode === 'asIs' && { original: true }), ...(qualified !== undefined && { qualified }) };
+      const qualified = { always: true, never: false }[qualify], options = { ...(mode === 'asIs' && { original: true }), ...(qualified !== undefined && { qualified }), ...(mode === 'create' && { place: keys, surrogate }) };
       const folder = ['schema', 'tables', 'views'].includes(place);
       if (family === 'jdbc') {
         if (mode === 'asIs') throw Error('The JDBC driver gives no text of its own for these objects.');
         if (!folder) return source.script(targetOf(row), options);
-        const text = await jdbcScript(source, row, qualified, !isToldOfLeft);
+        const text = await jdbcScript(source, row, qualified, !isToldOfLeft, { place: keys, surrogate });
         isToldOfLeft = true;
         return text;
       }
@@ -982,14 +1006,24 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
   }
   /**
    * What Dump to DDL Data Source writes for a row (docs/desktop-04840-dump-to-ddl.md): its data source and the tables, views, routines and the like in
-   * it: { id, name, dialect, left, objects: [{ schema, kind, name, write({ qualify, place }) }] }. `left` counts what the engine gives no text for.
+   * it: { id, name, dialect, left, schemas, notes, objects: [{ schema, kind, name, write({ qualify, place }) }] }. `left` counts what the engine gives no text for, `schemas` are those that are
+   * written as a whole. Undefined when the question for the schemas was left.
    */
+  const SYSTEM = new Set(['information_schema', 'mysql', 'performance_schema', 'sys']);
+  /** The schemas of a MySQL or MariaDB source that is written as a whole, which need not be connected. Where the server has more than Database Explorer shows, it is asked which are meant. */
+  async function dumpedSchemas(source) {
+    const shown = [...sources.shown(source.id)]; await source.connect();
+    const more = (await schemasOf(source.id)).filter(name => !SYSTEM.has(String(name).toLowerCase()) && !shown.includes(name)); if (!more.length) return shown.length ? shown : [schemaIn(sources.record(source.id))].filter(Boolean);
+    if (!shown.length) return more; const many = names => names.length > 6 ? `${names.slice(0, 6).join(', ')} and ${names.length - 6} more` : names.join(', ');
+    return (await vscode.window.showQuickPick([{ label: 'Schemas Shown in Database Explorer', description: many(shown), names: shown }, { label: 'All Schemas', description: many([...shown, ...more]), names: [...shown, ...more] }], { title: 'Dump to DDL Data Source · Schemas' }))?.names;
+  }
+  const ONE_OF = { sequences: 'sequence', types: 'type', constants: 'constant', exceptions: 'exception', packages: 'package', synonyms: 'synonym', triggers: 'trigger', rules: 'rule' };
   async function dumpOf(item) {
     const chosen = item ?? database.selectedDatabaseExplorerItem?.();
     if (!chosen) throw Error('Select a data source in Database Explorer.');
     const row = await database.liveRows?.ready(chosen) ?? chosen, place = treePlace(row)?.place;
     const source = place ? sourceOf(row) : places.ofId(live()?.ofNode(row)?.id ?? [...upwards(row)].find(node => node.kind === 'profile')?.profileId), { family } = source;
-    const known = target => ['table', 'view', 'procedure', 'function'].includes(target.kind);
+    const known = target => ['table', 'view', 'procedure', 'function'].includes(target.kind) && !(family === 'sqlite' && /^sqlite_/iu.test(target.name));
     async function inside(schemaRow) {
       const { name: schema } = targetOf(schemaRow);
       if (family === 'mysql') return (await source.objects(schema)).map(object => ({ schema, ...object }));
@@ -1000,27 +1034,42 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     // A column, a key and the like stand for their table, whose row is above theirs.
     const own = target => target.table ? { schema: target.schema, kind: target.tableKind, name: target.table, node: target.node,
       type: targetOf([...upwards(target.node)].find(node => node.objectTarget))?.type } : target;
-    const whole = place ? [row] : await schemaRows(row);
-    const found = !place || place === 'schema' ? (await Promise.all(whole.map(inside))).flat() : (await targetsOf(row, children)).map(own).filter(known);
+    const named = !place && family === 'mysql' ? await dumpedSchemas(source) : undefined; if (!place && family === 'mysql' && !named) return undefined;
+    const isWhole = !place || place === 'schema', whole = place ? [row] : named ? [] : await schemaRows(row), schemas = isWhole ? named ?? whole.map(at => targetOf(at).name) : undefined, found = [];
+    // One schema after the other: each asks the server for the names in it.
+    if (!isWhole) found.push(...(await targetsOf(row, children)).map(own).filter(known)); else if (named) for (const schema of named) found.push(...(await source.objects(schema)).map(object => ({ schema, ...object }))); else found.push(...(await Promise.all(whole.map(inside))).flat());
     const objects = family === 'jdbc' ? found.filter(object => ['table', 'view'].includes(object.kind)) : found;
+    // Sequences, types, routines and the like of a driver engine come from its catalog. What belongs to a table stands in the file of that.
+    const extensions = new Set(), untold = new Set(), read = new Set(), behind = new Map(), notes = [], { naming } = source.names, kinds = family === 'jdbc' && isWhole ? kindsOf(source.item.dialect) : [];
+    for (const schema of kinds.length ? schemas : []) {
+      let parts; try { parts = await source.ask(query => readSchemaObjects(source.item.dialect, query, schema, { extensions, left: untold })); } catch (error) { if (/_CANCELLED$/u.test(error.code ?? '')) throw error; notes.push(`The catalog of the server could not be read: ${error.message}`); break; }
+      for (const kind of kinds) read.add(kind);
+      for (const { kind, item: part, turn, table, write: text } of parts) {
+        const owner = table === undefined ? undefined : objects.find(object => object.schema === schema && object.name === table), written = ({ qualify = 'auto' } = {}) => text({ naming, qualified: qualify !== 'never' });
+        if (owner) behind.set(owner, [...behind.get(owner) ?? [], written]); else objects.push({ schema, kind: kind === 'routines' ? part.type === 'PROCEDURE' || part.kind === 'p' ? 'procedure' : 'function' : ONE_OF[kind] ?? 'object', name: part.name, turn, written });
+      }
+    }
     if (!objects.length) throw Error('There is no table, view or routine to write.');
     if (family === 'jdbc') tellCut(whole);
     // The tables of a driver are read together when the first of them is written.
     let details;
     const skipped = new Set();
-    const fromDriver = async (object, qualify) => {
-      details ??= detailsOf(source, objects).then(list => {
-        for (const kind of skippedKinds(whole, list)) skipped.add(kind);
+    const fromDriver = async (object, qualify, where) => {
+      const tables = objects.filter(one => !one.written);
+      details ??= detailsOf(source, tables).then(list => {
+        for (const kind of skippedKinds(whole, list, false, read.has('triggers'))) if (!read.has(kind)) skipped.add(kind);
         return list;
       });
-      const detail = (await details)[objects.indexOf(object)], view = object.kind === 'view';
+      const detail = (await details)[tables.indexOf(object)], view = object.kind === 'view';
       if (view && !detail.viewDefinition && detail.columns && (!place || place === 'schema')) return undefined;
-      return (view ? jdbcView : jdbcTable)({ name: object.name, type: object.type, detail, dialect: source.names.dialect, naming: source.names.naming, schema: object.schema, qualified: qualify !== 'never', heading: false });
+      return (view ? jdbcView : jdbcTable)({ name: object.name, type: object.type, detail, dialect: source.names.dialect, naming: source.names.naming, schema: object.schema, qualified: qualify !== 'never', heading: false, ...(!view && canOf(source.names).place && !(where === 'after' && canOf(source.names).after === false) && { place: where }) });
     };
-    const write = object => ({ qualify = 'auto', place: where = 'column' } = {}) => family === 'jdbc' ? fromDriver(object, qualify) : family === 'sqlite' ? source.script(object, { generator: { mode: 'create', qualify, place: where, ifExists: false, cascade: false } })
-      : source.script(object, { ...qualify !== 'auto' && { qualified: qualify === 'always' } });
-    return { id: source.id, name: source.name, dialect: source.names.dialect ?? family, left: found.length - objects.length,
-      ...(family === 'jdbc' && { skipped }), objects: objects.map(object => ({ schema: object.schema, kind: object.kind, name: object.name, write: write(object) })) };
+    const withParts = async (object, qualify, where) => { const text = await fromDriver(object, qualify, where); return text === undefined ? undefined : [text, ...(behind.get(object) ?? []).map(part => part({ qualify }))].map(part => part.trimEnd()).join('\n\n') + (behind.has(object) ? '\n' : '\n\n'); };
+    const write = object => object.written ?? (({ qualify = 'auto', place: where = 'column' } = {}) => family === 'jdbc' ? withParts(object, qualify, where) : family === 'sqlite' ? source.script(object, { generator: { mode: 'create', qualify, place: where, ifExists: false, cascade: false } })
+      : source.script(object, { place: where, ...qualify !== 'auto' && { qualified: qualify === 'always' } }));
+    if (extensions.size) notes.push(ofExtensions(extensions).replace('the script', 'the files')); if (untold.size) notes.push(ofUntold(untold).replace('the script omits', 'the files omit'));
+    return { id: source.id, name: source.name, dialect: source.names.dialect ?? family, left: found.filter(object => !objects.includes(object)).length, ...schemas && { schemas }, notes,
+      ...(family === 'jdbc' && { skipped }), objects: objects.map(object => ({ schema: object.schema, kind: object.kind, name: object.name, ...object.turn !== undefined && { turn: object.turn }, write: write(object) })) };
   }
   /**
    * What the window of Import Data and Copy Table asks. The rows of one MySQL or MariaDB source cannot go into another one while only one of them can be
@@ -1032,10 +1081,10 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
       return { error: `Only one MySQL or MariaDB data source can be connected at a time, so the rows of ${sources.record(ids[0]).profile?.name} cannot be copied to ${sources.record(ids[1]).profile?.name}.` };
     return transfer.answer(request);
   }
-  const actions = { ...passed, ...adds, ...virtualRows.tree, sqlGenerator, refreshView, dumpDdl: item => execute('rocketbrain.db.ddl.dump', ...(item ? [item] : [])), findUsages: item => execute('rocketbrain.sql.findUsages', usable(item)), showUsages: item => execute('rocketbrain.sql.showUsages', usable(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), newMaterializedView: item => editObject(item, { create: 'materializedView' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: answerTransfer, exportData, copyTable, importFiles, dropInto, importIntoEditor, runScript, refresh, editData, goToDdl, copyNames, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
+  const actions = { ...passed, ...adds, ...virtualRows.tree, sqlGenerator, refreshView, dumpDdl: item => execute('rocketbrain.db.ddl.dump', ...(item ? [item] : [])), findUsages: item => execute('rocketbrain.sql.findUsages', usable(item)), showUsages: item => execute('rocketbrain.sql.showUsages', usable(item)), newTable: item => editObject(item, { create: 'table' }), newView: item => editObject(item, { create: 'view' }), newMaterializedView: item => editObject(item, { create: 'materializedView' }), modify: item => editObject(item), modifyNamed, renameNamed, editDataNamed, newNamed, refreshNamed, editorPreview: editors.preview, editorApply: editors.apply, transfer: answerTransfer, exportData, copyTable, importFiles, dropInto, importIntoEditor, runScript, refresh, editData, goToDdl, copyNames, copyReference, runRoutine, rename, drop, dropPrimaryKey, truncate,
     selectAll: item => write('selectAll', item), selectFirst: item => write('selectFirst', item), insertRows: item => write('insertRows', item), updateRows: item => write('updateRows', item), deleteRows: item => write('deleteRows', item),
     viewDefinition: item => write('viewDefinition', item),
-    copyDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items))), copyOriginalDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items, { original: true }))),
+    copyDdl: async (item, items) => (item ?? database.selectedDatabaseExplorerItem?.())?.ddlAt ? execute('rocketbrain.db.ddl.copyDdl', item) : copy(madeText(await ddlOfAll(item, items))), copyOriginalDdl: async (item, items) => copy(madeText(await ddlOfAll(item, items, { original: true }))),
     ddlToConsole: async (item, items) => { const row = selected(item), text = madeText(await ddlOfAll(row, items, { toRun: true })); return newConsole(sourceOf(row), text); },
     renameUsagesApply: renamePreviews.renameUsagesApply, renameUsagesClosed: renamePreviews.renameUsagesClosed, renameUsagesConsole: renamePreviews.renameUsagesConsole,
     renamePreview: name => {
@@ -1049,11 +1098,11 @@ function createTreeObjects(vscode, { database, dbConnections, objectSources, ren
     // The console of Generate DDL to Query Console for a row that has no place in a schema (db/server-objects-vscode.js).
     openConsole: { value: (id, text) => newConsole(places.ofId(id), text) },
     // The same by name, for a word of a console: { kind, schema, name, table } as Find Usages names it.
-    definitionOf: { value: async (id, target) => places.ofId(id).script(ofView(target), { original: false }) }, locateDefinition: { value: locateDefinition }, exportGrid: { value: transfer.exportGrid }, copyGrid: { value: grid => importData(transfer.gridRequest(grid)) } });
+    definitionOf: { value: async (id, target) => places.ofId(id).script(ofView(target), { original: false }) }, locateDefinition: { value: locateDefinition }, locateIn: { value: locateIn }, exportGrid: { value: transfer.exportGrid }, copyGrid: { value: grid => importData(transfer.gridRequest(grid)) } });
 }
 
 // What these get is no row: a name in an editor, or a question of a window that is open.
-const NO_ROW = new Set(['modifyNamed', 'renameNamed', 'editDataNamed', 'newNamed', 'renamePreview', 'renameUsagesApply', 'renameUsagesClosed', 'renameUsagesConsole', 'transfer', 'importIntoEditor', 'editorPreview', 'editorApply']);
+const NO_ROW = new Set(['modifyNamed', 'renameNamed', 'editDataNamed', 'newNamed', 'refreshNamed', 'renamePreview', 'renameUsagesApply', 'renameUsagesClosed', 'renameUsagesConsole', 'transfer', 'importIntoEditor', 'editorPreview', 'editorApply']);
 
 function registerTreeObjects(context, vscode, dependencies) {
   const { database, dbConnections } = dependencies, generator = dependencies.generator ?? registerSqlGeneratorWindow(context, vscode, { memory: dependencies.memory });

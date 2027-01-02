@@ -86,9 +86,14 @@ test('the rows of Server Objects have menus of their own, with what DataGrip had
 test('the rows of a DDL data source have the actions that need no connection, at rows no other menu stands at', () => {
   const own = place => menus.get(place).items.flatMap(function rows(item) { return item === '-' ? [] : item.s ? item.s.flatMap(rows) : item.c?.startsWith('rocketbrain.db.') ? [[item.t, item.k, item.c]] : []; });
   assert.deepEqual(own('ddl.source'), [['Properties', 'Ctrl+Alt+Shift+S', 'rocketbrain.db.ddl.properties'], ['Duplicate', 'Ctrl+D', 'rocketbrain.db.ddl.duplicate'], ['Refresh', 'Ctrl+F5', 'rocketbrain.db.explorer.refresh'], ['Remove Data Source…', 'Delete', 'rocketbrain.db.ddl.remove']]);
-  assert.deepEqual(own('ddl.object'), [['Refresh', 'Ctrl+F5', 'rocketbrain.db.explorer.refresh'], ['Go to DDL', 'Ctrl+B', 'rocketbrain.db.ddl.open']]);
+  for (const place of ['table', 'view', 'routine', 'name', 'column']) assert.deepEqual(own(`ddl.${place}`), [['Refresh', 'Ctrl+F5', 'rocketbrain.db.explorer.refresh'], ['Go to DDL', 'Ctrl+B', 'rocketbrain.db.ddl.open'], ...place === 'column' ? [] : [['Generate DDL to Clipboard', 'Ctrl+Alt+Shift+G', 'rocketbrain.db.ddl.copyDdl']]]);
+  // The order DataGrip 2026.3 had.
+  const titles = place => menus.get(`ddl.${place}`).items.map(item => item === '-' ? '|' : item.t).join('; '), rest = 'Copy/Paste; Refresh; |; Rename…; Set Color; |; Quick Documentation; Compare Schema Structure With…; Navigation; Find Usages; |; SQL Scripts; Tools; Diagrams; |; Diagnostics; |; Drop…';
+  assert.equal(titles('source'), 'Properties; |; New; Copy/Paste; Refresh; Deactivate; |; Rename…; Move; Set Color; |; Quick Documentation; Compare Schema Structure; Navigation; |; SQL Scripts; Tools; Diagrams; DDL Mapping; |; Diagnostics; |; Remove Data Source…');
+  for (const [place, name] of [['table', 'Table'], ['view', 'View'], ['column', 'Column']]) assert.equal(titles(place), `New; Modify ${name}…; ${rest}`); assert.equal(titles('routine'), `New; ${rest}`);
   assert.ok(menus.get('ddl.source').scope.endsWith('viewItem == rocketbrain.ddlSource'));
-  for (const value of ['rocketbrain.ddlObject', 'rocketbrain.ddlColumn']) assert.match(value, new RegExp(/=~ \/(.+)\/$/u.exec(menus.get('ddl.object').scope)[1], 'u'));
+  for (const [value, place] of [['rocketbrain.ddlObject.table', 'table'], ['rocketbrain.ddlObject.view', 'view'], ['rocketbrain.ddlObject.routine', 'routine'], ['rocketbrain.ddlObject.name', 'name'], ['rocketbrain.ddlColumn', 'column']])
+    assert.deepEqual([...menus].filter(([, menu]) => { const one = /viewItem =~ \/(.+)\/$/u.exec(menu.scope)?.[1]; return one && new RegExp(one, 'u').test(value); }).map(([found]) => found), [`ddl.${place}`], value);
 });
 
 test('Show Diagram is on for the schemas, tables and views of every engine', () => {

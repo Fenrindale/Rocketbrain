@@ -537,7 +537,9 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   }
   const previousToolbar = new Map();
   /** The schema of a console when it was read and is shown, and otherwise the default one of its data source. */
-  const introspectedSchema = (profile, session) => session?.connected && profile && schemaTree.schemaCatalog?.isIntrospected?.(profile.id, session.database) ? session.database : profile?.database;
+  // The bar above a console goes by its inspection. The inspections begin after this, so they are looked up when they are needed.
+  let noticed; const tellsSchema = () => { if (desktop && !noticed && (noticed = require('./inspections/inspections-vscode').inspectionsOf(vscode))) { const watched = noticed.onDidChange?.(() => updateStatus()); if (watched) context.subscriptions.push(watched); } return noticed?.isOn?.('SqlCurrentSchemaInspection') !== false; };
+  const introspectedSchema = (profile, session) => !tellsSchema() ? session?.database : session?.connected && profile && schemaTree.schemaCatalog?.isIntrospected?.(profile.id, session.database) ? session.database : profile?.database;
   // Editor tab names follow the console's data source and current database (Database | Query Files and Consoles).
   let editorFilesChanged, consoleConnector, nameConsole;
   const consoleName = document => { try { return nameConsole?.(document.uri); } catch { return undefined; } };
@@ -1923,6 +1925,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     const sourceId = profileSessions.get(binding.id)?.profile.id ?? binding.sourceId ?? sources.front()?.id;
     // A read-only data source is not sent what may change it, unless its user says so in the bar of the console.
     const refusal = userQuery && !isAllowed && session && !session.readOnly && isReadOnlySource(sourceId) ? refusedWrite(sql, dialect) : undefined;
+    // Why a statement is not sent before its user says so in the bar below the text of the console.
+    let held = refusal && { message: refusal, code: 'ROCKETBRAIN_SOURCE_READ_ONLY', allows: 'write' };
     const executionSql = filled ?? (dedicated && userQuery && !refusal ? await withValues(sql, document, dialect) : sql);
     if (executionSql === undefined) return;
     state.running.add(binding.id); updateStatus();
@@ -1956,7 +1960,10 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       const scope = session && !session.readOnly && !refusal ? live ? db.inspectDmlScope(executionSql) : readScope() : undefined;
       const allowUnboundedDml = scope && !scope.hasWhere;
       // Without "Show warning before running potentially unsafe queries" the statement runs unasked.
-      if (allowUnboundedDml && executionSwitch(document, 'warnUnsafeQueries')) {
+      const comments = range && document?.languageId === 'sql' ? require('./db/statement-comments') : undefined;
+      const isUnsafe = allowUnboundedDml && isAllowed !== 'unsafe' && executionSwitch(document, 'warnUnsafeQueries') && !comments?.isQuietBefore(document.getText(), range.start, 'SqlWithoutWhere');
+      if (isUnsafe && desktop && dedicated && userQuery && range) held = { message: `${scope.command} has no outer WHERE clause. ${scope.hasLimit ? 'It has a LIMIT but does not filter rows.' : 'It may affect every row of the table.'}`, code: 'ROCKETBRAIN_UNSAFE_QUERY', allows: 'unsafe' };
+      else if (isUnsafe) {
         const action = 'Run ' + scope.command;
         const accepted = await vscode.window.showWarningMessage(scope.command + ' has no outer WHERE clause.', {
           modal:true,
@@ -1997,7 +2004,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       const origin = { readOnly: session?.readOnly ?? true, sessionId: binding.id, dialect: db.dialect,
         ...(typeof session?.database === 'string' && session.database && { outputSchema: session.database }),
         ...(session && !dedicated && db === state.db && isBound(binding) && { catalogIdentity: liveCatalogIdentity() }),
-        ...(executionSql !== sql && { editorSql: sql }), ...(dedicated && { clientName: consoleName(document) }), ...(newTab !== undefined && { newTab }), ...(run && { run }),
+        ...(executionSql !== sql && { editorSql: sql }), ...(dedicated && { clientName: consoleName(document) }), ...(newTab !== undefined && { newTab }), ...(run && { run }), ...(desktop && userQuery && comments && { title: comments.titleBefore(document.getText(), range.start) }),
         ...(document?.languageId === 'sql' && { queryEditor: { uri: document.uri.toString(),
           viewColumn: editor?.document === document ? editor.viewColumn : undefined,
           ...(afterLineNumber && { afterLineNumber }),
@@ -2040,7 +2047,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
       startedAt = performance.now();
       try {
         if (run?.isCancelled) throw Object.assign(Error('The statement was cancelled.'), { code: 'ROCKETBRAIN_CANCELLED' });
-        if (refusal) throw Object.assign(Error(refusal), { code: 'ROCKETBRAIN_SOURCE_READ_ONLY' });
+        if (held) throw Object.assign(Error(held.message), { code: held.code });
         result = await db.query(executionSql, { sessionId: binding.id, ...consoleLimits, allowUnboundedDml,
           ...(live && { reads: reads() }), ...(dedicated && { direct: true }), ...reviewedSchema });
       } finally {
@@ -2073,12 +2080,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         const message = error instanceof Error ? error.message : String(error), ms = startedAt === undefined ? undefined : performance.now() - startedAt;
         results.finish(id, undefined, message, error.state, ms);
         // The console shows the error in place, so no notification repeats it.
-        if (mark) { mark.failed(executionSwitch(document, 'showExecutionTime') ? ms : undefined, message, refusal && { sql, filled, newTab }); error.shownInConsole = true; }
+        if (mark) { mark.failed(executionSwitch(document, 'showExecutionTime') ? ms : undefined, message, held && { sql, filled, newTab, allows: held.allows }); error.shownInConsole = true; }
         if (!inlineQuery && outputOpenOption !== 'allOutput' && shouldOpenDatabaseOutput(outputOpenOption, { error })) await showOutput();
         if (stopOnExecutionError) throw error;
       } else throw error;
     } finally {
-      const schema = Boolean(id && session && !session.readOnly && !refusal) && changesSchema(sql), own = live && id && !session?.readOnly && !refusal ? owner : undefined;
+      const schema = Boolean(id && session && !session.readOnly && !held) && changesSchema(sql), own = live && id && !session?.readOnly && !held ? owner : undefined;
       if (schema && isSynced) bumpLiveVersion(owner?.profile.id ?? tree?.id ?? binding.sourceId);
       state.running.delete(binding.id); updateStatus();
       if (finished && afterDdl && !state.disposed) void afterDdl();
@@ -2099,15 +2106,26 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     }
     return id;
   }
-  /** Execute in the bar of a console: the statement that the read-only data source was not sent runs all the same. */
-  async function executeHeldStatement(resource) {
+  /** Execute in the bar of a console: the statement that was not sent runs all the same. `suppress` writes the comment above it that keeps the question away. */
+  async function executeHeldStatement(resource, { suppress = false } = {}) {
     const document = sqlEditorForAction(vscode, resource)?.document, held = runMarks.heldIn(document);
     if (!held) throw Error('The statement changed. Run it again.');
     if (!await connectConsole(document)) return undefined;
     const binding = await bindInteractive(document);
     if (runMarks.heldIn(document) !== held) throw Error('The statement changed. Run it again.');
     runMarks.clear(document);
-    return consoleRun(binding.id, run => runSql(held.sql, document, { userQuery: true, stopOnExecutionError: true, range: held.range, run, newTab: held.newTab, filled: held.filled, isAllowed: true }))
+    let { range } = held;
+    if (suppress && held.allows === 'unsafe') {
+      const found = require('./inspections/sql/suppress').suppressEdit(document.getText(), { dialect: consoleDialect(document) }, { id: 'SqlWithoutWhereInspection', ...range }, 'statement');
+      if (found) {
+        const [from, to, text] = found, change = new vscode.WorkspaceEdit(); change.replace(document.uri, new vscode.Range(document.positionAt(from), document.positionAt(to)), text);
+        if (!await vscode.workspace.applyEdit(change)) throw Error('The comment could not be written. Run the statement again.');
+        range = { ...range, start: range.start + text.length, end: range.end + text.length };
+        // The comments before a statement are sent with it.
+        if (!held.sql.includes(document.getText().slice(range.start, range.end))) throw Error('The statement changed. Run it again.');
+      }
+    }
+    return consoleRun(binding.id, run => runSql(held.sql, document, { userQuery: true, stopOnExecutionError: true, range, run, newTab: held.newTab, filled: held.filled, isAllowed: held.allows }))
       .catch(error => { if (!error?.shownInConsole) throw error; });
   }
   function assertNotEventDraft(document) {
@@ -4121,7 +4139,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     updateStatus();
     return executeAtCaret(resource, { checkSchema: started => check(target, started) });
   }
-  command('rocketbrain.sql.executeHeldStatement', ({ resource } = {}) => executeHeldStatement(resource));
+  command('rocketbrain.sql.executeHeldStatement', ({ resource, suppress } = {}) => executeHeldStatement(resource, { suppress: suppress === true }));
   command('rocketbrain.consoleToolbar.setAutocommit', async ({ resource, observed, enabled } = {}) => {
     if (typeof enabled !== 'boolean') throw Error('Choose Auto or Manual transaction mode.');
     const document = managedToolbarDocument(resource);

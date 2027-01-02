@@ -138,5 +138,5 @@ test('a console of a data source with MariaDB is read as one also before its cat
   const red = async name => { const document = desk.open(`/project/${name}`, text); return (await desk.settled(document)).filter(mark => mark.includes(RESOLVE)).length; };
   assert.equal(await red('maria.sql'), 0); assert.equal(await red('my.sql'), 2); assert.equal(await red('old.sql'), 2);
   const known = await sqlDesk(t, { consoles: { 'a.sql': { catalog: { ...shop('mysql'), dialect: 'mysql' } } }, providerOf: () => 'mariadb' }); assert.equal((await known.settled(known.open('/project/a.sql', 'select current_role;'))).filter(mark => mark.includes(RESOLVE)).length, 1, 'what the server says of itself counts more');
-  assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'extension.js'), 'utf8'), /providerOf: document => savedProfileOf\(database\.consoleSourceId\(document\)\)\?\.provider,/u);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'extension.js'), 'utf8'), /providerOf: document => savedProfileOf\(consoles\.consoleSourceId\(document\)\)\?\.provider,/u);
 });

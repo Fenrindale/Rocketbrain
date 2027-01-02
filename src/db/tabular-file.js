@@ -11,6 +11,8 @@ const fail = message => Object.assign(new Error(message), { code: 'ROCKETBRAIN_T
 const hash = buffer => createHash('sha256').update(buffer).digest('hex');
 const identity = stat => JSON.stringify([String(stat.dev), String(stat.ino), stat.size, stat.mtimeMs, stat.ctimeMs]);
 const fileId = stat => JSON.stringify([String(stat.dev), String(stat.ino)]);
+// Virus scanners and indexers put marks of their own on a file, which moves ctimeMs alone. Nothing of the file is lost then.
+const version = stat => JSON.stringify([String(stat.dev), String(stat.ino), stat.size, stat.mtimeMs, stat.mode]);
 
 function localPath(file) {
   if (typeof file !== 'string' || !path.isAbsolute(file) || file.startsWith('\\\\') || file.includes('\0')) {
@@ -43,8 +45,12 @@ async function readBounded(file, maxBytes, fileSystem = fs) {
       }
       if (position > maxBytes) throw fail('The file grew beyond the bounded table-view limit.');
       const after = await handle.stat();
-      if (identity(after) !== identity(observed)) throw fail('The file changed while reading it. Open it again.');
-      return { buffer: buffer.subarray(0, position), identity: identity(after), fileId: fileId(after),
+      if (identity(after) !== identity(observed)) {
+        // What was read may be of two texts: the same file is read once more from its start.
+        if (attempt === 0 && after.ino && fileId(after) === fileId(observed)) continue;
+        throw fail('The file changed while reading it. Open it again.');
+      }
+      return { buffer: buffer.subarray(0, position), version: version(after), fileId: fileId(after),
         mode: after.mode, sha256: hash(buffer.subarray(0, position)) };
     } finally { await handle.close(); }
   }
@@ -118,11 +124,34 @@ function editCell(model, row, column, value) {
   return model.rows[row][column];
 }
 
+/** Puts an empty row at a place, and takes one away. Both answer the row that is in front then. */
+function addRow(model, at = model.rows.length) {
+  if (model?.kind !== 'dsv' || model.readOnly) throw fail('This table view is read-only.');
+  if (!Number.isSafeInteger(at) || at < 0 || at > model.rows.length) throw fail('Choose a row of the table.');
+  if (model.rows.length >= dsvLimits.rows) throw fail('The table has as many rows as the table view takes.');
+  model.rows.splice(at, 0, model.headers.map(() => '')); model.dirty = true; return at;
+}
+function deleteRow(model, at) {
+  if (model?.kind !== 'dsv' || model.readOnly) throw fail('This table view is read-only.');
+  if (!Number.isSafeInteger(at) || at < 0 || at >= model.rows.length) throw fail('Choose a row of the table.');
+  model.rows.splice(at, 1); model.dirty = true; return Math.max(0, Math.min(at, model.rows.length - 1));
+}
+
+/** A piece of a text as such a table. It is written back into the text (fragmentText) and never saved as a file. */
+function readFragment(text, { name, delimiter, hasHeader = true, eol } = {}) {
+  if (![',', '\t'].includes(delimiter) || typeof hasHeader !== 'boolean') throw fail('Choose CSV or TSV and whether the first row contains column names.');
+  if (Buffer.byteLength(text) > dsvLimits.bytes) throw fail('The selected text exceeds the 1 MiB table-view limit.');
+  const parsed = parseDelimited(text, { delimiter, hasHeader });
+  return { kind: 'dsv', file: name, isFragment: true, delimiter, hasHeader, headers: parsed.headers ?? Array.from({ length: parsed.width }, (_, i) => `Column ${i + 1}`), rows: parsed.rows.map(row => [...row]),
+    eol: /[\r\n]/u.test(text) ? lineEnding(text) : eol ?? '\n', trailingNewline: /(?:\r\n|\r|\n)$/u.test(text), bom: false, dirty: false, readOnly: false };
+}
+const fragmentText = model => serializeDelimited(model).toString('utf8');
+
 async function saveDelimited(model) {
   if (model?.kind !== 'dsv' || model.readOnly) throw fail('Only editable CSV and TSV table views can be saved.');
   if (!model.dirty) return { state: 'unchanged', sha256: model.source.sha256 };
   const next = serializeDelimited(model), current = await readBounded(model.file, dsvLimits.bytes, model.fileSystem);
-  if (current.sha256 !== model.source.sha256 || current.identity !== model.source.identity) {
+  if (current.sha256 !== model.source.sha256 || current.version !== model.source.version) {
     throw fail('The CSV/TSV file changed outside this table view. Reopen it before saving.');
   }
   const temporary = path.join(path.dirname(model.file), `.${path.basename(model.file)}.rocketbrain-${randomUUID()}.tmp`);
@@ -133,7 +162,7 @@ async function saveDelimited(model) {
     finally { await handle.close(); }
     const unchanged = async () => {
       const latest = await readBounded(model.file, dsvLimits.bytes, model.fileSystem);
-      if (latest.sha256 !== model.source.sha256 || latest.identity !== model.source.identity) {
+      if (latest.sha256 !== model.source.sha256 || latest.version !== model.source.version) {
         throw fail('The CSV/TSV file changed before saving. Reopen it to keep the external edits.');
       }
     };
@@ -153,6 +182,6 @@ async function saveDelimited(model) {
   }
 }
 
-module.exports = { readBounded, openDelimited, openXlsx, editCell, saveDelimited, serializeDelimited,
+module.exports = { addRow, deleteRow, fragmentText, readFragment, readBounded, openDelimited, openXlsx, editCell, saveDelimited, serializeDelimited,
   limits: { dsvBytes: dsvLimits.bytes, dsvRows: dsvLimits.rows, dsvColumns: dsvLimits.columns,
     xlsxBytes: xlsxLimits.fileBytes, xlsxRows: xlsxLimits.rows, xlsxColumns: xlsxLimits.columns } };

@@ -89,7 +89,7 @@ test('an inspection can have another state in a scope', async t => {
 
 test('Alt+Enter has the fixes in the order of the inspection, and where there is none the row of the inspection itself', async t => {
   const desk = await sqlDesk(t, { mode: 'datagrip', consoles: { 'console.sql': { catalog: shop('mysql') } } }), document = desk.open('/project/console.sql', SCRIPT); await desk.settled(document); const titles = async (words, by) => (await desk.actions(document, words, by)).map(item => item.title);
-  assert.deepEqual(await titles('missing'), ['Choose schema', 'Go to SQL Resolution Scopes']); assert.deepEqual(await titles('nme'), ['Choose schema']); assert.deepEqual(await titles('delete'), ["Inspection 'Delete or update statement without where clauses' options"]); assert.deepEqual(await titles('from customer where'), []);
+  assert.deepEqual(await titles('missing'), ['Choose schema', 'Refresh schema', 'Add table to data source', 'Create table definition', 'Go to SQL Resolution Scopes']); assert.deepEqual(await titles('nme'), ['Choose schema', 'Refresh schema', "Add column 'nme' to 'customer' table"]); assert.deepEqual(await titles('delete'), ["Inspection 'Delete or update statement without where clauses' options"]); assert.deepEqual(await titles('from customer where'), []);
   const [row] = await desk.actions(document, 'delete'); await desk.take(document, row); assert.equal(document.getText(), SCRIPT); assert.equal(row.diagnostics[0].code, 'SqlWithoutWhereInspection');
   const [fix] = await desk.actions(document, 'asc;'); assert.equal(fix.title, inspectSql(SCRIPT, { dialect: 'mysql' }).find(item => item.id === 'SqlRedundantOrderingDirectionInspection').fixes[0].name); await desk.take(document, fix); assert.match(document.getText(), /order by id;/u);
   assert.deepEqual(await desk.actions(document, 'nme', 0, 2), [], 'the light bulb does not wait for the new text');
@@ -135,7 +135,7 @@ test('a file has its marks as soon as it is shown', async t => {
 
 test('a file of the Java mode is read as the connected database, and a cached schema only gives hints', async t => {
   const desk = await sqlDesk(t, { metadata: shop('mysql') }), document = desk.open('/project/a.sql', SCRIPT); desk.sql.analyzeDocument(document); const marks = await desk.settled(document); has(marks, EVERYWHERE); assert.ok(!marks.some(mark => / sql\./u.test(mark)), marks.join('\n'));
-  assert.deepEqual((await desk.actions(document, 'missing')).map(item => item.title), ["Inspection 'Unresolved reference' options"], 'neither a schema can be chosen here nor is there a page of resolution scopes');
+  assert.deepEqual((await desk.actions(document, 'missing')).map(item => item.title), ['Create table definition'], 'neither a schema can be chosen here nor is there a page of resolution scopes');
   const kept = await sqlDesk(t, { metadata: shop('mysql', { cachedMetadata: { database: 'shop', capturedAt: 'yesterday' } }) }), other = kept.open('/project/a.sql', SCRIPT); kept.sql.analyzeDocument(other); has(await kept.settled(other), ['1:8 SqlResolveInspection 2', '2:15 SqlResolveInspection 2', '3:1 SqlWithoutWhereInspection 4']);
   const none = await sqlDesk(t), alone = none.open('/project/a.sql', 'delete from invoice;'); none.sql.analyzeDocument(alone); assert.deepEqual(none.marks(alone), ['1:1 sql.dml.noWhere 4'], 'without a connection and a dialect the older check tells what it can');
 });
@@ -206,7 +206,7 @@ test('every inspection has its row in both modes, with a sentence that says what
     for (const [id, { options: usual = {} }] of Object.entries(INSPECTIONS)) { const row = rows.find(item => item.id === id); assert.ok(row, `${mode} ${id}`); assert.match(checks[id], /^[A-Z].*\.$/u, id); assert.deepEqual([...options[id]?.usable ?? []].sort(), Object.keys(usual).sort(), id); }
     const groups = [...new Set(rows.map(row => row.group.split(' > ')[0]))]; assert.deepEqual(groups, [...groups].sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : 1), mode);
   }
-  assert.deepEqual(Object.keys(SQL_CHECKS).filter(id => !INSPECTIONS[id]), ['SqlDialectInspection']);
+  assert.deepEqual(Object.keys(SQL_CHECKS).filter(id => !INSPECTIONS[id]), ['SqlCurrentSchemaInspection', 'SqlDialectInspection']);
 });
 
 test('only the desktop app with its profile has the inspections', async t => {
@@ -218,4 +218,17 @@ test('Autoreparse delay is how long a console rests, also after it was changed',
   const settings = { 'rocketbrain.editor.autoreparseDelay': 1500 }, desk = await sqlDesk(t, { mode: 'datagrip', settings, consoles: { 'console.sql': { dialect: 'postgresql', catalog: shop('postgresql') } } }), document = desk.open('/project/console.sql', 'select id from customer;'); await desk.settled(document);
   const rests = async text => { const start = Date.now(); document.set(text); await until(() => desk.marks(document).some(mark => mark.includes('SqlWithoutWhere')) === text.startsWith('delete')); return Date.now() - start; };
   const long = await rests('delete from customer;'); assert.ok(long >= 1450, String(long)); settings['rocketbrain.editor.autoreparseDelay'] = 0; const short = await rests('select id from customer; '); assert.ok(short < 1450, String(short));
+});
+
+test('a file without a data source is checked with the names of all the sources of its dialect', async t => {
+  const { createFileNames, createKnownNames } = require('../src/db/known-names'), part = (name, ...columns) => ({ name, columns: columns.map(own => ({ name: own, type: 'int', nullable: true })) });
+  const held = { here: { shop: shop('mysql') }, there: { stock: { ...shop('mysql'), database: 'stock', tables: [part('boxes', 'width')] } } }, dialects = mappings(['my.sql', 'MySQL'], ['pg.sql', 'PostgreSQL'], ['none.sql', 'GenericSQL']); let isOpen = true, isShort = false;
+  const names = createKnownNames({ dataSources: () => [{ id: 'here', name: 'Here', engine: 'mysql' }, { id: 'there', name: 'There', engine: 'mysql' }, { id: 'pg', name: 'Post', engine: 'postgresql' }], kept: async () => shop('postgresql'), sources: { record: () => ({ db: isOpen ? {} : undefined }), shown: id => [...Object.keys(held[id]), ...isShort ? ['unread'] : []], load: async (id, schema) => held[id][schema] } });
+  const at = {}, fileNames = createFileNames({ names, dialectIdFor: uri => at.desk.dialects.dialectIdFor(uri), hasSource: () => false, isDatabaseMode: () => true, pause: 0 }), desk = at.desk = await sqlDesk(t, { mode: 'datagrip', metadata: shop('mysql', { tables: [] }), dialects, fileNames });
+  const text = 'select id, nope from customer;\nselect width, depth from boxes;\nselect c.city, b.width from customer c join stock.boxes b on b.width = c.id;\nselect 1 from missing;\nselect 1 from elsewhere.boxes;\n', marks = async name => { const document = desk.open(`/project/${name}.sql`, text); desk.sql.analyzeDocument(document); await wait(900); return desk.marks(document); };
+  assert.deepEqual(await marks('my'), ['1:12 SqlResolveInspection 8', '2:15 SqlResolveInspection 8', '4:15 SqlResolveInspection 8']);
+  // Kept names are hints, and while a schema is not read yet no table is missing.
+  isOpen = false; assert.deepEqual(await marks('my'), ['1:12 SqlResolveInspection 2', '2:15 SqlResolveInspection 2', '4:15 SqlResolveInspection 2']); isShort = true; assert.deepEqual(await marks('my'), ['1:12 SqlResolveInspection 2', '2:15 SqlResolveInspection 2']);
+  // Only the schema in which its consoles begin is read of the others.
+  assert.deepEqual(await marks('pg'), ['1:12 SqlResolveInspection 2']); assert.deepEqual(await marks('none'), []);
 });

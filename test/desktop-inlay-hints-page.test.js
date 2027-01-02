@@ -18,7 +18,7 @@ new Function('module', 'exports', bundle({ format: 'cjs', platform: 'node' }))(m
 const { inlayHintDefaults, inlayHintExcluded, inlayHintOptions, storedInlayHints, inlayHintRows, inlayHintState, inlayHintToggles, toggleInlayHint, inlayHintSettingKeys, inlayHintsKey } = module_.exports;
 const runtime = browserRuntime();
 // What the installed application starts with.
-const settings = { 'editor.codeLens': true, ...applyDesktopExtensionProfile(require('../package.json')).contributes.configurationDefaults, 'rocketbrain.sql.inlayHints.enabled': true, 'rocketbrain.sql.inlayHints.insertValues': true };
+const settings = { 'editor.codeLens': true, ...applyDesktopExtensionProfile(require('../package.json')).contributes.configurationDefaults, ...Object.fromEntries(['enabled', 'insertValues', 'insertSelect', 'arguments', 'joinInner', 'joinLeft', 'joinRight', 'joinFull'].map(name => [`rocketbrain.sql.inlayHints.${name}`, true])) };
 const flat = rows => rows.flatMap(row => [row, ...flat(row.children)]);
 const store = (saved = {}) => { const values = { ...settings, ...saved }, staged = {}; return { values, staged, value: key => values[key], stage: (key, value) => { values[key] = value; staged[key] = value; } }; };
 
@@ -77,6 +77,10 @@ test('a group turns everything under it off first, then on; JavaScript and TypeS
   const database = flat(inlayHintRows(false)), sql = store(), insert = database.find(item => item.label === 'In INSERT values');
   toggleInlayHint(insert, sql); assert.deepEqual(sql.staged, { 'rocketbrain.sql.inlayHints.insertValues': false });
   toggleInlayHint(insert, sql); assert.deepEqual(sql.staged, { 'rocketbrain.sql.inlayHints.insertValues': true, 'rocketbrain.sql.inlayHints.enabled': true });
+  // The row above the joins turns all four, and the two rows that Rocketbrain has nothing for stay as they are.
+  const joins = store(); toggleInlayHint(database.find(item => item.label === 'Join cardinality'), joins);
+  assert.deepEqual(joins.staged, Object.fromEntries(['Inner', 'Left', 'Right', 'Full'].map(name => [`rocketbrain.sql.inlayHints.join${name}`, false])));
+  assert.deepEqual(database.filter(item => /references|operations/u.test(item.label)).map(inlayHintToggles), [false, false]);
 });
 
 async function open(t, { java = true, saved = {} } = {}) {

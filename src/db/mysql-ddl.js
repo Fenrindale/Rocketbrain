@@ -5,6 +5,7 @@
 // so that the caller can show the statement of the server instead.
 
 const { HEADER, constraint, addColumn, addConstraint, createTable, createIndex, keyColumns } = require('./table-ddl');
+const { isGeneratedName } = require('./generated-names');
 
 const SHARED = ('ACCESSIBLE ADD ALL ALTER ANALYZE AND AS ASC ASENSITIVE BEFORE BETWEEN BIGINT BINARY BLOB BOTH BY CALL CASCADE CASE CHANGE CHAR CHARACTER CHECK COLLATE COLUMN CONDITION CONSTRAINT CONTINUE ' +
   'CONVERT CREATE CROSS CURRENT_DATE CURRENT_TIME CURRENT_TIMESTAMP CURRENT_USER CURSOR DATABASE DATABASES DAY_HOUR DAY_MICROSECOND DAY_MINUTE DAY_SECOND DEC DECIMAL DECLARE DEFAULT DELAYED DELETE DESC DESCRIBE ' +
@@ -210,6 +211,7 @@ function columnWords(row, label, facts = {}, outer) {
 /**
  * `facts`: { engine, collation, collations, options }: the default engine, the collation of the schema, the default collation of each
  * character set, and the options information_schema names. `prefix` is the schema in front of the names, with its dot.
+ * `place` and `surrogate` are those of jdbcTable (jdbc-ddl.js); a key in the column is the primary key alone, and a table with the history of its rows keeps its constraints, as it takes none later.
  * `only`: { kind: 'column' | 'key' | 'foreignKey' | 'check' | 'index', name } asks for the statement that adds this part, under the name `renamed` if there is one.
  */
 function tableDdl(sql, options = {}) {
@@ -220,8 +222,8 @@ function writeTable(parsed, options) {
   return tableStatements(parsed, options).join('');
 }
 /** The table, its indexes and what can only follow them, as a list of statements. */
-function tableStatements({ name, rows: read, primary, keys, options: given, comment, partition }, { prefix = '', facts = {}, heading = true, only: wanted, renamed, label }) {
-  const options = { ...given };
+function tableStatements({ name, rows: read, primary, keys, options: given, comment, partition }, { prefix = '', facts = {}, heading = true, only: wanted, renamed, label, dialect, place: placed = 'column', surrogate = true }) {
+  const options = { ...given }, place = wanted ? 'column' : placed === 'after' && Object.hasOwn(given, 'with system versioning') ? 'table' : placed;
   let only = wanted;
   if (only && renamed !== undefined) {
     const part = { index: [...keys.unique, ...keys.plain], key: keys.unique, foreignKey: keys.foreign, check: keys.checks }[only.kind]?.find(item => item.name === only.name);
@@ -245,23 +247,24 @@ function tableStatements({ name, rows: read, primary, keys, options: given, comm
 
   const rows = read.map(row => ({ counted: row.counted, ...columnWords(row, label, facts, outer) }));
   // A counter needs a key. One that is made after the table gets its counter after the key.
-  const first = key => key.columns[0]?.name, late = rows.filter(row => row.counted && ![...primary ? [primary] : [], ...keys.unique].some(key => first(key) === row.label) && keys.plain.some(key => first(key) === row.label));
+  const first = key => key.columns[0]?.name, inTable = place === 'after' ? [] : [...primary ? [primary] : [], ...keys.unique], all = [...primary ? [primary] : [], ...keys.unique, ...keys.plain], late = rows.filter(row => row.counted && !inTable.some(key => first(key) === row.label) && all.some(key => first(key) === row.label));
   const counter = row => ['auto_increment', row.more].filter(Boolean).join(' ');
   for (const row of rows) if (row.counted && !late.includes(row)) row.more = counter(row);
   const order = (one, other) => one.name < other.name ? -1 : one.name > other.name ? 1 : 0, list = [], made = new Map();
   const add = (kind, name, lines, shown = true) => { if (shown) list.push(lines); made.set(`${kind} ${name}`, lines); };
   // The server forgets the name of a primary key, so only a statement that makes one has it, and beside a column it cannot have one.
-  const single = primary?.columns.length === 1 && rows.find(row => row.label === primary.columns[0].text), own = primary?.name && label(primary.name);
+  const single = place === 'column' && primary?.columns.length === 1 && rows.find(row => row.label === primary.columns[0].text), own = primary?.name && label(primary.name);
   if (single) single.below.unshift(...constraint(undefined, [['primary key', ...primary.more].join(' ')], 8));
   if (primary) add('key', 'PRIMARY', constraint(own, [[`primary key ${keyColumns(primary.columns)}`, ...primary.more].join(' ')], 4), !single);
   for (const key of keys.unique.sort(order)) add('key', key.name, constraint(key.name ? label(key.name) : undefined, [[`unique ${keyColumns(key.columns)}`, ...key.more].join(' ')], 4));
+  const nameOf = (kind, item) => item.name && (surrogate || wanted || !isGeneratedName(dialect ?? 'mysql', name, kind, item.name)) ? label(item.name) : undefined;
   for (const link of keys.foreign.sort(order)) {
     const target = link.schema ? `${label(link.schema)}.` : prefix, actions = ['update', 'delete'].filter(when => link.actions[when]).map(when => `on ${when} ${link.actions[when]}`).join(' ');
-    add('foreignKey', link.name, constraint(link.name && label(link.name), [`foreign key (${link.columns.map(label).join(', ')}) references ${target}${label(link.table)} (${link.referenced.map(label).join(', ')})`, ...actions ? [`    ${actions}`] : []], 4));
+    add('foreignKey', link.name, constraint(nameOf('foreignKey', link), [`foreign key (${link.columns.map(label).join(', ')}) references ${target}${label(link.table)} (${link.referenced.map(label).join(', ')})`, ...actions ? [`    ${actions}`] : []], 4));
   }
   const unnamed = item => item.name === undefined || /^CONSTRAINT_\d+$/u.test(item.name);
   for (const item of keys.checks.filter(unnamed)) add('check', item.name, constraint(undefined, [item.text], 4));
-  for (const item of keys.checks.filter(item => !unnamed(item)).sort(order)) add('check', item.name, constraint(label(item.name), [item.text], 4));
+  for (const item of keys.checks.filter(item => !unnamed(item)).sort(order)) add('check', item.name, constraint(nameOf('check', item), [item.text], 4));
   const title = prefix + label(name);
   if (only?.kind === 'column') {
     const row = rows.find(item => item.label === label(only.name)); if (!row) throw Error(`${only.name} is no longer in the table. Refresh Database Explorer.`);
@@ -278,8 +281,9 @@ function tableStatements({ name, rows: read, primary, keys, options: given, comm
   }
   // The server makes the index of a foreign key itself.
   const indexes = keys.plain.filter(key => !keys.foreign.some(link => link.name === key.name)).sort(order);
-  return [(heading ? HEADER : '') + createTable(title, { rows, list, options: lines }),
+  return [(heading ? HEADER : '') + createTable(title, { rows, list: place === 'after' ? [] : list, options: lines }),
     ...indexes.map(key => createIndex(label(key.name), title, { kind: key.kind, columns: key.columns, more: key.more })),
+    ...place === 'after' ? list.map(constraintLines => addConstraint(title, constraintLines)) : [],
     ...late.map(row => `alter table ${title}\n    modify ${row.label} ${row.type} ${counter(row)};\n\n`)];
 }
 

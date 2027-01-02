@@ -51,16 +51,16 @@ function createTableEditor({ execute, newConsole, withProgress, say, templates =
   }
 
   /**
-   * `add` is the kind of a part to begin with, `target` the part of the table that is chosen first. `virtual`: the virtual parts of the table, which no statement is written
+   * `add` is the kind of a part to begin with, `newName` the name of that part or of a new table, `target` the part of the table that is chosen first. `virtual`: the virtual parts of the table, which no statement is written
    * for (db/virtual-table-parts.js): { address, columns, keys, tables, add, chosen, place(), store(changes) }. With `virtual.model` the table itself can only be looked at.
    */
-  async function open(source, { schema, name, target, add, virtual }) {
+  async function open(source, { schema, name, target, add, newName, virtual }) {
     const read = virtual?.model ? { model: virtual.model, tables: [], dialect: virtual.model.dialect } : await once(source, ['table', schema, name, add ?? virtual?.add?.kind, target?.kind, target?.name], () => source.tableModel({ schema, name }));
     if (!read) return { state: 'opening' };
     const id = String(++count), before = read.model;
     const entry = { source, schema, before, facts: read.facts, tables: read.tables, names: read.names, dialect: read.dialect, ...(virtual && before && { virtual: { ...virtual, parts: windowParts(virtual, before) } }) };
     return show(entry, id, 'rocketbrain.desktop.tableEditor', { family: familyOf(source), dialect: read.dialect, place: `${schema} [${source.name}]`,
-      model: before, chosen: before && partOf(before, target), add: add && KINDS[add], ...(entry.virtual && { virtual: { ...entry.virtual.parts, isOnly: Boolean(virtual.model), ...(virtual.add && { add: virtual.add }), ...(virtual.chosen && { chosen: virtual.chosen }) } }), tables: read.tables, collations: read.collations, ...(read.lists && { lists: read.lists }), templates: templates() });
+      model: before, chosen: before && partOf(before, target), add: add && KINDS[add], ...(newName && { newName }), ...(entry.virtual && { virtual: { ...entry.virtual.parts, isOnly: Boolean(virtual.model), ...(virtual.add && { add: virtual.add }), ...(virtual.chosen && { chosen: virtual.chosen }) } }), tables: read.tables, collations: read.collations, ...(read.lists && { lists: read.lists }), templates: templates() });
   }
   async function openView(source, { schema, name, materialized = false }) {
     if (familyOf(source) === 'postgresql') {

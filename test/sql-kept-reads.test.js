@@ -289,11 +289,11 @@ test('where the SQL mode decides what a value is, the session of the console is 
   host.dispose();
 });
 
-test('a text without an INSERT and a console of another engine read nothing for the names before values', async t => {
+test('a text that can have no hint reads nothing, and a console of another engine asks for no mode of its server', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const host = withHints({ liveDialect: () => 'postgresql' }); host.server.catalog = { database: 'library', dialect: 'postgresql', tables: [shelf], views: [] };
   const document = host.open('a', 'insert into shelf values (1, 2);'); t.mock.timers.tick(400); await settle();
-  for (let at = 0; at < 10; at++) { document.type(`insert into shelf values (${at}, "2");`); assert.deepEqual(await host.hints(document), []); host.run(); }
+  for (let at = 0; at < 10; at++) { document.type(`insert into shelf values (${at}, '2');`); assert.deepEqual(await host.hints(document), ['id:', 'room_id:']); host.run(); }
   assert.deepEqual([host.captured.count, host.asked.checks], [0, 1]);
   // The query console of the active data source: one copy of its catalog until there is another one.
   host.server.catalog = catalog; const plain = host.open('plain', 'select id from shelf;');

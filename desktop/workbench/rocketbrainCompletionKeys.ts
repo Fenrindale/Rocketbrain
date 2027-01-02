@@ -82,6 +82,8 @@ function growList({ rows, popup }: GrowingList, more: readonly AskRow[]): void {
 }
 
 export function connectCompletionKeys(host: CompletionKeysHost): void {
+	// The editor whose next dot takes the chosen row, also of a list that came by itself.
+	let dotted: ICodeEditor | undefined;
 	const meet = (editor: ICodeEditor, isAgain = false) => {
 		const controller = editor.getContribution?.('editor.contrib.suggestController') as unknown as CompletionController | null;
 		// An editor that is being made has no contributions yet.
@@ -106,7 +108,7 @@ export function connectCompletionKeys(host: CompletionKeysHost): void {
 			}),
 			controller.model.onDidCancel(event => { isRepeated = event.retrigger; if (!event.retrigger) { isAsked = false; freshAt = undefined; } }),
 			editor.onWillType(text => {
-				typed = undefined; if (!isAsked || !isOurs() || controller.model.state === 0 || controller.widget.value.isFrozen()) return;
+				const isDotted = dotted === editor; dotted = undefined; typed = undefined; if (!isAsked && !isDotted || !isOurs() || controller.model.state === 0 || controller.widget.value.isFrozen()) return;
 				const chosen = controller.widget.value.getFocusedItem()?.item.completion, kind = chosen?.kind; if (kind === undefined || completionCommand(chosen) || !completionTakes(text, kind)) return;
 				// The second of two dots asks for the commands only.
 				if (text === '.' && hasCommands) { const at = editor.getPosition(); if (at && editor.getModel()?.getLineContent(at.lineNumber)[at.column - 2] === '.') return; }
@@ -176,6 +178,12 @@ export function connectCompletionKeys(host: CompletionKeysHost): void {
 		const editor = host.active?.(), language = editor?.getModel()?.getLanguageId(); if (!editor || language !== 'java' && language !== 'sql') return;
 		const chosen = (editor.getContribution?.('editor.contrib.suggestController') as unknown as Partial<CompletionController> | null)?.widget?.value.getFocusedItem(); editor.trigger('keyboard', 'acceptSelectedSuggestion', {}); if (completionCommand(chosen?.item.completion)) return;
 		await new Promise(resolve => setTimeout(resolve, 60)); await host.run?.(`rocketbrain.${language}.completeStatement`);
+	}, 'editorTextFocus');
+	// Choose Lookup Item and Insert Dot: the dot is typed as by hand, so that the list of what the row has opens behind it.
+	host.on?.('rocketbrain.desktop.chooseWithDot', 'Choose Lookup Item and Insert Dot', () => {
+		const editor = host.active?.(), language = editor?.getModel()?.getLanguageId(); if (!editor || language !== 'java' && language !== 'sql') return;
+		const chosen = (editor.getContribution?.('editor.contrib.suggestController') as unknown as Partial<CompletionController> | null)?.widget?.value.getFocusedItem(); if (!chosen || completionCommand(chosen.item.completion)) return;
+		dotted = editor; try { editor.trigger('keyboard', 'type', { text: '.' }); } finally { dotted = undefined; }
 	}, 'editorTextFocus');
 	for (const editor of host.editors.listCodeEditors()) meet(editor); host.keep(host.editors.onCodeEditorAdd(editor => meet(editor)));
 }

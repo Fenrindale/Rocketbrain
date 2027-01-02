@@ -15,6 +15,9 @@ import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 // running program, laid out as IntelliJ IDEA 2026.3 shows them (docs/desktop-02960-debug-window.md).
 
 export interface DebugExpressionHost extends GitDialogHost { history(text?: string): readonly string[] }
+/** An editor of SQL in the place of the text field (rocketbrainSqlField.ts). `console`: the address of the console it belongs to; `over`: where its lists hang. */
+export interface SqlFieldOptions { value: string; label: string; console: string; over: HTMLElement; enter(): void }
+export interface SqlField { readonly box: HTMLElement; text(): string; show(text: string): void; grow(on: boolean): void; focus(): void; dispose(): void }
 // An expression with the button that makes room for several lines and the list of the last ones.
 function debugExpression(host: DebugExpressionHost, label: string, value = '', options: { enter?(): void; change?(): void } = {}) {
 	const document = host.root.ownerDocument, box = gitPart(document, 'div', 'rb-dbgd-expression'), input = gitPart(document, 'textarea', 'rb-dbgd-code');
@@ -28,6 +31,18 @@ function debugExpression(host: DebugExpressionHost, label: string, value = '', o
 	input.addEventListener('change', () => options.change?.());
 	box.append(input, expand, recent);
 	return { box, input, disable(off: boolean) { for (const item of [input, expand, recent]) item.disabled = off; box.classList.toggle('rb-dbgd-off', off); } };
+}
+
+// The same with an editor of SQL. Where there is none, the text field stays.
+function sqlExpression(host: DebugExpressionHost, label: string, value: string, over: HTMLElement | null, enter: () => void, sql?: { console: string; make(options: SqlFieldOptions): SqlField }) {
+	const document = host.root.ownerDocument; let own: SqlField | undefined;
+	try { if (sql && over) own = sql.make({ value, label, console: sql.console, over, enter }); } catch { /* The text field is as good for what is evaluated. */ }
+	if (!own) { const plain = debugExpression(host, label, value, { enter }); plain.input.setSelectionRange(0, value.length); return { box: plain.box, focus: plain.input as HTMLElement, text: () => plain.input.value, dispose: () => undefined }; }
+	const field = own, box = gitPart(document, 'div', 'rb-dbgd-expression'), expand = gitButton(document, 'screen-full', 'Expand', () => { field.grow(box.classList.toggle('rb-dbgd-open')); field.focus(); });
+	const recent = gitButton(document, 'chevron-down', 'Recent Expressions', () => {
+		const list = host.history(), at = box.getBoundingClientRect(); if (list.length) host.menu({ x: at.left, y: at.bottom + 2 }, 'Recent Expressions', list.map(text => ({ title: text, run: () => { field.show(text); field.focus(); } })));
+	});
+	box.append(field.box, expand, recent); return { box, focus: field.box, text: () => field.text(), dispose: () => field.dispose() };
 }
 
 // Return Value and Exception To Throw: one expression.
@@ -114,13 +129,14 @@ export function showDebugEvaluate(host: DebugWindowHost & DebugExpressionHost, e
 // runs what the field holds in the session of the console. `evaluate` answers the rows of Result, or throws what went wrong.
 // `more`: only the first rows were read, and the note is a link that has them counted by `count`.
 export interface SqlEvaluation { key: string; icon: DebugNode['icon']; name: string; note?: string; more?: boolean; value?: string; valueType?: string; open?: boolean; children?: SqlEvaluation[] }
-export function showSqlEvaluate(host: DebugExpressionHost, expression: string, evaluate: (text: string) => Promise<SqlEvaluation[]>, count: (text: string) => Promise<number>): void {
+export function showSqlEvaluate(host: DebugExpressionHost, expression: string, evaluate: (text: string) => Promise<SqlEvaluation[]>, count: (text: string) => Promise<number>, sql?: { console: string; make(options: SqlFieldOptions): SqlField }): void {
+	let leave = () => undefined as void;
 	void gitDialog<never>(host, { title: 'Evaluate', width: 500, height: 350, ok: 'Evaluate', cancel: 'Close', help: true }, (body, frame) => {
 		const document = host.root.ownerDocument, result = createDebugTree(document, { label: 'Result' }), empty = gitPart(document, 'div', 'rb-dbgd-empty', 'Nothing to show'), holder = gitPart(document, 'div', 'rb-dbgd-result'); let turn = 0;
 		const node = (item: SqlEvaluation): DebugNode => ({ key: item.key, icon: item.icon, name: item.name, ...item.note !== undefined && { note: item.note }, ...item.value !== undefined && { value: item.value, valueType: item.valueType ?? '' },
 			...item.children && { children: () => Promise.resolve(item.children!.map(node)) } });
 		const run = async () => {
-			const text = field.input.value.trim(), now = ++turn; if (!text) return;
+			const text = field.text().trim(), now = ++turn; if (!text) return;
 			host.history(text); field.box.classList.remove('rb-dbgd-wrong');
 			let items: SqlEvaluation[];
 			try { items = await evaluate(text); } catch (error) { items = [{ key: 'error', icon: 'error', name: error instanceof Error ? error.message : String(error) }]; field.box.classList.add('rb-dbgd-wrong'); }
@@ -132,11 +148,11 @@ export function showSqlEvaluate(host: DebugExpressionHost, expression: string, e
 			const shown = items.map(counted); result.clearState(); result.show(shown);
 			items.forEach((item, at) => { if (item.open) result.toggle(shown[at], true); }); if (shown[0] && shown[0].icon !== 'error') result.choose(shown[0].key); holder.replaceChildren(result.node);
 		};
-		const field = debugExpression(host, 'Expression', expression, { enter: () => void run() });
+		const field = sqlExpression(host, 'Expression', expression, frame.dialog.parentElement, () => void run(), sql); leave = field.dispose;
 		frame.dialog.classList.add('rb-dbg-free', 'rb-dbgd-evaluate'); holder.append(empty);
-		body.append(gitPart(document, 'div', 'rb-dbgd-label', 'Expression:'), field.box, gitPart(document, 'div', 'rb-dbgd-label', 'Result:'), holder); field.input.setSelectionRange(0, field.input.value.length);
-		return { focus: field.input, read: () => { void run(); return undefined; } };
-	});
+		body.append(gitPart(document, 'div', 'rb-dbgd-label', 'Expression:'), field.box, gitPart(document, 'div', 'rb-dbgd-label', 'Result:'), holder);
+		return { focus: field.focus, read: () => { void run(); return undefined; } };
+	}).finally(() => leave());
 }
 // Quick Evaluate Expression of a console (docs/desktop-04800-quick-evaluate.md): the answer in a popup under the caret, as DataGrip 2026.3
 // shows it. One value stands behind its type and a long one is cut; ten rows are shown, and a link brings the others that were read. The

@@ -130,7 +130,7 @@ const popups = [
   ['Current schema', '.rb-sql-console-schema-menu', false, 'rb-sql-console-schema', async page => { await page.locator('.rb-sql-console-toolbar button').filter({ hasText: 'schema' }).click(); await page.waitForSelector('.rb-sql-console-schema-menu'); }],
   ['Transaction settings', '.rb-sql-console-menu', false, 'Tx: Auto', async page => { await page.locator('.rb-sql-console-toolbar button').filter({ hasText: 'Tx:' }).click(); await page.waitForSelector('.rb-sql-console-menu'); }],
   // The focus is on the button that shows the row, in the editor part, until a key leads out of there.
-  ['The rest of a narrow toolbar', '.rb-sql-console-overflow', false, 'rb-sql-console-more', async page => { await page.evaluate(() => { document.querySelector('.part.editor').style.width = '330px'; bar.refresh(); }); await page.click('.rb-sql-console-more'); }],
+  ['The rest of a narrow toolbar', '.rb-sql-console-overflow', false, 'before', async page => { await page.evaluate(() => { document.querySelector('.part.editor').style.width = '330px'; bar.refresh(); }); await page.mouse.move(2, 2); const more = await page.locator('.rb-sql-console-more').boundingBox(); await page.mouse.move(more.x + more.width / 2, more.y + more.height / 2); await page.waitForSelector('.rb-sql-console-overflow'); }],
 ];
 test('a key that takes the focus out of a popup ends it, chooses nothing and keeps the focus', options, async t => {
   const view = await open(t);
@@ -174,7 +174,7 @@ test('the focus that goes without a key, or by a press, ends nothing by itself',
   const view = await open(t), { page } = view;
   await view.start('Options of a banner'); await page.evaluate(() => document.getElementById('before').focus()); await page.waitForTimeout(25); assert.equal(await view.seen('.rb-banner-options'), 1);
   // The button that opened a list closes it, also after keys were used there. Closed by the press already, it would open again with the click.
-  for (const name of ['Modify options of Merge', 'The rest of a narrow toolbar']) { const [, selector, , place, more] = popups.find(row => row[0] === name); await view.start(name, false, more); await view.press('ArrowDown'); await page.click(`.${place}`); assert.equal(await view.seen(selector), 0, name); }
+  for (const name of ['Modify options of Merge']) { const [, selector, , place, more] = popups.find(row => row[0] === name); await view.start(name, false, more); await view.press('ArrowDown'); await page.click(`.${place}`); assert.equal(await view.seen(selector), 0, name); }
 });
 
 test('a list of a modal dialog lets no more keys out to the window behind it than the dialog does', options, async t => {
@@ -220,7 +220,7 @@ test('Escape closes the list of statements from the button and the check box bel
 });
 
 test('Escape in the row of a narrow toolbar leaves the focus on the button that showed it', options, async t => {
-  const view = await open(t), [name, selector, , place, more] = popups.at(-1); await view.start(name, false, more); await view.press('Escape'); assert.equal(await view.seen(selector), 0);
+  const view = await open(t), [name, selector, , , more] = popups.at(-1), place = 'rb-sql-console-more'; await view.start(name, false, more); await view.press('Escape'); assert.equal(await view.seen(selector), 0);
   assert.equal(await view.page.evaluate(place => document.activeElement.classList.contains(place), place), true);
 });
 

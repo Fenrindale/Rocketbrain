@@ -200,11 +200,13 @@ export interface PrintWindowHost {
 	// The pages are ready in a frame: the system's print window.
 	print(frame: HTMLIFrameElement): void;
 }
-export async function printWith(accessor: ServicesAccessor, host: PrintWindowHost): Promise<void> {
+/** `value`: a text that is in no editor, as the log of a console: { name, text }. It comes with the command, so it is looked at first. */
+export async function printWith(accessor: ServicesAccessor, host: PrintWindowHost, value?: unknown): Promise<void> {
+	const given = value as { name?: unknown; text?: unknown } | undefined;
 	const editors = accessor.get(ICodeEditorService), languages = accessor.get(ILanguageService), files = accessor.get(IFileService), texts = accessor.get(ITextFileService), theme = accessor.get(IThemeService).getColorTheme(), settings = accessor.get(IConfigurationService);
-	const editor = editors.getFocusedCodeEditor() ?? editors.getActiveCodeEditor(), model = editor?.getModel();
-	if (!editor || !model) return;
-	const selection = editor.getSelection(), name = model.uri.path.split('/').pop() || 'Text', folder = model.uri.scheme === 'file' ? URI.joinPath(model.uri, '..') : undefined;
+	const own = typeof given?.text === 'string' ? { name: String(given.name || 'Text'), text: given.text.slice(0, printLimit.text) } : undefined, editor = own ? undefined : editors.getFocusedCodeEditor() ?? editors.getActiveCodeEditor(), model = editor?.getModel();
+	if (!own && !model) return;
+	const selection = editor?.getSelection(), name = own?.name ?? (model!.uri.path.split('/').pop() || 'Text'), folder = model?.uri.scheme === 'file' ? URI.joinPath(model.uri, '..') : undefined;
 	const first = firstPrintOptions(fontFamilies(settings.getValue('editor.fontFamily'))[0], Math.round(Number(settings.getValue('editor.fontSize')) || 13));
 	const answer = await showPrintWindow(host.dialogs as GitDialogHost, { file: name, folder: folder?.fsPath.replace(/^[a-z](?=:)/, letter => letter.toUpperCase()), selected: !!selection && !selection.isEmpty(), options: printOptions(host.read(printKey), first),
 		fonts: async () => (await installedFonts()).monospaced, headFonts: async () => { const found = await installedFonts(); return [...found.proportional, ...found.monospaced]; } }, options => host.write(printKey, JSON.stringify(options)));
@@ -212,8 +214,9 @@ export async function printWith(accessor: ServicesAccessor, host: PrintWindowHos
 	const { scope, options } = answer, parts: PrintPart[] = [];
 	const add = async (part: string, text: string, language: string | null, from = 1) => { parts.push({ name: part, from, lines: printedLines(await tokenizeToString(languages, text, language), printLook(theme as unknown as PrintTheme, language ?? '', options)) }); };
 	try {
-		if (scope.kind === 'selection') await add(name, model.getValueInRange(selection!), model.getLanguageId(), selection!.startLineNumber);
-		else if (scope.kind === 'file' || !folder) await add(name, model.getValue(), model.getLanguageId());
+		if (own) parts.push({ name, from: 1, lines: own.text.split(/\r?\n/u).map(line => line ? [{ text: line }] : []) });
+		else if (scope.kind === 'selection') await add(name, model!.getValueInRange(selection!), model!.getLanguageId(), selection!.startLineNumber);
+		else if (scope.kind === 'file' || !folder) await add(name, model!.getValue(), model!.getLanguageId());
 		else {
 			const found: URI[] = [], left: string[] = []; let size = 0;
 			const visit = async (place: URI) => {

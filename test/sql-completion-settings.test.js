@@ -84,15 +84,27 @@ test('aliases are listed and added as it is set', () => {
   for (const marked of ['select * from | x', 'select * from | as x', 'delete from |', 'insert into |', 'drop table |', 'update |']) assert.deepEqual(added(marked).slice(0, 1), ['orders'], marked);
 });
 
+test('a table has the alias somebody has set for it, in every place that writes one', () => {
+  const style = { customAliases: { Orders: 'ord', notes: 'my notes', customers: 'as' } }; assert.deepEqual(inserts('select * from orders |', 'alias', style), ['ord ']); assert.deepEqual(inserts('select * from ORDERS |', 'alias', style), ['ord ']);
+  // One that needs quotes is not used. A word of SQL is, for somebody wanted it; none of our own is ever one.
+  assert.deepEqual(inserts('select * from notes |', 'alias', style), ['n ']); assert.deepEqual(inserts('select * from customers |', 'alias', style), ['as ']);
+  // Where it is taken it gets a number. The original writes it a second time, which the server refuses.
+  assert.deepEqual(inserts('select * from notes ord join orders |', 'alias', style), ['ord2 ']); assert.deepEqual(inserts('select * from notes ORD join orders |', 'alias', { customAliases: { orders: 'Ord' } }), ['Ord2 ']);
+  assert.deepEqual(inserts('select * from notes n join |', 'join', style), ['shop.orders ord on n.order_id = ord.id']); assert.deepEqual(inserts('select * from |', 'table', { ...style, addAliases: true }), ['orders ord', 'customers as', 'notes n']);
+});
+
 test('functions come without brackets when it is set', () => { assert.ok(inserts('select |', 'function').includes('net($0)')); const plain = inserts('select |', 'function', { parentheses: false }); assert.ok(plain.includes('net') && plain.includes('abs') && plain.includes('now')); assert.ok(!plain.some(text => text.includes('('))); });
 
 test('every rule has a setting with the same first value, and the list reads them', async () => {
-  for (const [key, value] of Object.entries({ ...STYLE, sortAlphabetically: false })) assert.equal(properties[`rocketbrain.sql.completion.${key}`]?.default, value, key);
+  for (const [key, value] of Object.entries({ ...STYLE, sortAlphabetically: false, acceptCharacters: '', dragDrop: 'collisions' })) assert.deepEqual(properties[`rocketbrain.sql.completion.${key}`]?.default, value, key);
   const given = {}, asked = [], text = 'select * from ', document = { languageId: 'sql', uri: { toString: () => 'a' }, getText: () => text, lineAt: () => ({ text }), offsetAt: () => text.length }, position = { line: 0, character: text.length, translate: () => position, isEqual: () => true };
   const vscode = { workspace: { getConfiguration: section => { assert.equal(section, 'rocketbrain.sql.completion'); return { get: key => given[key] }; } }, CompletionItem: class { constructor(label) { this.label = label; } }, CompletionItemKind: {}, CompletionList: class { constructor(items) { this.items = items; } }, SnippetString: class {}, Range: class {}, languages: { registerCompletionItemProvider: () => ({ dispose() {} }) }, commands: { registerCommand: () => ({ dispose() {} }) } };
   const { provideCompletionItems } = registerSqlSuggestions(vscode, { dialectOf: () => 'mariadb', idOf: () => 'a', catalogOf: () => shop, otherSchemas: { of: async (_, { isWide }) => { asked.push(isWide); return { schemas: ['cellar'], others: [], isLate: false }; } } });
   const names = async () => (await provideCompletionItems(document, position)).items.toSorted((a, b) => a.sortText < b.sortText ? -1 : 1).map(({ label }) => label.label);
   assert.deepEqual(await names(), ['orders', 'customers', 'notes', 'shop', 'cellar']); given.sortAlphabetically = true; assert.deepEqual(await names(), ['cellar', 'customers', 'notes', 'orders', 'shop']);
   given.objectsFrom = 'path'; assert.deepEqual(await names(), ['customers', 'notes', 'orders', 'shop']); given.objectsFrom = 'all'; await names(); assert.deepEqual(asked, [false, false, false, true]);
+  // A letter, a digit or a line end goes on with the word; the other signs write the row, each of them once.
+  const signs = async () => (await provideCompletionItems(document, position)).items.map(item => item.commitCharacters); assert.deepEqual(await signs(), [undefined, undefined, undefined, undefined, undefined]);
+  given.acceptCharacters = '%a_=7%\n '; assert.deepEqual((await signs())[0], ['%', '=', ' ']); delete given.acceptCharacters; given.customAliases = null; assert.equal((await names()).length, 5);
   given.objectsFrom = 7; assert.equal((await names()).length, 5, 'a value that cannot be is none');
 });

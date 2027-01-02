@@ -170,6 +170,11 @@ test('Refresh reads the files again when Auto sync is off; Properties, Duplicate
   assert.deepEqual([made.of(label), made.of({ kind: 'profile' })], ['one', undefined]);
   await vscode.handlers.get('rocketbrain.db.ddl.open')(label);
   assert.deepEqual(vscode.shown.pop(), [file, 32]);
+  // Generate DDL to Clipboard takes the statement of the file; a column has none of its own. The clipboard here is a stand-in.
+  const copied = []; vscode.env = { clipboard: { writeText: async text => { copied.push(text); } } };
+  await vscode.handlers.get('rocketbrain.db.ddl.copyDdl')(crate); assert.deepEqual(copied, ['create table crate (id integer, label text);']);
+  await vscode.handlers.get('rocketbrain.db.ddl.copyDdl')(label); assert.deepEqual([copied.length, vscode.shown.pop()], [1, ['error', 'Choose an object of a DDL data source.']]);
+  assert.deepEqual([crate.contextValue, label.contextValue], ['rocketbrain.ddlObject.table', 'rocketbrain.ddlColumn']);
   await fs.writeFile(file, 'create table box (id integer);');
   assert.deepEqual((await tables()).rows.map(row => row.label), ['crate']);
   assert.deepEqual(await made.refresh(label), { state: 'refreshed' });
@@ -250,4 +255,29 @@ test('the page of a DDL data source has the parts of DataGrip in its order, and 
   if (process.env.ROCKETBRAIN_DDL_PICTURE) await tab.screenshot({ path: process.env.ROCKETBRAIN_DDL_PICTURE.replace('.png', '-layout.png') });
   await tab.click('text=Sources');
   if (process.env.ROCKETBRAIN_DDL_PICTURE) { await show({ files: ['C:\\a.sql', 'C:\\b.sql'], problem: 'No DDL files specified' }); await tab.screenshot({ path: process.env.ROCKETBRAIN_DDL_PICTURE }); }
+});
+
+test('routines, sequences, types, packages and synonyms of the files', () => {
+  const lists = schema => Object.fromEntries(['routines', 'sequences', 'types', 'packages', 'synonyms'].filter(key => schema[key]).map(key => [key, schema[key].map(item => [item.name, item.detail ?? item.type].filter(Boolean).join(' '))]));
+  const [pub, shop] = read("CREATE TYPE mood AS ENUM ('sad', 'ok');\nCREATE DOMAIN amount AS numeric(10,2) CHECK (value > 0);\nCREATE SEQUENCE book_id_seq START WITH 1;\nCREATE FUNCTION add(a integer, b integer DEFAULT 1) RETURNS integer LANGUAGE sql AS $$ select a + b; $$;\nCREATE OR REPLACE FUNCTION add(a text) RETURNS TABLE (id int, word text) AS $$ select 1, a; $$ LANGUAGE sql;\nCREATE PROCEDURE shop.tidy() LANGUAGE plpgsql AS $$ begin end; $$;\nCREATE FUNCTION gone() RETURNS void AS 'x';\nDROP FUNCTION gone();\nDROP FUNCTION IF EXISTS add(a text);\nDROP SEQUENCE nowhere;\n", 'postgresql');
+  assert.deepEqual([lists(pub), lists(shop), pub.objects], [{ routines: ['add (a integer, b integer DEFAULT 1): integer'], sequences: ['book_id_seq'], types: ['mood enum', 'amount domain'] }, { routines: ['tidy ()'] }, []]);
+  const [mine] = read('DELIMITER //\nCREATE DEFINER=`root`@`localhost` FUNCTION `twice`(n INT) RETURNS int(11) DETERMINISTIC BEGIN IF n > 1 THEN RETURN n * 2; END IF; RETURN 2; END//\nCREATE PROCEDURE p(IN a INT, OUT b VARCHAR(10)) BEGIN SELECT 1; END//\nCREATE PROCEDURE p(IN a INT) SELECT 1//\nDELIMITER ;\ncreate table t (a int);', 'mysql');
+  // A function and a procedure can have one name there, and DROP means one of them.
+  const pair = 'create function f(a int) returns int return a; create procedure f() select 1;', kinds = (text, dialect) => read(text, dialect)[0].routines.map(item => item.type); assert.deepEqual([kinds(pair, 'mysql'), kinds(`${pair} drop function f;`, 'mariadb')], [['FUNCTION', 'PROCEDURE'], ['PROCEDURE']]);
+  assert.deepEqual([lists(mine), mine.objects.map(object => object.name)], [{ routines: ['twice (n INT): int(11)', 'p (IN a INT)'] }, ['t']]);
+  const [ora] = read('CREATE OR REPLACE PACKAGE tools AS FUNCTION f RETURN NUMBER; END;\n/\nCREATE OR REPLACE PACKAGE BODY tools AS FUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END; END;\n/\nCREATE SYNONYM near FOR far;\nCREATE FUNCTION one RETURN NUMBER IS BEGIN RETURN 1; END;\n/\n', 'oracle'); assert.deepEqual(lists(ora), { routines: ['one (): NUMBER'], packages: ['tools'], synonyms: ['near'] });
+});
+
+test('the columns of a view with a star come from its tables, also when they are made later or changed', () => {
+  const sql = 'create view v as select * from crate;\ncreate view w as select c.*, v.label as other, 1 + 1 as two from crate c join v on v.id = c.id;\ncreate view deep as select * from w;\ncreate view lost as select * from nowhere;\ncreate view twice as select * from crate join item using (id);\ncreate table crate (id integer primary key, label text);\ncreate table item (id integer, note text);\nalter table crate add column size int;\n', [schema] = read(sql, 'sqlite'), of = name => { const view = schema.objects.find(object => object.name === name); return [view.columns.map(column => column.name).join(' '), Boolean(view.unread)]; };
+  assert.deepEqual(['v', 'w', 'deep', 'lost', 'twice'].map(of), [['id label size', false], ['id label size other two', false], ['id label size other two', false], ['', true], ['id label size note', false]]);
+  const db = new DatabaseSync(':memory:'); db.exec('create table crate (id integer primary key, label text, size int); create table item (id integer, note text); create view v as select * from crate; create view w as select c.*, v.label as other, 1 + 1 as two from crate c join v on v.id = c.id; create view twice as select * from crate join item using (id)');
+  for (const name of ['v', 'w', 'twice']) assert.equal(of(name)[0], db.prepare(`select name from pragma_table_info('${name}')`).all().map(row => row.name).join(' '), name);
+});
+
+test('Database Explorer shows the routines and the like of the files in folders, and each goes to its definition', async t => {
+  const file = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-ddl-')), 'a.sql'); t.after(() => fs.rm(path.dirname(file), { recursive: true, force: true })); const sql = 'create function f(a int) returns int as $$ select 1 $$ language sql;\ncreate sequence s;\n'; await fs.writeFile(file, sql);
+  const vscode = editor(), state = memory(); await createDdlStore(state).save([{ id: 'one', name: 'shop', files: [file], dialect: 'PostgreSQL' }]); const made = registerDdlSources(vscode, { state, refresh() {} }); t.after(() => made.dispose());
+  const [schema] = await made.tree.getChildren()[0].children(), folders = await schema.children(), rows = {}; for (const folder of folders) rows[folder.label] = (await folder.children()).map(row => [row.label, row.description, made.placeOf(row)]);
+  assert.deepEqual([rows.routines, rows.sequences], [[['f', '(a int): int', 'object']], [['s', undefined, 'object']]]); const [row] = await folders.find(folder => folder.label === 'routines').children(); await vscode.handlers.get(row.command.command)(...row.command.arguments); assert.deepEqual(vscode.shown, [[file, sql.indexOf('f(a')]]);
 });

@@ -431,7 +431,8 @@ const newBindings = [
   ['ctrl+shift+p', 'rocketbrain.sql.typeInfo', databaseSqlEditor],
   ['ctrl+shift+b', 'editor.action.goToTypeDefinition', editor + ' && editorHasTypeDefinitionProvider'],
   ['ctrl+alt+b', 'rocketbrain.java.goToImplementation', editorJava + ' && editorLangId == java && isWorkspaceTrusted && workspaceFolderCount > 0 && !codeActionMenuVisible'],
-  ['ctrl+alt+b', 'editor.action.goToImplementation', editor + ' && editorHasImplementationProvider && editorLangId != java'],
+  ['ctrl+alt+b', 'editor.action.goToImplementation', editor + ' && editorHasImplementationProvider && editorLangId != java && !(' + databaseMode + ' && isWorkspaceTrusted && editorLangId == sql)'],
+  ['ctrl+alt+b', 'rocketbrain.sql.relatedSymbol', databaseSqlEditor],
   ['ctrl+p', 'editor.action.triggerParameterHints', editor + ' && editorHasSignatureHelpProvider'],
   ['ctrl+f12', 'rocketbrain.java.fileStructure', editorJava + ' && isWorkspaceTrusted'],
   ['ctrl+f12', 'rocketbrain.sql.fileStructure', databaseSqlEditor],
@@ -457,6 +458,8 @@ const newBindings = [
   // The chosen suggestion is written first (docs/desktop-04890-sql-completion.md).
   ['ctrl+shift+enter', 'rocketbrain.desktop.completeWithSuggestion', editorInput + ' && suggestWidgetVisible && suggestWidgetHasFocusedSuggestion && !editorReadonly && editorLangId =~ /^(java|sql)$/'],
   ['ctrl+shift+enter', 'rocketbrain.sql.completeStatement', sqlStatement],
+  // Choose Lookup Item and Insert Dot: the row, a dot, and the list of what the row has.
+  ['ctrl+.', 'rocketbrain.desktop.chooseWithDot', editorInput + ' && suggestWidgetVisible && suggestWidgetHasFocusedSuggestion && !editorReadonly && editorLangId =~ /^(java|sql)$/'],
   // The only row of a list stays chosen. Code OSS gives these keys to the editor then: the caret left the line, and the list was gone.
   ...['up', 'down', 'pageup', 'pagedown'].map(key => [key, 'noop', editorInput + ' && suggestWidgetVisible && suggestWidgetHasFocusedSuggestion && !suggestWidgetMultipleSuggestions && editorLangId =~ /^(java|sql)$/']),
   ['ctrl+shift+up', 'rocketbrain.java.moveStatementUp', javaRefactoring],
@@ -492,7 +495,7 @@ const newBindings = [
   // In a Kotlin file it says that nobody orders its imports.
   ['ctrl+alt+o', 'rocketbrain.desktop.optimizeImports', editorJava + ' && !editorReadonly && isWorkspaceTrusted && (editorHasCodeActionsProvider || editorLangId == kotlin)'],
   ['ctrl+f6', 'rocketbrain.java.changeSignature', editableJava],
-  ['ctrl+f6', 'rocketbrain.sql.changeRoutineSignature', sqlStatement],
+  ['ctrl+f6', 'rocketbrain.sql.changeRoutineSignature', sqlStatement, 'key'],
   // The same key once more, while the name is written, opens the window.
   ['shift+f6', 'rocketbrain.refactoring.rename', editorInput + ' && !editorReadonly && editorHasRenameProvider'],
   // A table, view or column of the data source is renamed in it (docs/desktop-04760-console-rename.md).
@@ -919,7 +922,8 @@ function expression(registry, parser, conditions) {
     // So does Ctrl+Insert for a selection in the terminal, a key the copy of the editor has everywhere.
     const clipboardHistoryOverrides = new Set(['rocketbrain.editor.copyWithHistory',
       'rocketbrain.editor.cutWithHistory', 'workbench.action.terminal.copyAndClearSelection']);
-    const javaCompletionOverride = 'rocketbrain.java.invokeBasicCompletion';
+    // These take a key from the open list of suggestions, whose own keys count 190.
+    const listOverrides = new Set(['rocketbrain.java.invokeBasicCompletion', 'rocketbrain.sql.widerCompletion', 'rocketbrain.desktop.chooseWithDot']);
     const projectTreeOverrides = new Set(['rocketbrain.project.openSelected',
       'rocketbrain.project.openInRightSplit', 'rocketbrain.project.preview',
       'rocketbrain.project.openSpecial', 'rocketbrain.project.openSpecialRight',
@@ -961,7 +965,7 @@ function expression(registry, parser, conditions) {
         extensionId: null, isBuiltinExtension: false,
         weight1: wordNavigationOverrides.has(command) || clipboardHistoryOverrides.has(command) ||
           projectTreeOverrides.has(command) || databaseAndProjectOverrides.has(command) || /^rocketbrain\\.(?:db\\.(?:tree|server)|desktop\\.smart)\\./.test(command) ? 101 :
-          command === javaCompletionOverride ? 191 : 0, weight2: 0
+          listOverrides.has(command) ? 191 : 0, weight2: 0
       });
     }
     return desktopBindings;

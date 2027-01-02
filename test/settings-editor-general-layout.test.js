@@ -397,7 +397,7 @@ const measure = page => page.evaluate(() => {
   }
   const line = content.querySelector('.rb-settings-separator');
   if (line) rows.line = Math.round((line.getBoundingClientRect().top - top) * 10) / 10;
-  content.querySelectorAll('.rb-settings-list-box').forEach((table, index) => {
+  content.querySelectorAll('.rb-settings-list-box, .rb-alias-frame').forEach((table, index) => {
     const box = table.getBoundingClientRect(), name = index ? `table ${index + 1}` : 'table';
     rows[`${name} top`] = Math.round((box.top - top) * 10) / 10; rows[`${name} bottom`] = Math.round((box.bottom - top) * 10) / 10;
   });

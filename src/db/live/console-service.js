@@ -9,6 +9,7 @@ const { withColumns } = require('../named-columns');
 const { holdsReadOnly, mayWrite } = require('./read-only');
 const { startupStatements } = require('../source-options');
 const { createIdleClock } = require('../idle-clock');
+const { readArguments, readKeys } = require('./schema-links');
 
 // java.sql.Types that a grid puts to the right.
 const NUMERIC = new Set([-7, -6, -5, 2, 3, 4, 5, 6, 7, 8]);
@@ -634,14 +635,17 @@ class LiveConsoleService {
       try { return await connection[kind](where); }
       catch (error) { if (connection.closed()) throw error; return { [kind]: [], truncated: true }; }
     };
+    // Without all tables and columns a key would lead nowhere. A diagram reads its own.
+    const hasKeys = !isCut && !truncated && !diagram && await readKeys(connection, this.dialect, name, objects);
     const programs = await readNames('routines'), counters = await readNames('sequences'), types = await readNames('types');
+    if (programs && !diagram) await readArguments(connection, this.dialect, name, programs.routines);
     const all = [...objects.values()], hasUnread = all.some(item => item.unread);
     const catalog = { database: name, dialect: this.dialect, ...(diagram && this.dialect === 'sqlserver' && { catalog: where.catalog }),
       ...(this.dialect === 'h2' && connection.server.names && { naming: connection.server.names }),
       serverVersion: connection.server.version, revision: this._revision, loadedAt: new Date().toISOString(), scope: 'database', visibility: 'current-account',
       tables: all.filter(item => item.kind !== 'view'), views: all.filter(item => item.kind === 'view'), routines: programs?.routines ?? [], triggers: [],
       ...(counters && { sequences: counters.sequences }), ...(types && { types: types.types }),
-      coverage: { tables: truncated ? 'partial' : 'loaded', columns: hasUnread ? 'partial' : 'loaded', ...(programs && { routineNames: programs.truncated ? 'partial' : 'loaded' }),
+      coverage: { tables: truncated ? 'partial' : 'loaded', columns: hasUnread ? 'partial' : 'loaded', ...(hasKeys && { foreignKeys: 'loaded' }), ...(programs && { routineNames: programs.truncated ? 'partial' : 'loaded' }),
         ...(counters && { sequences: counters.truncated ? 'partial' : 'loaded' }), ...(types && { types: types.truncated ? 'partial' : 'loaded' }) },
       warnings: [], complete: !truncated && !hasUnread && !programs?.truncated && !counters?.truncated && !types?.truncated, limitations: [] };
     const missing = hasUnread ? named.filter(table => objects.get(table)?.unread) : [];

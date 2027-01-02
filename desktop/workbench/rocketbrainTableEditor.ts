@@ -23,7 +23,7 @@ type VirtualParts = Record<VirtualPartKind, TablePart[]>;
 /** `isOnly`: the table itself can only be looked at. `targets`: the tables a key can lead to. */
 interface VirtualRequest extends VirtualParts { isOnly?: boolean; targets: readonly { name: string; columns: readonly string[] }[]; add?: { kind: VirtualPartKind; columns?: readonly string[] }; chosen?: { kind: VirtualPartKind; id: string } }
 export interface TableEditorRequest {
-	title: string; family: TableFamily; dialect: string; place: string; model?: TableModel; chosen?: { kind: TablePartKind; id: string }; add?: TablePartKind; virtual?: VirtualRequest;
+	title: string; family: TableFamily; dialect: string; place: string; model?: TableModel; chosen?: { kind: TablePartKind; id: string }; add?: TablePartKind; /** What the part or a new table is called. */ newName?: string; virtual?: VirtualRequest;
 	tables: readonly { name: string; key: readonly string[]; columns?: readonly string[] }[]; collations?: readonly string[]; collation?: string; lists?: ServerLists;
 	// Editor > Code Style > SQL > Code Generation: the names that aren't the usual ones.
 	templates?: Partial<Record<TablePartKind, string>>;
@@ -223,14 +223,14 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 		};
 
 		// What the buttons above the tree do.
-		const insert = (kind: TablePartKind, from?: TablePart, primary = false, columns: readonly string[] = []) => {
+		const insert = (kind: TablePartKind, from?: TablePart, primary = false, columns: readonly string[] = [], called = '') => {
 			if (!canChange(kind)) return;
 			const id = `n${++number}`, item: TablePart = { ...(from ? structuredClone(from) : isVirtual(kind) ? emptyVirtualPart(kind) : postgres ? emptyPostgresqlPart(kind) : emptyPart(kind, sqlite)), id };
 			if (columns.length) item.columns = columns.flatMap(name => { const found = model.columns.find(column => column.name === name) ?? model.columns.find(column => sameText(column.name, name)); return found ? [{ column: found.id, target: '' }] : []; });
 			// The index of a key, the columns a check reads and the sequence of a counter belong to what is in the database.
 			delete item.index; delete item.uses; if (from && postgres && kind === 'columns' && item.sequence !== undefined) { delete item.sequence; item.start = item.min = item.max = ''; if (!item.generated) item.expression = ''; }
 			if (kind === 'keys') item.primary = primary;
-			if (from || !['keys', 'foreignKeys', 'indexes'].includes(kind)) item.name = unused(kind, item.name || made(kind, item)); else automatic.add(id);
+			if (from || !['keys', 'foreignKeys', 'indexes'].includes(kind)) item.name = unused(kind, called || item.name || made(kind, item)); else automatic.add(id);
 			model[kind].push(item); tree.closed.delete(`folder:${kind}`); changed(); choose(`${kind}:${id}`, false); nameField?.focus(); nameField?.select();
 		};
 		const add = (point: { x: number; y: number }) => {
@@ -435,11 +435,12 @@ export function showTableEditor(host: GitDialogHost, request: TableEditorRequest
 		const statements = statementsPart(host, frame.dialog, { recreate: sqlite, write: settings => actions.preview(real(), settings), done: error => { frame.say(error); frame.accept.disabled = !!error; }, open: text => frame.finish({ console: true, text }) });
 		const upper = gitPart(document, 'div', 'rb-te-upper'); upper.append(left, right); body.classList.add('rb-te'); body.append(upper, statements.node); frame.dialog.classList.add('rb-te-window');
 
+		if (!request.model && request.newName) model.table.name = request.newName;
 		// The folders stay closed around the part that was asked for.
 		const asked = virtual?.chosen ?? request.chosen, start = asked && part(asked.kind, asked.id) ? asked : undefined;
 		if (start) for (const kind of kinds) if (kind !== start.kind) tree.closed.add(`folder:${kind}`);
 		tree.show(rows()); choose(start ? `${start.kind}:${start.id}` : 'table', false);
-		if (request.add && kinds.includes(request.add)) insert(request.add); else if (virtual?.add) insert(virtual.add.kind, undefined, false, virtual.add.columns);
+		if (request.add && kinds.includes(request.add)) insert(request.add, undefined, false, [], request.newName); else if (virtual?.add) insert(virtual.add.kind, undefined, false, virtual.add.columns);
 		void statements.write();
 		const ending = finishing(host, frame, { changed: () => !request.model || !same(model, first), apply: () => actions.apply(real(), statements.settings, virtual && { virtualColumns: model.virtualColumns, virtualKeys: model.virtualKeys }), store });
 		return { focus: request.add || virtual?.add || !request.model ? nameField : tree.node, ...ending };

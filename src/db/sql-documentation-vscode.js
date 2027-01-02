@@ -5,6 +5,7 @@ const { createRowDocumentation } = require('./row-documentation');
 const { createDocumentationTabs, documentationSize, TAB_STYLE, TAB_SCRIPT, sizeStyle } = require('../documentation-tabs');
 const { sourceHtml, PAGE_STYLE } = require('../documentation-html');
 const { namedObject, objectStatement, namePage } = require('./sql-name-documentation');
+const { aliasPage } = require('./sql-query-names');
 
 const VIEW_ID = 'rocketbrain.db.documentation';
 const COMMANDS = Object.freeze({
@@ -144,7 +145,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
     const page = pageAtOnce(editor, place);
     if (page) return page;
     const caret = editor?.selection?.active, reading = sourcePage(editor, place), request = asked, found = await reading, now = editor?.selection?.active;
-    if (found || request !== asked || !hasNames(editor?.document) || !place && (vscode.window.activeTextEditor !== editor || now?.line !== caret?.line || now?.character !== caret?.character)) return found;
+    if (found || request !== asked || !hasNames(editor?.document) || sqlAnalysis.fileNames?.isFor(editor.document) || !place && (vscode.window.activeTextEditor !== editor || now?.line !== caret?.line || now?.character !== caret?.character)) return found;
     return capture(editor, place);
   }
   // ----- The window of a name
@@ -159,6 +160,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
   /** The names a MySQL or MariaDB data source holds for an editor, undefined for other editors. */
   function namesOf(document) {
     if (closed || !database || !document || document.isClosed || document.languageId !== 'sql' || database.liveConsoleDialect?.(document)) return undefined;
+    if (sqlAnalysis.fileNames?.isFor(document)) return sqlAnalysis.fileNames.now(document)?.catalog;
     let catalog;
     try { catalog = sqlAnalysis.catalogOf?.(document); } catch { /* The connection is on its way out. */ }
     return catalog && ['mysql', 'mariadb'].includes(catalog.dialect ?? 'mysql') ? catalog : undefined;
@@ -224,6 +226,19 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
     if (saved) return saved;
     try { return database.describeEditorFile?.(document.uri)?.label?.split(' · ')[0]; } catch { return undefined; }
   }
+  /** The same for a file that belongs to no data source: the first of those of its dialect that has the name tells of it. */
+  async function fileDocumentation(document, offset) {
+    const { version } = document, text = document.getText(), { parts = [] } = await sqlAnalysis.fileNames.read(document) ?? {}, current = () => !closed && !document.isClosed && document.version === version && vscode.workspace.isTrusted;
+    if (/^ddl:/u.test(parts[0]?.id ?? '')) { const found = await dbConnections.ddlSources.about(document, offset); return found && current() ? namePage(found.target, found.source, found.code, found.catalog) : undefined; }
+    for (const { id, name, engine, catalogs } of parts) for (const catalog of catalogs) {
+      if (!current()) return undefined; const item = dbConnections?.liveConsoles?.find?.(id);
+      if (item && engine !== 'sqlite') { const found = await dbConnections.jdbcDocumentation?.editor(item, catalog, text, offset, current).catch(() => undefined); if (found && current()) return found; continue; }
+      const target = namedObject(text, offset, catalog); if (!target) continue;
+      const check = () => { if (!current()) throw Error('The SQL editor changed.'); }, { code, preview } = item ? {} : await statementOf(document, catalog, target, id, check).catch(() => undefined) ?? {};
+      if (!current()) return undefined; const page = namePage(target, name, code, catalog); if (preview) page.preview = preview; return page;
+    }
+    return undefined;
+  }
   /**
    * Quick Documentation of the table, the view or the column named at a place of a SQL editor, for the popup below the caret and under the
    * mouse. Read only from the source attached to this editor.
@@ -231,6 +246,9 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
   async function nameDocumentation(uri, offset, document = vscode.workspace.textDocuments?.find(item => item.uri?.toString() === uri)) {
     if (closed || !vscode.workspace.isTrusted || typeof uri !== 'string' || !Number.isInteger(offset) ||
         document && document.uri?.toString() !== uri) return undefined;
+    // A name the statement makes itself asks no data source.
+    try { const own = document?.languageId === 'sql' && aliasPage(document.getText(), offset, sqlAnalysis.catalogOf?.(document) ?? { dialect: jdbcOf(document)?.dialect }); if (own) return own; } catch { /* The connection is on its way out. */ }
+    if (document && sqlAnalysis.fileNames?.isFor(document)) return fileDocumentation(document, offset).catch(() => undefined);
     try {
       const item = jdbcOf(document);
       if (item) {

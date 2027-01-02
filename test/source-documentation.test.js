@@ -378,8 +378,10 @@ test('in a SQL console of a SQLite file the name under the caret shows its table
   assert.equal(await place('select id, room from lamp', 'room'), 'Data Source: local.sqlite / Schema: main / Table: lamp / Column: room');
   assert.equal(await place('select label from crate', 'crate'), 'Data Source: local.sqlite / Schema: main / Table: Crate');
   assert.equal(await place('SELECT LABEL FROM "Crate"', 'LABEL'), 'Data Source: local.sqlite / Schema: main / Table: Crate / Column: label');
-  // Two tables of the statement have id; a qualifier or an alias names one.
-  assert.equal(await place('select id from lamp, crate', 'id'), undefined);
+  // Two tables of the statement have id: it is that of the first one in FROM. A qualifier or an alias names one.
+  assert.equal(await place('select id from lamp, crate', 'id'), 'Data Source: local.sqlite / Schema: main / Table: lamp / Column: id');
+  assert.equal(await place('select id from crate, lamp', 'id'), 'Data Source: local.sqlite / Schema: main / Table: Crate / Column: id');
+  assert.equal(await place('with lit as (select label as name, id from crate) select name from lit', 'name', 1), 'Data Source: local.sqlite / Schema: main / Table: Crate / Column: label', 'through a WITH query');
   assert.equal(await place('select c.id from lamp join crate as c on 1', 'id'), 'Data Source: local.sqlite / Schema: main / Table: Crate / Column: id');
   assert.equal(await place('select l.id from lamp l, crate', 'id'), 'Data Source: local.sqlite / Schema: main / Table: lamp / Column: id');
   assert.equal(await place('select lamp.id from lamp, crate', 'id'), 'Data Source: local.sqlite / Schema: main / Table: lamp / Column: id');
@@ -391,7 +393,7 @@ test('in a SQL console of a SQLite file the name under the caret shows its table
   assert.equal((await tree.nameDocumentation('a', 'select * from glow', 16)).code, 'create view glow as select room from lamp;');
   assert.equal(await place('select room from glow', 'room'), 'Data Source: local.sqlite / Schema: main / View: glow / Column: room');
   assert.match((await tree.nameDocumentation('a', 'select room from glow', 9)).code, /^-- /);
-  assert.equal(await place('select room from lamp, glow', 'room'), undefined);
+  assert.equal(await place('select room from lamp, glow', 'room'), 'Data Source: local.sqlite / Schema: main / Table: lamp / Column: room');
   assert.equal(await place('select g.room from lamp, glow g', 'room'), 'Data Source: local.sqlite / Schema: main / View: glow / Column: room');
   // Strings, comments and unknown names show nothing here.
   for (const [text, word] of [["select 'lamp'", 'lamp'], ['-- lamp', 'lamp'], ['/* lamp */ select 1', 'lamp'], ['select x from lamp', 'x'],

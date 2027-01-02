@@ -88,6 +88,12 @@ async function readMetadata(query, database, revision, onlyTable, { exactScope =
     fk.columns.push({ name: column, referencedColumn, ordinal: Number(ordinal) });
   }
   const routineRows = onlyTable ? [] : await fetch('routines', 'SELECT ROUTINE_NAME, ROUTINE_TYPE, DATA_TYPE, IS_DETERMINISTIC, SQL_DATA_ACCESS, SECURITY_TYPE, ROUTINE_COMMENT FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? ORDER BY ROUTINE_NAME', true, [database]);
+  // The names of what the routines take, for the hints at a call. Nothing else depends on them, so an account that may not read them misses no more than that.
+  const parameters = new Map(), ofRoutine = (name, type) => JSON.stringify([name, String(type).toUpperCase()]);
+  if (routineRows.length && !namesOnly) try {
+    const { rows } = await query('SELECT SPECIFIC_NAME, ROUTINE_TYPE, PARAMETER_NAME FROM information_schema.PARAMETERS WHERE SPECIFIC_SCHEMA = ? AND ORDINAL_POSITION > 0 ORDER BY SPECIFIC_NAME, ROUTINE_TYPE, ORDINAL_POSITION', [database]);
+    for (const [name, type, parameter] of rows) { const key = ofRoutine(name, type); if (!parameters.has(key)) parameters.set(key, []); parameters.get(key).push(parameter ?? ''); }
+  } catch (error) { if (error.fatal || error.code?.startsWith('ROCKETBRAIN_')) throw error; parameters.clear(); }
   const triggerRows = onlyTable ? [] : await fetch('triggers', 'SELECT TRIGGER_NAME, EVENT_OBJECT_TABLE, ACTION_TIMING, EVENT_MANIPULATION FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? ORDER BY TRIGGER_NAME', true, [database]);
   const all = [...objects.values()];
   if (definitions) all.forEach(filterDefinition);
@@ -95,7 +101,7 @@ async function readMetadata(query, database, revision, onlyTable, { exactScope =
     ...(definitions && !onlyTable && await schemaDefaults(query, database)),
     ...(onlyTable ? { selectedTable: onlyTable } : {}), visibility: 'current-account',
     tables: all.filter(item => item.kind !== 'view'), views: all.filter(item => item.kind === 'view'),
-    routines: routineRows.map(([name, type, returnType, deterministic, dataAccess, security, comment]) => ({ name, type, returnType, deterministic: deterministic === 'YES', dataAccess, security, comment })),
+    routines: routineRows.map(([name, type, returnType, deterministic, dataAccess, security, comment]) => ({ name, type, returnType, deterministic: deterministic === 'YES', dataAccess, security, comment, ...(parameters.has(ofRoutine(name, type)) && { parameters: parameters.get(ofRoutine(name, type)) }) })),
     triggers: triggerRows.map(([name, table, timing, event]) => ({ name, table, timing, event })),
     coverage, warnings, complete: Object.values(coverage).every(value => value === 'loaded'),
     limitations: ['Catalog visibility is limited by the current database account.', 'The separate catalog queries are not an atomic snapshot during concurrent DDL.', 'Expression indexes, routine bodies and cross-database objects are not loaded.',

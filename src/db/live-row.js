@@ -51,8 +51,8 @@ const OTHER_COMMANDS = `connectMysql openConsole refresh showQueryResults schema
   schema.compareSavedSnapshots schema.programs schema.programsWithInputs jdbc.addDriver jdbc.showLogSettings
   sqlite.open sqlite.browse sqlite.chooseEditRuntime sqlite.reviewCellEdit sqlite.forgetCachedSchemas sqlite.clearStoredSources
   jdbc.openObjectData jdbc.openObjectGrid oracle.openObject h2.openObject hsqldb.openObject derby.openObject cockroach.openObject
-  firebird.openObject clickhouse.openObject db.ddl.open db.ddl.properties db.ddl.duplicate db.ddl.remove db.workspace.create db.workspace.newConsole db.workspace.remove
-  db.tree.transfer db.tree.newNamed db.tree.modifyNamed db.tree.renameNamed db.tree.renamePreview db.tree.editDataNamed db.tree.importIntoEditor db.tree.editorPreview db.tree.editorApply connections.revealSession connections.inspectSessionCatalog connections.closeSession`;
+  firebird.openObject clickhouse.openObject db.ddl.open db.ddl.copyDdl db.ddl.properties db.ddl.duplicate db.ddl.remove db.workspace.create db.workspace.newConsole db.workspace.remove
+  db.tree.transfer db.tree.newNamed db.tree.refreshNamed db.tree.modifyNamed db.tree.renameNamed db.tree.renamePreview db.tree.editDataNamed db.tree.importIntoEditor db.tree.editorPreview db.tree.editorApply connections.revealSession connections.inspectSessionCatalog connections.closeSession`;
 const idsOf = text => text.split(/\s+/u).map(id => `rocketbrain.${id}`);
 const ROW_COMMANDS = Object.freeze(Object.fromEntries(Object.entries(KINDS).flatMap(([kind, text]) => idsOf(text).map(id => [id, kind]))));
 

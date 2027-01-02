@@ -482,7 +482,7 @@ class ResultsView {
         </div>
         <aside id="database-plan-details" aria-label="Operator details"></aside>
       </div>
-      <pre id="database-plan-raw" aria-label="Raw query plan" hidden></pre><div id="database-plan-flame" role="img" aria-label="Query plan flame graph" hidden></div>
+      <div id="database-plan-raw" aria-label="Raw query plan" hidden></div><div id="database-plan-flame" role="img" aria-label="Query plan flame graph" hidden></div>
     </div>
   </div>
   <nav id="database-plan-inner-tabs" role="tablist" aria-label="Query Plan views" hidden></nav>
@@ -615,6 +615,10 @@ class ResultsView {
           this.databaseOutput.clear();
           this.sendDatabaseOutput();
         }
+        return;
+      }
+      if (msg.type === 'printDatabaseOutput') {
+        if (liveOutputSurface() && typeof msg.text === 'string' && msg.text) void this.vscode.commands.executeCommand('rocketbrain.desktop.print', { name: 'Output', text: msg.text });
         return;
       }
       if (msg.type === 'setOutputTransactionMode') {
@@ -2018,7 +2022,7 @@ class ResultsView {
       return false;
     }
   }
-  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema, fetchPage, countRows, readRows, pageLimit, editorSql, clientName, followsResult, newTab, run, dialect } = {}) {
+  begin(sql, source, { readOnly = true, sessionId, tableLayoutConnection, table, tableKey, surface, externalTable, scriptCapture, relatedOrigin, queryEditor, cancelQuery, catalogIdentity, outputSchema, fetchPage, countRows, readRows, pageLimit, editorSql, clientName, followsResult, newTab, run, dialect, title } = {}) {
     const active = this.activeResult();
     const editorResults = this.resultsLocation(queryEditor?.uri) === 'editor';
     const clientKey = table ? `table-result:${this.sequence + 1}` : sessionId || source;
@@ -2064,6 +2068,8 @@ class ResultsView {
       source, state: 'running', readOnly, sessionId,
       clientId, clientLabel, sourceLabel, ...(surface === 'table' && { surface, tableKey, tableName: table,
         ...(externalTable && { externalTable: true }) }), ...(dialect && dialect !== 'mysql' && { dialect }), ...(pageLimit && { pageLimit }) };
+    // The comment before a statement names its tab, as if its user had renamed it.
+    if (title) record.tabName = resultName(title) || undefined;
     if (editorSql) this.editorSql.set(record, editorSql);
     if (reusable) this.replacedTabs.set(record, reusable);
     if (run) this.runs.set(record, run);

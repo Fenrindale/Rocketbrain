@@ -260,6 +260,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Smart keys, actions on save or the list of bookmarks failed.' }
           node --test --test-concurrency=2 test/desktop-git-details.test.js test/desktop-git-details-dialogs.test.js test/desktop-git-revert-state.test.js test/git-commit-changes.test.js
           if ($LASTEXITCODE -ne 0) { throw 'The smaller parts of Git failed.' }
+          node --test --test-concurrency=2 test/ddl-dump-sources.test.js test/ddl-file-names.test.js test/desktop-alias-table.test.js test/evaluate-field.test.js test/parameter-popup.test.js test/sql-generator-places.test.js test/sql-hints.test.js test/sql-names-made.test.js test/sql-query-names.test.js test/tabular-fragment-ui.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'The SQL editor, its hints or its generators failed.' }
           node --test --test-concurrency=3 test/outline-contents.test.js test/schema-erd.test.js test/row-commands.test.js test/sqlite-profile-tree.test.js test/search-everywhere-popup.test.js test/source-passwords-commands.test.js test/breakpoint-look.test.js
           if ($LASTEXITCODE -ne 0) { throw 'Saved database structure, search or Java breakpoint checks failed.' }
           node --test --test-concurrency=3 test/connection-attempts.test.js test/h2-provider.test.js test/source-password-places.test.js test/postgresql-password-store.test.js test/postgresql-grid.test.js test/postgresql-names.test.js test/mysql-console-changes.test.js test/catalog-refresh.test.js test/catalog-origin.test.js test/chosen-row.test.js test/equal-schemas.test.js test/sql-console-reads-workbench.test.js test/several-sources-window.test.js test/source-contents-two-windows.test.js

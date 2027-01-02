@@ -32,6 +32,14 @@ const enginesOfDialect = id => typeof id === 'string' && Object.hasOwn(ENGINES_O
 const enginesOfEngine = engine => MYSQL_FAMILY.includes(engine) ? MYSQL_FAMILY : engine ? [engine] : undefined;
 
 const sourceRow = source => ({ id: sourceRowId(source.id), label: source.name, icon: 'database' });
+/** The rows of a list in the order of Database Explorer, with a line before the sources of each folder. */
+const placedRows = sources => sources.map((source, at) => ({ ...sourceRow(source), ...at && (source.folder ?? '') !== (sources[at - 1].folder ?? '') ? { separator: true } : {} }));
+/** The data sources as Database Explorer shows them, `listed` by it, but those outside its folders first. One it does not know stands behind the others. */
+function placedSources(sources, listed = []) {
+  const places = new Map(listed.map(({ id, folder }, at) => [String(id).toLowerCase(), { at, folder }]));
+  return sources.map((source, at) => ({ source, at: listed.length + at, folder: '', ...places.get(String(source.id).toLowerCase()) }))
+    .sort((a, b) => Number(a.folder !== '') - Number(b.folder !== '') || a.at - b.at).map(({ source, folder }) => folder ? { ...source, folder } : source);
+}
 const sameId = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
 
 /** The data sources that fit the engines, without the one the file is on, in the order of Database Explorer. */
@@ -41,7 +49,7 @@ function fittingSources(sources, engines, current) {
 
 /** The rows of Data Sources: the fitting data sources, then All with every data source, under a line when rows stand above it. */
 function attachRows(sources, fitting = []) {
-  return [...fitting.map(sourceRow), { id: ALL, label: 'All', rows: sources.map(sourceRow), ...fitting.length ? { separator: true } : {} }];
+  return [...placedRows(fitting), { id: ALL, label: 'All', rows: placedRows(sources), ...fitting.length ? { separator: true } : {} }];
 }
 
 const byName = sources => [...sources].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) ||
@@ -72,14 +80,15 @@ function schemaRows({ available, database, introspected }, read) {
 
 /** The rows of the toolbar list: Detach first above a file with a data source; every data source in one list when none fits. */
 function toolbarRows(sources, fitting, attached) {
-  if (attached) return [{ id: DETACH, label: 'Detach Data Source', icon: 'close' }, ...fitting.map(sourceRow),
-    { id: ALL, label: 'All', rows: sources.map(sourceRow), separator: true }];
-  return fitting.length ? attachRows(sources, fitting) : sources.map(sourceRow);
+  if (attached) return [{ id: DETACH, label: 'Detach Data Source', icon: 'close' }, ...placedRows(fitting),
+    { id: ALL, label: 'All', rows: placedRows(sources), separator: true }];
+  return fitting.length ? attachRows(sources, fitting) : placedRows(sources);
 }
 
 function registerAttachDataSource(vscode, { getMode, database, sources = () => [], fileDialect = () => undefined,
   filesSelection = () => undefined, refresh = () => {} } = {}) {
   let disposed = false;
+  const placed = () => placedSources(sources(), database?.sourcePlaces?.listed?.());
   const dialectOf = uri => { try { return fileDialect(uri); } catch { return undefined; } };
   async function attachChosen(uri, chosen) {
     if (disposed || typeof chosen !== 'string' || !chosen.startsWith('source:')) return undefined;
@@ -94,7 +103,7 @@ function registerAttachDataSource(vscode, { getMode, database, sources = () => [
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before attaching a data source.');
     const chosenRows = [filesSelection()].flat(), files = (!item?.resourceUri || chosenRows.includes(item) ? chosenRows : [item]).map(row => row?.resourceUri);
     if (!files.length || !files.every(uri => isSqlUri(vscode, uri))) throw Error('Select an SQL file in Files.');
-    const all = sources();
+    const all = placed();
     if (!all.length) throw Error('Add a data source before attaching one to a SQL file.');
     // Several files get one data source. One that fits only some of their dialects stands under All; a file without a dialect takes any.
     const engines = files.map(uri => enginesOfDialect(dialectOf(uri))).filter(Boolean), rows = attachRows(all, engines.length ? engines.map(own => fittingSources(all, own)).reduce((both, own) => both.filter(source => own.includes(source))) : []);
@@ -117,7 +126,7 @@ function registerAttachDataSource(vscode, { getMode, database, sources = () => [
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before attaching a data source.');
     const uri = typeof resource === 'string' ? vscode.Uri.parse(resource, true) : resource;
     if (!isSqlUri(vscode, uri) || !vscode.workspace.getWorkspaceFolder?.(uri)) throw Error('Open an SQL file of the project.');
-    const all = sources();
+    const all = placed();
     let described;
     try { described = database.describeEditorFile?.(uri); } catch { described = undefined; }
     const attached = described?.kind === 'query' ? { id: described.profileId } : undefined;
@@ -204,5 +213,5 @@ function registerAttachDataSource(vscode, { getMode, database, sources = () => [
   return { attach, fromToolbar, execute, dispose() { disposed = true; for (const item of subscriptions) item.dispose(); } };
 }
 
-module.exports = { registerAttachDataSource, attachRows, toolbarRows, executeRows, fittingSources, enginesOfDialect, enginesOfEngine, COMMAND,
+module.exports = { registerAttachDataSource, placedSources, attachRows, toolbarRows, executeRows, fittingSources, enginesOfDialect, enginesOfEngine, COMMAND,
   TOOLBAR_COMMAND, EXECUTE_COMMAND, ALL, DETACH };

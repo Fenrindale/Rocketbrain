@@ -5,6 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { missing, openDatabase } = require('./helpers/engine-database');
+const { filesOf } = require('../src/db/ddl-dump');
 const { definitionOf, kindsOf, readObjects } = require('../src/db/engine-definitions');
 const { driverDetail, schemaRows, schemasOf } = require('../src/db/engine-tree');
 const { registerNameRows } = require('../src/db/name-rows-vscode');
@@ -86,6 +87,10 @@ for (const [engine, own] of Object.entries(CASES)) test(`${engine}: the script o
   const two = await openDatabase(t, engine); await two.run(text); const [first, second] = [await contents(one), await contents(two)];
   for (const table of [...first.tables, ...second.tables]) for (const kind of own.left ?? []) delete table[1][kind];
   for (const kind of Object.keys(first)) if (!own.left?.includes(kind)) assert.deepEqual(second[kind], first[kind], kind);
+  // The files of Dump to DDL Data Source, run in the order of their numbers, make all of it, also what the script leaves out.
+  const dumped = await at.treeObjects.dumpOf(schema), texts = []; for (const { write, ...object } of dumped.objects) texts.push({ ...object, text: await write({ qualify: 'never' }) }); if (process.env.RB_SHOW) console.log(texts.map(({ kind, name, text: made }) => `######## ${kind} ${name}\n${made}`).join('\n'));
+  const three = await openDatabase(t, engine); for (const file of filesOf(texts, { files: 'order' }, { dialect: engine })) { try { await three.run(file.text); } catch (error) { throw Error(`${file.path}: ${error.message}\n${file.text}`); } }
+  assert.deepEqual([[...dumped.skipped ?? []], dumped.notes, dumped.left, dumped.schemas.length], [[], [], 0, 1]); const third = await contents(three), whole = await contents(one); for (const kind of Object.keys(whole)) assert.deepEqual(third[kind], whole[kind], `${kind} of the files`);
 
   // Each row has a definition of its own, and a folder those of all of them.
   const rows = await flat(schema, row => ['source-name', 'source-element'].includes(row.kind) && isStored(row)); assert.deepEqual(rows.map(nameOf).sort(), own.rows);

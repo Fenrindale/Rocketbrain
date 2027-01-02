@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  DEFAULTS, supportedChoices, validateSettings, readQueryExecutionSettings,
+  DEFAULTS, OPTIONS, supportedChoices, validateSettings, readQueryExecutionSettings,
   splitVisibleStatements, resolveQueryExecution
 } = require('../src/db/query-execution-settings');
 
@@ -29,6 +29,21 @@ test('H2 Execute offers the inner SELECT first only when the caret is in that qu
     assert.deepEqual(resolveQueryExecution({ text, dialect: 'h2', caretOffset: text.length - 2 }).statements, [text]);
 });
 
+test('a script of Generic SQL is cut at the semicolons, and where a statement begins without one', () => {
+  const [whenValid, always, never] = OPTIONS.splitGenericAnsi, mine = (text, caret, splitGenericAnsi, more = {}) => resolveQueryExecution({ text, dialect: 'generic', caretOffset: caret, ...more }, { ...DEFAULTS, splitGenericAnsi });
+  const whole = (text, choice, dialect = 'generic') => resolveQueryExecution({ text, dialect, selectionStart: 0, selectionEnd: text.length, caretOffset: 0 }, { ...DEFAULTS, splitGenericAnsi: choice }).statements;
+  const two = 'select a from t where b = 1\n  update t set a = 2;\nselect 3';
+  assert.deepEqual([whenValid, always, never].map(choice => whole(two, choice)), [['select a from t where b = 1', 'update t set a = 2;', 'select 3'], ['select a from t where b = 1', 'update t set a = 2;', 'select 3'], ['select a from t where b = 1\n  update t set a = 2;', 'select 3']]);
+  // What is not known is left whole by the first choice, and the second one cuts it all the same.
+  for (const text of ['frobnicate t\nselect 1', 'copy a from b\nselect 1']) assert.deepEqual([whole(text, whenValid).length, whole(text, always).length], [1, 2], text);
+  for (const text of ['insert into a\nselect 1', 'create view v as\nselect 1', 'with x as (select 1)\nselect * from x', 'select 1\nunion\nselect 2', 'create procedure p() begin select 1;\nselect 2;\nend', "select 'a\nselect 1'", '-- one\nselect 1']) assert.equal(whole(text, whenValid).length, 1, text);
+  assert.deepEqual(whole(two, whenValid, 'postgresql').length, 2, 'only Generic SQL');
+  // The statement at the caret, with its marks; the popup offers all of them where there is more than one.
+  const at = two.indexOf('update') + 2, one = mine(two, at, whenValid); assert.deepEqual([one.statements, one.marks.map(({ start, end }) => two.slice(start, end))], [['update t set a = 2;'], ['update t set a = 2']]);
+  assert.deepEqual(mine(two, at, whenValid, { wholeScript: true }).candidates.map(({ sql }) => sql), ['update t set a = 2;', two]); assert.deepEqual(mine('select 1\nselect 2', 12, whenValid, { wholeScript: true }).candidates.length, 2); assert.deepEqual(mine(two, at, never).statements, ['select a from t where b = 1\n  update t set a = 2;']);
+  const nested = 'select 1\nselect * from (select 2) q', inner = mine(nested, nested.indexOf('2'), whenValid); assert.deepEqual(inner.candidates.map(({ sql, start, end }) => [sql, nested.slice(start, end)]), [['select 2', 'select 2'], ['select * from (select 2) q', 'select * from (select 2) q']]);
+});
+
 test('observed Execute defaults and unsupported choices stay distinct', () => {
   assert.equal(DEFAULTS.executeCaretInside, 'Ask what to execute');
   assert.equal(DEFAULTS.executeCaretOutside, 'Nothing');
@@ -36,8 +51,7 @@ test('observed Execute defaults and unsupported choices stay distinct', () => {
   assert.equal(DEFAULTS.reviewParameters, true);
   assert.equal(DEFAULTS.showExecutionTime, true);
   assert.equal(DEFAULTS.warnUnsafeQueries, true);
-  for (const key of ['executeCaretInside', 'executeCaretOutside', 'executeSelection']) assert.deepEqual(supportedChoices(key).filter(item => !item.supported), []);
-  assert.equal(supportedChoices('splitGenericAnsi').some(item => item.supported), false);
+  for (const key of ['executeCaretInside', 'executeCaretOutside', 'executeSelection', 'splitGenericAnsi']) assert.deepEqual(supportedChoices(key).filter(item => !item.supported), []);
   assert.deepEqual(validateSettings({}), DEFAULTS);
   assert.deepEqual(readQueryExecutionSettings((key, fallback) => key === 'reviewParameters' ? false : fallback),
     { ...DEFAULTS, reviewParameters: false });

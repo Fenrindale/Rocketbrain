@@ -12,6 +12,7 @@ const { catalogObjectAt, editorObjectAt } = require('./sql-catalog-object');
 const { objectScript } = require('./sql-object-scope');
 const { ExtractHint, extractRoutineEdits, prepareExtractRoutine, routineSignature } = require('./sql-extract-routine');
 const { SQL_DIALECTS } = require('./sql-dialect-mappings');
+const { isReserved } = require('./reserved-words');
 
 const { caretOnStatement } = require('./query-execution-settings');
 const { localName } = require('./sql-local-names');
@@ -445,6 +446,11 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     const editor = vscode.window.activeTextEditor, document = editor?.document;
     void showAt(document, editor?.selection, !disposed && document?.languageId === 'sql' && editor.selections.length === 1);
   };
+  /** Whether the caret is on a name: the key of Change Signature says nothing on a keyword, a sign and an empty place. */
+  function isOnName({ document, selection, options }) {
+    const text = document.getText(), at = document.offsetAt(selection.active), word = /[\p{L}\p{N}_$#]*$/u.exec(text.slice(0, at))[0] + /^[\p{L}\p{N}_$#]*/u.exec(text.slice(at))[0];
+    return Boolean(word) && !/^\d/u.test(word) && !isReserved(word, options.dialect) && !isReserved(word, 'mysql');
+  }
   /** The table or column of the connected database the caret is on. */
   function catalogAt(source) {
     let catalog;
@@ -508,11 +514,11 @@ function registerSqlRefactorings(vscode, { database, sqlAnalysis, dialectOf = ()
     ['rocketbrain.sql.extractSubqueryAsCte', () => { const source = frame(); return extractCte(source, subqueryAt(source.document, source.selection)); }],
     ['rocketbrain.sql.caretKeys', caretKeys],
     ['rocketbrain.sql.inline', () => { const source = frame(); return inlineHere(source, inlineAt(source.document, source.selection)); }],
-    ['rocketbrain.sql.changeRoutineSignature', () => {
+    ['rocketbrain.sql.changeRoutineSignature', by => {
       const source = frame();
       let plan;
       try { plan = signature(source); }
-      catch (error) { const catalog = catalogAt(source); if (catalog) return modify(catalog, source); if (objectAt(source.document, source.selection)) return modifyAtCaret(source); throw error; }
+      catch (error) { const catalog = catalogAt(source); if (catalog) return modify(catalog, source); if (objectAt(source.document, source.selection)) return modifyAtCaret(source); if (by === 'key' && !isOnName(source)) return undefined; throw error; }
       return changeSignature(source, plan);
     }],
     ['rocketbrain.sql.introduceRoutineVariable', () => introduceCurrent('variable')],

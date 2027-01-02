@@ -8,6 +8,7 @@ const { quoteName } = require('./grid-statements');
 const { quoteText } = require('./engine-values');
 const { parseSql, walk } = require('./sql-tree');
 const { serialName } = require('./postgresql-definitions');
+const { isGeneratedName } = require('./generated-names');
 
 // The names these engines give to the index of a key. The key makes it again, and nobody else calls one so.
 const MADE = { h2: /^PRIMARY_KEY_[0-9A-F]+$|_INDEX_[0-9A-F]+$/iu, hsqldb: /^SYS_IDX_/u, derby: /^SQL\d{10,}-[0-9a-f-]{36}$/iu, firebird: /^RDB\$/u };
@@ -88,9 +89,10 @@ function indexesOf({ columns: rows, keys = [], foreignKeys: links = [], indexes 
 
 /**
  * `detail` is what Database Explorer shows of the table, `only` the same as for the other writers, `naming` that of quoteName. With `asList` the statements
- * come one by one. `explicit` says that the keys are constraints and all of the indexes were made by somebody.
+ * come one by one. `explicit` says that the keys are constraints and all of the indexes were made by somebody. `place` is where the constraints go: those of one column below that `column`,
+ * all in the `table`, or `after` it and its indexes as statements of their own. Without `surrogate` the names that the server made itself are left out.
  */
-function jdbcTable({ name, detail, dialect, naming, schema, qualified = false, heading = true, only, asList = false, explicit = false }) {
+function jdbcTable({ name, detail, dialect, naming, schema, qualified = false, heading = true, only, asList = false, explicit = false, place = 'column', surrogate = true }) {
   if (!detail?.columns) throw Error(`Database Explorer has not read the table ${name}. Refresh Database Explorer.`);
   if (detail.truncated) throw Error(`The table ${name} has more columns than Database Explorer reads, so its definition would not be whole.`);
   if (detail.checksTruncated && (!only || only.kind === 'check')) throw Error(`Database Explorer could not read all check constraints of ${name}. Refresh Database Explorer before generating the definition.`);
@@ -106,10 +108,11 @@ function jdbcTable({ name, detail, dialect, naming, schema, qualified = false, h
     if (row.automatic && !row.more) throw Error(`The JDBC driver did not return the identity options of ${row.name}. Refresh Database Explorer before generating the definition.`);
     return row;
   };
-  const rowOf = columns => columns.length === 1 ? rows.find(row => row.name === columns[0]) : undefined, ends = [], known = indexesOf({ ...detail, keys, foreignKeys: links, indexes }, dialect, label), { partsOf, beside } = known;
+  const rowOf = columns => place === 'column' && columns.length === 1 ? rows.find(row => row.name === columns[0]) : undefined, ends = [], known = indexesOf({ ...detail, keys, foreignKeys: links, indexes }, dialect, label), { partsOf, beside } = known;
   const indexOf = key => explicit ? undefined : known.indexOf(key);
+  const nameOf = (kind, item, columns) => item.name == null || !surrogate && !only && isGeneratedName(dialect, name, kind, item.name, columns) ? undefined : label(item.name);
   const add = (kind, item, inline, whole) => {
-    const own = item.name == null ? undefined : label(item.name), row = rowOf(item.columns), lines = constraint(own, whole, 4);
+    const own = nameOf(kind === 'key' ? item.primary ? 'primary' : 'unique' : kind, item, item.columns), row = rowOf(item.columns), lines = constraint(own, whole, 4);
     made.set(`${kind} ${item.name ?? item.number}`, lines);
     if (row) row.below.push(...constraint(own, inline, 8)); else ends.push(lines);
   };
@@ -128,7 +131,7 @@ function jdbcTable({ name, detail, dialect, naming, schema, qualified = false, h
     }
   }
   for (const check of detail.checks ?? []) {
-    const lines = constraint(check.name == null ? undefined : label(check.name), [`check ${check.text}`], 4);
+    const lines = constraint(nameOf('check', check, detail.columns.map(column => column.name)), [`check ${check.text}`], 4);
     made.set(`check ${check.name ?? check.number}`, lines);
     if (!/^SYS_CT_\d+$/u.test(check.name) || !marks.has(check.text)) ends.push(lines);
   }
@@ -155,8 +158,9 @@ function jdbcTable({ name, detail, dialect, naming, schema, qualified = false, h
   }
   const own = explicit ? new Set() : known.own();
   rows.forEach(assertTold);
-  const statements = [createTable(title, { rows, list: ends }), ...commentsOf(detail, dialect, title, label),
-    ...indexes.filter(index => index.name != null && !own.has(index)).sort((one, other) => one.name < other.name ? -1 : 1).map(indexText)];
+  const isAfter = place === 'after', statements = [createTable(title, { rows, list: isAfter ? [] : ends }), ...commentsOf(detail, dialect, title, label),
+    ...indexes.filter(index => index.name != null && !own.has(index)).sort((one, other) => one.name < other.name ? -1 : 1).map(indexText),
+    ...isAfter ? ends.map(lines => addConstraint(title, lines)) : []];
   return asList ? statements.map(text => text.trimEnd()) : (heading ? HEADER : '') + statements.join('');
 }
 
@@ -209,12 +213,12 @@ function scriptOrder(tables, among, views) {
 /** Write tables first, then the views that read them. The caller reports missing
  * definitions for a whole schema; an explicitly requested view must be complete.
  * behind(name): what comes right after a table. among: the routines of the schema. */
-function jdbcScriptText(targets, details, { dialect, naming, qualified, omit, behind = () => '', among = [] }) {
+function jdbcScriptText(targets, details, { dialect, naming, qualified, omit, behind = () => '', among = [], place, surrogate }) {
   const tables = [], views = [];
   for (const [at, target] of targets.entries()) {
     const { name, type, schema, kind } = target, detail = details[at];
     const options = { name, type, schema, detail, dialect, naming, qualified, heading: false };
-    if (kind === 'table') tables.push({ name, text: jdbcTable(options) + behind(name), refs: (detail.foreignKeys ?? []).map(link => link.table) });
+    if (kind === 'table') tables.push({ name, text: jdbcTable({ ...options, place, surrogate }) + behind(name), refs: (detail.foreignKeys ?? []).map(link => link.table) });
     else if (omit && !detail.viewDefinition && detail.columns) omit();
     else views.push({ name, text: jdbcView(options), refs: viewReferences(detail.viewDefinition, dialect) });
   }

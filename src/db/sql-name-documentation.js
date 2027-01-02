@@ -2,6 +2,7 @@
 
 const { objectNames, objectScript } = require('./sql-object-scope');
 const { catalogObjectAt } = require('./sql-catalog-object');
+const { queryColumnAt } = require('./sql-query-names');
 const { childrenOf } = require('./syntax');
 const { isBuiltIn } = require('../inspections/sql/types-arguments');
 const { catalogLookup, usageTarget } = require('./sql-usages');
@@ -53,7 +54,7 @@ function namedObject(text, offset, catalog) {
       if (at(schema)) return schemaPage;
       if (procedure || node.kind === 'call') return database && at(last) ? routineAt(node, last, schema, catalog, procedure) : undefined;
     }
-    const model = localCatalog(catalog), target = catalogObjectAt(text, offset, model, parsed);
+    const model = localCatalog(catalog), target = catalogObjectAt(text, offset, model, parsed) ?? queryColumnAt(parsed, offset, model);
     if (!target) return;
     const { kind, table, column } = target;
     if (kind !== 'column') return { kind, schema: database, name: table };

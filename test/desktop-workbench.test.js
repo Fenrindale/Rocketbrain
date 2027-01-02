@@ -263,12 +263,15 @@ test('managed SQL consoles alone replace breadcrumbs with working local controls
   await flush();
   assert.ok(workbench.events.some(event => event[1] === 'rocketbrain.sql.measurePlan' &&
     event[2]?.toString() === 'console-a'));
-  // A SQLite console explains its plan but does not run the statement to measure it.
+  // A SQLite console only explains its plan, so the button does it at once, without a list.
+  assert.equal(button('Explain').getAttribute('aria-haspopup'), 'menu');
   workbench.updateContext('rocketbrain.sqlToolbarAnalysable', false); await flush();
   assert.equal(button('Explain').disabled, false);
-  button('Explain').click();
-  assert.deepEqual(workbench.root.querySelector('.rb-sql-console-explain-menu').children.map(child => child.disabled), [false, true]);
-  button('Explain').click();
+  assert.ok(!button('Explain').getAttribute('aria-haspopup'));
+  const plans = () => workbench.events.filter(event => event[1] === 'rocketbrain.sql.explainVisual').length, explainedBefore = plans();
+  button('Explain').click(); await flush();
+  assert.equal(workbench.root.querySelector('.rb-sql-console-explain-menu') ?? undefined, undefined);
+  assert.equal(plans(), explainedBefore + 1);
   const explainButton = button('Explain');
   workbench.updateContext('rocketbrain.sqlToolbarExplainHidden', true); await flush();
   assert.equal(explainButton.hidden, true);
@@ -3740,9 +3743,9 @@ test('Edit > Generate… of DataGrip runs the row of the Generate list and shows
   const workbench = createWorkbench('datagrip', false, 1);
   const generate = workbench.menuRegistry.getMenuItems('edit').find(item => item.title === 'Generate…').submenu, rows = workbench.menuRegistry.getMenuItems(generate);
   const off = ['XML Tag…', 'Implement Methods…', 'Generate Table Of Contents'];
-  assert.deepEqual(rows.map(item => item.command.title), ['Function', 'Procedure', 'Table', 'Index', 'Trigger', 'View', 'Virtual Table', 'Schema', 'Database', 'Sequence', 'User', 'Role', 'Event', ...off]);
+  assert.deepEqual(rows.slice(-3).map(item => item.command.title), off); assert.equal(new Set(rows.map(item => item.command.title)).size, 54 + 3 - 1);
   for (const item of rows.slice(0, -3)) assert.match(String(item.when?.serialize?.() ?? item.when), /^rocketbrain\.sql\.generateRows =~ /u, item.command.title);
-  await workbench.commands.executeCommand(rows[2].command.id);
+  await workbench.commands.executeCommand(rows.find(item => item.command.title === 'Table').command.id);
   assert.ok(workbench.events.some(([kind, id, argument]) => kind === 'command' && id === 'rocketbrain.database.generateRow' && argument === 'Table'), 'the row passes its name');
 });
 

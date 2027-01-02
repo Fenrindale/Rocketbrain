@@ -153,7 +153,7 @@ function registerInspectCode(context, vscode, { java, inspections, live, output,
         // An overridden type is given to a file only after it is open.
         if (document && document.languageId !== 'sql' && overridden(file)) document = await vscode.languages.setTextDocumentLanguage(document, 'sql');
         const problems = document && await inspections.liveOf?.(String(document.uri))?.inspect?.(document, { tools, order }, scopes.get(uri), signal);
-        if (problems) found.set(key(file), problems.map(item => ({ ...item, quiet: item.id === 'SqlDialectInspection' ? ['file'] : ['file', 'statement'], ...waysIn(item.fixes.filter(fix => fix.edits).map(({ name, edits }) => ({ fix: name, edits }))) })));
+        if (problems) found.set(key(file), problems.map(item => ({ ...item, quiet: item.id === 'SqlDialectInspection' ? ['file'] : ['file', 'statement'], ...waysIn(item.fixes.filter(fix => fix.edits && !fix.isAlone).map(({ name, edits }) => ({ fix: name, edits }))) })));
       } catch (error) { if (signal?.aborted) throw error; /* No text. */ }
       progress?.(++done, chosen.length);
     }

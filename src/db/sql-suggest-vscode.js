@@ -57,12 +57,12 @@ function keptStructures(vscode, folder, { contents, profileOf = () => undefined 
  * all that speak its dialect, as { dialect, known } (known-names.js), or undefined where the file is not one of those. `otherSchemas` tells the
  * schemas of the data source beside its own (other-schemas.js).
  */
-function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf = () => undefined, catalogOf, globalState, folder, contents, profileOf, knownOf = () => undefined, otherSchemas }) {
-  const recent = () => globalState?.get(RECENT, []) ?? [], structures = folder && keptStructures(vscode, folder, { contents, profileOf });
+function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf = () => undefined, catalogOf, globalState, folder, contents, profileOf, structures = folder && keptStructures(vscode, folder, { contents, profileOf }), knownOf = () => undefined, otherSchemas }) {
+  const recent = () => globalState?.get(RECENT, []) ?? [];
   // The catalog of a very large data source is another one each time a statement names a table whose columns were not read, so it is not written at a key.
   const writing = new Map(), keepLater = (id, catalog) => { clearTimeout(writing.get(id)); const timer = setTimeout(() => { writing.delete(id); void structures.keep(id, catalog); }, 2000); timer.unref?.(); writing.set(id, timer); };
   /** What the settings page says, by the names of STYLE. Without a workspace, as in small tests, it is as at first. */
-  const styleOf = () => { const read = vscode.workspace?.getConfiguration?.('rocketbrain.sql.completion'); return Object.fromEntries(Object.entries({ ...STYLE, sortAlphabetically: false }).map(([key, value]) => { const said = read?.get?.(key); return [key, typeof said === typeof value ? said : value]; })); };
+  const styleOf = () => { const read = vscode.workspace?.getConfiguration?.('rocketbrain.sql.completion'); return Object.fromEntries(Object.entries({ ...STYLE, sortAlphabetically: false, acceptCharacters: '' }).map(([key, value]) => { const said = read?.get?.(key); return [key, typeof said === typeof value && said !== null ? said : value]; })); };
   const dialects = require('./sql-dialects-vscode').dialectsOf(vscode);
   function fileMode(document) {
     const mode = dialects?.resolveMode(document);
@@ -134,6 +134,8 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
     }) : others?.known;
     const lately = new Set(recent().filter(key => /^(?:table|view|column) /u.test(key)).map(key => key.slice(key.indexOf(' ') + 1))), found = others ? suggestFrom(known, text, before, { dialect, lately, style }) : suggestSql(text, before, { dialect, catalog, source, lately, schemas: beside.schemas, others: beside.others, isWide: beside.isWide, style });
     const start = position.translate(0, found.start - before), end = position.translate(0, found.end - before), order = new Map(recent().map((key, index) => [key, index]));
+    // These write the chosen row and then themselves. A letter or a digit goes on with the name.
+    const accepting = [...new Set(style.acceptCharacters)].filter(sign => /[^\p{L}\p{N}_\p{C}]/u.test(sign));
     const items = found.items.map((value, index) => {
       const item = new vscode.CompletionItem({ label: value.label, ...value.tail ? { detail: value.tail } : {}, ...value.type ? { description: value.type } : {} }, vscode.CompletionItemKind[KINDS[value.kind]]), swallow = value.swallow ?? 0, late = order.get(keyOf(value));
       // Only the final argument position is a tab stop. Dollar signs in a database name are literal.
@@ -142,7 +144,7 @@ function registerSqlSuggestions(vscode, { dialectOf, sourceOf = () => '', idOf =
       // The row of all columns is found by the letters of each of them. A typed comma ends a name and belongs to no row: the next name has a list of its own.
       if (value.filter ?? value.kind === 'columns') item.filterText = value.filter ?? value.label.replaceAll(', ', '\t');
       item.range = { inserting: new vscode.Range(start, end.isEqual(position) ? end.translate(0, swallow) : position), replacing: new vscode.Range(start, end.translate(0, swallow)) };
-      item.sortText = style.sortAlphabetically ? `${value.label.toLowerCase()} ${String(index).padStart(5, '0')}` : `${late === undefined ? 1 : 0}${String(late ?? index).padStart(5, '0')}`; item.command = { command: CHOSEN, title: '', arguments: [keyOf(value)] }; return item;
+      item.sortText = style.sortAlphabetically ? `${value.label.toLowerCase()} ${String(index).padStart(5, '0')}` : `${late === undefined ? 1 : 0}${String(late ?? index).padStart(5, '0')}`; item.command = { command: CHOSEN, title: '', arguments: [keyOf(value)] }; if (accepting.length) item.commitCharacters = accepting; return item;
     });
     // Keep the prefix outside the filter range so columns still match and rank as before.
     if (dialect === 'sqlite' && document.version === version && !_token?.isCancellationRequested && document.positionAt && vscode.TextEdit &&

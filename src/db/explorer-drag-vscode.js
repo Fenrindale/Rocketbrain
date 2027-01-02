@@ -5,6 +5,7 @@
 
 const { treePlace, upwards } = require('./tree-place');
 const { isFolder, targetOf } = require('./tree-objects');
+const { STYLE, levelOf } = require('./sql-suggest');
 
 const VIEW = 'rocketbrain.databases', DRAGGED = `application/vnd.code.tree.${VIEW}`, TEXT = 'text/plain', URIS = 'text/uri-list';
 const DATA = new Set(['table', 'view', 'tables', 'views']);
@@ -15,8 +16,19 @@ function named(row) {
   const place = placeOf(row); if (!place) return undefined;
   return isFolder(place) ? [...upwards(row.parent)].find(at => { const own = placeOf(at); return own && !isFolder(own); }) : row;
 }
-/** The names of the rows, one below the other, as they are and without the schema or the table before them. */
-const textOf = rows => rows.map(row => { const own = named(row); return own && targetOf(own)?.name; }).filter(name => name !== undefined && name !== '').join('\n');
+const same = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
+/**
+ * The names of the rows, one below the other, as they are. With a `style` (STYLE of sql-suggest.js and dragDrop, all of them always, collisions or never) a table can have its
+ * schema before it and a column its table; "collisions" is for those of the rows that share a name.
+ */
+function textOf(rows, style) {
+  const targets = rows.map(row => { const own = named(row); return own && targetOf(own); }).filter(target => target?.name !== undefined && target.name !== '');
+  return targets.map(target => {
+    const isColumn = target.kind === 'column', owner = isColumn ? target.table : ['table', 'view', 'function', 'procedure', 'routine'].includes(target.kind) ? target.schema : undefined, level = style && owner ? levelOf(style, isColumn ? 'table' : 'schema', 'dragDrop') : 'never';
+    const isShared = () => targets.some(other => other !== target && other.kind === target.kind && same(other.name, target.name) && !same(isColumn ? other.table : other.schema, owner));
+    return level === 'always' || level === 'collisions' && isShared() ? `${owner}.${target.name}` : target.name;
+  }).join('\n');
+}
 
 /** Where something that is let go on a row can go: 'schema', 'table' for files only, or nothing. */
 function takes(row) {
@@ -31,7 +43,7 @@ function createExplorerDrag(vscode) {
   return {
     dragMimeTypes: [TEXT], dropMimeTypes: [DRAGGED, URIS, 'files'],
     handleDrag(rows, data) {
-      const text = textOf(rows);
+      const read = vscode.workspace?.getConfiguration?.('rocketbrain.sql.completion'), text = textOf(rows, { schema: read?.get('schema') ?? STYLE.schema, table: read?.get('table') ?? STYLE.table, dragDrop: read?.get('dragDrop') ?? 'collisions' });
       if (text) data.set(TEXT, new vscode.DataTransferItem(text));
       // The editor makes a text of an array, for which the rows with their parents are not made.
       data.set(DRAGGED, new vscode.DataTransferItem({ rows: [...rows], toJSON: () => '' }));

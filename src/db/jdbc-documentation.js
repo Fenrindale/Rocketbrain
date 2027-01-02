@@ -10,6 +10,7 @@ const { jdbcTarget } = require('./kept-outline');
 const { jdbcTable, jdbcView } = require('./jdbc-ddl');
 const { catalogObjectAt } = require('./sql-catalog-object');
 const { objectScript, objectNames } = require('./sql-object-scope');
+const { queryColumnAt } = require('./sql-query-names');
 const { childrenOf } = require('./syntax');
 const { routineDefinition, canPreview, tablePreview } = require('./postgresql-documentation');
 
@@ -62,12 +63,13 @@ function savedModel({ item, catalog }, model) {
 }
 
 // Resolve a SQL name only against the catalog of this document. The spellings
-// returned by the driver are already folded. Aliases, strings and CTEs have no
-// data source page. A call with ambiguous overloads has none either.
+// returned by the driver are already folded. A name that the statement makes has
+// no data source page (./sql-query-names.js), and strings and a call with
+// ambiguous overloads have none either.
 function editorTarget(text, offset, model) {
   const parsed = objectScript(text, model);
   if (!parsed || !Number.isInteger(offset) || offset < 0 || offset > text.length) return;
-  const object = catalogObjectAt(text, offset, model, parsed);
+  const object = catalogObjectAt(text, offset, model, parsed) ?? queryColumnAt(parsed, offset, model);
   if (object) return object;
   const at = node => node && node.start <= offset && offset <= node.end;
   let node = parsed.statements.find(at)?.tree;

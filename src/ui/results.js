@@ -699,9 +699,8 @@
     outputBody.append(outputLog, outputSide);
     tool(outputSide, 'database-output-soft-wrap', 'Soft-Wrap', '↩', (event, button) => setOutputSoftWrap(button.getAttribute('aria-pressed') !== 'true'), { pressed: true });
     tool(outputSide, 'database-output-scroll-end', 'Scroll to End', '⤓', () => toggleOutputScrollToEnd(), { pressed: true });
-    const print = tool(outputSide, 'database-output-print', 'Print…', '⎙', () => {});
+    const print = tool(outputSide, 'database-output-print', 'Print…', '⎙', () => vscode.postMessage({ type: 'printDatabaseOutput', text: [...outputLog.querySelectorAll('li > div')].map(line => line.textContent).join('\n') }));
     print.disabled = true;
-    print.title = 'Print… is not available in Rocketbrain yet';
     const clear = $('database-output-clear');
     clear.textContent = '';
     clear.className = 'output-tool';
@@ -1217,6 +1216,16 @@
         menu.append(note);
         continue;
       }
+      if (row[0] === '#' && row[2]) {
+        // The head of some rows that fold under it: a press, Enter or the arrow keys.
+        const head = document.createElement('button'), arrow = document.createElement('span'), text = document.createElement('span');
+        head.type = 'button'; head.tabIndex = -1; head.className = 'result-toolbar-menu-fold'; head.setAttribute('role', 'menuitem'); head.setAttribute('aria-expanded', 'true');
+        arrow.className = 'result-header-menu-check'; arrow.setAttribute('aria-hidden', 'true'); arrow.textContent = '▾'; text.className = 'result-toolbar-menu-label'; text.textContent = row[1];
+        head.append(arrow, text);
+        head.onclick = () => fold(head, head.getAttribute('aria-expanded') !== 'true');
+        menu.append(head);
+        continue;
+      }
       if (row[0] === '#') {
         const heading = document.createElement('div');
         heading.setAttribute('role', 'separator');
@@ -1262,11 +1271,18 @@
       };
       menu.append(button);
     }
+    const headOf = button => { let head = button; while (head && !head.matches('.result-toolbar-menu-fold')) head = head.matches('[role="separator"]') ? null : head.previousElementSibling; return head; };
+    const fold = (head, isOpen) => {
+      head.setAttribute('aria-expanded', String(isOpen)); head.firstElementChild.textContent = isOpen ? '▾' : '▸';
+      for (let row = head.nextElementSibling; row && !row.matches('.result-toolbar-menu-fold, [role="separator"]'); row = row.nextElementSibling) row.hidden = !isOpen;
+    };
     let typed = '', typedAt = 0;
     menu.addEventListener('keydown', event => {
-      const items = [...menu.querySelectorAll('button:not(:disabled)')], at = items.indexOf(document.activeElement);
+      const items = [...menu.querySelectorAll('button:not(:disabled):not([hidden])')], at = items.indexOf(document.activeElement);
+      const head = ['ArrowLeft', 'ArrowRight'].includes(event.key) && at >= 0 ? headOf(items[at]) : null;
       if (event.key === 'Escape') closeToolbarMenu(true);
       else if (event.key === 'Tab') closeToolbarMenu(false);
+      else if (head) { if (items[at] === head) fold(head, event.key === 'ArrowRight'); else if (event.key === 'ArrowLeft') head.focus(); }
       else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         const step = event.key === 'ArrowDown' ? 1 : -1;
         items[(at + step + items.length) % items.length]?.focus();
@@ -1901,7 +1917,7 @@
     button.setAttribute('aria-label', name.textContent);
     button.disabled = selector.disabled;
   }
-  // The output client popup lists the clients under their data sources, then Manage sessions….
+  // The output client popup lists the clients under their data sources, which fold, then Manage sessions…. It always opens unfolded.
   function openOutputClientMenu(anchor) {
     if (editingCell) return;
     const selected = selectedClientId(), groups = new Map(), rows = [];
@@ -1911,7 +1927,7 @@
       groups.get(source).push([id, client]);
     }
     for (const [source, clients] of groups) {
-      rows.push(['#', source]);
+      rows.push(['#', source, true]);
       for (const [id, client] of clients) rows.push([client.label, { checked: id === selected, action: () => chooseOutputClient(id) }]);
     }
     if (!rows.length) rows.push(['No clients', { enabled: false }]);
@@ -1981,6 +1997,7 @@
     if (pinnedToEnd) list.scrollTop = list.scrollHeight;
     $('database-output-empty').hidden = entries.length > 0;
     $('database-output-clear').disabled = entries.length === 0;
+    const print = $('database-output-print'); if (print) { print.disabled = !isDesktop || entries.length === 0; print.title = isDesktop ? 'Print…' : 'Print… belongs to the desktop app'; }
     syncOutputPaneTools();
   }
   const SQL_WORDS = new Set(('add all alter analyze and any as asc attach begin between bigint binary blob boolean by call cascade case cast char character check collate column commit conflict ' +
@@ -2152,6 +2169,7 @@
       }
       const name = document.createElement('span');
       name.textContent = node.name || 'Operator';
+      const icon = planIcon(node.name); if (icon) operation.append(icon);
       operation.append(name);
       const params = typeof node.params === 'string' ? node.params : planMetrics(node.tags).filter(metric => !['Message', 'Select ID'].includes(metric.label))
         .map(metric => `${metric.label}: ${metric.value}`).join(' · ');
@@ -2219,12 +2237,36 @@
     note.textContent = 'Relative widths use reported costs. Costs are not additive across operators.';
     target.append(note, ...[...lanes].sort((a,b) => a[0]-b[0]).map(([,lane]) => lane));
   }
-  // The program of SQLite's EXPLAIN in columns, <null> where a cell is empty, as the original's grid shows it.
-  function planRawTable({ columns, rows }) {
-    if (columns.length === 1) return [columns[0], ...rows.map(row => row[0])].join('\n');
-    const cells = [columns, ...rows.map(row => row.map(cell => cell === null || cell === undefined ? '<null>' : String(cell)))];
-    const widths = columns.map((_, at) => Math.min(60, Math.max(...cells.map(row => String(row[at] ?? '').length))));
-    return cells.map(row => row.map((cell, at) => String(cell ?? '').slice(0, 60).padEnd(widths[at])).join('  ').trimEnd()).join('\n');
+  // What the server said of a plan, in a grid: its own columns, a row for each of its rows, <null> where a cell is empty.
+  function renderPlanRaw(target, plan) {
+    if (target.dataset.planId === (plan?.id ?? '') && target.firstChild) return;
+    target.dataset.planId = plan?.id ?? ''; if (!plan) { target.replaceChildren(); return; }
+    const { columns, rows } = plan.rawTable ?? { columns: ['EXPLAIN'], rows: [[plan.raw || '']] }, table = document.createElement('table'), head = document.createElement('thead'), body = document.createElement('tbody'), line = document.createElement('tr');
+    const cellOf = (tag, text, role) => { const cell = document.createElement(tag); cell.textContent = text; if (role) cell.setAttribute('role', role); return cell; };
+    table.setAttribute('role', 'grid'); table.setAttribute('aria-label', 'Raw query plan'); line.append(cellOf('th', '', 'columnheader'), ...columns.map(name => cellOf('th', name, 'columnheader'))); head.append(line);
+    for (const row of rows) {
+      const made = document.createElement('tr'), number = cellOf('th', '', 'rowheader'); number.className = 'database-plan-raw-number';
+      made.append(number, ...columns.map((_name, at) => { const isEmpty = row[at] === null || row[at] === undefined, cell = cellOf('td', isEmpty ? '<null>' : String(row[at]), 'gridcell'); cell.tabIndex = -1; if (isEmpty) cell.className = 'database-plan-raw-null'; return cell; })); body.append(made);
+    }
+    table.append(head, body); const first = body.querySelector('td'); if (first) first.tabIndex = 0;
+    const go = cell => { if (!cell) return; for (const other of body.querySelectorAll('td[tabindex="0"]')) other.tabIndex = -1; cell.tabIndex = 0; cell.focus(); cell.scrollIntoView({ block:'nearest', inline:'nearest' }); };
+    body.onclick = event => { const cell = event.target.closest('td'); if (cell && getSelection().isCollapsed) go(cell); };
+    body.onkeydown = event => {
+      const cell = event.target.closest('td'), line = cell?.parentElement; if (!cell || event.ctrlKey && !['Home', 'End'].includes(event.key) || event.altKey) return; const at = cell.cellIndex, { rows: all } = body;
+      const next = { ArrowDown: line.nextElementSibling?.cells[at], ArrowUp: line.previousElementSibling?.cells[at], ArrowRight: line.cells[at + 1], ArrowLeft: at > 1 && line.cells[at - 1], Home: event.ctrlKey ? all[0].cells[1] : line.cells[1], End: event.ctrlKey ? all[all.length - 1].cells[columns.length] : line.cells[columns.length] };
+      if (!(event.key in next)) return; event.preventDefault(); go(next[event.key]);
+    };
+    // Copy of a cell that is chosen takes its text; a marked part of the text goes as anywhere.
+    target.oncopy = event => { const cell = document.activeElement?.closest?.('#database-plan-raw td'); if (!cell || !getSelection().isCollapsed) return; event.preventDefault(); event.clipboardData.setData('text/plain', cell.textContent); };
+    target.replaceChildren(table);
+  }
+  // The steps that DataGrip marks with a picture: what is answered, and what reads or joins tables.
+  const planShapes = { select:'M3 8h9M8.5 4.5 12 8l-3.5 3.5', table:'M2.5 3.5h11v9h-11zM2.5 6.5h11M6.5 6.5v6' };
+  const planShape = name => /\bselect\b/iu.test(name) ? 'select' : /\b(?:scan|join|nested loops?|lookup|seek)\b/iu.test(name) ? 'table' : undefined;
+  function planIcon(name) {
+    const kind = planShape(name ?? ''); if (!kind) return undefined; const ns = 'http://www.w3.org/2000/svg', icon = document.createElementNS(ns, 'svg'), line = document.createElementNS(ns, 'path');
+    for (const [key, value] of Object.entries({ viewBox:'0 0 16 16', class:'database-plan-icon', 'data-shape':kind, 'aria-hidden':'true' })) icon.setAttribute(key, value);
+    line.setAttribute('d', planShapes[kind]); icon.append(line); return icon;
   }
   function renderQueryPlan() {
     const plan = currentPlan(), state = currentPlanState(plan);
@@ -2246,7 +2288,7 @@
     $('database-plan-operations').hidden = !plan || state.active !== 'tree';
     $('database-plan-raw').hidden = !plan || state.active !== 'raw';
     $('database-plan-flame').hidden = !plan || !['total','startup'].includes(state.active);
-    $('database-plan-raw').textContent = plan?.rawTable ? planRawTable(plan.rawTable) : plan?.raw || '';
+    renderPlanRaw($('database-plan-raw'), plan);
     renderPlanTree(plan, state);
     renderPlanDetails(plan, state);
     if (plan && ['total','startup'].includes(state.active)) renderPlanFlame(plan,state.active);

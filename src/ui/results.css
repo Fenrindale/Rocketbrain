@@ -115,8 +115,19 @@ body.vscode-light #database-output-log .sql-comment { color: #8C8C8C; }
 #database-plan-details table { table-layout:fixed; font-size:11px; }
 #database-plan-details th { top:31px; }
 #database-plan-details th, #database-plan-details td { width:50%; padding:5px 8px; white-space:pre-wrap; overflow-wrap:anywhere; vertical-align:top; }
-#database-plan-raw, #database-plan-flame { flex:1; min-height:0; overflow:auto; margin:0; padding:8px 12px; }
-#database-plan-raw { font-family:var(--vscode-editor-font-family, monospace); font-size:11px; white-space:pre-wrap; overflow-wrap:anywhere; }
+#database-plan-raw, #database-plan-flame { flex:1; min-height:0; overflow:auto; margin:0; }
+#database-plan-flame { padding:8px 12px; }
+#database-plan-raw { font-family:var(--vscode-editor-font-family, monospace); font-size:11px; }
+#database-plan-raw table { width:auto; border-collapse:separate; border-spacing:0; counter-reset:plan-row; }
+#database-plan-raw th, #database-plan-raw td { padding:3px 8px; text-align:left; vertical-align:top; white-space:pre; border-right:1px solid var(--vscode-panel-border); border-bottom:1px solid var(--vscode-panel-border); }
+#database-plan-raw thead th { position:sticky; top:0; z-index:1; font-weight:normal; color:var(--vscode-descriptionForeground); background:var(--vscode-sideBar-background); }
+#database-plan-raw tbody tr { counter-increment:plan-row; }
+#database-plan-raw .database-plan-raw-number { position:sticky; left:0; font-weight:normal; text-align:right; color:var(--vscode-editorLineNumber-foreground); background:var(--vscode-sideBar-background); user-select:none; }
+#database-plan-raw .database-plan-raw-number::before { content:counter(plan-row); }
+#database-plan-raw td:focus { outline:1px solid var(--vscode-focusBorder); outline-offset:-1px; background:var(--vscode-list-activeSelectionBackground); color:var(--vscode-list-activeSelectionForeground); }
+#database-plan-raw .database-plan-raw-null { color:var(--vscode-descriptionForeground); font-style:italic; }
+.database-plan-icon { flex:none; width:14px; height:14px; fill:none; stroke:var(--vscode-descriptionForeground); stroke-width:1.2; }
+#database-plan-tree li[aria-selected="true"] .database-plan-icon { stroke:currentColor; }
 #database-plan-flame-menu { position:absolute; top:128px; left:6px; z-index:5; min-width:140px; padding:4px; background:var(--vscode-menu-background,var(--vscode-editor-background)); border:1px solid var(--vscode-menu-border,var(--vscode-panel-border)); box-shadow:0 3px 10px var(--vscode-widget-shadow); }
 #database-plan-flame-menu button { display:block; width:100%; border:0; }
 #database-plan-inner-tabs { display:flex; gap:0; min-height:28px; border-top:1px solid var(--vscode-panel-border); overflow-x:auto; }
@@ -977,6 +988,8 @@ body[data-result-surface="output"] .output-tool:disabled { opacity: .4; }
 .result-toolbar-menu-heading { margin: 4px 6px 2px; padding-top: 4px; font-size: 11px; opacity: .7;
   border-top: 1px solid var(--vscode-menu-separatorBackground, var(--vscode-panel-border)); }
 .result-toolbar-menu-heading:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+#result-toolbar-menu button[hidden] { display: none; }
+#result-toolbar-menu .result-toolbar-menu-fold ~ button[role="menuitemradio"] { padding-inline-start: 20px; }
 .result-tab-close { display: inline-block; margin-inline-start: 6px; padding: 0 2px; border-radius: 3px; opacity: .6; }
 .result-tab-close:hover { opacity: 1; background: var(--vscode-toolbar-hoverBackground); }
 

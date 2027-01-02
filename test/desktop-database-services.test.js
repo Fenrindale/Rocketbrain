@@ -103,11 +103,12 @@ test('a row that goes away while it is chosen leaves its place to the one above 
   await update({ resultsIn: 'databaseOutput', sources: [] }); await page.waitForFunction(() => window.hidden === 1); assert.deepEqual([await page.evaluate(() => hidden), await page.isVisible('.rb-svc-blank'), await texts('.rb-dbs-right')], [1, true, ['Choose a service to see its details']]);
 }));
 
-test('the output of a session and of one client, with its buttons only for the session', browser, () => withWindow({}, async ({ page, pick, texts, buttons, did }) => {
+test('the output of a session and of one client, with its buttons only for the session', browser, () => withWindow({}, async ({ page, calls, pick, texts, buttons, did }) => {
   const entry = { id: '1', timestamp: '2027-01-01T00:00:00.000Z', finishedAt: '2027-01-01T00:00:01.000Z', status: 'done', message: '2 rows retrieved', prompt: 'public', sql: 'select *\nfrom shelf', connected: true };
   await pick('console', 2); await page.evaluate(entry => commands.lines({ sessionId: 'p1', timestamps: false, softWrap: false, entries: [entry, { ...entry, id: '2', connected: false, status: 'error', message: 'no such table' }] }), entry);
   assert.deepEqual((await texts('.rb-dbs-log > li'))[0], 'Connectedpublic> select *\n  from shelf2 rows retrieved'); assert.equal(await page.locator('.rb-dbs-failed').count(), 1);
-  assert.deepEqual(await buttons('.rb-dbs-tools'), ['Soft-Wrap', 'Scroll to End', '~Print…', 'Clear All']); await page.click('[aria-label="Soft-Wrap"]'); assert.equal(await page.locator('.rb-dbs-wrap').count(), 1);
+  assert.deepEqual(await buttons('.rb-dbs-tools'), ['Soft-Wrap', 'Scroll to End', 'Print…', 'Clear All']); await page.click('[aria-label="Soft-Wrap"]'); assert.equal(await page.locator('.rb-dbs-wrap').count(), 1);
+  await page.click('[aria-label="Print…"]'); assert.deepEqual(calls.filter(([command]) => command === 'rocketbrain.desktop.print').map(([, given]) => given), [{ name: 'Session output', text: 'Connected\npublic> select *\n  from shelf\n2 rows retrieved\npublic> select *\n  from shelf\nno such table' }]);
   await page.click('[aria-label="Clear All"]'); assert.deepEqual(did('clear'), [{ sessionId: 'p1' }]);
   await pick('console_1'); assert.deepEqual([did('watch').at(-1), await page.isVisible('.rb-dbs-tools'), await texts('.rb-dbs-log > li')], [{ sessionId: 'p1', clientId: 'c1' }, false, []], 'the lines of the other row are not shown for this one');
 }));

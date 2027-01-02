@@ -3,6 +3,7 @@
 const { createDocumentCatalogs } = require('./document-catalog');
 const { parseSql } = require('./sql-tree');
 const { NAME, CARET, sqlIntentions } = require('./sql-intentions');
+const { isEvaluateField } = require('./evaluate-field');
 
 const LANGUAGES = { sql: 'mysql', 'rocketbrain-sqlite': 'sqlite', 'duckdb-sql': 'duckdb', 'rocketbrain-jdbc': 'generic' };
 const RUN = { sql: 'rocketbrain.runQuery', 'rocketbrain-sqlite': 'rocketbrain.sqlite.run', 'duckdb-sql': 'rocketbrain.duckdb.run', 'rocketbrain-jdbc': 'rocketbrain.jdbc.run' };
@@ -54,7 +55,8 @@ function registerSqlIntentions(vscode, { database, consoleCatalog, sqliteCatalog
       if (!supported(document) || !range.isEmpty || context?.only && !context.only.contains(kind)) return [];
       const frame = contextOf(document);
       return sqlIntentions(document.getText(), document.offsetAt(range.start), frame).flatMap(item => {
-        if ((item.execute || item.run) && !vscode.workspace.isTrusted || item.run && !frame.runnable) return [];
+        // What runs from the field of the Evaluate window would be the statement of the editor behind it.
+        if ((item.execute || item.run) && (isEvaluateField(document) || !vscode.workspace.isTrusted) || item.run && !frame.runnable) return [];
         const action = new vscode.CodeAction(item.title, kind), own = { uri: document.uri.toString(), version: document.version };
         if (item.execute) action.command = { command: RUN[document.languageId], title: item.title };
         else if (item.run) action.command = { command, title: item.title, arguments: [{ ...own, sql: item.run }] };

@@ -198,7 +198,7 @@ test('Code Generate and Alt+Insert in a SQL editor list what the dialect can cre
   const next = startActions(other, { dialectOf: () => 'MariaDB' });
   other.popup(request => { lists.push(request); return undefined; });
   await other.run('rocketbrain.database.generate', 'editor');
-  assert.deepEqual(lists[2].rows.map(row => row.label), ['Function', 'Procedure', 'Table', 'Trigger', 'View', 'Schema', 'User', 'Role', 'Event']);
+  assert.deepEqual(lists[2].rows.map(row => row.label), ['Package', 'Package Body', 'Function', 'Procedure', 'Table', 'Trigger', 'View', 'Schema', 'User', 'Role', 'Sequence', 'Event']);
   assert.equal(other.calls.length, 0);
   other.editor.document.languageId = 'java';
   await other.run('rocketbrain.database.generateFromCodeMenu');

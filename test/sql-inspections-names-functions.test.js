@@ -10,7 +10,7 @@ const { DIALECTS, sqlInspectionCases } = require('./helpers/sql-inspection-cases
 
 // Functions and procedures that nothing makes. The expectations of the cases without a catalog were seen in the original DataGrip, but for those that say otherwise.
 
-const UNKNOWN = 'SqlResolveInspection', MYSQL = ['mysql', 'mariadb'], SOURCES = { 'Choose schema': 'chooseSchema', 'Go to SQL Resolution Scopes': 'openSettings', 'Attach data source': 'attachDataSource' };
+const UNKNOWN = 'SqlResolveInspection', MYSQL = ['mysql', 'mariadb'], SOURCES = { 'Choose schema': 'chooseSchema', 'Refresh schema': 'refreshSchema', 'Go to SQL Resolution Scopes': 'openSettings', 'Attach data source': 'attachDataSource' };
 const GARDEN = 'create table plant (id int, sort varchar(20));\n', unknown = (dialect, code, props) => ({ id: UNKNOWN, dialect, code: GARDEN + code, shown: 'unknown', ...props }), alone = (dialect, code, props) => ({ id: UNKNOWN, dialect, code, shown: 'unknown', ...props });
 
 sqlInspectionCases('functions that nothing makes', [

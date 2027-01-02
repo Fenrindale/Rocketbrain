@@ -117,6 +117,8 @@ export interface SettingField {
 	csvFormats?: boolean;
 	// The patterns of User Parameters, drawn by rocketbrainUserParameters.ts.
 	userParameters?: boolean;
+	// The aliases somebody has set for tables, drawn by rocketbrainAliasTable.ts in the place of those patterns.
+	aliases?: boolean;
 	// The names of Exclude from auto-import and completion, drawn by rocketbrainImportHint.ts.
 	excludedNames?: boolean;
 	// The original's name has no colon after it (Postfix Completion: Expand templates with).
@@ -1074,7 +1076,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			group: 'execute', items: [{ label: 'Execute', hint: 'Ctrl+Enter' }, { label: 'Execute (2)' }, { label: 'Execute (3)' }] },
 		...execute(0), ...execute(1), ...execute(2),
 		{ key: 'fixed:database.splitCaption', label: `${split}:`, kind: 'caption', description: '', fixed: '', separator: true },
-		{ key: 'rocketbrain.database.splitGenericAnsi', label: split, kind: 'select', disabled: true, bare: true,
+		{ key: 'rocketbrain.database.splitGenericAnsi', label: split, kind: 'select', bare: true,
 			source: 'application', description: 'Choose how a script is divided in these dialects.', options: options([
 				'Into valid ANSI SQL statements or by separator', 'Into ANSI SQL statements', 'By statement separator']) },
 		{ key: 'rocketbrain.database.reviewParameters', label: 'Review parameters before execution', kind: 'checkbox',
@@ -1219,7 +1221,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ id: 'code-completion-popup', path: ['Editor', 'General', 'Code Completion', 'Popup'],
 			note: 'Shows suggestions in a popup while you type, from what the code contains', fields: [
 			{ key: 'rocketbrain.editor.completion.matchCase', label: 'Match case:', kind: 'checkbox', source: 'application', ...java, description: 'Suggest a name only where the typed letters are written as in it.' },
-			fixed('matchCaseSql', 'Match case:', true, database),
+			fixed('matchCaseSql', 'Match case:', true, { ...database, description: 'Names of SQL are found whichever way they are written.' }),
 			{ key: 'rocketbrain.editor.completion.matchCaseLetters', label: 'Match case letters', kind: 'select', source: 'application', ...java, description: 'The letters that have to be written alike.', radio: true, horizontal: true, inline: true,
 				bare: true, requires: 'rocketbrain.editor.completion.matchCase', options: [{ value: 'first', label: 'First letter only' }, { value: 'all', label: 'All letters' }] },
 			fixed('matchCaseLettersSql', 'Match case letters', 'first', { kind: 'select', radio: true, horizontal: true, inline: true, ...database,
@@ -1262,27 +1264,26 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			{ key: 'rocketbrain.java.parameterInfoDelay', label: 'Parameter info popup delay', kind: 'number', section: parameters, inline: true,
 				bare: true, suffix: 'ms', width: 50, min: 0, max: 60000, requires: 'editor.parameterHints.enabled', ...java,
 				source: 'application', description: 'Wait before showing Java parameters automatically.' },
-			fixed('parameterDelay', 'Parameter info popup delay', '1000', { kind: 'number', section: parameters, inline: true, bare: true,
-				suffix: 'ms', width: 50, ...database }),
+			{ key: 'rocketbrain.sql.parameterInfoDelay', label: 'Parameter info popup delay', kind: 'number', section: parameters, inline: true, bare: true, suffix: 'ms', width: 50, min: 0, max: 60000,
+				requires: 'editor.parameterHints.enabled', ...database, source: 'application', description: 'Wait before showing the parameters of a SQL call automatically.' },
 			fixed('fullSignatures', 'Show full method signatures', false, { section: parameters }),
 			{ key: 'rocketbrain.sql.completion.objectsFrom', label: 'Suggest objects from:', kind: 'select', source: 'application', radio: true, section: sql, ...database, description: 'The schemas whose tables and names are listed.', options: [
 				{ value: 'path', label: 'The current search path only' }, { value: 'scope', label: 'The current scope' },
 				{ value: 'all', label: 'All available schemas' }] },
 			fixed('qualifyWith', 'Qualify object with:', true, { kind: 'caption', section: sql, ...database }),
-			qualified('qualifyDatabase', 'Database:', 'always'), qualify('schema', 'Schema:', 'Write the schema before the name of a table.'),
+			qualified('qualifyDatabase', 'Database:', 'always', { description: 'A console works in one database, so its name is not written.' }), qualify('schema', 'Schema:', 'Write the schema before the name of a table.'),
 			qualify('table', 'Table/View:', 'Write the table before the name of a column.'), qualify('alias', 'Table/view alias:', 'Write the alias before the name of a column.'),
 			fixed('qualifyIn', 'Qualify object in:', true, { kind: 'caption', section: sql, ...database }),
 			qualify('basic', 'Basic completion', 'When names are written with what they belong to.'), qualify('join', 'JOIN completion', 'When the names of a completed JOIN are written with what they belong to.'),
-			qualified('qualifyRefactoring', 'Refactoring', 'collisions'), qualified('qualifyTemplates', 'Live templates', 'collisions'),
-			qualified('qualifyDrop', 'Drag-n-Drop', 'collisions'),
+			qualified('qualifyRefactoring', 'Refactoring', 'collisions', { description: 'A refactoring writes names as they stand in the statement.' }), qualified('qualifyTemplates', 'Live templates', 'collisions', { description: 'The templates of SQL write no names of their own.' }),
+			qualify('dragDrop', 'Drag-n-Drop', 'When names dragged out of Database Explorer are written with what they belong to.'),
 			fixed('joinCaption', 'JOIN clauses:', true, { kind: 'caption', section: sql, separator: true, ...database }),
 			choice('joinAliases', 'Use aliases in completion for JOIN', 'A completed JOIN gives its table an alias.'), choice('invertJoin', 'Invert order of operands in auto-generated ON clause', 'The joined table stands first in the condition.'),
 			choice('looseKeys', 'Suggest non-strict foreign keys based on the name matching', 'Tables can be joined by columns of the same name as well.'),
 			fixed('aliasCaption', 'Table aliases:', true, { kind: 'caption', section: sql, ...database }),
 			choice('addAliases', 'Automatically add aliases when completing table names', 'A completed table gets an alias at once.'), choice('suggestAliases', 'Suggest alias names in completion after table names', 'List an alias behind the name of a table.'),
-			fixed('aliasTable', 'Custom aliases', '', { kind: 'list', section: sql, indent: true, bare: true, height: 150, ...database,
-				tools: [{ label: 'Add alias', icon: 'add' }, { label: 'Remove alias', icon: 'remove' }] }),
-			fixed('acceptCharacters', 'Additional characters to accept completion:', '', { kind: 'text', section: sql, width: 204, ...database }),
+			{ key: 'rocketbrain.sql.completion.customAliases', label: 'Custom aliases', kind: 'list', userParameters: true, aliases: true, bare: true, section: sql, ...database, source: 'application', description: '' },
+			{ key: 'rocketbrain.sql.completion.acceptCharacters', label: 'Additional characters to accept completion:', kind: 'text', section: sql, width: 204, ...database, source: 'application', description: 'Each of them writes the chosen suggestion and then itself.' },
 		] },
 		{ id: 'code-completion-inline', path: ['Editor', 'General', 'Code Completion', 'Inline'],
 			note: 'Shows suggestions as gray text in the editor while you type', noteGap: 5, fields: [

@@ -54,6 +54,15 @@ test('a name of SQL stands for the table, the view or the column the data source
   assert.equal(namedObject(long, long.indexOf('lamp') + 1, catalog()), undefined, 'a text too long to read');
 });
 
+test('a name of a SQL file without a data source is told of by the first source of its dialect that has it, with the statement of that one', async () => {
+  const document = { uri: { toString: () => 'file:///plain.sql' }, languageId: 'sql', version: 1, getText: () => text }, { asked, query } = server(), other = { ...catalog(), tables: [catalog().tables[1]], views: [] }, about = [], commands = new Map(); let parts = [{ id: 'empty', name: 'Nothing', engine: 'mysql', catalogs: [other] }, { id: 'home', name: 'Lamps', engine: 'mysql', catalogs: [catalog()] }], isFor = true;
+  const none = () => ({ dispose() {} }), vscode = { workspace: { isTrusted: true, textDocuments: [document], getConfiguration: () => ({ get: (_key, usual) => usual }), onDidChangeTextDocument: none, onDidCloseTextDocument: none, onDidChangeConfiguration: none }, commands: { registerCommand: (id, run) => { commands.set(id, run); return none(); }, executeCommand: async () => undefined }, window: { onDidChangeActiveTextEditor: none, onDidChangeTextEditorSelection: none, registerWebviewViewProvider: none }, languages: { registerHoverProvider: none } };
+  registerSqlDocumentation(vscode, { fileNames: { isFor: () => isFor, read: async () => ({ parts }) }, catalogOf: () => undefined }, { database: { readConnection: () => undefined, liveCatalogIdentity: () => undefined }, dbConnections: { list: () => [], ddlSources: { about: async (one, offset) => { about.push([one === document, offset]); return { target: { kind: 'table', schema: 'files', name: 'lamp' }, source: 'From files', code: 'create table lamp (id int);', catalog: catalog() }; } } } });
+  const look = word => commands.get(COMMANDS.name)('file:///plain.sql', at(word)), page = await look('lamp l'); assert.equal(page.title, 'lamp'); assert.deepEqual(page.rows[0], ['Data Source', 'Lamps']); assert.equal((await look('lamp_rooms')).title, 'lamp_rooms'); assert.equal(await look('select'), undefined);
+  // The names of a file of a DDL data source come from its files.
+  parts = [{ id: 'ddl:one', name: 'From files', engine: 'mysql', catalogs: [catalog()] }]; const own = await look('lamp l'); assert.deepEqual([own.rows[0], about, asked, typeof query], [['Data Source', 'From files'], [[true, at('lamp l')]], [], 'function']); assert.match(JSON.stringify(own), /create table lamp \(id int\)/u);
+});
+
 test('USE, table and call qualifiers, functions and CALL resolve in the current MySQL or MariaDB schema', () => {
   for (const dialect of ['mysql', 'mariadb']) {
     const model = { ...catalog(), dialect, coverage: { routines: 'loaded' }, routines: [

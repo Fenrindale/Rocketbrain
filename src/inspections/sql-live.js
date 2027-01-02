@@ -1,6 +1,7 @@
 'use strict';
 
 const { performance } = require('node:perf_hooks');
+const { isEvaluateField } = require('../db/evaluate-field');
 const { isDialectQuiet } = require('../db/sql-dialects-vscode');
 const { dialectOf } = require('../db/syntax');
 const { fixEdits, waysIn, waysOf } = require('./inspection-run');
@@ -156,6 +157,9 @@ function createSqlLive(vscode, { inspections = inspectionsOf(vscode), analyze = 
         const { uri: resource } = await documentAt(uri), observed = await execute('rocketbrain.consoleToolbar.schemaState', resource); if (!observed?.available?.length) return; const names = [observed.introspected, ...observed.available.filter(name => name !== observed.introspected)].filter(Boolean);
         const chosen = await execute('rocketbrain.desktop.newListPopup', { title: 'Choose schema', width: 251, caret: true, rows: names.map(name => ({ id: name, label: name, icon: 'database' })) }); if (names.includes(chosen) && chosen !== observed.database) await execute('rocketbrain.consoleToolbar.setSchema', { resource, observed, schema: chosen });
       } },
+    refreshSchema: { can: document => isConsole(document), run: async ({ uri }) => execute('rocketbrain.db.tree.refreshNamed', { uri: String((await documentAt(uri)).uri) }) },
+    // The Create and Modify window of these engines; of the others nobody writes the statements yet.
+    addObject: { can: (document, _data, { dialect, readOnly }) => isConsole(document) && !readOnly && ['mysql', 'mariadb', 'sqlite', 'postgresql'].includes(dialectOf(dialect)), run: async ({ uri, data }) => execute('rocketbrain.db.tree.newNamed', { ...data, uri: String((await documentAt(uri)).uri) }) },
     openSettings: { can: () => inspections.mode() === 'database', run: ({ data }) => execute('rocketbrain.desktop.settingsDialog', { page: data.page }) },
     attachDataSource: { can: document => inspections.mode() === 'database' && isOwnFile(document), run: async ({ uri }) => execute('rocketbrain.db.files.attachDataSource', { resourceUri: (await documentAt(uri)).uri }) },
     setOption: { can: () => true, run: ({ data }) => inspections.setOption(data.inspection, data.option, data.value) },
@@ -172,10 +176,11 @@ function createSqlLive(vscode, { inspections = inspectionsOf(vscode), analyze = 
   const provider = { async provideCodeActions(document, range, asked, token) {
     const kind = vscode.CodeActionKind.QuickFix; if (asked?.only && !asked.only.contains(kind) && !kind.contains(asked.only)) return []; if (!states.has(address(document))) return [];
     const told = asked?.triggerKind === vscode.CodeActionTriggerKind?.Invoke ? await stateNow(document) : states.get(address(document)).told; if (!told || told.version !== document.version || token?.isCancellationRequested) return [];
-    const fixes = [], rest = [], done = new Set();
+    // The field of the Evaluate window is in no tab, so only what changes its text is offered there.
+    const fixes = [], rest = [], done = new Set(), isField = isEvaluateField(document);
     for (const item of problemsAt(told, document.offsetAt(range.start), document.offsetAt(range.end))) {
-      const diagnostics = [diagnosticOf(document, item, told.given)], action = title => { const made = new vscode.CodeAction(title, kind); made.diagnostics = diagnostics; return made; }, own = item.fixes.filter(fix => fix.edits || ways[fix.action]?.can(document, fix.data, told.given));
-      for (const fix of own) { const made = action(fix.name); if (fix.edits) { made.edit = editOf(document, fix.edits); if (fix.select) made.command = command('select', fix.name, address(document), { from: fix.select[0], to: fix.select[1] }); } else made.command = command(fix.action, fix.name, address(document), fix.data); fixes.push(made); }
+      const diagnostics = [diagnosticOf(document, item, told.given)], action = title => { const made = new vscode.CodeAction(title, kind); made.diagnostics = diagnostics; return made; }, own = item.fixes.filter(fix => fix.edits || !isField && ways[fix.action]?.can(document, fix.data, told.given));
+      for (const fix of own) { const made = action(fix.name); if (fix.edits) { made.edit = editOf(document, fix.edits); if (fix.select && !isField) made.command = command('select', fix.name, address(document), { from: fix.select[0], to: fix.select[1] }); } else made.command = command(fix.action, fix.name, address(document), fix.data); fixes.push(made); }
       if (!own.length && item.level !== 'INFORMATION' && !done.has(item.id)) { const made = action(`Inspection '${rows.get(item.id).name}' options`); made.command = { command: ACT, title: made.title, arguments: [{ do: 'nothing' }] }; rest.push(made); } done.add(item.id);
     }
     return [...fixes, ...rest];
@@ -185,7 +190,7 @@ function createSqlLive(vscode, { inspections = inspectionsOf(vscode), analyze = 
   // A file without a dialect is only told so, and that in a banner (sql-dialects-vscode.js): nothing else is read in it.
   const isDialect = ({ id }) => id === DIALECT, nameOf = id => String(id).split(':')[0], itemAt = (told, { id, start }) => { const near = problemsAt(told, start, start).filter(item => item.id === nameOf(id)); return near.find(item => item.start === start) ?? near[0]; };
   // The first fix of a problem is the one for all of a file, as with Java. What is only offered is no problem, and often the way back: CASE for a COALESCE that the fix has just written.
-  const withFix = (told, id) => told.problems.filter(item => item.id === nameOf(id) && item.shown !== 'offered').map(item => ({ ...item, ...waysIn(waysOf({ more: item.fixes.map(fix => ({ fix: fix.name, edits: fix.edits })) })) })).filter(item => item.edits);
+  const withFix = (told, id) => told.problems.filter(item => item.id === nameOf(id) && item.shown !== 'offered').map(item => ({ ...item, ...waysIn(waysOf({ more: item.fixes.map(fix => ({ fix: fix.name, edits: fix.isAlone ? undefined : fix.edits })) })) })).filter(item => item.edits);
   const readOf = ({ given }) => ({ dialect: given.dialect, ansiQuotes: given.ansiQuotes });
   const acts = {
     /** The rows of the submenu that depend on the problem, in the order of the original. */

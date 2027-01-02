@@ -10,7 +10,7 @@ const { applyDesktopExtensionProfile } = require('../desktop/extension-profile.c
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
 // The settings of Rocketbrain behind the rows of Java and SQL (package.json, docs/desktop-04880-java-completion.md, docs/desktop-05010-sync-changes.md).
-const own = Object.entries(require('../package.json').contributes.configuration.properties).filter(([key]) => /^rocketbrain\.(?:editor|sql)\.completion\./u.test(key) || ['rocketbrain.java.commandCompletion', 'rocketbrain.java.parameterInfoDelay'].includes(key)).map(([key, item]) => [key, item.default]);
+const own = Object.entries(require('../package.json').contributes.configuration.properties).filter(([key]) => /^rocketbrain\.(?:editor|sql)\.completion\./u.test(key) || ['rocketbrain.java.commandCompletion', 'rocketbrain.java.parameterInfoDelay', 'rocketbrain.sql.parameterInfoDelay'].includes(key)).map(([key, item]) => [key, item.default]);
 // As the application sets it (desktop/extension-profile.cjs).
 const quickSuggestions = applyDesktopExtensionProfile(require('../package.json')).contributes.configurationDefaults['editor.quickSuggestions'];
 const defaults = new Map([...own, ['editor.quickSuggestions', quickSuggestions],
@@ -109,9 +109,9 @@ test('Popup has the rows of each original in their order, with the recorded valu
   ['always', 'always', 'always', 'always', 'collisions', 'always', 'collisions', 'collisions', 'collisions']);
   assert.deepEqual([...database.control('Database:').children].map(option => option.textContent), ['Always', 'On collisions', 'Never']);
   assert.equal(database.control('Suggest objects from:').value, 'scope');
-  assert.equal(database.control('Custom aliases').attributes.get('aria-disabled'), 'true');
-  assert.deepEqual(database.all().filter(element => element.className?.includes('rb-file-colors-tool'))
-    .map(button => [button.attributes.get('aria-label'), button.disabled]), [['Add alias', true], ['Remove alias', true]]);
+  // The table of aliases is drawn in test/desktop-alias-table.test.js.
+  assert.deepEqual(database.all().filter(element => element.className?.includes('rb-csv-tool'))
+    .map(button => [button.attributes.get('aria-label'), button.disabled]), [['Add alias', false], ['Remove alias', true]]);
   // The page has no Java rows and IntelliJ IDEA's page has no SQL rows.
   assert.equal(database.control('Basic Completion'), undefined); assert.deepEqual(['Match case:', 'Sort suggestions alphabetically', 'Insert parentheses automatically when applicable'].map(label => database.control(label).disabled), [true, false, false], 'Match case works in Java only');
   assert.equal(java.control('Database:'), undefined);
@@ -128,7 +128,7 @@ test('Java Parameter Info delay can be set to zero and follows the popup checkbo
   assert.equal(saved.control(label).value, '0');
   saved.change('Show the parameter info popup in', false);
   assert.equal(saved.control(label).disabled, true);
-  assert.equal((await open('datagrip', 'code-completion-popup', values)).control(label).disabled, true);
+  const sql = await open('datagrip', 'code-completion-popup'); assert.deepEqual([sql.control(label).value, sql.control(label).disabled], ['1000', false]); sql.change(label, '250'); await sql.press('Apply'); assert.deepEqual(sql.writes, [['rocketbrain.sql.parameterInfoDelay', 250, 2]]);
 });
 
 test('the Popup rows with Rocketbrain behavior write the editor settings, and checking Show suggestions again restores its default', async () => {
@@ -156,9 +156,10 @@ test('the Popup rows with Rocketbrain behavior write the editor settings, and ch
 
 test('the rows of SQL write their settings, and those without behavior stay disabled', async () => {
   const { change, control, press, writes } = await open('datagrip', 'code-completion-popup');
-  assert.deepEqual(['Database:', 'Refactoring', 'Live templates', 'Drag-n-Drop', 'Custom aliases'].map(label => control(label).disabled || control(label).attributes.get('aria-disabled') === 'true'), [true, true, true, true, true]);
+  assert.deepEqual(['Match case:', 'Database:', 'Refactoring', 'Live templates', 'Drag-n-Drop'].map(label => control(label).disabled), [true, true, true, true, false]);
+  change('Drag-n-Drop', 'always'); change('Additional characters to accept completion:', '%;');
   change('Suggest objects from:', 'all'); change('Basic completion', 'always'); change('Invert order of operands in auto-generated ON clause', true); change('Suggest alias names in completion after table names', false); await press('Apply');
-  assert.deepEqual(writes.toSorted(), [['rocketbrain.sql.completion.basic', 'always', 2], ['rocketbrain.sql.completion.invertJoin', true, 2], ['rocketbrain.sql.completion.objectsFrom', 'all', 2], ['rocketbrain.sql.completion.suggestAliases', false, 2]]);
+  assert.deepEqual(writes.toSorted(), [['rocketbrain.sql.completion.acceptCharacters', '%;', 2], ['rocketbrain.sql.completion.basic', 'always', 2], ['rocketbrain.sql.completion.dragDrop', 'always', 2], ['rocketbrain.sql.completion.invertJoin', true, 2], ['rocketbrain.sql.completion.objectsFrom', 'all', 2], ['rocketbrain.sql.completion.suggestAliases', false, 2]]);
 });
 
 test('Inline has the rows of each original, all disabled because Rocketbrain has no language model for inline completion', async () => {

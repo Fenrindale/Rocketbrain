@@ -20,6 +20,7 @@ const SQL_CHECKS = Object.freeze({
   SqlCaseVsIfInspection: { help: 'Reports CASE expressions that IF, IIF or DECODE would say in fewer words, or the other way round.' },
   SqlCheckUsingColumnsInspection: { help: 'Reports names in USING that one side of the join does not have.' },
   SqlConstantExpressionInspection: { help: 'Reports conditions that are always true or always false, and expressions that are always NULL.' },
+  SqlCurrentSchemaInspection: { help: 'Tells above a console that its schema was not read, so that the names of its tables are not known.' },
   SqlDeprecateTypeInspection: { help: 'Reports types that the database will drop one day.' },
   SqlDerivedTableAliasInspection: { help: 'Reports subqueries in FROM that have no alias.', sql: ['sql.derived.alias.required'] },
   SqlDialectInspection: { help: 'Reports SQL files that nobody chose a dialect for. They are read as plain SQL, without what their database adds to it.' },

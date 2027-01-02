@@ -137,7 +137,8 @@ test('File Resolve Mode also accepts a keyboard choice in the overflow row of a 
     state.context['rocketbrain.db.sqlFileToolbar'] = { '/d:/w/cte.sql': 'Generic SQL' };
     state.resource = file('/d:/w/cte.sql'); bar.refresh();
   });
-  await tab.getByRole('button', { name: 'More', exact: true }).click();
+  // The row opens over the button as soon as the mouse is there.
+  const more = await tab.getByRole('button', { name: 'More', exact: true }).boundingBox(); await tab.mouse.move(more.x + 8, more.y + 8); await tab.waitForTimeout(400);
   await tab.locator('.rb-sql-console-overflow [aria-label="Script"]').click();
   await tab.waitForFunction(() => document.activeElement?.getAttribute('role') === 'menuitemradio');
   await tab.keyboard.press('ArrowDown'); await tab.keyboard.press('Enter');

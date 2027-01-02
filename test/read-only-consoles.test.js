@@ -64,5 +64,5 @@ test('a statement that changes something is marked while its console is read-onl
 });
 
 test('the extension asks for the mode of a console', async () => {
-  assert.match(await fs.readFile(path.join(__dirname, '..', 'src', 'extension.js'), 'utf8'), /readOnlyOf: require\('\.\/db\/read-only-consoles'\)\.readOnlyConsoles\(database, savedProfileOf\)/u);
+  assert.match(await fs.readFile(path.join(__dirname, '..', 'src', 'extension.js'), 'utf8'), /readOnlyOf: require\('\.\/db\/read-only-consoles'\)\.readOnlyConsoles\(consoles, savedProfileOf\)/u);
 });

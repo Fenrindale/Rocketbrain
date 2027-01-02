@@ -61,14 +61,16 @@ async function consoleOf(t, { dialect = 'sqlite', settings = {} } = {}) {
   return { ...shell, api, uri, document, execute, sent, read, lists, popup };
 }
 
-test('a column named event keeps no second statement with the first, and DELETE without WHERE is asked about', async t => {
-  const { execute, sent, read, warnings, errors, lists } = await consoleOf(t, { dialect: 'sqlserver' });
+test('a column named event keeps no second statement with the first, and DELETE without WHERE waits for its user', async t => {
+  const { execute, sent, read, warnings, errors, lists, run, uri, vscode } = await consoleOf(t, { dialect: 'sqlserver' }), told = [];
+  vscode.commands.registerCommand('rocketbrain.desktop.consoleError', async value => { told.push(value); });
   await execute("create table event (id integer);\ninsert into event values (1), (2);");
   const text = 'create index ix_event on event (id);\ndelete from event;';
   await execute(text, 'create index');
   assert.deepEqual([sent().at(-1), await read('select count(*) from event'), warnings], ['create index ix_event on event (id);', ['2'], []]);
   await execute(text, 'delete');
-  assert.deepEqual([sent().at(-1), warnings.map(item => item.message), await read('select count(*) from event')], ['delete from event;', ['DELETE has no outer WHERE clause.'], ['0']]);
+  assert.deepEqual([sent().at(-1), warnings, told.at(-1), await read('select count(*) from event')], ['create index ix_event on event (id);', [], { resource: uri.toString(), message: 'DELETE has no outer WHERE clause. It may affect every row of the table.', isHeld: true, canSuppress: true }, ['2']]);
+  await run('rocketbrain.sql.executeHeldStatement', { resource: uri.toString() }); assert.deepEqual([sent().at(-1), await read('select count(*) from event')], ['delete from event;', ['0']]);
   assert.deepEqual([errors, lists.length], [[], 2]);
 });
 
@@ -189,4 +191,39 @@ test('a read-only source runs what only reads, holds back the rest, and runs it 
   await execute('delete from box where id = 1;').catch(() => {}); document.version++; sent().length = 0;
   await run('rocketbrain.sql.executeHeldStatement', { resource: uri.toString() }).catch(() => {}); assert.deepEqual([sent(), await read('select count(*) from box')], [[], ['2']]);
   await api.sourceOptions.set(id, { ...DEFAULTS }); await execute('delete from box where id = 1;'); assert.deepEqual(await read('select count(*) from box'), ['1']);
+});
+
+test('a statement that changes every row is held back in the bar, and "Execute and Suppress" writes the comment that keeps it from being asked about again', async t => {
+  const { api, uri, vscode, document, execute, sent, read, run, warnings } = await consoleOf(t), told = [], resource = uri.toString();
+  vscode.commands.registerCommand('rocketbrain.desktop.consoleError', async value => { told.push(value); });
+  vscode.Range = class { constructor(start, end) { Object.assign(this, { start, end }); } }; vscode.WorkspaceEdit = class { edits = []; replace(place, range, text) { this.edits.push({ range, text }); } };
+  const offset = ({ line, character }) => document.text.split('\n').slice(0, line).join('\n').length + (line ? 1 : 0) + character;
+  vscode.workspace.applyEdit = async ({ edits }) => { for (const { range, text } of edits) document.text = document.text.slice(0, offset(range.start)) + text + document.text.slice(offset(range.end)); document.version++; return true; };
+  await execute('create table jar (id integer);\ninsert into jar values (1), (2);'); sent().length = 0; told.length = 0;
+  // The first of a run that changes every row ends it; what stands before it ran.
+  await execute('select 1;\nupdate jar set id = 5;\nselect 2;').catch(() => {}); assert.deepEqual([sent().splice(0), told.at(-1).canSuppress, await read('select id from jar')], [['select 1;'], true, ['1', '2']]);
+  // A changed text is not what was held back.
+  document.version++; await run('rocketbrain.sql.executeHeldStatement', { resource }).catch(() => {}); assert.deepEqual(sent().splice(0), []);
+  const text = 'select 1;\n  update jar set id = 6;'; await execute(text, 'update').catch(() => {}); assert.deepEqual(sent().splice(0), []);
+  await run('rocketbrain.sql.executeHeldStatement', { resource, suppress: true });
+  assert.deepEqual([sent().splice(0), document.text, await read('select id from jar')], [['update jar set id = 6;'], 'select 1;\n  -- noinspection SqlWithoutWhere\n  update jar set id = 6;', ['6', '6']]);
+  told.length = 0; await execute(document.text, 'update'); assert.deepEqual([sent().splice(0), told.filter(value => value.isHeld)], [['-- noinspection SqlWithoutWhere\n  update jar set id = 6;'], []]);
+  await execute('-- All of them\nupdate jar set id = 7;').catch(() => {}); await run('rocketbrain.sql.executeHeldStatement', { resource, suppress: true }); assert.deepEqual([sent().splice(0).length, document.text, await read('select id from jar')], [1, '-- All of them\n-- noinspection SqlWithoutWhere\nupdate jar set id = 7;', ['7', '7']]);
+  // Of a read-only source both questions are asked, one after the other.
+  const [{ profileId, profile }] = api.profileSessionList(), id = profileId ?? profile.id, { DEFAULTS } = require('../src/db/source-options'); await api.sourceOptions.set(id, { ...DEFAULTS, readOnly: true });
+  await execute('delete from jar;').catch(() => {}); assert.match(told.at(-1).message, /read-only/u); await run('rocketbrain.sql.executeHeldStatement', { resource }).catch(() => {}); assert.match(told.at(-1).message, /^DELETE has no outer WHERE/u); assert.deepEqual(sent().splice(0), []);
+  await run('rocketbrain.sql.executeHeldStatement', { resource }); assert.deepEqual([sent().splice(0), await read('select count(*) from jar'), warnings], [['delete from jar;'], ['0'], []]);
+});
+
+test('without the check box nothing is held back', async t => {
+  const { execute, sent } = await consoleOf(t, { settings: { warnUnsafeQueries: false } }); await execute('create table jar (id integer);'); await execute('delete from jar;'); assert.equal(sent().at(-1), 'delete from jar;');
+});
+
+test('the comment before a statement is the title of its result', () => {
+  const { isQuietBefore, titleBefore } = require('../src/db/statement-comments'), title = text => titleBefore(text, text.search(/(?:select|delete) /u));
+  for (const [text, wanted] of [['/* Books */ select 1', 'Books'], ['-- Books\nselect 1', 'Books'], ['# Books of today \r\nselect 1', 'Books of today'], ['/*\n * Books\n * and shelves\n */\nselect 1', 'Books'], ['-- one\n-- two\nselect 1', 'two'], ['-- Books\n-- noinspection SqlResolve\nselect 1', 'Books'],
+    ['-- Books\n\nselect 1', undefined], ['-- ------\nselect 1', undefined], ['select 1', undefined], ['update x set a = 1;\nselect 1', undefined], ['/*+ full(b) */ select 1', undefined], [`-- ${'x'.repeat(200)}\nselect 1`, 'x'.repeat(80)], ['-- a\tb\nselect 1', 'a b']]) assert.equal(title(text), wanted, text);
+  const quiet = text => isQuietBefore(text, text.search(/delete /u), 'SqlWithoutWhere');
+  for (const [text, wanted] of [['-- noinspection SqlWithoutWhere\ndelete from a', true], ['-- noinspection SqlResolve, SqlWithoutWhere\n-- more\n\ndelete from a', true], ['-- noinspection ALL\ndelete from a', true], ['-- noinspection SqlWithoutWhereForFile\n\nselect 1;\ndelete from a', true],
+    ['-- noinspection SqlResolve\ndelete from a', false], ['-- noinspection SqlWithoutWhere\nselect 1;\ndelete from a', false], ['select 1;\n-- noinspection SqlWithoutWhereForFile\nselect 2;\ndelete from a', false]]) assert.equal(quiet(text), wanted, text);
 });

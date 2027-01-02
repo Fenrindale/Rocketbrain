@@ -43,7 +43,7 @@ const scriptHints = ['javascript', 'typescript'].flatMap(language => ['parameter
 export const inlayHintSettingKeys: Readonly<Record<'java' | 'database', readonly string[]>> = {
 	java: [inlayHintsKey, 'editor.codeLens', ...scriptHints, 'typescript.inlayHints.parameterNames.suppressWhenArgumentMatchesName',
 		'typescript.inlayHints.variableTypes.suppressWhenTypeMatchesName', 'typescript.inlayHints.enumMemberValues.enabled'],
-	database: ['editor.codeLens', 'rocketbrain.sql.inlayHints.enabled', 'rocketbrain.sql.inlayHints.insertValues'],
+	database: ['editor.codeLens', 'rocketbrain.sql.inlayHints.enabled', ...['insertValues', 'insertSelect', 'arguments', 'joinInner', 'joinLeft', 'joinRight', 'joinFull'].map(name => `rocketbrain.sql.inlayHints.${name}`)],
 };
 
 interface HintDetails {
@@ -206,18 +206,19 @@ const javaHintLines: readonly HintLine[] = [
 ];
 
 const joinHelp = (kind: string) => `Shows how many rows of one table match a row of the other at ${kind}.`;
+const sqlHint = (name: string) => ({ keys: ['rocketbrain.sql.inlayHints.enabled', `rocketbrain.sql.inlayHints.${name}`] });
 const databaseHintLines: readonly HintLine[] = [
 	[0, 'Code vision', 1, 'Shows what the project tells about a declaration: who uses it and what depends on it.', { metrics: true }],
 	[1, 'LSP Code Lens', 1, 'Shows the code lenses of language servers and extensions.', { keys: ['editor.codeLens'], position: true }],
 	[0, 'Parameter names', 1, 'Shows what an argument or a value belongs to.'],
-	[1, 'SQL', 1, 'Shows the columns that values belong to.'],
-	[2, 'In INSERT values', 1, 'In INSERT values', { keys: ['rocketbrain.sql.inlayHints.enabled', 'rocketbrain.sql.inlayHints.insertValues'] }],
-	[2, 'In SELECT expressions', 1, 'In SELECT expressions'], [2, 'For * references', 1, 'For * references'],
+	[1, 'SQL', 1, 'Shows the columns that values belong to, and the names of the arguments in calls of your own functions and procedures.', sqlHint('arguments')],
+	[2, 'In INSERT values', 1, 'In INSERT values', sqlHint('insertValues')],
+	[2, 'In SELECT expressions', 1, 'Shows at each expression of INSERT INTO … SELECT the column it fills.', sqlHint('insertSelect')], [2, 'For * references', 1, 'For * references'],
 	[2, 'For set operations (UNION, INTERSECT, EXCEPT)', 1, 'For set operations (UNION, INTERSECT, EXCEPT)'],
 	[0, 'Other', 1, ''],
 	[1, 'SQL', 1, ''],
 	[2, 'Join cardinality', 1, 'Shows how many rows of one table match a row of the other: one or many on either side.'],
-	[3, 'INNER JOIN', 1, joinHelp('an INNER JOIN')], [3, 'LEFT JOIN', 1, joinHelp('a LEFT JOIN')], [3, 'RIGHT JOIN', 1, joinHelp('a RIGHT JOIN')], [3, 'FULL JOIN', 1, joinHelp('a FULL JOIN')],
+	[3, 'INNER JOIN', 1, joinHelp('an INNER JOIN'), sqlHint('joinInner')], [3, 'LEFT JOIN', 1, joinHelp('a LEFT JOIN'), sqlHint('joinLeft')], [3, 'RIGHT JOIN', 1, joinHelp('a RIGHT JOIN'), sqlHint('joinRight')], [3, 'FULL JOIN', 1, joinHelp('a FULL JOIN'), sqlHint('joinFull')],
 	[1, 'Markdown', 1, ''],
 	[2, 'Table inlays', 1, 'Bars beside a table add, move, align and delete its rows and columns.', { sample: '| City  | Parcels |\n|-------|--------:|\n| Busan |      12 |\n| Seoul |      30 |' }],
 	[2, 'Workflow cron schedule', 1, 'Says in words when a scheduled workflow runs.'],

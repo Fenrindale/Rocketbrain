@@ -107,7 +107,9 @@ test('conditions change their form and keep their meaning', () => {
 
 test('grouping, ordering and the list of columns follow each other', () => {
   cases('Replace DISTINCT with GROUP BY', [['select dis|tinct city, name from people;', 'select city, name from people\ngroup by city, name;']]);
-  assert.equal(titles('select dis|tinct * from people;').includes('Replace DISTINCT with GROUP BY'), false);
+  // A star stands for the columns of its tables. Where they are not known nothing is offered.
+  cases('Replace DISTINCT with GROUP BY', [['select dis|tinct * from people;', 'select * from people\ngroup by id, name, age, city;'], ['select dis|tinct p.*, o.total from people p join orders o on o.person_id = p.id order by 1;', 'select p.*, o.total from people p join orders o on o.person_id = p.id\ngroup by p.id, p.name, p.age, p.city, o.total\norder by 1;']]);
+  for (const marked of ['select dis|tinct * from nobody;', 'select dis|tinct * from people p, nobody n;']) assert.equal(titles(marked).includes('Replace DISTINCT with GROUP BY'), false, marked);
   cases('Replace GROUP BY with DISTINCT', [['select city from people gro|up by city;', 'select distinct city from people;']]);
   cases("Add 'city' column to SELECT list", [['select count(*) from people group by ci|ty;', 'select city, count(*) from people group by city;']]);
   cases('Replace column name with an ordinal number', [['select id, name from people order by na|me;', 'select id, name from people order by 2;']]);

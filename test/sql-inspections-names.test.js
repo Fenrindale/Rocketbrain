@@ -8,7 +8,7 @@ const { sqlInspectionCases } = require('./helpers/sql-inspection-cases');
 // Names that nothing has, and names that more than one table has. The expectations of the cases without options were seen in the original DataGrip.
 
 const UNKNOWN = 'SqlResolveInspection', SHARED = 'SqlAmbiguousColumnInspection', RED = 'unknown', WEAK = 'weak';
-const TABLES = 'create table plant (id int, sort varchar(20), height int);\ncreate table bed (id int, meters int);\n', SCHEMA = { 'Choose schema': 'chooseSchema' }, SOURCES = { ...SCHEMA, 'Go to SQL Resolution Scopes': 'openSettings', 'Attach data source': 'attachDataSource' };
+const TABLES = 'create table plant (id int, sort varchar(20), height int);\ncreate table bed (id int, meters int);\n', SCHEMA = { 'Choose schema': 'chooseSchema', 'Refresh schema': 'refreshSchema' }, SOURCES = { ...SCHEMA, 'Go to SQL Resolution Scopes': 'openSettings', 'Attach data source': 'attachDataSource' };
 const cases = (id, dialect, code, props) => ({ id, dialect, code: TABLES + code, ...props }), unknown = (dialect, code, props) => cases(UNKNOWN, dialect, code, { shown: RED, ...props });
 const MYSQL = ['mysql', 'mariadb'], EASY = ['sqlite', 'postgresql', ...MYSQL], STRICT = ['oracle', 'sqlserver', 'h2'];
 

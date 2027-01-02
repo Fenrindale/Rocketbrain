@@ -130,3 +130,11 @@ test('SQL Generator, Run SQL Script and Full-Text Search of a menu work in the s
   assert.equal(await runScripts(service, [{ name: 'x.sql', text: () => 'insert into trees values (1);' }], { dialect: 'mariadb', schema: 'stock_a', write() {} }), 0);
   assert.deepEqual(sent.filter(line => !line.includes('@@')), ['open script-', 'script-: use `stock_a`', 'script-: insert into trees values (1);', 'close']);
 });
+
+test('the line above a console in a schema nobody read goes by its inspection, at once when that is turned off or on', async t => {
+  let isOn = true; const heard = []; t.mock.method(require('../src/inspections/inspections-vscode'), 'inspectionsOf', () => ({ isOn: id => { assert.equal(id, 'SqlCurrentSchemaInspection'); return isOn; }, onDidChange: tell => { heard.push(tell); return { dispose() {} }; } }));
+  const { window, servers, answers } = await start(t); await window.refresh('A'); const document = await window.console('A', 'use stock_a;\n'), read = () => window.editor.contexts.get(READ), inSchema = () => window.editor.contexts.get('rocketbrain.sqlToolbarSchema');
+  let at = 'app'; answers.A = sql => { at = /^use (\w+)/u.exec(sql)?.[1] ?? at; return /^SELECT @@SESSION\.sql_mode, VERSION\(\), DATABASE\(\), CONNECTION_ID/u.test(sql) ? [['STRICT_TRANS_TABLES', '11.4.8-MariaDB', at, servers.A.connections.at(-1).threadId]] : undefined; }; await window.execute(document);
+  // The bar shows where the two differ (desktop/workbench/rocketbrainSqlConsoleToolbar.ts).
+  assert.deepEqual([inSchema(), read(), heard.length], ['stock_a', 'app', 1]); isOn = false; heard[0](); assert.deepEqual([inSchema(), read()], ['stock_a', 'stock_a']); isOn = true; heard[0](); assert.equal(read(), 'app');
+});

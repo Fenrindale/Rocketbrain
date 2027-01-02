@@ -61,6 +61,50 @@ test('post-rename timestamp settling retries once for the same CSV file object',
   assert.equal(await fs.readFile(file, 'utf8'), 'id,value\n1,local\n');
 });
 
+// A virus scanner or an indexer writes its own mark to a file: the time of that change is another one, the text and its time are not.
+const touched = (file, when) => new Proxy(fs, { get(target, key) {
+  const look = async stat => when() ? new Proxy(stat, { get(value, field) {
+    if (field === 'ctimeMs') return value.ctimeMs + when();
+    const item = value[field]; return typeof item === 'function' ? item.bind(value) : item;
+  } }) : stat;
+  if (key === 'lstat') return async name => name === file ? look(await target.lstat(name)) : target.lstat(name);
+  if (key === 'open') return async (name, ...rest) => {
+    const handle = await target.open(name, ...rest); if (name !== file) return handle;
+    return new Proxy(handle, { get(own, field) {
+      if (field === 'stat') return async () => look(await own.stat());
+      const item = own[field]; return typeof item === 'function' ? item.bind(own) : item;
+    } });
+  };
+  return target[key];
+} });
+
+test('a mark that another program puts on the file while it is read or edited keeps nobody from saving', async t => {
+  const file = path.join(await temporary(t), 'marked.csv');
+  // Each reading looks three times. The mark comes before saving, while the file is opened, while it is read, and while the text is read again before the file is replaced.
+  for (const before of [0, 1, 2, 5]) {
+    await fs.writeFile(file, 'id,value\n1,original\n');
+    const model = await openDelimited(file, { delimiter: ',' });
+    editCell(model, 0, 1, 'local');
+    let looks = 0;
+    model.fileSystem = touched(file, () => ++looks > before ? 7 : 0);
+    assert.equal((await saveDelimited(model)).state, 'saved', `after ${before} looks`);
+    assert.equal(await fs.readFile(file, 'utf8'), 'id,value\n1,local\n');
+  }
+});
+
+test('a file that changes at every look is not read, and other text is never written over', async t => {
+  const file = path.join(await temporary(t), 'busy.csv');
+  await fs.writeFile(file, 'id,value\n1,original\n');
+  let looks = 0;
+  await assert.rejects(readBounded(file, limits.dsvBytes, touched(file, () => ++looks)), /changed while (?:opening|reading)/);
+  const model = await openDelimited(file, { delimiter: ',' });
+  editCell(model, 0, 1, 'local');
+  const { atime, mtime } = await fs.stat(file);
+  await fs.writeFile(file, 'id,value\n1,external\n'); await fs.utimes(file, atime, mtime);
+  await assert.rejects(saveDelimited(model), /changed outside this table view/);
+  assert.equal(await fs.readFile(file, 'utf8'), 'id,value\n1,external\n');
+});
+
 test('bounded read refuses a different file object between lstat and open', async t => {
   const folder = await temporary(t), file = path.join(folder, 'original.csv');
   const replacement = path.join(folder, 'replacement.csv');

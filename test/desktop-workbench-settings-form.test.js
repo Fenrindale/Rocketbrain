@@ -653,7 +653,7 @@ test('Query Execution is one page with the Execute list and the options of the c
   assert.equal(control(inside).value, 'Smallest statement', 'the staged value stays when the entry changes');
   assert.ok(all().some(element => element.className === 'rb-settings-separator'));
   const split = 'Split a script for execution in Generic and ANSI SQL dialects';
-  assert.deepEqual([control(split).value, control(split).disabled], ['Into valid ANSI SQL statements or by separator', true]);
+  assert.deepEqual([control(split).value, control(split).disabled], ['Into valid ANSI SQL statements or by separator', false]);
   assert.deepEqual(['Review parameters before execution', 'Show query execution time in the editor after query completion',
     'Show warning before running potentially unsafe queries'].map(label => control(label).checked), [true, true, true]);
   all().find(element => element.tag === 'button' && element.textContent === 'Apply').click(); await flush();

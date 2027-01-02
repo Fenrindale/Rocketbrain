@@ -3,6 +3,7 @@
 const { siblings } = require('./model/scopes');
 const { mayBeMade, unknownRoutines } = require('./names-functions');
 const { takes } = require('./types-arguments');
+const { columnFix, newTable, tableFix } = require('./names-made');
 
 // Names that mean nothing, or more than one thing.
 
@@ -74,7 +75,7 @@ function isOfNothing(model, said, depth = 0) {
 }
 
 // Fixes that lead to the place where the names come from.
-const SCHEMA = { name: 'Choose schema', action: 'chooseSchema', data: {} }, SOURCES = [{ name: 'Go to SQL Resolution Scopes', action: 'openSettings', data: { page: 'database-sql-resolution-scopes' } }, { name: 'Attach data source', action: 'attachDataSource', data: {} }];
+const SCHEMA = [{ name: 'Choose schema', action: 'chooseSchema', data: {} }, { name: 'Refresh schema', action: 'refreshSchema', data: {} }], SOURCES = [{ name: 'Go to SQL Resolution Scopes', action: 'openSettings', data: { page: 'database-sql-resolution-scopes' } }, { name: 'Attach data source', action: 'attachDataSource', data: {} }];
 const setOption = option => ({ name: 'Set inspection option', action: 'setOption', data: { inspection: 'SqlResolveInspection', option, value: true } });
 const SAID = {
   table: name => `There is no table or view with the name ${name}.`, column: name => `There is no column with the name ${name}.`, variable: name => `There is no variable with the name ${name}.`, cursor: name => `There is no cursor with the name ${name}.`, type: name => `There is no type with the name ${name}.`,
@@ -114,11 +115,11 @@ const SqlResolveInspection = {
   check({ model, dialect, text, option, report }) {
     // "x" is a text for these servers where no column has the name.
     const mayBeText = token => token.kind === 'name' && (model.isMysql || dialect === 'sqlite'), isQuiet = option('suppressForPossibleStringLiterals');
-    const tell = (token, what, shown = 'unknown') => {
+    const tell = (token, what, shown = 'unknown', node, said) => {
       const isText = mayBeText(token); if (isText && isQuiet) return;
       // Where a quote was never closed, a name can run over lines.
       const whole = model.textOf(token).replace(/\s+/gu, ' '), name = whole.length > 80 ? `${whole.slice(0, 80)}…` : whole;
-      report(token, shown === 'weak' ? `The table of ${name} is not known, so this column is not known either.` : SAID[what](name), { shown, fixes: [SCHEMA, ...what === 'column' ? [] : SOURCES, isText ? setOption('suppressForPossibleStringLiterals') : undefined].filter(Boolean) });
+      report(token, shown === 'weak' ? `The table of ${name} is not known, so this column is not known either.` : SAID[what](name), { shown, fixes: [...SCHEMA, ...node && what === 'table' && node.kind === 'table' ? [newTable(model, node), tableFix(model, node)] : node && what === 'column' && shown !== 'weak' ? [columnFix(model, node, token, said)] : [], ...what === 'column' ? [] : SOURCES, isText ? setOption('suppressForPossibleStringLiterals') : undefined].filter(Boolean) });
     };
     for (const node of model.all('name', 'column', 'table', 'star', 'variable', 'parameter', 'field', 'type', 'alter-action')) {
       // {call p} is for the driver.
@@ -129,7 +130,7 @@ const SqlResolveInspection = {
       const said = model.resolve(node), { relation } = said;
       const at = part => node.kind === 'field' || node.kind === 'alter-action' ? node.name ?? node.column?.name : node.kind === 'variable' || node.kind === 'parameter' ? node.token : node.parts[part];
       // What ORDER BY takes from the select list is told of there. What has the name may be a package or a function that is still being written.
-      if (said.is === 'unknown') { const token = at(said.part ?? 0); if (!said.isOfResult && !mayBeMade(model, token, said.what) && !isOfHalfPackage(model, node, said) && !(said.what === 'column' && isCallOfRow(model, node))) tell(token, said.what in SAID ? said.what : 'symbol'); continue; } const last = at((node.parts?.length ?? 1) - 1); if (!last) continue;
+      if (said.is === 'unknown') { const token = at(said.part ?? 0); if (!said.isOfResult && !mayBeMade(model, token, said.what) && !isOfHalfPackage(model, node, said) && !(said.what === 'column' && isCallOfRow(model, node))) tell(token, said.what in SAID ? said.what : 'symbol', undefined, node, said); continue; } const last = at((node.parts?.length ?? 1) - 1); if (!last) continue;
       if (isOfNothing(model, said)) { if (!isCallOfRow(model, node)) tell(last, 'column', 'weak'); continue; } if (!relation || said.is !== 'unsure' && node.kind !== 'star') continue;
       if (isBare(relation, node, model)) { tell(node.parts[0], 'symbol'); continue; } if (node.kind === 'star' || dialect === 'h2' && node.kind === 'column' && node.parent.kind === 'join') continue; const lack = lackOfName(model, node, said); if (lack && !isCallOfRow(model, node)) tell(last, 'column', lack);
     }
@@ -142,7 +143,7 @@ const SqlResolveInspection = {
     }
     if (!option('suppressForLabelBackReferences')) for (const node of model.all('loop', 'block', 'package')) {
       if (!node.endName || namesOfEnd(model, node).some(own => model.same(own, node.endName))) continue; const name = model.textOf(node.endName);
-      report(node.endName, `${name} is not the name of what ends here.`, { shown: 'unknown', fixes: [SCHEMA, ...SOURCES, setOption('suppressForLabelBackReferences')] });
+      report(node.endName, `${name} is not the name of what ends here.`, { shown: 'unknown', fixes: [...SCHEMA, ...SOURCES, setOption('suppressForLabelBackReferences')] });
     }
     for (const { token, what } of unknownRoutines(model)) tell(token, what);
     this.columnNumbers(model, dialect, report); this.stars(model, text, report);

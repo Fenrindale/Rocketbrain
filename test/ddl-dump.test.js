@@ -23,6 +23,13 @@ test('the files of each layout, tables after those they refer to in the numbered
   assert.deepEqual(paths('object').sort(), ['crate (2).sql', 'crate.sql', 'fill.sql', 'item.sql', 'labels.sql'], 'two of one name keep a file each');
 });
 
+test('a numbered dump puts the routines of a driver engine where what they name is there, and its triggers last', () => {
+  const at = (kind, name, text, turn) => ({ ...object('public', kind, name, text), ...turn !== undefined && { turn } });
+  const all = [at('trigger', 'a_call', 'create trigger a_call before insert on book for each row execute function noted();', 1), at('view', 'thick', 'create view thick as select * from book where doubled(pages) > 1;'), at('table', 'book'), at('function', 'a_most', 'create function a_most() returns setof thick as $$ select * from thick $$;', 0), at('function', 'doubled', 'create function doubled(n int) returns int;', 0), at('function', 'noted', 'create function noted() returns trigger;', 0), at('type', 'mood', "create type mood as enum ('ok');", -1), at('sequence', 'book_no', 'create sequence book_no;', -1)];
+  assert.deepEqual(filesOf(all, { ...DEFAULT_LAYOUT, files: 'order' }, { dialect: 'postgresql' }).map(file => file.path.slice(4, -4)), ['mood', 'book_no', 'book', 'doubled', 'thick', 'a_most', 'noted', 'a_call']);
+  assert.deepEqual(filesOf(all, { ...DEFAULT_LAYOUT, files: 'type' }, { dialect: 'postgresql' }).map(file => file.path).sort(), ['public/routine/a_most.sql', 'public/routine/doubled.sql', 'public/routine/noted.sql', 'public/sequence/book_no.sql', 'public/table/book.sql', 'public/trigger/a_call.sql', 'public/type/mood.sql', 'public/view/thick.sql']);
+});
+
 test('a numbered dump puts a referenced view before the one that reads it', () => {
   const views = [object('public', 'view', 'a', 'create view public.a (n) as select n from public.z;'),
     object('public', 'view', 'z', 'create view public.z as select 1 as n;')];

@@ -10,7 +10,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { randomUUID } = require('node:crypto');
 const { registerDatabaseWorkbench } = require('../src/database-workbench');
-const { registerAttachDataSource, attachRows, fittingSources, enginesOfDialect, enginesOfEngine, COMMAND, ALL } = require('../src/db/attach-data-source-vscode');
+const { registerAttachDataSource, placedSources, toolbarRows, attachRows, fittingSources, enginesOfDialect, enginesOfEngine, COMMAND, ALL } = require('../src/db/attach-data-source-vscode');
 const { workstation } = require('./sql-file-profiles-host');
 
 class Tree { refresh() {} dispose() {} }
@@ -124,4 +124,13 @@ test('an attached SQL file names its data source and opens a session of it as a 
   assert.deepEqual(closed, ['one.sqlite']);
   assert.deepEqual(api.describeEditorFile(uri), { kind: 'query', profileId: second, label: 'two.sqlite', fileName: 'notes.sql', database: '' });
   assert.deepEqual(shell.errors, []);
+});
+
+test('the lists follow Database Explorer, with the sources of a folder under a line behind the others', () => {
+  const source = (id, engine = 'postgresql') => ({ id, name: `${id}.pg`, engine }), listed = [{ id: 'two', folder: '' }, { id: 'one', folder: '' }, { id: 'in', folder: 'Shelves' }, { id: 'far', folder: 'Yard' }];
+  const placed = placedSources([source('far'), source('IN'), source('new'), source('one'), source('two', 'mysql')], listed), marked = rows => rows.map(row => `${row.separator ? '— ' : ''}${row.label}`);
+  assert.deepEqual(placed.map(item => item.id), ['two', 'one', 'new', 'IN', 'far']);
+  const rows = toolbarRows(placed, fittingSources(placed, ['postgresql']), true); assert.deepEqual(marked(rows), ['Detach Data Source', 'one.pg', 'new.pg', '— IN.pg', '— far.pg', '— All']); assert.deepEqual(marked(rows.at(-1).rows), ['two.pg', 'one.pg', 'new.pg', '— IN.pg', '— far.pg']);
+  assert.deepEqual(marked(attachRows(placed.slice(3), [])[0].rows), ['IN.pg', '— far.pg'], 'no line at the top');
+  assert.deepEqual(placedSources([source('a'), source('b')]), [source('a'), source('b')], 'before the explorer was shown');
 });

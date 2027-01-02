@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.600.163",
+  "version": "0.601.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -836,6 +836,7 @@
       { "command": "rocketbrain.db.files.duplicateConsole", "title": "Duplicate Query Console", "category": "Database", "enablement": "(rocketbrain.workspaceMode == datagrip || rocketbrain.workspaceMode == intellij) && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.moveConsole", "title": "Move Query Console to Directory...", "category": "Database", "enablement": "(rocketbrain.workspaceMode == datagrip || rocketbrain.workspaceMode == intellij) && isWorkspaceTrusted" },
       { "command": "rocketbrain.db.files.deleteConsole", "title": "Delete Query Console...", "category": "Database", "enablement": "(rocketbrain.workspaceMode == datagrip || rocketbrain.workspaceMode == intellij) && isWorkspaceTrusted" },
+      { "command": "rocketbrain.db.editFragmentAsTable", "title": "Edit as Table…", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && editorHasSelection" },
       { "command": "rocketbrain.db.editAsTable", "title": "Edit as Table", "category": "Database", "enablement": "rocketbrain.workspaceMode == datagrip && isWorkspaceTrusted" },
       {
         "command": "rocketbrain.openConsole",
@@ -894,6 +895,7 @@
         "icon": "$(search)"
       },
       { "command": "rocketbrain.findAction", "title": "Find Action", "category": "Navigate" },
+      { "command": "rocketbrain.sql.relatedSymbol", "title": "Related Symbol…", "category": "Navigate", "enablement": "isWorkspaceTrusted && editorLangId == sql" },
       { "command": "rocketbrain.goToDeclarationOrUsages", "title": "Go to Declaration or Usages", "category": "Navigate", "enablement": "isWorkspaceTrusted && editorLangId =~ /^(java|sql)$/" },
       { "command": "rocketbrain.contextActions", "title": "Context Actions", "category": "Rocketbrain" },
       { "command": "rocketbrain.contextActions.results", "title": "Query Result Actions", "category": "Rocketbrain" },
@@ -4042,6 +4044,41 @@
           "scope": "application",
           "description": "Editor | General | Code Completion, SQL: Suggest alias names in completion after table names."
         },
+        "rocketbrain.sql.completion.customAliases": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Editor | General | Code Completion, SQL: the alias of a table, by the name of the table, instead of its first letters.",
+          "scope": "application"
+        },
+        "rocketbrain.sql.completion.acceptCharacters": {
+          "type": "string",
+          "default": "",
+          "maxLength": 100,
+          "description": "Editor | General | Code Completion, SQL: Additional characters to accept completion.",
+          "scope": "application"
+        },
+        "rocketbrain.sql.completion.dragDrop": {
+          "type": "string",
+          "enum": [
+            "always",
+            "collisions",
+            "never"
+          ],
+          "default": "collisions",
+          "description": "Editor | General | Code Completion, SQL: whether names dragged out of Database Explorer have what they belong to before them.",
+          "scope": "application"
+        },
+        "rocketbrain.sql.parameterInfoDelay": {
+          "type": "integer",
+          "default": 1000,
+          "minimum": 0,
+          "maximum": 60000,
+          "description": "Editor | General | Code Completion, SQL: how many milliseconds the popup with the parameters of a call waits before it opens by itself.",
+          "scope": "application"
+        },
         "rocketbrain.sql.completion.sortAlphabetically": {
           "type": "boolean",
           "default": false,
@@ -6731,7 +6768,43 @@
           "type": "boolean",
           "default": true,
           "scope": "application",
-          "description": "DataGrip | Editor | Inlay Hints: show column names beside INSERT VALUES using observed MySQL or MariaDB metadata."
+          "description": "DataGrip | Editor | Inlay Hints: show the column each value of INSERT VALUES belongs to."
+        },
+        "rocketbrain.sql.inlayHints.insertSelect": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "DataGrip | Editor | Inlay Hints: show the column each expression of INSERT SELECT belongs to."
+        },
+        "rocketbrain.sql.inlayHints.arguments": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "DataGrip | Editor | Inlay Hints: show the names of the arguments in calls of your own routines."
+        },
+        "rocketbrain.sql.inlayHints.joinInner": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "DataGrip | Editor | Inlay Hints: show how many rows of each table an INNER JOIN over a foreign key brings together."
+        },
+        "rocketbrain.sql.inlayHints.joinLeft": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "DataGrip | Editor | Inlay Hints: show how many rows of each table a LEFT JOIN over a foreign key brings together."
+        },
+        "rocketbrain.sql.inlayHints.joinRight": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "DataGrip | Editor | Inlay Hints: show how many rows of each table a RIGHT JOIN over a foreign key brings together."
+        },
+        "rocketbrain.sql.inlayHints.joinFull": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "DataGrip | Editor | Inlay Hints: show how many rows of each table a FULL JOIN over a foreign key brings together."
         },
         "rocketbrain.sql.project.roots": {
           "type": "array",

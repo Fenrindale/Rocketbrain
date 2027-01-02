@@ -2,8 +2,8 @@
 
 /**
  * What DataGrip shows in a console beside the statements it ran: a check mark or an error mark after the line number, the time at the
- * end of the line, a frame around the last statement, and the server's error in a bar under the editor. A statement that a read-only data source
- * was not sent has a warning mark, and the bar can run it all the same. Editing the text clears it all.
+ * end of the line, a frame around the last statement, and the server's error in a bar under the editor. A statement that was not sent, because its data
+ * source is read-only or because it changes every row, has a warning mark, and the bar can run it all the same. Editing the text clears it all.
  */
 const icon = body => `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">${body}</svg>`).toString('base64')}`;
 const CHECK = icon('<path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="#57965C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>');
@@ -135,7 +135,7 @@ function createConsoleRunMarks(vscode, { showError = () => {}, showMarks } = {})
           // DataGrip puts the caret on the statement the server refused.
           const at = document.positionAt(range.start);
           for (const editor of editorsOf(document)) { editor.selection = new vscode.Selection(at, at); editor.revealRange?.(new vscode.Range(at, at)); }
-          void showError({ resource: key, message, ...(held && { isHeld: true }) });
+          void showError({ resource: key, message, ...(held && { isHeld: true }), ...(held?.allows === 'unsafe' && { canSuppress: true }) });
         },
         drop() {
           if (consoles.get(key) !== shown || !shown.marks.delete(mark)) return;

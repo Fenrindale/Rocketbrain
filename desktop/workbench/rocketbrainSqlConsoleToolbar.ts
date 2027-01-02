@@ -65,7 +65,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	let rollbackButton: HTMLButtonElement | undefined;
 	let cancelButton: HTMLButtonElement | undefined;
 	let errorBar: HTMLElement | undefined;
-	const consoleErrors = new Map<string, { message: string; isHeld: boolean }>();
+	const consoleErrors = new Map<string, { message: string; isHeld: boolean; canSuppress: boolean }>();
 	let resolveButton: HTMLButtonElement | undefined;
 	let schemaButton: HTMLButtonElement | undefined;
 	let sourceButton: HTMLButtonElement | undefined;
@@ -103,7 +103,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	const backTo = (opener: HTMLElement) => () => { opener.focus(); if (root.ownerDocument.activeElement !== opener) options.focusEditor?.(); };
 	// A bar too narrow for its left part hides the actions that do not fit behind ">" at the right end of that part. ">" opens the whole
 	// left part in a row of its own, as DataGrip 2026.3 did above intent.sql (docs/desktop-04300-toolbar-overflow.md). The actions move into
-	// that row while it is open, so their lists open under them; it closes on Escape, outside it, or after an action that opens no list.
+	// that row while it is open, so their lists open under them. The row lies over the bar from its left edge on. It opens as soon as the mouse
+	// is over ">" and closes when the mouse leaves it, on Escape or on a press outside it; an action in it leaves it open.
 	// The right part keeps its width until the left part is gone.
 	const overflowRow = (bar: HTMLElement): { layout(): void; close(): void; dispose(): void } => {
 		const more = element<HTMLButtonElement>('button', 'rb-sql-console-action rb-sql-console-more');
@@ -114,7 +115,9 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const hidden = 'rb-sql-console-overflowed', squeezed = 'rb-sql-console-squeezed';
 		const left = () => { const items: HTMLElement[] = []; for (let item = bar.firstElementChild; item && item !== more; item = item.nextElementSibling) items.push(item as HTMLElement); return items; };
 		const tight = () => bar.scrollWidth > bar.clientWidth + 1;
-		let row: HTMLElement | undefined, moved: HTMLElement[] = [];
+		let row: HTMLElement | undefined, moved: HTMLElement[] = [], leaving: number | undefined, rested = '';
+		// A mouse that rests on ">" comes into it once more when the row over it is gone. Only one that has moved opens the row.
+		const hasMoved = (event: PointerEvent): boolean => { const place = `${event.screenX} ${event.screenY}`, last = rested; rested = place; return place !== last; };
 		const layout = () => {
 			if (row) return;
 			const items = left(), isHeld = root.ownerDocument.activeElement === more;
@@ -123,18 +126,12 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			if (!tight()) return;
 			more.hidden = false;
 			for (let index = items.length - 1; index >= 0 && tight(); index--) items[index].classList.add(hidden);
-			// A line never ends what is left of the part.
-			for (let index = items.length - 1; index >= 0; index--) {
-				const item = items[index];
-				if (item.hidden || item.classList.contains(hidden)) continue;
-				if (!item.classList.contains('rb-sql-console-separator')) break;
-				item.classList.add(hidden);
-			}
 			if (tight()) bar.classList.add(squeezed);
 			// Hidden for the measuring it lost the focus, which it has after Escape in the row.
 			if (isHeld) more.focus();
 		};
 		const close = () => {
+			window.clearTimeout(leaving);
 			if (!row) return;
 			for (const item of moved) bar.insertBefore(item, more);
 			moved = []; row.remove(); row = undefined; more.setAttribute('aria-expanded', 'false');
@@ -144,27 +141,34 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		};
 		const outside = (event: Event) => { const target = event.target as Node; if (row && !row.contains(target) && !more.contains(target)) close(); };
 		const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { close(); more.focus(); } };
-		more.addEventListener('click', () => {
-			if (row) { close(); return; }
+		const open = (byMouse: boolean) => {
+			if (row) return;
+			const opened = Date.now();
 			row = element('div', 'rb-sql-console-toolbar rb-sql-console-overflow');
+			for (const type of ['pointerenter', 'pointermove', 'pointerleave'] as const) row.addEventListener(type, hasMoved);
 			row.setAttribute('role', 'toolbar'); row.setAttribute('aria-label', bar.getAttribute('aria-label') ?? 'Toolbar');
 			moved = left();
 			for (const item of moved) { item.classList.remove(hidden); row.append(item); }
-			row.addEventListener('click', event => {
-				const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
-				if (button && !button.disabled && !button.hasAttribute('aria-haspopup')) close();
-			});
+			if (byMouse) {
+				// The press that was meant for ">" does not reach the action that lies there now.
+				row.addEventListener('click', event => { if (event.detail && Date.now() - opened < 350) { event.preventDefault(); event.stopPropagation(); } }, true);
+				row.addEventListener('pointerenter', () => window.clearTimeout(leaving));
+				// A list of one of its actions holds it open.
+				row.addEventListener('pointerleave', () => { window.clearTimeout(leaving); leaving = window.setTimeout(() => { if (!root.querySelector('.rb-sql-console-menu')) close(); }, 250); });
+			}
 			const box = bar.getBoundingClientRect(), width = window.innerWidth;
 			root.append(row);
-			// Under the bar at its left edge; Rocketbrain's choice, as the place of the original's row was not measured.
 			row.style.left = `${Math.round(Math.max(4, Math.min(box.left, width - row.getBoundingClientRect().width - 4)))}px`;
-			row.style.top = `${Math.round(box.bottom)}px`;
+			row.style.top = `${Math.round(box.top)}px`;
 			more.setAttribute('aria-expanded', 'true');
 			// A list of one of its actions belongs to the row, and so does the editor, which has the focus while nothing in the row was pressed.
 			sqlToolbarLists.endWithFocus?.(row, close, backTo(more), place => !!place.closest('.rb-sql-console-menu') || !!options.editorPart?.contains(place));
 			root.ownerDocument.addEventListener('pointerdown', outside, true);
 			root.ownerDocument.addEventListener('keydown', onKey, true);
-		});
+		};
+		more.addEventListener('pointerenter', event => { if (hasMoved(event) && event.pointerType === 'mouse') open(true); });
+		more.addEventListener('pointerleave', hasMoved);
+		more.addEventListener('click', event => { open(false); if (!event.detail) row?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus(); });
 		const Observer = (window as Window & Partial<typeof globalThis>).ResizeObserver, watch = Observer ? new Observer(() => layout()) : undefined;
 		watch?.observe(bar);
 		return { layout, close, dispose() { close(); watch?.disconnect(); more.remove(); } };
@@ -327,7 +331,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 	};
 	/** The answer of the server to a statement it refused, in a bar under the editor, until it is closed or the text changes. */
 	const drawError = (row: HTMLElement) => {
-		const key = options.activeResource()?.toString(), { message, isHeld } = (key === undefined ? undefined : consoleErrors.get(key)) ?? { message: undefined, isHeld: false };
+		const key = options.activeResource()?.toString(), { message, isHeld, canSuppress } = (key === undefined ? undefined : consoleErrors.get(key)) ?? { message: undefined, isHeld: false, canSuppress: false };
 		const editor = row.closest<HTMLElement>('.editor-group-container')?.querySelector<HTMLElement>(':scope > .editor-container') ?? undefined;
 		if (!message || !editor) { errorBar?.remove(); errorBar = undefined; return; }
 		if (errorBar?.parentElement === editor && errorBar.dataset.message === message) return;
@@ -342,18 +346,20 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		close.type = 'button'; close.title = 'Close'; close.setAttribute('aria-label', 'Close');
 		close.addEventListener('click', () => { consoleErrors.delete(key!); drawError(row); options.focusEditor?.(); });
 		bar.append(text);
-		// A statement that a read-only data source was not sent. The bar goes when it runs.
+		// A statement that was not sent: the data source is read-only, or the statement changes every row. The bar goes when it runs.
 		if (isHeld) {
-			const execute = element<HTMLButtonElement>('button', 'rb-sql-console-error-copy');
-			execute.type = 'button'; execute.textContent = 'Execute';
-			execute.addEventListener('click', () => { options.focusEditor?.(); void options.execute('rocketbrain.sql.executeHeldStatement', { resource: key }).catch(options.error); });
-			bar.append(execute);
+			for (const suppress of canSuppress ? [false, true] : [false]) {
+				const execute = element<HTMLButtonElement>('button', 'rb-sql-console-error-copy');
+				execute.type = 'button'; execute.textContent = suppress ? 'Execute and Suppress' : 'Execute';
+				execute.addEventListener('click', () => { options.focusEditor?.(); void options.execute('rocketbrain.sql.executeHeldStatement', { resource: key, ...(suppress && { suppress }) }).catch(options.error); });
+				bar.append(execute);
+			}
 		}
 		bar.append(copy, close); editor.append(bar); errorBar = bar;
 	};
-	const showError = (request?: { resource?: string; message?: string; isHeld?: boolean }) => {
+	const showError = (request?: { resource?: string; message?: string; isHeld?: boolean; canSuppress?: boolean }) => {
 		if (typeof request?.resource !== 'string') return;
-		if (typeof request.message === 'string' && request.message) consoleErrors.set(request.resource, { message: request.message.slice(0, 4000), isHeld: request.isHeld === true });
+		if (typeof request.message === 'string' && request.message) consoleErrors.set(request.resource, { message: request.message.slice(0, 4000), isHeld: request.isHeld === true, canSuppress: request.canSuppress === true });
 		else consoleErrors.delete(request.resource);
 		if (host) drawError(host);
 	};
@@ -490,6 +496,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const auto = options.context('rocketbrain.sqlToolbarAutocommit') === true;
 		executeButton!.disabled = !ready;
 		explainButton!.hidden = options.context('rocketbrain.sqlToolbarExplainHidden') === true;
+		if (options.context('rocketbrain.sqlToolbarAnalysable') === false) explainButton!.removeAttribute('aria-haspopup'); else explainButton!.setAttribute('aria-haspopup', 'menu');
 		explainButton!.disabled = !ready || options.context('isWorkspaceTrusted') !== true ||
 			options.context('rocketbrain.sqlToolbarExplainable') === false;
 		parametersButton!.disabled = !ready || options.context('isWorkspaceTrusted') !== true;
@@ -850,6 +857,8 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 		const resource = options.activeResource();
 		const resourceKey = resource?.toString();
 		if (!resourceKey) return;
+		// An engine that cannot measure a plan has no list: SQLite explains at once.
+		if (options.context('rocketbrain.sqlToolbarAnalysable') === false) { void options.execute('rocketbrain.sql.explainVisual', resource).catch(options.error); return; }
 		const menu = element('div', 'rb-sql-console-menu rb-sql-console-explain-menu');
 		menu.setAttribute('role', 'menu');
 		menu.setAttribute('aria-label', 'Explain');
@@ -880,7 +889,7 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			menu.append(button);
 		};
 		item('Explain Plan', 'rocketbrain.sql.explainVisual', true);
-		item('Explain Analyse', 'rocketbrain.sql.measurePlan', options.context('rocketbrain.sqlToolbarAnalysable') !== false);
+		item('Explain Analyse', 'rocketbrain.sql.measurePlan', true);
 		root.append(menu);
 		opener.setAttribute('aria-expanded', 'true');
 		sqlToolbarLists.endWithFocus?.(menu, close, backTo(opener));

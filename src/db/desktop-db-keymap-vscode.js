@@ -3,7 +3,7 @@
 const path = require('node:path');
 const { qualifiedSqlName } = require('./object-reference');
 const { newInDirectory } = require('../desktop-new-resource');
-const { generateRows, canGenerateAt, snippetOf } = require('./sql-generate');
+const { generateRows, rowKey, canGenerateAt, snippetOf } = require('./sql-generate');
 const { selectIn: chooseIn } = require('./select-in');
 const { isChangedFile } = require('../vcs/changed-file');
 
@@ -155,7 +155,7 @@ function registerDesktopDbKeymap(vscode, { database, objectSources, dbConnection
     const editor = vscode.window.activeTextEditor, document = editor?.document;
     if (document?.languageId !== 'sql' || document.isClosed || editor.selections?.length > 1) return '';
     const dialect = dialectOf(document);
-    return canGenerateAt(document.getText(), document.offsetAt(editor.selection.active), dialect) ? `|${generateRows(dialect).map(row => row.label.toLowerCase().replace(/\s+/gu, '-')).join('|')}|` : '';
+    return canGenerateAt(document.getText(), document.offsetAt(editor.selection.active), dialect) ? `|${generateRows(dialect).map(row => rowKey(row.label)).join('|')}|` : '';
   };
   const showRows = () => {
     clearTimeout(rowsTimer);

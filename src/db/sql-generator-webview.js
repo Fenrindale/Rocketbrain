@@ -20,6 +20,7 @@ const ICONS = {
 const MODES = [['create', 'Creation script completely'], ['asIs', "Definitions 'as is'"], ['truncate', 'Truncate table'], ['drop', 'Drop objects']];
 const QUALIFY = [['auto', 'Auto'], ['never', 'Never'], ['always', 'Always']];
 const PLACES = [['column', 'Inside column'], ['table', 'Inside table'], ['after', 'After table']];
+const FILES = [['database', 'File per object by schema and database'], ['type', 'File per object by schema and type'], ['schema', 'File per object by schema'], ['order', 'File per object with order'], ['object', 'File per object']];
 
 const escapeHtml = text => String(text).replace(/[&<>"']/gu, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const select = (id, rows, tip) => `<select id="${id}" title="${escapeHtml(tip)}">${rows.map(([value, label]) => `<option value="${value}">${escapeHtml(label)}</option>`).join('')}</select>`;
@@ -73,15 +74,15 @@ select:disabled,input:disabled,button:disabled{opacity:.5}
     'Whether the schema stands in front of the names. Never: in front of none. Always: in front of every name the statements make or use.')}</div>
   <div class="row" id="place-row"><label for="place">Place constraints:</label>${select('place', PLACES,
     'Where the keys of a table go. Inside column: a key of one column stands below that column. Inside table: every key stands below the columns. After table: statements after the table add them.')}</div>
-  ${box('surrogate', 'Use surrogate (auto-generated) names', 'Rocketbrain does not do this yet.', { off: true })}
+  ${box('surrogate', 'Use surrogate (auto-generated) names', 'Write the names that the server made itself for constraints without one. Without it they are left out, and the server makes them again.')}
   ${box('regenerate', 'Regenerate database-provided code', 'Rocketbrain does not do this yet.', { off: true })}
   ${box('exists', 'Use IF EXISTS syntax', 'Drop only what is there.')}
   ${box('cascade', 'Use DROP CASCADE syntax', 'Drop what depends on the object as well, where the engine has CASCADE. SQLite has none.', { off: true })}
-  ${box('reformat', 'Reformat generated code', 'Rocketbrain always lays the text out in lines.', { checked: true, off: true })}
+  ${box('reformat', 'Reformat generated code', 'Lay the text out as the code style of SQL says.')}
 </div>
 <div class="pane" id="dump" role="tabpanel" hidden>
-  <div class="row"><label for="path">Path:</label><input type="text" id="path" disabled><button class="square" disabled title="Choose a folder">${ICONS.folder}</button></div>
-  <div class="row"><label for="layout">Layout:</label><select id="layout" disabled><option>&lt;unknown&gt;</option></select><button class="square" disabled title="Layouts">${ICONS.gear}</button></div>
+  <div class="row"><label for="path">Path:</label><input type="text" id="path" spellcheck="false" title="The folder the files go to. It is made when it is not there."><button class="square" id="folder" title="Choose a folder">${ICONS.folder}</button></div>
+  <div class="row"><label for="layout">Layout:</label><select id="layout" title="Which files the objects go to"><option value="" hidden>&lt;unknown&gt;</option>${FILES.map(([value, label]) => `<option value="${value}">${escapeHtml(label)}</option>`).join('')}</select><button class="square" disabled title="Rocketbrain has no layouts of your own yet.">${ICONS.gear}</button></div>
   <div class="row"><button class="wide" id="dump-run" disabled>Dump</button></div>
 </div>
 <div class="text" id="text" tabindex="0" aria-label="Generated SQL"><div class="lines" id="lines">1</div><pre class="code" id="code"></pre></div>
@@ -109,6 +110,11 @@ function draw() {
   // What the engine of the object cannot do stays in its place, turned off.
   for (const choice of $('mode').options) choice.disabled = Array.isArray(can.modes) && !can.modes.includes(choice.value);
   $('place').disabled = can.place === false;
+  for (const choice of $('place').options) choice.disabled = choice.value === 'after' && can.after === false;
+  $('surrogate').disabled = can.surrogate !== true;
+  $('reformat').disabled = can.reformat !== true;
+  $('surrogate').checked = options.surrogate === true;
+  $('reformat').checked = options.reformat === true;
   $('exists').disabled = can.exists === false;
   $('cascade').disabled = can.cascade !== true;
   for (const id of ['mode', 'qualify', 'place']) if (options[id] !== undefined) $(id).value = options[id];
@@ -124,8 +130,17 @@ function draw() {
   if (problem) { code.innerHTML = '<div class="problem">' + esc(problem) + '</div>'; lines.textContent = ''; }
   else { code.innerHTML = paint(text); lines.textContent = text.split('\\n').map((_line, at) => at + 1).join('\\n'); }
   for (const id of ['copy', 'save', 'console']) $(id).disabled = !ready || !text;
+  const dump = state.dump ?? {};
+  // What is being typed stays as it is.
+  if (document.activeElement !== $('path')) $('path').value = dump.path ?? '';
+  $('layout').value = dump.layout ?? ''; $('dump-run').disabled = dump.ready !== true;
 }
+$('path').addEventListener('input', () => api.postMessage({ type: 'dumpPath', value: $('path').value }));
+$('layout').addEventListener('change', () => api.postMessage({ type: 'dumpLayout', value: $('layout').value }));
+$('folder').addEventListener('click', () => api.postMessage({ type: 'dumpFolder' }));
+$('dump-run').addEventListener('click', () => api.postMessage({ type: 'dump' }));
 for (const id of ['mode', 'qualify', 'place']) $(id).addEventListener('change', () => api.postMessage({ type: 'option', key: id, value: $(id).value }));
+for (const id of ['surrogate', 'reformat']) $(id).addEventListener('change', () => api.postMessage({ type: 'option', key: id, value: $(id).checked }));
 $('exists').addEventListener('change', () => api.postMessage({ type: 'option', key: 'ifExists', value: $('exists').checked }));
 $('cascade').addEventListener('change', () => api.postMessage({ type: 'option', key: 'cascade', value: $('cascade').checked }));
 for (const id of ['copy', 'save', 'console']) $(id).addEventListener('click', () => api.postMessage({ type: id }));

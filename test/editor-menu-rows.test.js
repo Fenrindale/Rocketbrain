@@ -53,6 +53,12 @@ test('without an editor the Edit menu shows Copy as Plain Text switched off, as 
   }
 });
 
+test('the rows of query consoles are there only where the editor has a data source', () => {
+  const row = menusOf('datagrip'), plainFile = { ...file, editorIsOpen: true, editorTextFocus: true, editorLangId: 'sql' };
+  for (const label of ['Jump to Query Console…', 'Browse Query History']) { assert.equal(row('go', [label], plainFile), undefined, label); for (const key of ['rocketbrain.dbFiles.managedConsoleActive', 'rocketbrain.profileConsole', 'rocketbrain.sqlToolbarDataSource']) assert.ok(row('go', [label], { ...plainFile, [key]: true }), `${label} ${key}`); }
+  assert.deepEqual(row('editor-context', ['Search with Google'], { ...file, editorHasSelection: true }), { command: 'rocketbrain.editor.searchWithGoogle', isOn: true }); assert.equal(row('editor-context', ['Search with Google'], file), undefined);
+});
+
 const at = (line, character) => ({ line, character });
 /** A document of lines with selections, as the editor gives them. */
 function editorOf(lines, places, { eol = 1, uri } = {}) {
@@ -65,7 +71,7 @@ function host({ editor, tab, trusted = true, open } = {}) {
   const vscode = { env: { clipboard: { writeText: async text => { copied.push(text); } }, openExternal: async uri => { opened.push(uri.fsPath); return true; } },
     commands: { registerCommand(id, action) { commands.set(id, action); return { dispose: () => commands.delete(id) }; } }, workspace: { isTrusted: trusted },
     window: { activeTextEditor: editor, tabGroups: { activeTabGroup: { activeTab: tab && { input: { uri: tab } } } }, showWarningMessage: async text => { warnings.push(text); }, showErrorMessage: async text => { errors.push(text); } },
-    Uri: { file: fsPath => ({ scheme: 'file', fsPath }) } };
+    Uri: { file: fsPath => ({ scheme: 'file', fsPath }), parse: fsPath => ({ fsPath }) } };
   const context = { subscriptions: [] }; registerEditorMenuRows(context, vscode, { open });
   return { vscode, copied, opened, warnings, errors, context, commands, run: (id, ...given) => commands.get(`rocketbrain.editor.${id}`)(...given) };
 }
@@ -128,4 +134,9 @@ test('Compare with Clipboard takes the editor in front, with a file or without o
   clipboard.text = ''; await compareOf.compareWithClipboard(); assert.deepEqual([native.length, said.length], [2, 1]);
   show('jdt', '/App.class'); await assert.rejects(compareOf.compareWithClipboard(), /local file/u);
   vscode.window.activeTextEditor = undefined; await assert.rejects(compareOf.compareWithClipboard(), /local file/u);
+});
+
+test('Search with Google opens the browser with the chosen text, and with nothing chosen it does nothing', async () => {
+  const some = host({ editor: editorOf(['select a & b', '  from "c+d"'], [[at(0, 0), at(1, 12)]]) }); await some.run('searchWithGoogle'); assert.deepEqual(some.opened, ['https://www.google.com/search?q=select%20a%20%26%20b%20from%20%22c%2Bd%22']);
+  const none = host({ editor: editorOf(['select 1'], [[at(0, 3), at(0, 3)]]) }); await none.run('searchWithGoogle'); assert.deepEqual(none.opened, []);
 });

@@ -58,6 +58,22 @@ async function readSchemaParts(dialect, query, schema, { extensions = new Set(),
   const { script } = engine, before = await textOf(script.before), among = await written(script.among); return { before, among, after: await textOf(script.after), behind: () => '' };
 }
 
+/**
+ * The same as objects of their own, for files that hold one each: [{ kind, item, turn, write({ naming, qualified }) }] in the order in which they can be made. `turn` says where they go: -1 before the
+ * tables, 0 between the tables and the views, 1 behind them, as triggers and rules, whose functions have to be there. What goes into the file of a table has its name as `table`.
+ */
+async function readSchemaObjects(dialect, query, schema, { extensions = new Set(), left = new Set() } = {}) {
+  const found = [], { script } = ENGINES[dialect], listed = script ? [script.before, script.among ?? [], script.after] : [['sequences', 'types'], ['routines'], ['triggers', 'rules']], done = new Set();
+  for (const [at, parts] of listed.entries()) for (const part of parts) {
+    const kind = [part].flat()[0]; if (done.has(kind) || !isDefined(dialect, kind)) continue; done.add(kind);
+    for (const item of scriptObjects(dialect, kind, await readObjects(dialect, query, kind, schema), { extensions, left })) {
+      found.push({ kind, item, turn: at - 1, write: ({ naming, qualified }) => definitionOf(dialect, kind, item, { naming, qualified, isAlone: false }).text });
+      if (dialect === 'postgresql' && kind === 'sequences' && item.column?.[1]) found.push({ kind, item, turn: 1, table: item.column[1], write: options => postgresql.sequenceOwner(item, options) });
+    }
+  }
+  return found;
+}
+
 /** Whether the texts of the views, routines and triggers of an engine can be searched. PostgreSQL is asked by src/db/stored-definitions.js itself. */
 const readsTexts = dialect => dialect !== 'postgresql' && Object.hasOwn(ENGINES[dialect] ?? {}, 'views');
 /** The views of a schema with their statements: [{ schema, name, text }]. */
@@ -82,4 +98,4 @@ function renameStatements(dialect, kind, item, to, { naming, current } = {}) {
 /** Whether an engine has a statement for another name of a kind at all, which the menu asks. */
 const canRename = (dialect, kind) => Object.hasOwn(ENGINES[dialect]?.rename ?? {}, kind);
 
-module.exports = { canRename, definitionOf, dropTarget, isDefined, kindsOf: dialect => Object.hasOwn(ENGINES, dialect ?? '') ? [...(dialect === 'postgresql' ? OF_POSTGRESQL : []), ...Object.keys(ENGINES[dialect].read)] : [], placeInScript, readObjects, readSchemaParts, readViews, readsTexts, renameStatements, scriptObjects };
+module.exports = { readSchemaObjects, canRename, definitionOf, dropTarget, isDefined, kindsOf: dialect => Object.hasOwn(ENGINES, dialect ?? '') ? [...(dialect === 'postgresql' ? OF_POSTGRESQL : []), ...Object.keys(ENGINES[dialect].read)] : [], placeInScript, readObjects, readSchemaParts, readViews, readsTexts, renameStatements, scriptObjects };

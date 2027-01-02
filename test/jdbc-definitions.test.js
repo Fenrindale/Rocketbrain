@@ -254,7 +254,7 @@ test('Drop of a unique key names its constraint, and Drop Primary Key the name t
 
 test('SQL Generator says what the DROP of the engine has', async t => {
   const canOf = async (engine, more) => { const { actions, generated, row } = explorer(t, engine, { CRATE: {} }, more); await actions.sqlGenerator(await row('tables')); return generated[0].can; };
-  const can = (exists, cascade) => ({ modes: ['create', 'truncate', 'drop'], place: false, cascade, ...(!exists && { exists }) });
+  const can = (exists, cascade) => ({ modes: ['create', 'truncate', 'drop'], place: true, cascade, surrogate: true, ...(!exists && { exists }) });
   assert.deepEqual(await canOf('h2'), can(true, true));
   assert.deepEqual(await canOf('derby'), can(false, false));
   assert.deepEqual(await canOf('firebird', { schema: '' }), can(false, false));

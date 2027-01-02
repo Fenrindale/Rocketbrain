@@ -337,6 +337,13 @@ test('a catalog arriving after the caret stops updates the menu; Shift+F6 on a C
   } finally { host.dispose(); }
 });
 
+test('the key of Change Signature says nothing on a keyword, a sign and an empty place', async () => {
+  for (const [marked, isSilent] of [['sel|ect 1 from crate;', true], ['select 1|;  ', true], ['select 1;\n|\n', true], ['select nobo|dy from crate;', false]]) {
+    const host = desktopEditor(marked.replace('|', ''), marked.indexOf('|'), { consoleCatalog: { database: 'main', tables: [{ name: 'crate', columns: [{ name: 'id' }] }] } }), run = by => host.commands['rocketbrain.sql.changeRoutineSignature'](by).then(() => true, () => false);
+    try { assert.deepEqual([await run('key'), await run()], [isSilent, false], marked); assert.deepEqual(host.calls, []); } finally { host.dispose(); }
+  }
+});
+
 test('Edit Data (F4) at a table, view or column opens its data tab, the column with its first cell chosen, and does nothing elsewhere', async () => {
   const consoleCatalog = { database: 'main', tables: [{ name: 'crate', columns: [{ name: 'id' }, { name: 'label' }] }], views: [{ name: 'ab_view', columns: [{ name: 'id' }] }] };
   const opened = [];

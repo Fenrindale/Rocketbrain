@@ -47,7 +47,7 @@ test('ambiguous syntax or catalog state produces no misleading SQL hints', () =>
   ]) assert.deepEqual(insertValueColumnHints(source, known), [], source);
 });
 
-function host(source, { profile = false } = {}) {
+function host(source, { profile = false, given = catalog('mysql') } = {}) {
   class Emitter {
     constructor() { this.listeners = new Set(); this.event = fn => {
       this.listeners.add(fn); return { dispose: () => this.listeners.delete(fn) };
@@ -81,7 +81,7 @@ function host(source, { profile = false } = {}) {
     window: { activeTextEditor: { document }, onDidChangeActiveTextEditor: events.editor.event }
   };
   const registration = registerSqlInlayHints(vscode, {
-    getMode: () => mode, catalogSnapshot: () => catalog('mysql'), isProfileSql: () => profile,
+    getMode: () => mode, catalogSnapshot: () => given, isProfileSql: () => profile,
     async captureProfileSqlCatalog() {
       captures++;
       return { catalog: catalog('mariadb'), assertCurrent() {
@@ -116,6 +116,16 @@ test('registered DataGrip provider obeys Settings toggles, mode and catalog refr
     h.setMode('datagrip');
     h.events.database.fire();
     assert.equal((await h.hints()).length, 2);
+  } finally { h.registration.dispose(); }
+});
+
+test('a console of another engine has the hints of its statements, each kind under its own setting', async () => {
+  const column = (name, nullable = true) => ({ name, type: 'int', nullable }), given = { database: 'public', dialect: 'postgresql', complete: true, coverage: { tables: 'loaded', columns: 'loaded', foreignKeys: 'loaded' }, views: [], triggers: [], routines: [{ name: 'price_of', type: 'FUNCTION', parameters: ['book_id'] }],
+    tables: [{ name: 'shelf', kind: 'table', columns: [column('id', false)], foreignKeys: [], uniqueKeys: [['id']] }, { name: 'book', kind: 'table', columns: [column('id', false), column('shelf_id')], uniqueKeys: [['id']], foreignKeys: [{ referencedTable: 'shelf', columns: [{ name: 'shelf_id', referencedColumn: 'id' }] }] }] };
+  const h = host('insert into book values (1, 2);\ninsert into book (id) select price_of(3);\nselect 1 from book b left join shelf s on s.id = b.shelf_id;', { given }), labels = async () => (await h.hints()).map(item => item.label);
+  try {
+    assert.deepEqual(await labels(), ['id:', 'shelf_id:', 'id:', 'book_id:', '1..n<->0..1:']); h.settings.joinInner = false; assert.equal((await labels()).length, 5); h.settings.joinLeft = false; assert.deepEqual(await labels(), ['id:', 'shelf_id:', 'id:', 'book_id:']);
+    h.settings.insertValues = false; h.settings.arguments = false; assert.deepEqual(await labels(), ['id:']); h.settings.enabled = false; assert.deepEqual(await labels(), []);
   } finally { h.registration.dispose(); }
 });
 

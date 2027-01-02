@@ -1,14 +1,18 @@
 'use strict';
 
 const { parseSql } = require('./sql-tree');
+const { Names } = require('./sql-intentions');
 
-// The tables and views that SQL files make, for a DDL data source (docs/desktop-04820-ddl-data-source.md). The files are read as a
-// person would: a statement that says nothing about a table or a view, or one that cannot be read, is passed over.
+// The tables, views, routines, sequences and types that SQL files make, for a DDL data source (docs/desktop-04820-ddl-data-source.md). The files are read as a
+// person would: a statement that says nothing about one of these, or one that cannot be read, is passed over.
 
 const DEFAULT_SCHEMA = { sqlite: 'main', postgresql: 'public', cockroachdb: 'public', mssql: 'dbo', sqlserver: 'dbo' };
 const TYPE_ENDS = new Set(('CONSTRAINT NOT NULL DEFAULT PRIMARY UNIQUE REFERENCES CHECK COLLATE GENERATED AS AUTO_INCREMENT AUTOINCREMENT IDENTITY COMMENT ON KEY CHARACTER ' +
   'CHARSET INVISIBLE VISIBLE HIDDEN STORED VIRTUAL PERSISTENT ENCODE SPARSE ROWGUIDCOL DEFERRABLE INITIALLY ENABLE DISABLE').split(' '));
-const KINDS = new Set(['TABLE', 'VIEW', 'INDEX', 'TRIGGER', 'FUNCTION', 'PROCEDURE', 'SEQUENCE', 'SCHEMA', 'DATABASE', 'TYPE', 'PACKAGE', 'EVENT', 'DOMAIN', 'EXTENSION', 'ROLE', 'USER']);
+const KINDS = new Set(['TABLE', 'VIEW', 'INDEX', 'TRIGGER', 'FUNCTION', 'PROCEDURE', 'SEQUENCE', 'SCHEMA', 'DATABASE', 'TYPE', 'PACKAGE', 'EVENT', 'DOMAIN', 'SYNONYM', 'EXTENSION', 'ROLE', 'USER']);
+// What has no rows of its own below it: the list of a schema it stands in.
+const LISTED = { FUNCTION: 'routines', PROCEDURE: 'routines', PACKAGE: 'packages', SEQUENCE: 'sequences', TYPE: 'types', DOMAIN: 'types', SYNONYM: 'synonyms' };
+const RETURN_ENDS = new Set('LANGUAGE AS IS BEGIN DETERMINISTIC NOT CONTAINS NO READS MODIFIES SQL COMMENT RETURN IMMUTABLE STABLE VOLATILE STRICT CALLED SECURITY PARALLEL COST ROWS WINDOW SET PIPELINED RESULT_CACHE AUTHID WITH'.split(' '));
 const WITH_BODY = new Set(['TRIGGER', 'FUNCTION', 'PROCEDURE', 'PACKAGE', 'EVENT']);
 const fold = name => String(name).toLowerCase();
 
@@ -131,8 +135,20 @@ function createReader(text, file, outline, state) {
   };
   const put = (target, object) => {
     const schema = schemaOf(target.schema);
-    schema.objects = [...schema.objects.filter(other => fold(other.name) !== fold(target.name)), { ...object, name: target.name, at: { file, offset: target.start } }];
+    schema.objects = [...schema.objects.filter(other => fold(other.name) !== fold(target.name)), Object.assign(object, { name: target.name, at: { file, offset: target.start } })];
   };
+  /** A routine, a sequence, a type and the like. Two routines of one name stay when they take something else, where the engine has that, and a function beside a procedure stays in MySQL, MariaDB and the like. */
+  const list = (target, key, entry) => {
+    const schema = schemaOf(target.schema), sign = item => key !== 'routines' ? fold(item.name) : `${/postgres|cockroach|oracle/u.test(state.dialect) ? '' : `${item.type} `}${fold(item.name)}${/postgres|cockroach|hsqldb/u.test(state.dialect) ? `(${item.takes ?? ''})` : ''}`, made = { name: target.name, ...entry, at: { file, offset: target.start } };
+    schema[key] = [...(schema[key] ?? []).filter(other => sign(other) !== sign(made)), made];
+  };
+  /** What a routine takes and answers, as it is written: `(a int, b text): int`. */
+  function routine(kind, tokens, target) {
+    const taken = group(tokens, target.next), takes = taken ? parts(taken.inside).map(typeOf).join(', ') : '', at = tokens.findIndex((token, place) => place >= (taken?.next ?? target.next) && token.depth === 0 && is(token, 'RETURNS', 'RETURN'));
+    let end = at + 1; while (at >= 0 && end < tokens.length && !(tokens[end].depth === 0 && tokens[end].kind === 'word' && RETURN_ENDS.has(tokens[end].upper)) && tokens[end].kind !== 'string') end++;
+    const answer = kind === 'FUNCTION' && at >= 0 ? typeOf(tokens.slice(at + 1, end)) : '', words = `(${takes})${answer && `: ${answer}`}`;
+    return { type: kind, takes, detail: words.length > 160 ? `${words.slice(0, 157)}...` : words };
+  }
   function references(tokens, at) {
     const target = nameAt(tokens, at), columns = target && group(tokens, target.next);
     return target && { table: target.name, referenced: columns ? columnsOf(columns.inside) : [], next: columns?.next ?? target.next };
@@ -199,17 +215,23 @@ function createReader(text, file, outline, state) {
   /** The numbers of parts without a name. */
   const number = table => { for (const list of [table.keys, table.foreignKeys, table.checks, table.indexes]) list.forEach((part, at) => { if (part.name === undefined) part.number = at + 1; }); };
 
-  function viewColumns(tokens) {
+  const nameOfColumn = entry => { const alias = entry.alias?.value ?? entry.alias?.name, last = entry.expression?.kind === 'column' ? entry.expression.parts?.at(-1)?.value : undefined, found = alias ?? last; return found ? String(found).replace(/^(["`[])(.*)["`\]]$/u, '$2') : undefined; };
+  /** The columns of the query of a view. What its * stands for is told when all files were read, as a table can be made or changed behind it. */
+  function viewColumns(tokens, view) {
     const as = tokens.findIndex(token => is(token, 'AS'));
     if (as < 0) return [];
     try {
       const sql = text.slice(tokens[as + 1].start, tokens.at(-1).end), tree = parseSql(sql, { dialect: state.dialect === 'mariadb' ? 'mysql' : state.dialect }).statements[0]?.tree;
       let query = tree;
       while (query && query.kind !== 'select') query = query.body ?? query.left ?? query.selects?.[0] ?? (query.kind === 'query' || query.kind === 'set' ? Object.values(query).find(value => ['select', 'set', 'query'].includes(value?.kind)) ?? Object.values(query).find(value => Array.isArray(value) && value[0]?.kind === 'select')?.[0] : undefined);
-      return (query?.items ?? []).flatMap(entry => {
-        const alias = entry.alias?.value ?? entry.alias?.name, last = entry.expression?.kind === 'column' ? entry.expression.parts?.at(-1)?.value : undefined, found = alias ?? last;
-        return found ? [{ name: String(found).replace(/^(["`[])(.*)["`\]]$/u, '$2') }] : [];
-      });
+      if ((query?.items ?? []).some(({ expression }) => expression?.kind === 'star')) {
+        const { schema } = state; view.unread = true;
+        state.stars.push(lookup => {
+          const names = new Names(lookup(schema)), known = query.items.map(entry => entry.expression.kind === 'star' ? names.star(entry.expression, query)?.map(column => ({ name: column.name })) : [nameOfColumn(entry)].filter(Boolean).map(name => ({ name })));
+          if (known.some(part => !part)) return false; view.columns = known.flat(); delete view.unread; return true;
+        });
+      }
+      return (query?.items ?? []).map(nameOfColumn).filter(Boolean).map(name => ({ name }));
     } catch { return []; }
   }
 
@@ -233,6 +255,12 @@ function createReader(text, file, outline, state) {
     }
     if (is(tokens[0], 'USE') && named(tokens[1])) { state.schema = tokens[1].name; return; }
     if (is(tokens[0], 'SET') && is(tokens[1], 'SEARCH_PATH')) { const first = tokens.slice(2).find(token => named(token) && !is(token, 'TO')); if (first) state.schema = first.name; return; }
+    if (is(tokens[0], 'DROP') && Object.hasOwn(LISTED, tokens[1]?.upper ?? '')) {
+      const target = nameAt(tokens, skipIf(tokens, 2)), key = LISTED[tokens[1].upper], schema = target && schemaOf(target.schema), taken = target && group(tokens, target.next);
+      // Of several functions of one name the one with these arguments goes. Their names may be left out, so without a fit none does.
+      if (schema?.[key]) { const same = schema[key].filter(item => fold(item.name) === fold(target.name) && (key !== 'routines' || item.type === tokens[1].upper)), takes = taken && parts(taken.inside).map(typeOf).join(', '), gone = same.length > 1 && taken ? same.filter(item => item.takes === takes) : same; schema[key] = schema[key].filter(item => !gone.includes(item)); }
+      return;
+    }
     if (is(tokens[0], 'DROP') && is(tokens[1], 'TABLE', 'VIEW', 'MATERIALIZED')) {
       const target = nameAt(tokens, skipIf(tokens, is(tokens[1], 'MATERIALIZED') ? 3 : 2));
       if (target) { const schema = schemaOf(target.schema); schema.objects = schema.objects.filter(object => fold(object.name) !== fold(target.name)); }
@@ -257,7 +285,9 @@ function createReader(text, file, outline, state) {
     const at = tokens.findIndex(token => token.depth === 0 && token.kind === 'word' && KINDS.has(token.upper));
     if (at < 0) return;
     const kind = tokens[at].upper, target = nameAt(tokens, skipIf(tokens, at + 1));
-    if (!target) return;
+    // The body of a package or of a type belongs to what is there already.
+    if (!target || is(tokens[at + 1], 'BODY') && ['PACKAGE', 'TYPE'].includes(kind) && named(tokens[at + 2])) return;
+    if (Object.hasOwn(LISTED, kind)) { list(target, LISTED[kind], LISTED[kind] === 'routines' ? routine(kind, tokens, target) : kind === 'DOMAIN' ? { type: 'domain' } : kind === 'TYPE' && tokens.slice(target.next, target.next + 2).some(token => is(token, 'ENUM')) ? { type: 'enum' } : {}); return; }
     if (kind === 'SCHEMA' || kind === 'DATABASE') { schemaOf(target.name); return; }
     if (kind === 'TABLE') {
       const table = { kind: tokens.slice(0, at).some(token => is(token, 'VIRTUAL')) ? 'virtual table' : 'table', columns: [], keys: [], foreignKeys: [], indexes: [], checks: [], triggers: [] }, inside = group(tokens, target.next);
@@ -267,8 +297,9 @@ function createReader(text, file, outline, state) {
       for (const key of table.foreignKeys) mark(table, key.columns, 'foreignKey');
       number(table); put(target, table);
     } else if (kind === 'VIEW') {
-      const listed = group(tokens, target.next), columns = listed ? columnsOf(listed.inside).map(name => ({ name })) : viewColumns(tokens.slice(target.next));
-      put(target, { kind: tokens.slice(0, at).some(token => is(token, 'MATERIALIZED')) ? 'materialized view' : 'view', columns });
+      const listed = group(tokens, target.next), view = { kind: tokens.slice(0, at).some(token => is(token, 'MATERIALIZED')) ? 'materialized view' : 'view', columns: [] };
+      view.columns = listed ? columnsOf(listed.inside).map(name => ({ name })) : viewColumns(tokens.slice(target.next), view);
+      put(target, view);
     } else if (kind === 'INDEX') {
       const on = tokens.findIndex(token => is(token, 'ON')), owner = on > 0 && nameAt(tokens, is(tokens[on + 1], 'ONLY') ? on + 2 : on + 1), table = owner && find(owner, ['table', 'materialized view']);
       if (!table) return !owner;
@@ -286,13 +317,13 @@ function createReader(text, file, outline, state) {
 }
 
 /**
- * What the files make, in the order they are given: { schemas: [{ name, objects }] } as Database Explorer shows a data source. Every
- * object and every column of a table has `at`: { file, offset } of its name. A name without a schema goes to the schema of a USE or SET search_path before it, or to
+ * What the files make, in the order they are given: { schemas: [{ name, objects, routines?, packages?, sequences?, types?, synonyms? }] } as Database Explorer shows a data source. Every
+ * object and every column of a table has `at`: { file, offset } of its name. A view of which some columns cannot be told is `unread`. A name without a schema goes to the schema of a USE or SET search_path before it, or to
  * the one the dialect starts in.
  */
 function readDdl(files, { dialect } = {}) {
   const outline = [], start = DEFAULT_SCHEMA[String(dialect ?? '').toLowerCase()] ?? 'default';
-  const state = { dialect: String(dialect ?? '').toLowerCase(), schema: start };
+  const state = { dialect: String(dialect ?? '').toLowerCase(), schema: start, stars: [] };
   // An index, a trigger or a change can stand in a file before the one with its table: it is read again after all files.
   const waiting = [], attempt = (read, tokens) => { try { return read(tokens) !== false; } catch { return true; /* What cannot be read is passed over. */ } };
   for (const { file, text } of files) {
@@ -301,7 +332,13 @@ function readDdl(files, { dialect } = {}) {
     for (const tokens of statementsOf(text, state.dialect)) if (!attempt(read, tokens)) waiting.push([read, tokens, state.schema]);
   }
   for (const [read, tokens, schema] of waiting) { state.schema = schema; attempt(read, tokens); }
-  return { schemas: outline.filter(schema => schema.objects.length || schema.name !== start) };
+  const lookup = own => parts => {
+    const name = parts.at(-1).value, schema = parts.at(-2)?.value, found = (schema === undefined ? [outline.find(item => fold(item.name) === fold(own))] : outline.filter(item => fold(item.name) === fold(schema))).flatMap(item => item?.objects ?? []).find(object => fold(object.name) === fold(name));
+    return found && !found.unread && found.columns.length ? { columns: found.columns.map(column => column.name) } : undefined;
+  };
+  // A view can read another one whose columns are known only after it.
+  for (let left = state.stars, before; left.length && left.length !== before;) { before = left.length; left = left.filter(tell => { try { return !tell(lookup); } catch { return false; } }); }
+  return { schemas: outline.filter(schema => schema.objects.length || schema.name !== start || Object.values(LISTED).some(key => schema[key]?.length)) };
 }
 
 /** The statement around a place of a file, as it is written there. */

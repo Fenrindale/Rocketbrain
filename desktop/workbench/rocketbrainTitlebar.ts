@@ -103,6 +103,7 @@ import type { NewListRequest, NewNameAnswer, NewNameRequest } from './rocketbrai
 import { connectProjectDialogs } from './rocketbrainProjectDialogs.js';
 import { gitDialog, keepDialogFocus, openTreeSearch, showGitAsk, type GitDialogHost } from './rocketbrainGitDialogs.js';
 import { connectDatabaseDialogs, ddlSourcePage } from './rocketbrainDatabaseDialogs.js';
+import './rocketbrainSqlField.js';
 import { connectTableEditor, type TableEditorWorkbench } from './rocketbrainTableEditor.js';
 import { connectDataTransfer } from './rocketbrainDataTransfer.js';
 import { connectEmptyEditor } from './rocketbrainEmptyEditor.js';
@@ -142,6 +143,7 @@ import { connectMacros } from './rocketbrainMacros.js';
 import { connectExternalTools } from './rocketbrainExternalTools.js';
 import { connectCsvFormats } from './rocketbrainCsvFormats.js';
 import { createUserParameters } from './rocketbrainUserParameters.js';
+import { createAliasTable } from './rocketbrainAliasTable.js';
 import { connectStatusWidgets } from './rocketbrainStatusWidgets.js';
 import { backgroundJobs, connectMenuCommands } from './rocketbrainMenuCommands.js';
 import { asksPrograms, connectExitQuestion, exitProgramsKey, keepAsksPrograms } from './rocketbrainExitQuestion.js';
@@ -2924,8 +2926,8 @@ class RocketbrainWorkbench {
 		connectMigrationMaps({ dialogs: windows.dialogs, command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, (_, request: unknown) => run(request))) });
 		this.disposables.add(connectEmptyEditor({ groups: this.editorGroups, command: (id, run) => this.disposables.add(CommandsRegistry.registerCommand(id, run)) })); void this.commands.executeCommand('rocketbrain.desktop.emptyEditor.connect');
 		this.disposables.add(ideWindows); nameProfilingRow(ideWindows.profiling); nameMigrationRows(() => ownMigrationNames(this.configuration.getValue('rocketbrain.java.migrationMaps'))); void this.commands.executeCommand('rocketbrain.desktop.debugLogs.apply');
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.print', accessor => printWith(accessor, { dialogs: windows.dialogs, read: storedText, write: storeText, say: message => void this.notifications.info(message),
-			fail: error => void this.notifications.error(error instanceof Error ? error : String(error)), print: frame => { frame.contentWindow!.focus(); frame.contentWindow!.print(); } })));
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.print', (accessor, given) => printWith(accessor, { dialogs: windows.dialogs, read: storedText, write: storeText, say: message => void this.notifications.info(message),
+			fail: error => void this.notifications.error(error instanceof Error ? error : String(error)), print: frame => { frame.contentWindow!.focus(); frame.contentWindow!.print(); } }, given)));
 		this.disposables.add(connectLocalHistoryWindows({ dialogs: windows.dialogs, styles: shellStyles, run: (command, ...args) => this.commands.executeCommand(command, ...args), window: options => this.openSeparateWindow(options) }));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newEditorConfigDialog', () => showEditorConfigDialog(this.fileActionsHost())));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.newResourceBundleDialog', (_, request?: { locales?: string[] }) =>
@@ -16237,7 +16239,7 @@ class RocketbrainWorkbench {
 							else drafts.set(draftKey, { field, value: next as string, target: ConfigurationTarget.USER });
 							message = ''; updateFooter();
 						} };
-					if (field.userParameters) { row.append(createUserParameters(this.root.ownerDocument, userParametersState, { ...whole, usable: configuration.inspect<unknown>(field.key)?.policyValue === undefined })); container().append(row); continue; }
+					if (field.userParameters) { row.append((field.aliases ? createAliasTable : createUserParameters)(this.root.ownerDocument, userParametersState, { ...whole, usable: configuration.inspect<unknown>(field.key)?.policyValue === undefined })); container().append(row); continue; }
 					if (field.externalTools || field.csvFormats) { row.append((field.csvFormats ? this.csv : this.tools).page(whole)); container().append(row); continue; }
 					const templates = createLiveTemplates(this, { ...this.liveTemplatesHost(), state: liveTemplatesState, ...whole });
 					liveTemplatesPage?.dispose(); liveTemplatesPage = templates;

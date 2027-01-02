@@ -12,6 +12,7 @@ const { registerObjectSources } = require('../src/db/object-source-vscode');
 const { createLiveConsoles } = require('../src/db/live/live-consoles');
 const { createTreeObjects } = require('../src/db/tree-objects-vscode');
 const { createDeclarationOrUsages } = require('../src/declaration-or-usages');
+const { createFileNames, createKnownNames } = require('../src/db/known-names');
 
 class EventEmitter { listeners = new Set(); event = listener => { this.listeners.add(listener); return { dispose: () => this.listeners.delete(listener) }; }; fire(value) { for (const each of this.listeners) each(value); } dispose() {} }
 class Position { constructor(line, character) { Object.assign(this, { line, character }); } }
@@ -28,9 +29,9 @@ function textDocument(uri, text) {
   return own;
 }
 
-async function desk(t) {
+async function desk(t, more = '', names) {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rb-declarations-')), file = path.join(folder, 'one.sqlite'), db = new DatabaseSync(file);
-  db.exec('create table crate(id integer primary key, label text); create view labels as select label from crate;'); db.close();
+  db.exec('create table crate(id integer primary key, label text); create view labels as select label from crate;'); db.exec(more); db.close();
   t.after(() => fs.rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const commands = new Map(), contents = new Map(), found = {}, documents = [], went = [], none = () => ({ dispose() {} });
   const given = kind => (_selector, provider) => { found[kind] = provider; return none(); };
@@ -56,18 +57,19 @@ async function desk(t) {
   live = createLiveConsoles({ execute: vscode.commands.executeCommand, database, sqliteAdapter: { list: () => [{ id: 'lite', revision: 'r1', profile: { name: 'one.sqlite', file } }] } });
   const sources = registerObjectSources(vscode, { database, savedSourceCount: () => 2 });
   const analysis = registerSQLAnalysis({ subscriptions: [] }, vscode, { desktop: true, isManagedSql: document => Boolean(rowOf(document)), isProfileConsole: document => Boolean(rowOf(document)),
-    liveDialect: document => rowOf(document) && 'sqlite', profileCatalog: database.profileCatalog, sourceDefinition: (document, target) => objects.locateDefinition(document.uri, target) });
+    liveDialect: document => rowOf(document) && 'sqlite', profileCatalog: database.profileCatalog, sourceDefinition: (document, target) => objects.locateDefinition(document.uri, target), definitionIn: (id, target) => objects.locateIn(id, target),
+    ...names && { fileNames: createFileNames({ names: createKnownNames({ ...names, dataSources: () => [{ id: 'lite', name: 'one.sqlite', engine: 'sqlite' }, ...names.more ?? []], live: () => live }), dialectIdFor: () => 'SQLite', hasSource: document => Boolean(rowOf(document)), isDatabaseMode: () => true, pause: 0 }) } });
   objects = createTreeObjects(vscode, { database, dbConnections: { liveConsoles: live }, objectSources: sources });
   t.after(() => { analysis.dispose(); sources.dispose(); });
   const go = createDeclarationOrUsages(vscode);
-  const host = { vscode, analysis, documents, file, document: undefined,
+  const host = { vscode, analysis, went, documents, file, document: undefined,
     /** Presses Ctrl+B in a text, with the caret at the sign |. Tells where it went, with the name that stands there. */
-    async press(marked, address = 'file:///consoles/one.sql') {
+    async press(marked, address = 'file:///consoles/one.sql', press = go) {
       const caret = marked.indexOf('|'), document = host.document = textDocument(uriOf(address), marked.replace('|', ''));
       // The catalog is read once nobody asked for 350 ms.
       if (rowOf(document)) for (let turn = 0; turn < 60 && !analysis.consoleCatalog(document); turn++) await new Promise(resolve => setTimeout(resolve, 450));
       const active = document.positionAt(caret); vscode.window.activeTextEditor = { document, selection: { active } };
-      await go();
+      await press(); if (!went.length) return undefined;
       const [command, places, , message] = went.splice(0)[0];
       if (!places.length) return message;
       return [command.replace('editor.action.', ''), ...places.map(({ uri, range }) => {
@@ -117,4 +119,43 @@ test('a definition that a tab shows is kept while the pointer looks many others 
   for (let at = 0; at < 20; at++) assert.match(String(await press(`create table if not exists extra${at}(id integer); select * from ext|ra${at};`)), new RegExp(`extra${at}`, 'u'));
   documents.length = 0;
   assert.match((await shown()).text, /create table crate/u);
+});
+
+test('Related Symbol leads from a column and a table along the foreign keys', async t => {
+  const { press, vscode, documents } = await desk(t, 'create table lid(id integer primary key, crate_id integer not null constraint lid_crate references crate(id), other integer references crate); create table "Big Box"(id integer primary key);'), lists = []; let take = 0;
+  vscode.commands.registerCommand('rocketbrain.desktop.targets.choose', async ({ title, rows }) => { lists.push([title, ...rows.map(({ label, detail }) => `${label} ${detail}`.trim())]); return take < 0 ? undefined : { row: take }; });
+  const related = text => press(text, undefined, () => vscode.commands.executeCommand('rocketbrain.sql.relatedSymbol')), word = place => place?.[1].split(':').at(-1), table = place => /tables\/([^?]+)/u.exec(place?.[1] ?? '')?.[1];
+  // A column without a key and a table that nothing leads to open at once.
+  let place = await related('select lab|el from crate;'); assert.deepEqual([place[0], table(place), word(place), lists], ['goToLocations', 'crate', 'label', []]); place = await related('select * from li|d;'); assert.deepEqual([table(place), word(place), lists], ['lid', 'lid', []]);
+  place = await related('select * from lab|els;'); assert.match(place[1], /views\/labels/u);
+  // The column of a foreign key: the key, the column it leads to, and itself. SQLite tells no names of its keys.
+  const expected = [['Choose Target', 'lid (crate_id)', 'id (crate)', 'crate_id (lid)']], at = [];
+  for (take of [0, 1, 2]) { place = await related('select l.crate_|id from lid l;'); at.push([table(place), word(place)]); assert.deepEqual(lists.splice(0), expected); }
+  assert.deepEqual(at, [['lid', 'crate_id'], ['crate', 'id'], ['lid', 'crate_id']]);
+  // A key without a name is called by its table and its columns, and one that names no column leads to the primary key.
+  take = 1; place = await related('update lid set oth|er = 1;'); assert.deepEqual([table(place), word(place), lists.splice(0)], ['crate', 'id', [['Choose Target', 'lid (other)', 'id (crate)', 'other (lid)']]]);
+  // The table: the keys that lead to it, and itself. Nothing chosen goes nowhere.
+  take = 2; place = await related('select * from cra|te;'); assert.deepEqual([table(place), word(place)], ['crate', 'crate']); assert.deepEqual(lists.splice(0), [['Choose Target', 'lid (crate_id)', 'lid (other)', 'crate (main)']]);
+  take = -1; assert.equal(await related('select * from cra|te;'), undefined);
+  for (const text of ['sel|ect 1;', 'select c.id from crate |c;', 'select no|pe from crate;', "select 'cra|te';"]) assert.equal(await related(text), undefined, text);
+  assert.ok(documents.length);
+});
+
+test('a foreign key of another schema and the place of its name', () => {
+  const { constraintIn, relatedSymbols } = require('../src/db/related-symbol'), key = (name, referencedTable, referencedSchema) => ({ name, referencedTable, referencedSchema, columns: [{ name: 'a_id', referencedColumn: 'id' }] });
+  const catalog = { database: 'shop', schema: 'shop', tables: [{ name: 'a', columns: [] }, { name: 'b', columns: [], foreignKeys: [key('b_a', 'a', 'shop'), key('b_far', 'a', 'far')] }] }, rows = target => relatedSymbols(catalog, target).map(({ label, object }) => [label, object.schema, object.table ?? object.name]);
+  assert.deepEqual(rows({ kind: 'table', name: 'a', schema: 'shop' }), [['b_a', 'shop', 'b'], ['a', 'shop', 'a']]); assert.deepEqual(rows({ kind: 'table', name: 'a', schema: 'far' }), [['a', 'far', 'a']]);
+  assert.deepEqual(rows({ kind: 'column', name: 'a_id', table: 'b', tableKind: 'table', schema: 'shop' }), [['b_a', 'shop', 'b'], ['id', 'shop', 'a'], ['b_far', 'shop', 'b'], ['id', 'far', 'a'], ['a_id', 'shop', 'b']]); assert.deepEqual(rows({ kind: 'alias', name: 'x' }), []);
+  const text = 'create table b (\n  a_id int constraint "b.a" references a,\n  constraint `k` foreign key (x) references a\n);'; for (const name of ['b.a', 'k']) { const { start, end } = constraintIn(text, name); assert.equal(text.slice(start, end), name); } assert.equal(constraintIn(text, 'b_a'), undefined); assert.equal(constraintIn(text, undefined), undefined);
+});
+
+test('a file without a data source leads into every source of its dialect that has the name', async t => {
+  const asked = [], { press, analysis } = await desk(t, 'create table lid(id integer primary key, crate_id integer references crate(id));', { kept: async id => { asked.push(id); return { dialect: 'sqlite', database: 'main', tables: [{ name: 'far', columns: [{ name: 'id' }] }], views: [] }; }, more: [{ id: 'gone', name: 'gone.sqlite', engine: 'sqlite' }] });
+  const file = 'file:///project/a.sql', go = text => press(text, file), word = place => place?.[1].split(':').at(-1), tableOf = place => /(?:tables|views)\/([^?]+)/u.exec(place?.[1] ?? '')?.[1];
+  let place = await go('select lab|el from crate;'); assert.deepEqual([place[0], tableOf(place), word(place), place.length], ['goToLocations', 'crate', 'label', 2]); assert.deepEqual(asked.includes('gone'), true);
+  place = await go('update li|d set crate_id = 1;'); assert.deepEqual([tableOf(place), word(place)], ['lid', 'lid']); place = await go('select * from lab|els;'); assert.equal(tableOf(place), 'labels');
+  // The alias and a name with the schema; a name that nobody has, one of a source that is not there, and a column that the table lacks lead nowhere.
+  place = await go('select c.id from crate c where |c.id = 1;'); assert.equal(place[1].split(':').at(-1), 'c'); place = await go('select * from main.cra|te;'); assert.equal(tableOf(place), 'crate');
+  for (const text of ['select * from no|ne;', 'select * from fa|r;', 'select no|ne from crate;', 'sel|ect 1;']) { const answer = await go(text); assert.ok(!Array.isArray(answer), `${text}: ${answer}`); }
+  assert.equal(analysis.fileNames.isFor({ uri: uriOf('file:///consoles/one.sql'), languageId: 'sql' }), false);
 });

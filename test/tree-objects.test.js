@@ -224,8 +224,19 @@ test('New and Modify open the window of a table or view and run what it says', a
   assert.deepEqual(await actions.editorPreview({ id: 'x' }), { error: 'The window was closed.' });
 });
 
+test('the Dump tab of SQL Generator gets the objects of the row it was opened for', async t => {
+  const { actions, at, generated, errors } = await explorer(t), { filesOf, textsOf } = require('../src/db/ddl-dump');
+  const files = async (row, choice) => { await actions.sqlGenerator(row); const { dump, reads } = generated.at(-1), wanted = { files: 'order', qualify: 'auto', place: 'column', ...choice }, { texts } = await textsOf((await dump()).objects, wanted); return filesOf(texts, wanted, { dialect: reads, first: 0 }); };
+  const [item, ...others] = await files(await at('table', 'item'), { qualify: 'always' }); assert.deepEqual([item.path, others, generated.at(-1).reads], ['000-item.sql', [], 'sqlite']);
+  assert.match(item.text, /^create table main\.item\n[\s\S]*create index main\.item_note[\s\S]*TRIGGER item_seen/iu, 'a table with its index and its trigger');
+  assert.deepEqual((await files(await at('tables'))).map(file => file.path), ['000-box.sql', '001-item.sql']);
+  assert.deepEqual((await files(await at('schema'), { files: 'type' })).map(file => file.path), ['main/table/box.sql', 'main/table/item.sql', 'main/view/labels.sql']); assert.deepEqual(errors, []);
+});
+
 test('SQL Scripts writes definitions and templates', async t => {
-  const { actions, at, written, console } = await explorer(t);
+  const { actions, at, written, console, ran } = await explorer(t);
+  // An object of a DDL data source has its text in a file.
+  const crate = { label: 'crate', ddlAt: { file: 'a.sql', offset: 0 }, contextValue: 'rocketbrain.ddlObject.table' }; await actions.copyDdl(crate); assert.deepEqual([ran.at(-1), written.length], [['rocketbrain.db.ddl.copyDdl', crate], 0]);
   await actions.copyDdl(await at('index', 'item_note'));
   assert.equal(written.pop().trim(), 'create index main.item_note\n    on item (note);');
   await actions.copyDdl(await at('tables'));
@@ -290,6 +301,9 @@ test('rows of Database Explorer are dragged as their names, and tables and files
   assert.deepEqual([drag.dragMimeTypes, drag.dropMimeTypes], [['text/plain'], ['application/vnd.code.tree.rocketbrain.databases', 'text/uri-list', 'files']]);
   assert.equal(await textOf(await at('table', 'item')), 'item'); assert.equal(await textOf(await at('schema')), 'main'); assert.equal(await textOf(await at('view', 'labels')), 'labels'); assert.equal(await textOf(await at('index', 'item_note')), 'item_note');
   assert.equal(await textOf(await at('table', 'item'), await at('table', 'box')), 'item\nbox', 'in the order they were chosen');
+  // Editor > General > Code Completion, SQL says what stands before a name.
+  const said = {}, before = vscode.workspace; vscode.workspace = { ...before, getConfiguration: section => section === 'rocketbrain.sql.completion' ? { get: key => said[key] } : before.getConfiguration(section) };
+  const both = [await at('table', 'item'), await at('index', 'item_note')]; assert.equal(await textOf(...both), 'item\nitem_note'); said.dragDrop = 'always'; assert.equal(await textOf(...both), 'main.item\nitem_note'); said.schema = 'never'; assert.equal(await textOf(...both), 'item\nitem_note'); vscode.workspace = before;
   // A folder is about the object that it belongs to.
   assert.deepEqual([await textOf(await at('tables')), await textOf(await at('columns'))], ['main', 'box']);
   const source = { kind: 'sqlite-profile', label: 'shop.sqlite' }; assert.equal(await textOf(source), undefined);
@@ -366,6 +380,12 @@ test('a table or column named in a SQL editor opens the Modify window of the con
   asked.length = 0;
   await actions.modifyNamed({ schema: 'shop', table: 'Labels' });
   assert.deepEqual([asked[0][0], asked[1][0]], ['view', 'rocketbrain.desktop.viewEditor'], 'a view opens the window of a view');
+  // A name that is not known becomes the name of the new column or table (the fixes of src/db/names-made.js). One that is no name is left out.
+  asked.length = 0; await actions.newNamed({ table: 'crate', kind: 'column', name: 'weight' }); await actions.newNamed({ kind: 'table', name: 'lid' }); await actions.newNamed({ kind: 'table', name: 'x'.repeat(129) });
+  assert.deepEqual(asked.filter(([command]) => command === 'rocketbrain.desktop.tableEditor').map(([, { add, newName }]) => [add, newName]), [['columns', 'weight'], [undefined, 'lid'], [undefined, undefined]]);
+  // Refresh schema reads the schema that the console of the name stands in.
+  asked.length = 0; await assert.rejects(actions.refreshNamed({ uri: 'file:///console.sql' }), /Connect the data source of this console first/u); const plain = vscode.commands.executeCommand, state = { profileId: 'fx', database: 'archive' };
+  vscode.commands.executeCommand = async (command, request) => command === 'rocketbrain.consoleToolbar.schemaState' ? state : plain(command, request); asked.length = 0; await actions.refreshNamed({ uri: 'file:///console.sql' }); assert.deepEqual(asked, [['rocketbrain.schemaCatalog.introspectSchema', { profileId: 'fx', schema: 'archive' }]]); vscode.commands.executeCommand = plain;
   // A console of another data source is never answered with the connected one; a console of this one brings its own schema.
   const uri = 'file:///console.sql', named = { uri, table: 'crate' }, data = [];
   database.openMysqlObjectData = (...values) => { data.push(values); return 'data'; };
@@ -457,11 +477,11 @@ test('SQL Generator of MySQL, MariaDB and JDBC rows writes Generate DDL, Truncat
 
   assert.equal(await actions.sqlGenerator(orders), 'shown');
   const [table] = generated;
-  assert.deepEqual(table.can, { modes: ['create', 'asIs', 'truncate', 'drop'], place: false, cascade: true });
+  assert.deepEqual(table.can, { modes: ['create', 'asIs', 'truncate', 'drop'], place: true, cascade: true, surrogate: true });
   await table.generate({ mode: 'create' });
-  await table.generate({ mode: 'create', qualify: 'never' });
+  await table.generate({ mode: 'create', qualify: 'never', place: 'after', surrogate: true });
   await table.generate({ mode: 'asIs', qualify: 'always' });
-  assert.deepEqual(scripts.map(([kind, name, options]) => [kind, name, options]), [['table', 'orders', {}], ['table', 'orders', { qualified: false }], ['table', 'orders', { original: true, qualified: true }]],
+  assert.deepEqual(scripts.map(([kind, name, options]) => [kind, name, options]), [['table', 'orders', { place: 'column', surrogate: false }], ['table', 'orders', { qualified: false, place: 'after', surrogate: true }], ['table', 'orders', { original: true, qualified: true }]],
     'Auto leaves the schema to Generate DDL');
   assert.equal(await table.generate({ mode: 'truncate' }), 'truncate table orders;\n\n');
   assert.equal(await table.generate({ mode: 'drop', qualify: 'always', ifExists: true, cascade: true }), 'drop table if exists shop.orders cascade;\n\n');
@@ -473,14 +493,15 @@ test('SQL Generator of MySQL, MariaDB and JDBC rows writes Generate DDL, Truncat
   scripts.length = 0;
   await all.generate({ mode: 'create' });
   await (await actions.sqlGenerator(tables), generated.at(-1)).generate({ mode: 'create', qualify: 'always' });
-  assert.deepEqual(scripts, [['schema', 'shop', {}], ['tables', 'shop', { qualified: true }]]);
+  assert.deepEqual(scripts, [['schema', 'shop', { place: 'column', surrogate: false }], ['tables', 'shop', { qualified: true, place: 'column', surrogate: false }]]);
   await actions.sqlGenerator(views);
   assert.equal(await generated.at(-1).generate({ mode: 'truncate' }), '', 'a view has nothing to empty');
 
   await actions.sqlGenerator(item);
   const driven = generated.at(-1);
-  assert.deepEqual(driven.can, { modes: ['create', 'truncate', 'drop'], place: false, cascade: true });
-  assert.equal(await driven.generate({ mode: 'create', qualify: 'never' }), 'create table item\n(\n    id integer not null\n        constraint item_pkey\n            primary key\n);\n\n');
+  assert.deepEqual(driven.can, { modes: ['create', 'truncate', 'drop'], place: true, cascade: true, surrogate: true });
+  assert.equal(await driven.generate({ mode: 'create', qualify: 'never', place: 'after' }), 'create table item\n(\n    id integer not null\n);\n\nalter table item\n    add primary key (id);\n\n', 'without the name that the server made');
+  assert.equal(await driven.generate({ mode: 'create', qualify: 'never', surrogate: true }), 'create table item\n(\n    id integer not null\n        constraint item_pkey\n            primary key\n);\n\n');
   await assert.rejects(driven.generate({ mode: 'asIs' }), /gives no text of its own/u);
   assert.equal(await driven.generate({ mode: 'drop', cascade: true }), 'drop table item cascade;\n\n');
   await actions.sqlGenerator(publicSchema);

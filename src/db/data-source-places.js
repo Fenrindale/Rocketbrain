@@ -90,6 +90,8 @@ function createDataSourcePlaces(state) {
       };
       return [...rowsOf(root, undefined), ...others];
     },
+    /** The data sources as last shown, for a list without folders: first those of the top level, then folder by folder. */
+    listed: () => [...levels].flatMap(([folder, ids]) => ids.map(id => ({ id, folder }))),
     /** What Move offers for a data source as last shown. */
     moves(id) {
       const path = level(id);

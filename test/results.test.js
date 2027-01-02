@@ -945,15 +945,23 @@ test('actual result Webview renders database values as text and routes history/c
     assert.deepEqual(statementSelection, { command: 'rocketbrain.desktop.hideToolWindow' });
     await button.click();
     const menu = page.getByRole('menu', { name: 'Choose Output Client' });
-    const rows = await menu.locator(':scope > *').evaluateAll(rows => rows.map(row => row.getAttribute('role') === 'separator'
+    const rowsNow = () => menu.locator(':scope > *').evaluateAll(rows => rows.filter(row => row.getAttribute('role') === 'separator' || row.getClientRects().length).map(row => row.getAttribute('role') === 'separator'
       ? row.textContent || '-' : row.querySelector('.result-toolbar-menu-label').textContent + (row.getAttribute('aria-checked') === 'true' ? ' ✓' : '')));
+    const rows = await rowsNow(), focused = () => page.evaluate(() => document.activeElement.querySelector('.result-toolbar-menu-label')?.textContent);
     assert.equal(rows[0], '<b>MySQL source</b>');
     assert.equal(rows.length, 4);
     assert.match(rows[1], / ✓$/);
     assert.deepEqual(rows.slice(2), ['-', 'Manage sessions…']);
     assert.equal(await menu.locator('b').count(), 0);
-    await page.keyboard.press('Escape');
+    // A data source folds its clients: Left goes to it and folds it, Right opens it, and so do Enter and a press.
+    const client = rows[1].replace(' ✓', ''), folded = [rows[0], '-', 'Manage sessions…'], head = menu.locator('.result-toolbar-menu-fold');
+    assert.equal(await focused(), client); await page.keyboard.press('ArrowLeft'); assert.equal(await focused(), rows[0]); assert.deepEqual(await rowsNow(), rows);
+    await page.keyboard.press('ArrowLeft'); assert.deepEqual(await rowsNow(), folded); assert.equal(await head.getAttribute('aria-expanded'), 'false');
+    await page.keyboard.press('ArrowDown'); assert.equal(await focused(), 'Manage sessions…', 'a folded client is passed over'); await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowRight'); assert.deepEqual(await rowsNow(), rows); await page.keyboard.press('Enter'); assert.deepEqual(await rowsNow(), folded); await head.click(); assert.deepEqual(await rowsNow(), rows); assert.equal(await menu.count(), 1);
+    await head.click(); await page.keyboard.press('Escape');
     assert.equal(await menu.count(), 0);
+    await button.click(); assert.deepEqual(await rowsNow(), rows, 'it opens unfolded again'); await page.keyboard.press('Escape');
   });
 
   await t.test('Database Output writes DataGrip\'s log lines with its pane toolbars without changing the retained result', async () => {
@@ -1054,7 +1062,7 @@ test('actual result Webview renders database values as text and routes history/c
     await page.getByRole('menuitem', { name: 'Startup Cost' }).click();
     assert.equal(await page.locator('#database-plan-flame .database-plan-flame-segment').count(), 1);
     await page.getByRole('button', { name: 'Raw', exact: true }).click();
-    assert.equal(await page.locator('#database-plan-raw').textContent(), raw);
+    assert.equal(await page.locator('#database-plan-raw td').textContent(), raw);
     assert.equal(await page.locator('#database-plan-inner-tabs [role=tab]').count(), 4);
     assert.equal(await page.getByRole('button', { name: 'Raw', exact: true }).getAttribute('aria-pressed'), 'true');
     await page.getByRole('button', { name: 'Raw', exact: true }).click();

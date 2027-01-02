@@ -498,6 +498,8 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
     const catalog = await sources.load(sourceId, schema), kept = keptTableDdl(catalog, name);
     return kept && { source: kept.statement, text: kept.text.replace(HEADER, HEADER + LAST_READ), dialect: catalog.dialect, settings: {} };
   }
+  /** Whether the definition of an object can be shown without a new connection: the source has one, or what was read of a table is kept. */
+  const canShow = async (sourceId, object) => { const { db, profile } = sources.record(sourceId); return Boolean(profile) && Boolean(db || await lastRead(sourceId, object)); };
   /** What runs statements in a schema of a saved MySQL or MariaDB source, see mysqlSource of tree-objects-vscode.js. Without it, and where nothing may be written, a definition is only shown. */
   let changesIn;
   const attachChanges = sourceOf => { changesIn = sourceOf; };
@@ -780,7 +782,7 @@ function registerObjectSources(vscode, { database, captureFileUsages, savedSourc
       return value;
     },
     open,
-    openSourceDefinition, locateSourceDefinition, attachChanges, tableDefinition, draftOf, keepDraft,
+    openSourceDefinition, locateSourceDefinition, canShow, attachChanges, tableDefinition, draftOf, keepDraft,
     /** Whether any definition has changes that were not submitted. */
     hasDrafts: () => [...documents.values()].some(record => editable?.dirty(record)),
     captureNavigationTarget,

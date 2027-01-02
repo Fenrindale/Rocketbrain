@@ -182,7 +182,7 @@ export function createDatabaseServicesWindow(host: DatabaseServicesHost) {
 		const session = nodes()[0]?.session, isSession = !!session && !nodes()[0]?.client; tools.hidden = !isSession; if (!isSession) return;
 		const pressed = (made: HTMLButtonElement, on: boolean) => { made.setAttribute('aria-pressed', String(on)); return made; }, focus = tools.contains(document.activeElement) ? [...tools.children].indexOf(document.activeElement!) : -1;
 		tools.replaceChildren(pressed(button('word-wrap', 'Soft-Wrap', () => { wrap = !wraps(); drawLog(); }), wraps()), pressed(button('arrow-down', 'Scroll to End', () => { toEnd = !toEnd; if (toEnd) text.scrollTop = text.scrollHeight; drawTools(); }), toEnd),
-			button('file-pdf', 'Print…', () => undefined, 'Session output cannot be printed yet.'), button('trash', 'Clear All', () => act('clear', { sessionId: session.id }), log?.entries.length ? undefined : 'There is no output to clear.'));
+			button('file-pdf', 'Print…', () => fail(host.run('rocketbrain.desktop.print', { name: 'Session output', text: [...text.querySelectorAll('li > div')].map(line => line.textContent ?? '').join('\n') })), log?.entries.length ? undefined : 'There is no output to print.'), button('trash', 'Clear All', () => act('clear', { sessionId: session.id }), log?.entries.length ? undefined : 'There is no output to clear.'));
 		if (focus >= 0) (tools.children[focus] as HTMLElement | undefined)?.focus();
 	};
 	const drawLog = () => {

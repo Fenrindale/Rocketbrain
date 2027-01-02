@@ -204,14 +204,24 @@ const folderRows = (sources: readonly MainMenuSpecRow[]): MainMenuSpecRow[] => [
 	sub('New', [...sources, '-', { t: 'Folder', c: 'rocketbrain.connections.newFolder' }, { t: 'Driver', c: 'rocketbrain.desktop.newDriver' }]), { t: 'Copy/Paste' }, '-',
 	{ t: 'Rename…', k: 'Shift+F6', c: 'rocketbrain.connections.renameFolder' }, sub('Set Color', folderColorRows), '-',
 	{ t: 'Quick Documentation', k: 'Ctrl+Q' }, { t: 'Compare Schema Structure', k: 'Ctrl+D' }, '-', { t: 'Drop…', k: 'Delete' }];
-// The rows of a DDL data source and of what its files make (docs/desktop-04830-ddl-names-in-editor.md). DataGrip's menus there were not seen:
-// these are the rows of a data source and of a table that have something to do here, under the names and keys they have there.
+// The rows of a DDL data source and of what its files make (docs/desktop-04830-ddl-names-in-editor.md), in the order DataGrip 2026.3 had them.
+// What would write into the files of the source is off, and a list without a row that does something is one row that is off.
 const ddlSourceRows = (sources: readonly MainMenuSpecRow[]): MainMenuSpecRow[] => [
 	{ t: 'Properties', k: 'Ctrl+Alt+Shift+S', c: 'rocketbrain.db.ddl.properties' }, '-',
 	sub('New', [...sources, '-', { t: 'Folder', c: 'rocketbrain.connections.newFolder' }, { t: 'Driver', c: 'rocketbrain.desktop.newDriver' }]),
-	sub('Copy/Paste', [{ t: 'Duplicate', k: 'Ctrl+D', c: 'rocketbrain.db.ddl.duplicate' }]), { t: 'Refresh', k: 'Ctrl+F5', c: 'rocketbrain.db.explorer.refresh' }, '-',
-	{ t: 'Remove Data Source…', k: 'Delete', c: 'rocketbrain.db.ddl.remove' }];
-const ddlObjectRows: MainMenuSpecRow[] = [{ t: 'Refresh', k: 'Ctrl+F5', c: 'rocketbrain.db.explorer.refresh' }, '-', sub('Navigation', [{ t: 'Go to DDL', k: 'Ctrl+B', c: 'rocketbrain.db.ddl.open' }])];
+	sub('Copy/Paste', [row('Copy Reference', 'Ctrl+Alt+Shift+C'), { t: 'Duplicate', k: 'Ctrl+D', c: 'rocketbrain.db.ddl.duplicate' }]), { t: 'Refresh', k: 'Ctrl+F5', c: 'rocketbrain.db.explorer.refresh' }, row('Deactivate', 'Ctrl+F2'), '-',
+	row('Rename…', 'Shift+F6'), row('Move'), row('Set Color'), '-', row('Quick Documentation', 'Ctrl+Q'), row('Compare Schema Structure', 'Ctrl+D'), row('Navigation'), '-',
+	row('SQL Scripts'), row('Tools'), row('Diagrams'), row('DDL Mapping'), '-', row('Diagnostics'), '-', { t: 'Remove Data Source…', k: 'Delete', c: 'rocketbrain.db.ddl.remove' }];
+const ddlPlaces = ['table', 'view', 'routine', 'name', 'column'] as const;
+const ddlObjectRows = (place: typeof ddlPlaces[number], sources: readonly MainMenuSpecRow[]): MainMenuSpecRow[] => {
+	const inTable = place === 'table' || place === 'column', part = place === 'column', name = ({ table: 'Table', view: 'View', column: 'Column' } as Record<string, string | undefined>)[place];
+	return [sub('New', [...[...inTable ? ['Column', 'Unique Key', 'Foreign Key', 'Index', 'Check'] : [], ...place === 'view' ? ['View', 'Table'] : ['Table', 'View'], 'Sequence', 'Schema', 'Database'].map(title => row(title)), '-',
+		...name ? [row('Virtual Foreign Key'), '-' as const] : [], ...sources, '-', { t: 'Driver', c: 'rocketbrain.desktop.newDriver' }]), ...name ? [row(`Modify ${name}…`, 'Ctrl+F6')] : [], row('Copy/Paste'),
+		{ t: 'Refresh', k: 'Ctrl+F5', c: 'rocketbrain.db.explorer.refresh' }, '-', row('Rename…', 'Shift+F6'), row('Set Color'), '-', row('Quick Documentation', 'Ctrl+Q'), row('Compare Schema Structure With…', 'Ctrl+D'),
+		sub('Navigation', [{ t: 'Go to DDL', k: 'Ctrl+B', c: 'rocketbrain.db.ddl.open' }, row('Related Symbol…', 'Ctrl+Alt+B')]), row('Find Usages', 'Alt+F7'), '-',
+		sub('SQL Scripts', [row('SQL Generator…', 'Ctrl+Alt+G'), '-', row('Request and Copy Original DDL'), { t: 'Generate DDL to Clipboard', k: 'Ctrl+Alt+Shift+G', ...part ? {} : { c: 'rocketbrain.db.ddl.copyDdl' } }, ...part ? [] : [row('Generate DDL to Query Console', 'Ctrl+Alt+Shift+B')]]),
+		row('Tools'), row('Diagrams'), '-', row('Diagnostics'), '-', row('Drop…', 'Delete')];
+};
 // One condition for all rows below a data source: with each further one the list of alternatives that Code OSS writes out is twice as long.
 const belowSource = 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.(?:tree|server|names|virtual)\\./';
 export function databaseTreeMenus(sources: readonly MainMenuSpecRow[]): ContextMenuSpec[] {
@@ -238,7 +248,7 @@ export function databaseTreeMenus(sources: readonly MainMenuSpecRow[]): ContextM
 			items: [row('Quick Documentation', 'Ctrl+Q', 'rocketbrain.desktop.sourceDocumentation'),
 				sub('Tools', [row('Full-Text Search…', 'Ctrl+Alt+Shift+F', 'rocketbrain.db.searchRows')]),
 				sub('Diagrams', [row('Show Diagram…', 'Ctrl+Alt+Shift+U', 'rocketbrain.db.explorer.diagram'), row('Show Diagram Popup…', 'Ctrl+Alt+U', 'rocketbrain.db.explorer.diagramPopup')])] },
-		{ place: 'database-ddl-object', menu: 'tree', samples: [], scope: 'view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.ddl(?:Object|Column)$/', items: ddlObjectRows }];
+		...ddlPlaces.map((place): ContextMenuSpec => ({ place: `database-ddl-${place}`, menu: 'tree', samples: [], scope: `view == rocketbrain.databases && viewItem =~ /^rocketbrain\\.ddl${place === 'column' ? 'Column' : `Object\\.${place}`}$/`, items: ddlObjectRows(place, sources) }))];
 }
 
 // The New popups of Database Explorer (DataGrip 2026.3, docs/desktop-04730-explorer-new-popup.md). Alt+Insert lists what File > New

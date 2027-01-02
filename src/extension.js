@@ -424,7 +424,15 @@ async function activate(context) {
   const analysis = require('./analysis-tree').registerAnalysisTree(context, vscode, { spring: java.spring, jpa });
   context.subscriptions.push(analysis);
   const sqlAnalysisOutput = vscode.window.createOutputChannel('Rocketbrain SQL');
-  sqlAnalysis=require('./db/sql-vscode').registerSQLAnalysis(context,vscode,{catalog:database.databaseCatalog,catalogSnapshot:database.catalogSnapshot,onDidChangeDatabase:database.onDidChangeDatabase,output:sqlAnalysisOutput,
+  // What a SQL file without a data source is completed, checked and followed with (known-names.js).
+  const sqlStructures = desktop ? require('./db/sql-suggest-vscode').keptStructures(vscode, vscode.Uri.joinPath(context.globalStorageUri, 'sql-structures'), { contents: activeSourceContents, profileOf: savedProfileOf }) : undefined;
+  // The field of the Evaluate window is read as the console it belongs to.
+  const consoles = desktop ? require('./db/evaluate-field').withEvaluateFields(vscode, database) : database;
+  const sqlFiles = { dialectIdFor: uri => sqlFileDialect(uri), isDatabaseMode: () => workspaceMode === 'datagrip', ownFiles: document => dbConnections?.ddlSources?.filesOf(document),
+    hasSource: document => Boolean(consoles.consoleSourceId?.(document) || consoles.describeEditorFile(document.uri) || consoles.liveConsoleDialect(document) || database.isManagedSql?.(document)) };
+  const sqlNames = desktop ? require('./db/known-names').createKnownNames({ dataSources: dataGripFiles.dataSources, sources: database.sources, live: () => dbConnections?.liveConsoles, kept: id => sqlStructures.read(id) }) : undefined;
+  dbConnections?.ddlSources?.attachCompletion(document => workspaceMode === 'datagrip' && Boolean(dbConnections.ddlSources.filesOf(document)?.id));
+  sqlAnalysis=require('./db/sql-vscode').registerSQLAnalysis(context,vscode,{fileNames:sqlNames&&require('./db/known-names').createFileNames({names:sqlNames,...sqlFiles}),definitionIn:(id,target)=>treeObjects?.locateIn(id,target),catalog:database.databaseCatalog,catalogSnapshot:database.catalogSnapshot,onDidChangeDatabase:database.onDidChangeDatabase,output:sqlAnalysisOutput,
     joinCatalog:database.joinCompletionCatalog,joinLogicalRelationships:database.joinLogicalRelationships,
     objectDefinition:objectSources.definition,managedObjectDefinition:objectSources.definitionForManagedConsole,
     objectColumnOrigin:objectSources.columnOrigin,liveCatalogIdentity:database.liveCatalogIdentity,
@@ -433,10 +441,10 @@ async function activate(context) {
     captureManagedSqlResolveCatalog:database.captureManagedSqlResolveCatalog,
     isManagedSql:database.isManagedSql,managedResolveMode:database.managedResolveMode,
     openTableData:database.openTableData,revealDatabaseObject:database.revealDatabaseObject,
-    isProfileConsole:database.isProfileSql,sourceDefinition:(document,target)=>treeObjects?treeObjects.locateDefinition(document.uri,target):undefined,onDidChangeSqlFileProfile:database.onDidChangeSqlFileProfile,
-    profileCatalog:database.profileCatalog,liveDialect:database.liveConsoleDialect,onDidChangeProfileSessions:database.onDidChangeProfileSessions,
-    sources:database.sources,editorSource:database.editorSource,
-    readOnlyOf: require('./db/read-only-consoles').readOnlyConsoles(database, savedProfileOf), providerOf: document => savedProfileOf(database.consoleSourceId(document))?.provider,
+    isProfileConsole:consoles.isProfileSql,sourceDefinition:(document,target)=>treeObjects?treeObjects.locateDefinition(document.uri,target):undefined,onDidChangeSqlFileProfile:database.onDidChangeSqlFileProfile,
+    profileCatalog:consoles.profileCatalog,liveDialect:consoles.liveConsoleDialect,onDidChangeProfileSessions:database.onDidChangeProfileSessions,
+    sources:database.sources,editorSource:consoles.editorSource,
+    readOnlyOf: require('./db/read-only-consoles').readOnlyConsoles(consoles, savedProfileOf), providerOf: document => savedProfileOf(consoles.consoleSourceId(document))?.provider,
     isProjectExcluded: uri => dataGripProjectAnalysis?.isExcluded(uri?.fsPath) === true,
     knownTable: (document, name) => dbConnections.ddlSources?.knows(document, name) === true, onKnownTablesChanged: dbConnections.ddlSources?.onDidChange,
     onProjectExclusionsChanged: dataGripProjectAnalysis?.onDidChangeExclusions,desktop,
@@ -446,15 +454,14 @@ async function activate(context) {
       dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)) }));
   if (desktop) context.subscriptions.push(require('./db/sql-documentation-vscode').registerSqlDocumentation(vscode, sqlAnalysis,
     { database, dbConnections, sized: database.sendDocumentationSize, virtualObjects }));
-  if (desktop) context.subscriptions.push(require('./db/sql-intentions-vscode').registerSqlIntentions(vscode, { database, sources: database.sources,
+  if (desktop) context.subscriptions.push(require('./db/sql-intentions-vscode').registerSqlIntentions(vscode, { database: consoles, sources: database.sources,
     consoleCatalog: sqlAnalysis.consoleCatalog, sqliteCatalog: () => sqlite.intentionCatalog(), readOnly: sqlAnalysis.analysisOnly,
-    consoleDialect: uri => dbConnections?.liveConsoles?.ofFile(uri)?.dialect, virtualObjects }));
-  if (desktop) context.subscriptions.push(require('./db/sql-suggest-vscode').registerSqlSuggestions(vscode, { globalState: context.globalState, folder: vscode.Uri.joinPath(context.globalStorageUri, 'sql-structures'), catalogOf: document => { const catalog = sqlAnalysis.catalogOf(document); return virtualObjects ? virtualObjects.withKeys(catalog, database.consoleSourceId?.(document)) : catalog; }, idOf: document => database.consoleSourceId?.(document), contents: activeSourceContents, profileOf: savedProfileOf,
-    otherSchemas: require('./db/other-schemas').createOtherSchemas({ sources: database.sources, reader: database.profileCatalog }),
-    knownOf: require('./db/known-names').knownOfFiles({ dataSources: dataGripFiles.dataSources, sources: database.sources, live: () => dbConnections?.liveConsoles, dialectIdFor: uri => sqlFileDialect(uri),
-      hasSource: document => Boolean(database.consoleSourceId?.(document) || database.describeEditorFile(document.uri) || database.liveConsoleDialect(document) || database.isManagedSql?.(document)), isDatabaseMode: () => workspaceMode === 'datagrip' }),
-    dialectOf: document => database.liveConsoleDialect(document) ?? (database.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)),
-    sourceOf: document => dbConnections?.liveConsoles?.ofFile(document.uri)?.name ?? sourceNameOf(database.consoleSourceId?.(document)) ?? database.describeEditorFile(document.uri)?.label?.split(' · ')[0] ?? database.activeConnectionProfile?.()?.name }));
+    consoleDialect: uri => dbConnections?.liveConsoles?.ofFile(consoles.consoleUri(uri))?.dialect, virtualObjects }));
+  if (desktop) context.subscriptions.push(require('./db/sql-suggest-vscode').registerSqlSuggestions(vscode, { globalState: context.globalState, structures: sqlStructures, catalogOf: document => { const catalog = sqlAnalysis.catalogOf(document); return virtualObjects ? virtualObjects.withKeys(catalog, consoles.consoleSourceId?.(document)) : catalog; }, idOf: document => consoles.consoleSourceId?.(document),
+    otherSchemas: require('./db/other-schemas').createOtherSchemas({ sources: database.sources, reader: consoles.profileCatalog }),
+    knownOf: require('./db/known-names').knownOfFiles({ names: sqlNames, ...sqlFiles }),
+    dialectOf: document => consoles.liveConsoleDialect(document) ?? (consoles.describeEditorFile(document.uri) ? 'mysql' : sqlFileDialect(document.uri)),
+    sourceOf: document => dbConnections?.liveConsoles?.ofFile(consoles.consoleUri(document.uri))?.name ?? sourceNameOf(consoles.consoleSourceId?.(document)) ?? consoles.describeEditorFile(document.uri)?.label?.split(' · ')[0] ?? database.activeConnectionProfile?.()?.name }));
   else context.subscriptions.push(require('./db/live/console-completion').registerLiveCompletion(vscode, { dialectOf: database.liveConsoleDialect, catalogOf: sqlAnalysis.consoleCatalog }));
   if (desktop) context.subscriptions.push(require('./db/notifications-vscode').registerDatabaseNotifications(vscode));
   context.subscriptions.push(require('./live-templates').registerLiveTemplates(vscode, { isDesktop: desktop,

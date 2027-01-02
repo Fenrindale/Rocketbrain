@@ -4,22 +4,23 @@ const fs = require('node:fs/promises'), path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { createTreeRows } = require('./source-tree');
 const { readDdl, statementText } = require('./ddl-files');
+const { NAME_KEYS } = require('./jdbc-schema-names');
 const { SQL_DIALECTS } = require('./sql-dialect-mappings');
 const { catalogObjectAt } = require('./sql-catalog-object');
 const { liveCompletions, subjectAt } = require('./live/console-completion');
-const { compare, filesOf: dumpedFiles, normalLayout, write: writeFiles } = require('./ddl-dump');
+const { compare, filesOf: dumpedFiles, goneFiles, keptOf, many, normalLayout, textsOf, told, write: writeFiles } = require('./ddl-dump');
 const { folderLook } = require('./kept-reads');
 
 // DDL data sources (docs/desktop-04820-ddl-data-source.md): a data source that is made of SQL files. It is set up in Data Sources and
 // Drivers, stands in Database Explorer with the schemas, tables and views the files make, and is read again when they change.
-const KEY = 'rocketbrain.ddlSources.v1', NAME = 'DDL data source', MAX = 32;
+const KEY = 'rocketbrain.ddlSources.v1', DUMPED = 'rocketbrain.ddlSources.dumped.v1', NAME = 'DDL data source', MAX = 32;
 const FILES = 2000, BYTES = 8 * 1024 * 1024, ALL_BYTES = 64 * 1024 * 1024;
 const NO_FILES = 'No DDL files specified';
 // The dialects of SQL Dialects, with the name this program reads SQL by.
 const READS = { MySQL: 'mysql', MariaDB: 'mariadb', PostgreSQL: 'postgresql', Cockroach: 'postgresql', Greenplum: 'postgresql', Redshift: 'postgresql', SQLite: 'sqlite', TSQL: 'mssql', AZURE: 'mssql', Oracle: 'oracle', OracleSqlPlus: 'oracle' };
 // The name of a dialect in SQL Dialects from the one this program has for an engine.
 const NAMES = { mysql: 'MySQL', mariadb: 'MariaDB', postgresql: 'PostgreSQL', cockroachdb: 'CockroachDB', cockroach: 'CockroachDB', sqlite: 'SQLite', sqlserver: 'Microsoft SQL Server', mssql: 'Microsoft SQL Server', oracle: 'Oracle', h2: 'H2', hsqldb: 'HSQLDB', derby: 'Apache Derby', clickhouse: 'ClickHouse', duckdb: 'DuckDB' };
-const readsAs = name => READS[SQL_DIALECTS.find(item => item.name === name)?.id];
+const readsAs = name => READS[SQL_DIALECTS.find(item => item.name === name)?.id], readsOf = engine => readsAs(NAMES[engine]);
 const same = (one, other) => String(one).toLowerCase() === String(other).toLowerCase();
 const plain = file => process.platform === 'win32' ? path.normalize(file).toLowerCase() : path.normalize(file);
 const SQL_FILE = /\.(?:sql|ddl)$/iu, LEFT_OUT = /^(?:\.git|node_modules)$/u;
@@ -121,8 +122,9 @@ function createDdlTree(vscode, { store, options, read = readSource }) {
     if (!source.files.length) return [rows.row(node, NO_FILES, { id: 'empty', kind: 'source-problem', icon: 'warning' })];
     try {
       const found = await outline(source);
-      return [...rows.outlineRows(node, { ...found, schemas: found.schemas.map(schema => ({ ...schema, objects: schema.objects.map(object => ({ name: object.name, kind: object.kind,
-        row: { kind: 'ddl-object', contextValue: 'rocketbrain.ddlObject', ...open(object.at) },
+      const listed = schema => Object.fromEntries(NAME_KEYS.filter(key => schema[key]).map(key => [key, schema[key].map(item => ({ ...item, row: { contextValue: `rocketbrain.ddlObject.${key === 'routines' ? 'routine' : 'name'}`, ...open(item.at) } }))]));
+      return [...rows.outlineRows(node, { ...found, schemas: found.schemas.map(schema => ({ ...schema, ...listed(schema), objects: schema.objects.map(object => ({ name: object.name, kind: object.kind,
+        row: { kind: 'ddl-object', contextValue: `rocketbrain.ddlObject.${/view/u.test(object.kind) ? 'view' : 'table'}`, ...open(object.at) },
         details: () => ({ ...object, columns: object.columns.map(column => ({ ...column, row: { contextValue: 'rocketbrain.ddlColumn', ...open(column.at ?? object.at) } })) }) })) })) }),
       ...found.problems.map((problem, at) => rows.row(node, problem, { id: `problem:${at}`, kind: 'source-problem', icon: 'warning' }))];
     } catch (error) { return [rows.row(node, error.message, { id: 'problem', kind: 'source-problem', icon: 'error' })]; }
@@ -161,10 +163,18 @@ function createDdlNames({ store, tree, fileDialect = () => undefined }) {
   const shapeOf = onceFor(outline => ({ files: new Set(outline.files.map(plain)), catalogs: outline.schemas.map(({ name, objects }) => {
     const all = objects.map(object => ({ ...object, kind: /view/u.test(object.kind) ? 'view' : 'table', columns: object.columns.map(column => ({ ...column, type: column.type ?? '' })) }));
     return { database: name, tables: all.filter(object => object.kind === 'table'), views: all.filter(object => object.kind === 'view') };
-  }) }));
+  }), named: outline.schemas.flatMap(schema => NAME_KEYS.flatMap(key => (schema[key] ?? []).map(item => ({ ...item, key })))) }));
+  // The same for the checks. What the files never gave a schema has none there, so that a name with any schema fits it.
+  const partOf = onceFor(shape => ({ catalogs: shape.catalogs.map(({ database, ...lists }) => ({ ...database !== 'default' && { database }, ...lists, routines: shape.named.filter(item => item.key === 'routines').map(({ name, type }) => ({ name, type })), coverage: { tables: 'loaded', columns: 'loaded' } })) }));
+  /** The DDL data sources a file belongs to, by its place alone: they need not be read for that. */
+  const ownersOf = file => store.list().filter(({ files }) => files.some(one => { if (plain(one) === file) return true; const inside = path.relative(plain(one), file); return Boolean(inside) && !inside.startsWith('..') && !path.isAbsolute(inside) && SQL_FILE.test(file) && !inside.split(path.sep).some(part => LEFT_OUT.test(part)); }));
+  const CHANGES = /^(?:\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)*(?:insert|update|delete|replace|merge|with)\b/iu;
   // A table that is not in a query stands behind one of these words.
   // The query of CREATE VIEW is looked at by itself.
   const HEAD = /\bcreate\b(?:(?!\bas\b)[^;])*?\bview\b(?:(?!\bas\b)[^;])*\bas\s+(?=select\b|with\b)/giu, bare = text => text.replace(HEAD, part => part.replace(/[^\r\n]/gu, ' '));
+  const CALLED = { routines: /\b(?:call|exec|execute|perform|function|procedure)\s+(?:[\p{L}\p{N}_$"`[\]]+\s*\.\s*)?["`[]?$/iu, sequences: /\b(?:sequence|for)\s+(?:[\p{L}\p{N}_$"`[\]]+\s*\.\s*)?["`[]?$/iu };
+  /** The routines, sequences and types a word can be: a routine before its parentheses or after CALL, a sequence after SEQUENCE and NEXT VALUE FOR or before .NEXTVAL, the others anywhere. */
+  const isCalled = ({ key }, before, after) => key === 'routines' ? /^["`\]]?\s*\(/u.test(after) || CALLED.routines.test(before) : key === 'sequences' ? /^["`\]]?\s*\.\s*(?:nextval|currval)\b/iu.test(after) || CALLED.sequences.test(before) : true;
   const NAMED = /\b(?:references|on|only|into|update|table|view|exists|from|join)\s+(?:["`[]?[\p{L}\p{N}_$]+["`\]]?\s*\.\s*)?["`[]?$/iu;
   async function scopes(document) {
     const file = plain(document.uri.fsPath), found = [];
@@ -173,7 +183,13 @@ function createDdlNames({ store, tree, fileDialect = () => undefined }) {
       try { found.push({ source, shape: shapeOf(await tree.outline(source)) }); } catch { /* A source that cannot be read has no names. */ }
     }
     const own = found.filter(({ shape }) => shape.files.has(file));
-    return (own.length ? own : found).map(({ source, shape }) => ({ dialect: readsAs(source.dialect) ?? fileDialect(document.uri) ?? 'generic', catalogs: shape.catalogs }));
+    return (own.length ? own : found).map(({ source, shape }) => ({ source, dialect: readsAs(source.dialect) ?? fileDialect(document.uri) ?? 'generic', catalogs: shape.catalogs, named: shape.named }));
+  }
+  /** What a name of INSERT, UPDATE, DELETE and the like stands for: { table, column? }, as catalogObjectAt has it of a query. */
+  function changedIn(text, offset, catalog, dialect) {
+    const { catalogLookup, declarationAt } = require('./sql-usages'), { starts, ends } = require('./query-execution-settings').statementBounds(text, { dialect }), at = ends.findIndex(end => offset <= end), start = starts[at]; if (at < 0 || offset < start || !CHANGES.test(text.slice(start, ends[at]))) return undefined;
+    let object; try { object = declarationAt(text.slice(start, ends[at]), offset - start, { dialect, lookup: catalogLookup(catalog) })?.object; } catch { return undefined; }
+    return object && (object.kind === 'column' ? { table: object.table, column: object.name } : ['table', 'view'].includes(object.kind) ? { table: object.name } : undefined);
   }
   return {
     /** The tables and views a file knows: [{ schema, name, columns }]. */
@@ -186,13 +202,37 @@ function createDdlNames({ store, tree, fileDialect = () => undefined }) {
       }
       return found;
     },
+    /**
+     * For the checks and the completion of a file that belongs to DDL data sources: { id, isDdl, parts, reading } as known-names.js has it of the data sources of a dialect. `parts` is there
+     * once they were read, which `reading` waits for. Undefined for every other file.
+     */
+    filesOf(document) {
+      const owners = ownersOf(plain(document.uri.fsPath)).filter(source => source.files.length); if (!owners.length) return undefined;
+      const readings = owners.map(source => tree.outline(source)), found = owners.map(source => tree.read(source));
+      return { id: fileDialect(document.uri) ?? SQL_DIALECTS.find(item => item.name === owners[0].dialect)?.id, isDdl: true, reading: Promise.allSettled(readings),
+        ...found.every(Boolean) && { parts: found.map((outline, at) => ({ id: `ddl:${owners[at].id}`, name: owners[at].name, engine: readsAs(owners[at].dialect) ?? 'generic', ...partOf(shapeOf(outline)), isWhole: !outline.problems.length, isKept: false })) } };
+    },
+    /** The table, view or column at a place of a file: { target, catalog, source, at }, as the documentation asks for it. */
+    async about(document, offset) {
+      const text = document.getText(), query = bare(text), start = offset - /[\p{L}\p{N}_$]*$/u.exec(text.slice(0, offset))[0].length;
+      for (const { source, dialect, catalogs } of await scopes(document)) for (const catalog of catalogs) {
+        const object = catalogObjectAt(query, offset, catalog) ?? changedIn(text, offset, catalog, dialect), name = object?.table ?? (NAMED.test(text.slice(0, start)) ? subjectAt(text, offset, dialect) : undefined), table = name === undefined ? undefined : [...catalog.tables, ...catalog.views].find(item => same(item.name, name)); if (!table) continue;
+        const column = object?.column === undefined ? undefined : table.columns.find(item => same(item.name, object.column)), own = { schema: catalog.database, name: table.name };
+        return { catalog: { ...catalog, dialect: dialect === 'generic' ? undefined : dialect }, source, at: table.at, target: column ? { kind: 'column', schema: own.schema, table: own.name, tableKind: table.kind, name: column.name } : { kind: table.kind, ...own } };
+      }
+      return undefined;
+    },
     async find(document, offset) {
-      const text = document.getText(), query = bare(text), found = [], start = offset - /[\p{L}\p{N}_$]*$/u.exec(text.slice(0, offset))[0].length;
-      for (const { dialect, catalogs } of await scopes(document)) for (const catalog of catalogs) {
-        const object = catalogObjectAt(query, offset, catalog), name = object?.table ?? (NAMED.test(text.slice(0, start)) ? subjectAt(text, offset, dialect) : undefined);
+      const text = document.getText(), query = bare(text), found = [], start = offset - /[\p{L}\p{N}_$]*$/u.exec(text.slice(0, offset))[0].length, after = text.slice(offset), end = offset + /^[\p{L}\p{N}_$]*/u.exec(after)[0].length, word = text.slice(start, end);
+      const add = at => { if (at && !found.some(item => item.file === at.file && item.offset === at.offset)) found.push(at); };
+      for (const { dialect, catalogs, named } of await scopes(document)) {
+       for (const catalog of catalogs) {
+        const object = catalogObjectAt(query, offset, catalog) ?? changedIn(text, offset, catalog, dialect), name = object?.table ?? (NAMED.test(text.slice(0, start)) ? subjectAt(text, offset, dialect) : undefined);
         const table = name === undefined ? undefined : [...catalog.tables, ...catalog.views].find(item => same(item.name, name));
         const at = object?.column === undefined ? table?.at : table?.columns.find(column => same(column.name, object.column))?.at ?? table?.at;
-        if (at && !found.some(item => item.file === at.file && item.offset === at.offset)) found.push(at);
+        add(at);
+       }
+       if (word && !found.length) for (const item of named) if (same(item.name, word) && !(item.at.file === document.uri.fsPath && item.at.offset === start) && isCalled(item, text.slice(Math.max(0, start - 200), start), text.slice(end, end + 40))) add(item.at);
       }
       return found;
     }
@@ -279,7 +319,7 @@ function withDdlSources(session, { store, pick, isTrusted = () => true, changed 
 function registerDdlSources(vscode, { state, options, refresh, ownSource = () => false, fileDialect, selected = () => undefined }) {
   // Those who show what the names of the files say: they are told when it was read anew.
   const listeners = new Set(), tell = () => { for (const listener of listeners) listener(); }, requests = new Map(), waited = new WeakSet();
-  let objectsOf;
+  let objectsOf, isCompleted = () => false;
   const store = createDdlStore(state), tree = createDdlTree(vscode, { store, options }), names = createDdlNames({ store, tree, fileDialect });
   let watchers = [], timer, looking = Promise.resolve(), isClosed = false;
   const findFolder = folderLook(), due = new Set(), namesOf = onceFor(found => new Set(found.schemas.flatMap(schema => schema.objects.map(object => object.name.toLowerCase()))));
@@ -343,7 +383,8 @@ function registerDdlSources(vscode, { state, options, refresh, ownSource = () =>
   async function dump(item) {
     if (!vscode.workspace.isTrusted) throw Error('Trust this workspace before writing files.');
     if (!objectsOf) throw Error('Database Explorer is not ready yet.');
-    const made = await objectsOf(item), before = store.list().filter(source => source.origin === made.id);
+    const made = await objectsOf(item); if (!made) return undefined;
+    const before = store.list().filter(source => source.origin === made.id);
     if (before.length) {
       const chosen = await vscode.window.showQuickPick([...before.map(source => ({ label: source.name, source })), { label: 'New DDL Data Source…' }], { title: 'Dump to DDL Data Source' });
       if (!chosen) return undefined;
@@ -358,34 +399,34 @@ function registerDdlSources(vscode, { state, options, refresh, ownSource = () =>
     for (const file of root ? [] : source.files) if ((await fs.stat(file).catch(() => undefined))?.isDirectory()) { root = file; break; }
     if (!root) throw Error(`Add a directory to ${source.name} and choose Dump to DDL Data Source again.`);
     const progress = { location: vscode.ProgressLocation?.Notification, title: `Dump to ${source.name}`, cancellable: true };
-    let left = made.left ?? 0;
-    const files = await vscode.window.withProgress(progress, async (report, token) => {
-      const texts = [];
-      for (const { write, ...object } of made.objects) {
-        if (token?.isCancellationRequested) return undefined;
-        report?.report?.({ message: object.name, increment: 100 / made.objects.length });
-        const text = await write(source.layout);
-        if (text === undefined && object.kind === 'view') { left++; continue; }
-        texts.push({ ...object, text });
-      }
-      if (!texts.length) throw Error('There is no definition to write.');
-      return dumpedFiles(texts, source.layout, { dialect: readsAs(source.dialect) });
-    });
-    if (!files) return { state: 'cancelled' };
-    const found = await compare(root, files), many = count => `${count} ${count === 1 ? 'file' : 'files'}`;
+    const read = await vscode.window.withProgress(progress, (report, token) => textsOf(made.objects, source.layout, { report, token }));
+    if (!read) return { state: 'cancelled' };
+    const { texts, without } = read, left = (made.left ?? 0) + without.length, files = dumpedFiles(texts, source.layout, { dialect: readsAs(source.dialect) }), found = await compare(root, files);
     if (found.replaced.length && await vscode.window.showWarningMessage(`${many(found.replaced.length)} in ${root} will be replaced.`, { modal: true, detail: found.replaced.slice(0, 10).map(file => file.path).join('\n') }, 'Replace') !== 'Replace') return { state: 'cancelled' };
+    // Only files that a dump wrote here itself are looked at, and only when their whole schema is written again.
+    const kept = state.get(DUMPED) ?? {}, last = kept[source.id]?.root === root ? kept[source.id].files : [], gone = await goneFiles(root, last, files, { schemas: made.schemas, left: without });
+    const answer = gone.length ? await vscode.window.showWarningMessage(`${many(gone.length)} in ${root} ${gone.length === 1 ? 'belongs' : 'belong'} to nothing that this dump writes.`, { modal: true, detail: `${gone.slice(0, 10).map(file => file.path).join('\n')}${gone.length > 10 ? `\nand ${gone.length - 10} more` : ''}` }, 'Move to Recycle Bin', 'Keep') : 'Keep';
+    if (!answer) return { state: 'cancelled' };
     await writeFiles(root, [...found.made, ...found.replaced]);
+    let removed = 0; if (answer !== 'Keep') for (const file of gone) { await vscode.workspace.fs.delete(vscode.Uri.file(path.join(root, file.path)), { useTrash: true }); removed++; }
+    // Those that were kept are not asked for again.
+    const own = keptOf(files), isNow = new Set([...own, ...gone].map(file => file.path.toLowerCase())), others = last.filter(file => !isNow.has(file.path.toLowerCase()) && !(made.schemas?.includes(file.schema) && !without.some(object => object.schema === file.schema && object.name === file.name)));
+    await state.update(DUMPED, { ...Object.fromEntries(Object.entries(kept).filter(([id]) => store.find(id))), [source.id]: { root, files: [...others, ...own].slice(0, 20000) } });
     // The files belong to the source also when its root path is another directory.
     const now = store.list(), at = now.find(item => item.id === source.id), covered = at?.files.some(file => { const inside = path.relative(file, root); return inside === '' || !inside.startsWith('..') && !path.isAbsolute(inside); });
     if (at && !covered) await store.save(now.map(item => item === at ? { ...item, files: [...item.files, root] } : item));
     changed();
-    const missing = left ? ` ${left === 1 ? 'One view has' : `${left} views have`} no text to write.` : '';
-    const skipped = made.skipped?.size ? ` The files do not include definitions for: ${[...made.skipped].join(', ')}.` : '';
-    void vscode.window.showInformationMessage(`${many(files.length)} of ${made.name} ${files.length === 1 ? 'is' : 'are'} in ${root}.${missing}${skipped}`);
+    void vscode.window.showInformationMessage(told(made, files.length, root, { left, removed }));
     return { state: 'written', files: files.length };
   }
   const failed = error => { void vscode.window.showErrorMessage(error.message); };
-  const actions = { dump, open: value => open(value?.ddlAt ?? (typeof value?.file === 'string' ? value : selected()?.ddlAt)), properties: node => dialog({ ddlId: need(node).id }),
+  /** Generate DDL to Clipboard of an object: its statement as the file has it. */
+  async function copyDdl(node) {
+    const row = node?.ddlAt ? node : selected(), source = row?.ddlAt && !/column/iu.test(row.contextValue ?? '') ? store.find(tree.of(row)) : undefined, text = source && tree.textAt(source, row.ddlAt)?.trim();
+    if (!text) throw Error('Choose an object of a DDL data source.');
+    await vscode.env.clipboard.writeText(text.endsWith(';') ? text : `${text};`);
+  }
+  const actions = { dump, copyDdl, open: value => open(value?.ddlAt ?? (typeof value?.file === 'string' ? value : selected()?.ddlAt)), properties: node => dialog({ ddlId: need(node).id }),
     duplicate: node => dialog({ ddlId: need(node).id, startDuplicate: true }), remove };
   const subscriptions = Object.entries(actions).map(([name, run]) => vscode.commands.registerCommand(`rocketbrain.db.ddl.${name}`, async value => {
     try { return await run(value); } catch (error) { return vscode.window.showErrorMessage(error.message); }
@@ -393,7 +434,7 @@ function registerDdlSources(vscode, { state, options, refresh, ownSource = () =>
   const serves = document => vscode.workspace.isTrusted && !document.isClosed && store.list().length > 0 && !ownSource(document), files = { language: 'sql', scheme: 'file' };
   if (vscode.languages?.registerCompletionItemProvider) subscriptions.push(vscode.languages.registerCompletionItemProvider(files, {
     async provideCompletionItems(document, position, token) {
-      if (!serves(document)) return undefined;
+      if (!serves(document) || isCompleted(document)) return undefined;
       const { version } = document, found = await names.complete(document, document.offsetAt(position));
       if (token?.isCancellationRequested || document.version !== version) return undefined;
       return found.map(value => Object.assign(new vscode.CompletionItem(value.label, vscode.CompletionItemKind[{ table: 'Struct', column: 'Field', alias: 'Reference' }[value.kind]]), { detail: value.detail, insertText: value.insertText }));
@@ -415,6 +456,12 @@ function registerDdlSources(vscode, { state, options, refresh, ownSource = () =>
   return { store, tree, refresh: reread, of: node => tree.of(node),
     /** What the rows of Database Explorer hold, for Dump to DDL Data Source. */
     attachObjects(read) { objectsOf = read; },
+    /** `isDone(document)`: somebody else completes a file with the names of its DDL data source. */
+    attachCompletion(isDone) { isCompleted = isDone; },
+    /** The names a SQL file is checked and completed with when it is one of the files of a DDL data source, undefined for every other. */
+    filesOf: document => document?.uri?.scheme === 'file' && serves(document) ? names.filesOf(document) : undefined,
+    /** What a name in a file is, with the statement that makes it: { target, catalog, source, code }. */
+    async about(document, offset) { const found = serves(document) ? await names.about(document, offset) : undefined; return found && { ...found, source: found.source.name, code: tree.textAt(found.source, found.at) }; },
     onDidChange(listener) { listeners.add(listener); return { dispose: () => listeners.delete(listener) }; },
     /** Whether a table or view a SQL file names is made by a DDL data source. A source that was not read yet is read, and the listeners are told. */
     knows(document, name) {
@@ -438,4 +485,4 @@ function registerDdlSources(vscode, { state, options, refresh, ownSource = () =>
     dispose() { isClosed = true; clearTimeout(timer); for (const subscription of subscriptions) subscription.dispose(); for (const watcher of watchers.splice(0)) watcher.dispose(); } };
 }
 
-module.exports = { createDdlNames, createDdlStore, createDdlTree, readSource, registerDdlSources, withDdlSources };
+module.exports = { createDdlNames, createDdlStore, createDdlTree, readSource, readsOf, registerDdlSources, withDdlSources };

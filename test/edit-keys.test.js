@@ -233,8 +233,8 @@ test('a click runs the command of the key of its action', async () => {
   for (const mode of modes) for (const editorLangId of ['java', 'sql', 'typescript']) for (const resourceScheme of ['file', 'untitled']) for (const offered of [providers, {}, { editorHasDefinitionProvider: true }, { editorHasReferenceProvider: true }]) {
     const state = { ...mode, ...typing, editorLangId, resourceScheme, ...offered };
     for (const kind of Object.keys(keyOf)) {
-      // The key of a declaration in other languages runs the action of Code OSS that the click itself falls back to.
-      const key = pressed(keyOf[kind], state), expected = kind === 'declaration' && key === 'editor.action.revealDefinition' ? undefined : key;
+      // The key of a declaration in other languages runs the action of Code OSS that the click itself falls back to. In SQL the key of an implementation is Related Symbol, and the click stays with the implementation.
+      const key = pressed(keyOf[kind], state), expected = kind === 'declaration' && key === 'editor.action.revealDefinition' ? undefined : key === 'rocketbrain.sql.relatedSymbol' ? state.editorHasImplementationProvider ? 'editor.action.goToImplementation' : undefined : key;
       assert.equal(clickCommand(kind, name => state[name]), expected, `${kind} ${JSON.stringify(state)}`);
     }
   }

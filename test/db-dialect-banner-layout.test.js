@@ -128,8 +128,8 @@ test('a narrow group still takes clicks and a hidden editor cannot supply a stal
     h.show(0); h.bar.refresh();
   });
   assert.equal(await tab.evaluate(() => h.notices[0].parentElement.classList.contains('rb-sql-console-host')), true);
-  const more = tab.getByRole('button', { name: 'More', exact: true });
-  await more.click();
+  const more = await tab.getByRole('button', { name: 'More', exact: true }).boundingBox();
+  await tab.mouse.move(more.x + 8, more.y + 8);
   await tab.locator('.rb-sql-console-overflow').waitFor();
   await tab.keyboard.press('Escape');
   await tab.getByRole('button', { name: 'Cancel', exact: true }).click();

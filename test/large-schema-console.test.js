@@ -149,7 +149,7 @@ test('an answer of the SQLite process is short, and all of them together are the
   const catalog = await service.metadata();
   assert.deepEqual([catalog.coverage, catalog.complete], [{ tables: 'loaded', columns: 'partial' }, false]);
   const whole = await service.metadata(undefined, { all: true });
-  assert.deepEqual([whole.coverage, whole.complete, whole.tables.at(-1).columns.length], [{ tables: 'loaded', columns: 'loaded' }, true, 3]);
+  assert.deepEqual([whole.coverage, whole.complete, whole.tables.at(-1).columns.length], [{ tables: 'loaded', columns: 'loaded', foreignKeys: 'loaded' }, true, 3]);
 });
 
 /** A driver with `count` tables in the order in which JDBC gives them, which stops in the middle of one as the worker does. It gives no columns before `held` ends. */

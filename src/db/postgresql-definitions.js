@@ -235,4 +235,7 @@ async function readSchemaParts(query, schema, { extensions = new Set(), ...optio
   return { before: textOf('sequences') + textOf('types'), among: written('routines'), after: '', behind: table => lists.sequences.filter(item => item.column?.[1] === table).map(item => ownedText(item, names).trimStart() + '\n').join('') };
 }
 
-module.exports = { SQL, definitionOf, readObjects, readSchemaParts, readWhere, scriptObjects, serialName, writerOf };
+/** The statement that gives a sequence to the column it belongs to, which has to be there by then. */
+const sequenceOwner = (item, { naming, qualified = false } = {}) => item.column ? `${ownedText(item, writerOf(naming, qualified)).trimStart()}\n` : '';
+
+module.exports = { SQL, definitionOf, sequenceOwner, readObjects, readSchemaParts, readWhere, scriptObjects, serialName, writerOf };

@@ -113,6 +113,7 @@ test('a row and a console of PostgreSQL lead to the windows, those of another en
   await assert.rejects(actions.newTable(rows('fb').schema), /MySQL, MariaDB, PostgreSQL and SQLite/u);
 
   // The same from a console, where a name without a schema is one of the schema the source works in.
+  const read = []; liveConsoles.refresh = async one => { read.push(one.id); }; await actions.refreshNamed({ uri: 'file:///pg.sql' }); assert.deepEqual(read, ['pg'], 'Refresh schema reads the source of the console again'); await actions.newNamed({ uri: 'file:///pg.sql', kind: 'table', name: 'nib' }); assert.equal(ran.at(-1)[1].newName, 'nib');
   assert.deepEqual(await actions.newNamed({ uri: 'file:///pg.sql', kind: 'table' }), { state: 'cancelled' }); assert.equal(ran.at(-1)[1].place, 'public [Library]');
   await assert.rejects(actions.modifyNamed({ uri: 'file:///pg.sql', table: 'pen', column: 'id' }), /pen is no longer there/u); await assert.rejects(actions.newNamed({ uri: 'file:///pg.sql', table: 'pen', kind: 'index' }), /pen is no longer there/u);
   await assert.rejects(actions.modifyNamed({ uri: 'file:///fb.sql', table: 'pen' }), /MySQL, MariaDB, PostgreSQL and SQLite/u); await assert.rejects(actions.modifyNamed({ uri: 'file:///ro.sql', table: 'pen' }), /read only/u);

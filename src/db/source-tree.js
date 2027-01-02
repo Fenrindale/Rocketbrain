@@ -110,7 +110,7 @@ function createTreeRows(vscode, options = () => defaults, { partsByName = false,
     if (object.entry) {
       const { kind, entry } = object;
       return row(parent, entry.name, { id: `${kind}:${at}:${entry.name}`, kind: 'source-name', elementKind: kind, element: entry,
-        icon: NAME_ICONS[kind] ?? 'symbol-function', tooltip: entry.specific, description: !options().commentsInsteadOfDetails && entry.detail || entry.type?.toLowerCase() });
+        icon: NAME_ICONS[kind] ?? 'symbol-function', tooltip: entry.specific, description: !options().commentsInsteadOfDetails && entry.detail || entry.type?.toLowerCase(), ...entry.row });
     }
     const icon = KINDS.find(([kind]) => kind === object.kind)?.[2] ?? 'table';
     return row(parent, object.name, { id: `${object.kind}:${at}:${object.name}`, kind: 'source-object', icon, tooltip: object.tooltip, description: options().commentsInsteadOfDetails ? object.comment : object.note, ...object.row, details: object.details,

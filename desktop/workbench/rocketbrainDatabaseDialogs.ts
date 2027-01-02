@@ -1,6 +1,7 @@
 import { gitChoice, gitDialog, gitField, gitInput, gitPart, showGitChoice, showGitConfirm } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 import { showSqlEvaluate } from './rocketbrainDebugDialogs.js';
+import type { SqlField, SqlFieldOptions } from './rocketbrainDebugDialogs.js';
 import type { SqlEvaluation } from './rocketbrainDebugDialogs.js';
 import type { DdlSourceState } from './rocketbrainDataSourceDialogState.js';
 import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
@@ -414,9 +415,10 @@ export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): voi
 	// Evaluate Expression… of a console: `evaluate` names the command of the extension that answers an expression for the console `uri`.
 	// The last expressions are kept while Rocketbrain runs, for the list beside the field.
 	let expressions: string[] = [];
-	workbench.command('rocketbrain.desktop.sqlEvaluate', request => {
+	workbench.command('rocketbrain.desktop.sqlEvaluate', async request => {
 		const { expression, evaluate, count, uri } = record(request);
 		if (dialogs.closeDialog || !text(evaluate) || !text(uri)) return;
+		const make = await workbench.run('rocketbrain.desktop.sqlField').catch(() => undefined); if (dialogs.closeDialog) return;
 		const history = (value?: string) => { if (value) expressions = [value, ...expressions.filter(item => item !== value)].slice(0, 20); return expressions; };
 		showSqlEvaluate({ ...host, history }, text(expression) ?? '', async value => {
 			const answer = record(await workbench.run(text(evaluate)!, text(uri), value));
@@ -426,7 +428,7 @@ export function connectDatabaseDialogs(workbench: DatabaseDialogsWorkbench): voi
 			const answer = record(text(count) ? await workbench.run(text(count)!, text(uri), value) : undefined);
 			if (typeof answer.count !== 'number') throw Error(text(answer.error) ?? 'The rows were not counted.');
 			return answer.count;
-		});
+		}, typeof make === 'function' ? { console: text(uri)!, make: make as (options: SqlFieldOptions) => SqlField } : undefined);
 	});
 	// Set Color > Custom: `source` is the data source to color, or `target` the row (a data source, a folder of them or a row below a
 	// data source, with the ids of the rows above it). OK colors it unless Apply already gave it the same hue.

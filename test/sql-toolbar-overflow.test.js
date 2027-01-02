@@ -44,7 +44,7 @@ async function toolbarPage(t, width) {
       return { parts: [...toolbar.children].filter(shown).map(name), fits: toolbar.scrollWidth <= toolbar.clientWidth + 1,
         more: more && shown(more) ? (box => [Math.round(box.left), Math.round(box.right)])(more.getBoundingClientRect()) : undefined,
         row: row ? { parts: [...row.children].filter(shown).map(name), box: (box => [Math.round(box.left), Math.round(box.top), Math.round(box.width)])(row.getBoundingClientRect()) } : undefined,
-        bar: (box => [Math.round(box.left), Math.round(box.bottom)])(toolbar.getBoundingClientRect()) };
+        bar: (box => [Math.round(box.left), Math.round(box.bottom), Math.round(box.top)])(toolbar.getBoundingClientRect()) };
     };
   });
   return tab;
@@ -67,28 +67,25 @@ test('a narrow console toolbar hides its last actions behind ">" and keeps the s
   const at = narrow.parts.indexOf('More');
   assert.ok(at > 0 && at < consoleParts.length, JSON.stringify(narrow.parts));
   assert.deepEqual(narrow.parts.slice(0, at), consoleParts.slice(0, at), 'the first actions stay in their order');
-  assert.notEqual(narrow.parts[at - 1], '|', 'no line before ">"');
   assert.deepEqual(narrow.parts.slice(at + 1), ['<->', '<schema>']);
   assert.equal(narrow.fits, true);
-  // ">" opens every action of the left part in a row under the bar; Escape puts them back.
+  // ">" opens every action of the left part in a row over the bar; Escape puts them back.
   const open = await tab.evaluate(() => { document.querySelector('.rb-sql-console-more').click(); return read('.rb-sql-console-toolbar:not(.rb-sql-console-overflow)'); });
   assert.deepEqual(open.row.parts, consoleParts);
-  assert.equal(open.row.box[1], open.bar[1], 'the row stands under the bar');
+  assert.equal(open.row.box[1], open.bar[2], 'the row lies over the bar');
   assert.equal(open.row.box[0], open.bar[0], 'at its left edge');
   const closed = await tab.evaluate(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return read('.rb-sql-console-toolbar'); });
   assert.equal(closed.row, undefined);
   assert.deepEqual(closed.parts, narrow.parts);
-  // An action of the row runs and closes it; one with a list keeps it open so the list opens under it.
+  // An action of the row runs and leaves it open; the list of one opens under it.
   const ran = await tab.evaluate(() => {
     document.querySelector('.rb-sql-console-more').click();
     document.querySelector('.rb-sql-console-overflow [aria-label="Browse Query History Ctrl+Alt+E"]').click();
     return { runs: state.runs, row: !!document.querySelector('.rb-sql-console-overflow'), parts: read('.rb-sql-console-toolbar').parts };
   });
   assert.deepEqual(ran.runs, ['rocketbrain.sql.queryHistory']);
-  assert.equal(ran.row, false);
-  assert.deepEqual(ran.parts, narrow.parts);
+  assert.equal(ran.row, true);
   const kept = await tab.evaluate(() => {
-    document.querySelector('.rb-sql-console-more').click();
     document.querySelector('.rb-sql-console-overflow [aria-label="Playground"]').click();
     return { row: !!document.querySelector('.rb-sql-console-overflow'), menu: !!document.querySelector('.rb-sql-console-resolve-menu') };
   });
@@ -96,6 +93,23 @@ test('a narrow console toolbar hides its last actions behind ">" and keeps the s
   // Outside the row, it closes.
   const outside = await tab.evaluate(() => { document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return !!document.querySelector('.rb-sql-console-overflow'); });
   assert.equal(outside, false);
+  assert.deepEqual(await tab.evaluate(() => read('.rb-sql-console-toolbar').parts), narrow.parts);
+});
+
+test('">" opens its row when the mouse comes over it, holds back the press that was meant for it and closes when the mouse leaves', browserOnly, async t => {
+  const tab = await toolbarPage(t, 330), isOpen = () => tab.evaluate(() => !!document.querySelector('.rb-sql-console-overflow')), runs = () => tab.evaluate(() => state.runs);
+  await tab.evaluate(() => { state.context['rocketbrain.dbFiles.managedConsoleActive'] = true; state.resource = file('/c/console.sql', 'rocketbrain-console'); bar.refresh(); });
+  const more = await tab.locator('.rb-sql-console-more').boundingBox(), middle = [more.x + more.width / 2, more.y + more.height / 2];
+  await tab.mouse.move(600, 500); await tab.mouse.move(...middle); assert.equal(await isOpen(), true, 'without a press');
+  await tab.mouse.down(); await tab.mouse.up(); assert.equal(await isOpen(), true); assert.deepEqual(await runs(), [], 'the press was for ">"');
+  await tab.waitForTimeout(400); await tab.locator('.rb-sql-console-overflow [aria-label="Browse Query History Ctrl+Alt+E"]').click();
+  assert.deepEqual(await runs(), ['rocketbrain.sql.queryHistory']); assert.equal(await isOpen(), true, 'an action leaves it open');
+  await tab.mouse.move(600, 500); await tab.waitForTimeout(450); assert.equal(await isOpen(), false);
+  // While a list of it is open the mouse may go there.
+  await tab.mouse.move(...middle); await tab.waitForTimeout(400); await tab.locator('.rb-sql-console-overflow [aria-label="Playground"]').click(); await tab.mouse.move(600, 500); await tab.waitForTimeout(450); assert.equal(await isOpen(), true);
+  // With the keyboard the first action gets the focus.
+  await tab.keyboard.press('Escape'); await tab.keyboard.press('Escape'); await tab.waitForTimeout(50); assert.equal(await isOpen(), false);
+  await tab.locator('.rb-sql-console-more').focus(); await tab.keyboard.press('Enter'); assert.equal(await tab.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Execute Ctrl+Enter');
 });
 
 test('the toolbar of a file without a data source folds the same way, and widening it brings the actions back', browserOnly, async t => {

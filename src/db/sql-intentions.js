@@ -171,11 +171,15 @@ function sqlIntentions(text, caret, options = {}) {
       run('Preview update', columns ? [...columns.flatMap(name => [write(name), ...own(name)]), ...changed.filter(item => !columns.some(name => sameName(name, item.name))).map(item => item.text)].join(', ') : ['*', ...changed.map(item => item.text)].join(', '));
     }
   } };
+  /** The columns a star stands for, as they are written in its place, or undefined where they are not known. */
+  const columnsOf = (star, select) => {
+    const list = names.star(star, select), twice = name => list.filter(column => sameName(column.name, name)).length > 1;
+    return list?.length ? list.map(({ name, relation, merged }) => `${relation?.label && !merged && (star.parts.length || twice(name)) ? `${label(relation)}.` : ''}${write(name)}`) : undefined;
+  };
   if (here.kind === 'star' && here.parent.kind === 'item' && touches(here.token, caret)) {
-    const list = names.star(here, here.parent.parent);
-    if (list?.length) {
-      const twice = name => list.filter(column => sameName(column.name, name)).length > 1;
-      const items = list.map(({ name, relation, merged }) => `${relation?.label && !merged && (here.parts.length || twice(name)) ? `${label(relation)}.` : ''}${write(name)}`), column = here.start - lineStart(here.start), line = items.join(', ');
+    const items = columnsOf(here, here.parent.parent);
+    if (items) {
+      const column = here.start - lineStart(here.start), line = items.join(', ');
       offer('Expand column list', [{ start: here.start, end: here.end, text: items.length > 7 || column + line.length > LINE ? items.join(`,${eol}${' '.repeat(column)}`) : line }]);
     }
   }
@@ -231,9 +235,9 @@ function sqlIntentions(text, caret, options = {}) {
       const start = query?.bodyStart ?? select.start, end = (query ?? select).end, name = queryName({ body: select });
       offer('Convert to subquery', [{ start, end: start, text: `${word('select')} *${breakAt(select)}${word('from')} (` }, ...shifted(start, end, ' '.repeat(word('from').length + 2)), { start: end, end, text: `) ${NAME}` }], { name: write(name) });
     }
-    if (touches(select.distinct, caret) && select.from && !select.group && !select.having && !select.top && select.items.every(({ expression }) => ['column', 'call', 'binary', 'paren', 'case', 'unary'].includes(expression.kind) && !aggregates(expression) && !windows(expression))) {
+    if (touches(select.distinct, caret) && select.from && !select.group && !select.having && !select.top && select.items.every(({ expression }) => expression.kind === 'star' ? columnsOf(expression, select) : ['column', 'call', 'binary', 'paren', 'case', 'unary'].includes(expression.kind) && !aggregates(expression) && !windows(expression))) {
       const at = (select.where ?? select.from).end, order = query?.order ?? query?.limit, gap = order && /^[^\S\r\n]+$/u.test(text.slice(at, order.start)) ? order : undefined, line = breakAt(select);
-      offer('Replace DISTINCT with GROUP BY', [cut(select.distinct.start, blankAfter(select.distinct.end)), { start: at, end: gap ? gap.start : at, text: `${line}${word('group by')} ${select.items.map(item => source(item.expression)).join(', ')}${gap ? line : ''}` }]);
+      offer('Replace DISTINCT with GROUP BY', [cut(select.distinct.start, blankAfter(select.distinct.end)), { start: at, end: gap ? gap.start : at, text: `${line}${word('group by')} ${select.items.flatMap(({ expression }) => expression.kind === 'star' ? columnsOf(expression, select) : [source(expression)]).join(', ')}${gap ? line : ''}` }]);
     }
     const { group } = select;
     if (group?.tokens.some(token => touches(token, caret)) && !group.rollup && !select.having && !select.distinct && select.items.every(item => item.expression.kind !== 'star' && !aggregates(item) && !windows(item))) {

@@ -98,7 +98,7 @@ function stage(builtin) {
   const keep = { read: key => store.get(key) ?? null, write: (key, value) => store.set(key, value) }, fail = error => log.push(['fail', error.message]);
   window.ide = made.connectIdeWindows({ dialogs, java: () => mode === 'java', folder: () => 'd:\\work\\shop', run, say: (severity, message) => log.push(['say', typeof message === 'string' ? message : message.map(part => part.label ? `[${part.label}](${part.href})` : part).join('')]), fail, copy: text => log.push(['copy', text]), reveal: path => log.push(['reveal', path]),
     reload: () => log.push(['reload']), restart: () => log.push(['restart']), renamed: () => log.push(['renamed', ide.profiling()]), ...keep, command: (id, action) => commands.set(id, action) });
-  window.printIt = () => { window.frame = undefined; void made.printWith(accessor, { dialogs, ...keep, say: message => log.push(['say', message]), fail, print: frame => { window.frame = frame; } }); };
+  window.printIt = given => { window.frame = undefined; void made.printWith(accessor, { dialogs, ...keep, say: message => log.push(['say', message]), fail, print: frame => { window.frame = frame; } }, given); };
 }
 
 async function open(t) {
@@ -230,6 +230,12 @@ test('Print offers what the original does and makes the pages', options, async t
   for (const name of ['Show line numbers', 'Show border', 'Syntax printing']) await page.getByLabel(name).uncheck();
   await page.getByLabel('Color printing').check(); await page.getByLabel('Landscape').check(); await page.getByLabel('Paper size').selectOption('Letter'); await view.button('Print').click(); await page.waitForFunction(() => window.frame);
   const wide = await pagesOf(view, 'print-color'); assert.deepEqual(wide.box, [0, 0, 792, 612]); assert.doesNotMatch(wide.html, /class="number"|class="frame"|font-weight/u); assert.match(wide.html, /<span style="color: rgb\(\d+, \d+, \d+\);">class<\/span>/u);
+});
+
+test('Print takes a text that is in no editor', options, async t => {
+  const view = await open(t), { page } = view; await page.evaluate(() => printIt({ name: 'Output', text: 'main> select 1 < 2\r\n\n  1 row retrieved' })); await view.dialog.waitFor();
+  assert.deepEqual(await page.locator('.rb-print-scopes .rb-dialog-choice').allInnerTexts(), ['File Output', 'Selected text', 'All files in directory', 'Include subdirectories']); assert.deepEqual(await page.locator('.rb-print-scopes input').evaluateAll(list => list.map(item => item.disabled)), [false, true, true, true]);
+  await view.button('Print').click(); await page.waitForFunction(() => window.frame); assert.deepEqual(await page.evaluate(() => [...frame.contentDocument.querySelectorAll('.line')].map(line => line.textContent)), ['1main> select 1 < 2', '2', '3  1 row retrieved']);
 });
 
 test('Print takes the selection, or the files of a directory', options, async t => {

@@ -10,8 +10,8 @@ const { viewQuery } = require('./view-query');
  * `original` keeps the statement of the server, `renamed` writes it for another name. `qualified` writes the schema in front of the names, `only` asks for one key, index or check of a table. An object with a part
  * this does not know is shown with the statement of the server.
  */
-async function renderDefinition(loaded, query, { original = false, qualified = false, heading = true, only, renamed, facts } = {}) {
-  const { object, source, dialect } = loaded, plain = source.replace(/;?\s*$/u, ';\n\n'), options = { dialect, only, heading, renamed };
+async function renderDefinition(loaded, query, { original = false, qualified = false, heading = true, only, renamed, facts, place, surrogate } = {}) {
+  const { object, source, dialect } = loaded, plain = source.replace(/;?\s*$/u, ';\n\n'), options = { dialect, only, heading, renamed, place, surrogate };
   if (original) return plain;
   if (qualified) options.prefix = `${mysqlName(object.schema, dialect)}.`;
   try {
@@ -37,11 +37,11 @@ const refs = source => [...source.matchAll(/\bREFERENCES `((?:[^`]|``)+)`(?!\.)/
  * routines, table, view, procedure, function, trigger, column, key, foreignKey, check and index. `load(object)` gives what SHOW CREATE says of an object.
  * Without `qualified` one object is written with its schema and the objects of a schema or folder without it.
  */
-async function mysqlScript(what, query, load, { original = false, qualified, renamed } = {}) {
+async function mysqlScript(what, query, load, { original = false, qualified, renamed, place, surrogate } = {}) {
   const { kind, schema } = what;
   if (!['schema', 'tables', 'views', 'routines'].includes(kind)) {
     const part = ['column', 'key', 'foreignKey', 'check', 'index'].includes(kind);
-    return renderDefinition(await load(part ? { schema, name: what.table, kind: 'table' } : { schema, name: what.name, kind }), query, { original, qualified: qualified ?? true, heading: false, renamed, ...(part && { only: what }) });
+    return renderDefinition(await load(part ? { schema, name: what.table, kind: 'table' } : { schema, name: what.name, kind }), query, { original, qualified: qualified ?? true, heading: false, renamed, place, surrogate, ...(part && { only: what }) });
   }
   const facts = original ? undefined : await ddlFacts(query, schema), wanted = object => what.names === undefined || what.names.includes(object.name), found = [];
   const every = kind === 'schema', order = (one, other) => one.name < other.name ? -1 : 1;
@@ -59,7 +59,7 @@ async function mysqlScript(what, query, load, { original = false, qualified, ren
   if (!found.length && !(await query('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE BINARY SCHEMA_NAME=BINARY ?', [schema])).rows.length) throw Error(`The schema ${schema} is not on the server any more. Refresh the data source in Database Explorer.`);
   const texts = [];
   for (const object of found) {
-    texts.push(await renderDefinition(object.loaded ?? await load({ schema, name: object.name, kind: object.kind }), query, { original, qualified: qualified ?? !every, heading: false, facts: facts && { ...facts, options: object.options ?? '' } }));
+    texts.push(await renderDefinition(object.loaded ?? await load({ schema, name: object.name, kind: object.kind }), query, { original, qualified: qualified ?? !every, heading: false, place, surrogate, facts: facts && { ...facts, options: object.options ?? '' } }));
   }
   return texts.join('');
 }

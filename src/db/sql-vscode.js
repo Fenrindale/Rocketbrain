@@ -16,8 +16,11 @@ const STAYS=/^sql\.(?:syntax$|(?:script|virtual|scope|catalog)\.)/,ABOUT_FILE=/^
 // The analysis of a window, for the features that show what it has read already.
 const analyses=new WeakMap();
 
+// So many definitions of one name are read, where several data sources have it.
+const MOST_PLACES=8;
+
 function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChangeDatabase,output,joinCatalog,joinLogicalRelationships,objectDefinition,managedObjectDefinition,objectColumnOrigin,liveCatalogIdentity,completeRelations,confirmObjectReference,routineArgumentTypes,captureProfileSqlTypeCatalog,captureManagedSqlResolveCatalog,isManagedSql=()=>false,managedResolveMode=()=>undefined,desktop=false,
-  openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,sourceDefinition,onDidChangeSqlFileProfile,profileCatalog,liveDialect,onDidChangeProfileSessions,
+  openTableData,revealDatabaseObject,isProfileConsole=isVirtualProfileConsole,sourceDefinition,fileNames,definitionIn=()=>undefined,onDidChangeSqlFileProfile,profileCatalog,liveDialect,onDidChangeProfileSessions,
   isProjectExcluded=()=>false,readOnlyOf=()=>false,providerOf=()=>undefined,onProjectExclusionsChanged,knownTable=()=>false,onKnownTablesChanged,inspectionOn=()=>false,onInspectionsChanged,sources,editorSource}={}) {
   keepContext(context,vscode);
   const collection=vscode.languages.createDiagnosticCollection('rocketbrain-sql');
@@ -74,13 +77,21 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if(isProfileConsole(document)){const base=consoleCatalog(document);return isReadable(base)?from(liveDialect?.(document)??base?.dialect??providerOf(document)??'mysql',base,{isUnread:!base||isBehind(document)}):{};}
     if(preview)return isReadable(preview.model)?from(preview.model.dialect??'mysql',preview.model):{};
     const isOwn=scheme==='file'&&!isManagedSql(document),known=isReadable(metadata)?metadata:undefined,isCached=Boolean(metadata?.cachedMetadata);
-    const id=isOwn?require('./sql-dialects-vscode').dialectsOf(vscode)?.dialectIdFor(document.uri):undefined,isDatabase=inspections.mode()==='database';
+    // A file of a DDL data source has the names and, where it has none of its own, the dialect of that.
+    const isDatabase=inspections.mode()==='database',files=isOwn&&isDatabase?fileNames?.now(document):undefined,id=isOwn?require('./sql-dialects-vscode').dialectsOf(vscode)?.dialectIdFor(document.uri)??(files?.isDdl?files.id:undefined):undefined;
     if(!id){
       if(isOwn&&isDatabase)return {state:'silent'};
       return known&&(scheme==='file'||scheme==='untitled'||isManagedSql(document))?from(known.dialect??'mysql',known,{isCached}):{};
     }
     const family=name=>{const own=require('./syntax').dialectOf(name);return own==='mariadb'?'mysql':own;},isFitting=Boolean(known)&&family(known.dialect??'mysql')===family(id);
-    // DataGrip looks for the names of such a file in every data source with its dialect, and here only one of them is known.
+    // DataGrip looks for the names of such a file in every data source with its dialect. What was read of them is one catalog here, and as long as a part of it is missing nobody is told
+    // that there is no such name.
+    if(files){
+      const own=require('./syntax').dialectOf(id),{parts=[]}=files,held=parts.some(part=>part.catalogs.length)?files.catalog:undefined,isMysql=family(id)==='mysql';
+      if(!isReadable(held))return {};
+      const made=from(isMysql?parts.length&&parts.every(part=>part.engine==='mariadb')?'mariadb':own:id,held,{isCached:Boolean(files.isKept),isUnread:!held});
+      return isMysql?made:{...made,state:'foreign',dialect:own};
+    }
     const source=from(isFitting&&family(id)==='mysql'?known.dialect??'mysql':id,isFitting?known:undefined,{isCached:isFitting&&isCached,isUnread:!isFitting,isPart:isDatabase});
     return family(id)==='mysql'?source:{...source,state:'foreign',dialect:require('./syntax').dialectOf(id)};
   }
@@ -781,6 +792,47 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       return [];
     }
   }
+  // A file of Database mode that belongs to no data source (known-names.js).
+  const isLooseFile=document=>!disposed&&fileNames?.isFor(document)===true&&config().get('enabled',true)&&vscode.workspace.isTrusted&&!isProfileConsole(document)&&!configuredScope(document)&&!virtualActive(document)&&!require('./federated-select').isFederatedDocument(document);
+  /** What a name of such a file stands for: a place in its own statement, or the definitions in all the data sources of its dialect that have it. */
+  async function provideFileDefinition(document,position,token){
+    try{
+      const {version}=document,text=document.getText(),offset=document.offsetAt(position),file=await fileNames.read(document),isCurrent=()=>!token?.isCancellationRequested&&document.version===version&&isLooseFile(document);if(!file||!isCurrent())return [];
+      const {catalogLookup,declarationAt}=require('./sql-usages'),dialect=require('./syntax').dialectOf(file.id)??'generic',{starts,ends}=require('./query-execution-settings').statementBounds(text,{dialect}),at=ends.findIndex(end=>offset<=end),start=starts[at];if(at<0||offset<start)return [];
+      const part=text.slice(start,ends[at]),find=options=>declarationAt(part,offset-start,{dialect,...options}),own=find({});if(own&&!own.object)return [placeIn(document,own,start)];
+      // The names of DDL files lead there by a provider of their own (ddl-sources.js).
+      if(file.isDdl)return [];
+      const targets=new Map();
+      for(const {id,catalogs} of file.parts??[])for(const catalog of catalogs){
+        const lookup=catalogLookup(catalog),object=find({lookup,ansiQuotes:Boolean(catalog.sqlMode?.includes?.('ANSI_QUOTES'))})?.object;if(!object||!['table','view','column'].includes(object.kind))continue;
+        const name=object.table??object.name,table=lookup([...object.schema?[{value:object.schema}]:[],{value:name}]);if(!table||object.kind==='column'&&!table.columns.some(column=>column.toLowerCase()===object.name.toLowerCase()))continue;
+        targets.set(JSON.stringify([id,table.schema,table.name,object.kind,object.name]),{id,object:{...object,schema:table.schema}});
+      }
+      const places=await Promise.all([...targets.values()].slice(0,MOST_PLACES).map(async target=>{try{return await definitionIn(target.id,target.object);}catch(error){output?.appendLine?.('SQL definition unavailable: '+error.message);return undefined;}}));
+      return isCurrent()?places.filter(Boolean):[];
+    }catch(error){if(!token?.isCancellationRequested)output?.appendLine?.('SQL definition unavailable: '+error.message);return [];}
+  }
+  /** Related Symbol: the definition of what the caret is on, or a list with the foreign keys around it. On a keyword, an alias and a name that nobody knows it does nothing. */
+  async function relatedSymbol(){
+    const document=vscode.window.activeTextEditor?.document,position=vscode.window.activeTextEditor?.selection.active;
+    if(disposed||document?.languageId!=='sql'||!position||!vscode.workspace.isTrusted||virtualActive(document))return undefined;
+    const {version}=document,isCurrent=()=>!disposed&&!document.isClosed&&document.version===version,go=places=>places.length?vscode.commands.executeCommand('editor.action.goToLocations',document.uri,position,places,'goto'):undefined;
+    if(!isProfileConsole(document)){const places=await provideAnyDefinition(document,position);return isCurrent()?go((places??[]).filter(place=>String(place.uri)!==String(document.uri))):undefined;}
+    const names=namesAt(document,position);if(!names)return undefined;
+    const {constraintIn,relatedSymbols}=require('./related-symbol'),catalog=consoleCatalog(document),target=require('./sql-usages').declarationAt(document.getText().slice(names.start,names.end),document.offsetAt(position)-names.start,names)?.object;
+    const rows=relatedSymbols(catalog,target);if(!rows.length)return undefined;
+    const answer=rows.length>1?await vscode.commands.executeCommand('rocketbrain.desktop.targets.choose',{title:'Choose Target',withoutFind:true,rows:rows.map(({label,detail,icon})=>({label,detail,icon}))}):{row:0},chosen=rows[answer?.row];
+    if(!chosen||!isCurrent())return undefined;
+    const {object,constraint}=chosen;
+    try{
+      let place=await sourceDefinition?.(document,object);
+      if(!place&&managedObjectDefinition)place=await managedObjectDefinition(document,{object:{schema:object.schema??catalog?.database,kind:object.table?object.tableKind??'table':object.kind,name:object.table??object.name},...(object.table&&{member:{kind:'column',name:object.name}}),sqlMode:catalog?.sqlMode},isCurrent);
+      if(!place||!isCurrent())return undefined;
+      const text=constraint?await vscode.workspace.openTextDocument(place.uri):undefined,at=text&&constraintIn(text.getText(),constraint);
+      return await go([at?placeIn(text,at):place]);
+    }catch(error){return vscode.window.showErrorMessage(error.message);}
+  }
+  const relatedCommand=vscode.commands?.registerCommand?.('rocketbrain.sql.relatedSymbol',relatedSymbol);if(relatedCommand)subscriptions.push(relatedCommand);
   function provideNamedReferences(document,position,context,token){
     try{
       const {isLocal,usageTarget}=require('./sql-usages'),offset=document.offsetAt(position);
@@ -1344,7 +1396,8 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     }
   }, '.'));
   if (vscode.languages.registerSignatureHelpProvider) subscriptions.push(vscode.languages.registerSignatureHelpProvider({ language: 'sql' }, {
-    provideSignatureHelp(document, position, token) {
+    async provideSignatureHelp(document, position, token, context) {
+      if (!await require('./parameter-popup').popupIsWanted(vscode, document, token, context) || disposed) return;
       const scope = locate(document, position);
       if (!scope || token?.isCancellationRequested) return;
       const signatures = callSignature(scope.model.text, scope.offset, callOptions(document, scope));
@@ -1395,19 +1448,19 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
       });
     }
   },' ','.'));
-  subscriptions.push(vscode.languages.registerDefinitionProvider({language:'sql'}, {
-    provideDefinition(document, position, token) {
+  function provideAnyDefinition(document, position, token) {
       if (token?.isCancellationRequested) return [];
       if (!disposed && fileMode(document) && config().get('enabled', true) && !isProjectExcluded(document.uri) &&
         !virtualActive(document) && !require('./federated-select').isFederatedDocument(document)) {
         const range = require('./sql-file-resolve').fileDeclaration(document.getText(), document.offsetAt(position), ownDialects.dialectIdFor(document.uri));
         if (range) return [placeIn(document, range)];
       }
+      if (isLooseFile(document) && !isProjectExcluded(document.uri)) return provideFileDefinition(document, position, token);
       const found = isManagedSql(document) ? provideManagedDefinition(document, position, token) : provideDefinition(document, position, token);
       const orNamed = places => places?.length || token?.isCancellationRequested ? places : provideNamedDefinition(document, position, token);
       return !followsNames(document) ? found : found?.then ? found.then(orNamed) : orNamed(found);
-    }
-  }));
+  }
+  subscriptions.push(vscode.languages.registerDefinitionProvider({language:'sql'}, { provideDefinition: provideAnyDefinition }));
   subscriptions.push(vscode.languages.registerHoverProvider({language:'sql'}, {
     provideHover: (document, position) => isManagedSql(document)
       ? provideManagedHover(document, position) : provideHover(document, position)
@@ -1419,6 +1472,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
     if(document.languageId==='sql'&&(configuredScope(document)||isProfileConsole(document)))analyzeDocument(document);
   }));
   subscriptions.push(vscode.workspace.onDidChangeTextDocument(event=>{if(event.document.languageId==='sql')analyzeDocument(event.document);}),vscode.workspace.onDidCloseTextDocument(document=>{cache.delete(document.uri.toString());navigationCache.delete(document.uri.toString());columnOrigins.delete(document.uri.toString());ddlPreviews.delete(document.uri.toString());preparedRenames.delete(document.uri.toString());forgetConsole(document.uri.toString());looked.delete(document.uri.toString());consoleTypes.forget(document.uri.toString());collection.delete(document.uri);}),vscode.workspace.onDidChangeConfiguration(event=>{if(event.affectsConfiguration('rocketbrain.sql.analysis')){scopeCache.clear();navigationCache.clear();columnOrigins.clear();reanalyze();}}));
+  if(fileNames)subscriptions.push(fileNames.onDidChange(()=>{if(!disposed)analyzeInTurn(vscode.workspace.textDocuments.filter(document=>document.languageId==='sql'&&!document.isClosed&&isLooseFile(document)));}));
   if(onProjectExclusionsChanged)subscriptions.push(onProjectExclusionsChanged(()=>reanalyze()));
   if(onInspectionsChanged)subscriptions.push(onInspectionsChanged(()=>reanalyze()));
   if(ownDialects)subscriptions.push(ownDialects.onDidChange(document=>{
@@ -1587,7 +1641,7 @@ function registerSQLAnalysis(context,vscode,{catalog,catalogSnapshot,onDidChange
   }));
   /** Reads the columns of the tables that a text of a console names, for the completion, and waits a moment for them (readColumns). */
   const columnsNamed=async(document,text)=>isProfileConsole(document)?readColumns(document,unreadTables(consoleCatalog(document),text),COLUMNS_WAIT):{isNew:false,isLate:false};
-  const api={consoleCatalog,columnsNamed,catalogOf:document=>isProfileConsole(document)?consoleCatalog(document):metadata,analyzeDocument,refreshMetadata,useDdlPreview,clearDdlPreview,virtualActive,analysisOnly,scriptContextAt,virtualSchemas,documentationAt,resolveColumnOrigin,prepareRename,renameDocument,findCatalogReferences,captureCatalogFileUsages,catalogTargetAt,planCatalogRename,validateCatalogRename,catalogRenameEdit,captureExplorerTarget,captureCopyReference,projectSnapshot:()=>lastProjectReport?structuredClone(lastProjectReport):null,invalidate,onDidChange:events.event,snapshot:()=>metadata?{database:metadata.database,dialect:metadata.dialect,loadedAt:metadata.loadedAt,...(Array.isArray(metadata.sqlMode)&&{sqlMode:[...metadata.sqlMode]})}:null,dispose(){disposed=true;if(analyses.get(vscode)===api)analyses.delete(vscode);scopeCache.clear();ddlPreviews.clear();preparedRenames.clear();projectPlans.clear();consoleTypes.clear();invalidate();for(const sub of subscriptions)sub.dispose();}};
+  const api={consoleCatalog,columnsNamed,fileNames:fileNames&&{isFor:isLooseFile,now:document=>isLooseFile(document)?fileNames.now(document):undefined,read:async document=>isLooseFile(document)?fileNames.read(document):undefined},catalogOf:document=>isProfileConsole(document)?consoleCatalog(document):metadata,analyzeDocument,refreshMetadata,useDdlPreview,clearDdlPreview,virtualActive,analysisOnly,scriptContextAt,virtualSchemas,documentationAt,resolveColumnOrigin,prepareRename,renameDocument,findCatalogReferences,captureCatalogFileUsages,catalogTargetAt,planCatalogRename,validateCatalogRename,catalogRenameEdit,captureExplorerTarget,captureCopyReference,projectSnapshot:()=>lastProjectReport?structuredClone(lastProjectReport):null,invalidate,onDidChange:events.event,snapshot:()=>metadata?{database:metadata.database,dialect:metadata.dialect,loadedAt:metadata.loadedAt,...(Array.isArray(metadata.sqlMode)&&{sqlMode:[...metadata.sqlMode]})}:null,dispose(){disposed=true;if(analyses.get(vscode)===api)analyses.delete(vscode);scopeCache.clear();ddlPreviews.clear();preparedRenames.clear();projectPlans.clear();consoleTypes.clear();invalidate();for(const sub of subscriptions)sub.dispose();}};
   analyses.set(vscode,api);
   return api;
 }

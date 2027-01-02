@@ -239,11 +239,11 @@ test('the Evaluate window shows the answer as DataGrip did: 500 by 350, the tree
     { key: '1', icon: 'none', name: '1', note: '{1, x}', children: [{ key: '1a', icon: 'none', name: 'a', value: '1', valueType: 'integer' }, { key: '1b', icon: 'none', name: 'b', value: 'user@12 x', valueType: 'text' }] }] }];
   await tab.evaluate(many => {
     const root = document.querySelector('.monaco-workbench'), commands = new Map();
-    window.state = { asked: [], menus: [], answer: { items: [{ key: 'v', icon: 'none', name: 'result', value: '1', valueType: 'integer' }] }, many };
-    made.connectDatabaseDialogs({ dialogs: { root, closeDialog: undefined, focusBack: () => {} }, run: async (...call) => { state.asked.push(call); return call[0] === 'count' ? { count: 120 } : state.answer; }, command: (id, run) => commands.set(id, run),
+    window.state = { asked: [], menus: [], field: undefined, answer: { items: [{ key: 'v', icon: 'none', name: 'result', value: '1', valueType: 'integer' }] }, many };
+    made.connectDatabaseDialogs({ dialogs: { root, closeDialog: undefined, focusBack: () => {} }, run: async (...call) => { if (call[0] === 'rocketbrain.desktop.sqlField') return state.field; state.asked.push(call); return call[0] === 'count' ? { count: 120 } : state.answer; }, command: (id, run) => commands.set(id, run),
       fail: error => { throw error; }, menu: (point, label, entries) => state.menus.push([label, entries.map(entry => entry.title)]) });
     window.open = () => commands.get('rocketbrain.desktop.sqlEvaluate')({ expression: 'SELECT 1', evaluate: 'answer', count: 'count', uri: 'file:///console.sql' });
-    open();
+    return open();
   }, many);
   const read = () => tab.evaluate(() => { const dialog = document.querySelector('.rb-dialog'), box = dialog.getBoundingClientRect();
     return { title: dialog.querySelector('h2').textContent, size: [Math.round(box.width), Math.round(box.height)], text: dialog.querySelector('textarea').value, chosen: document.activeElement.selectionEnd - document.activeElement.selectionStart,
@@ -275,6 +275,16 @@ test('the Evaluate window shows the answer as DataGrip did: 500 by 350, the tree
   assert.deepEqual(await tab.evaluate(() => state.menus), [['Recent Expressions', ['select two rows', 'SELECT 1']]]);
   await tab.keyboard.press('Escape');
   assert.equal(await tab.evaluate(() => document.querySelectorAll('.rb-dialog').length), 0);
+  // With the editor of SQL in the place of the text field: what it holds is asked, Recent Expressions writes into it, and it goes with the window.
+  await tab.evaluate(() => { state.answer = { error: 'no' }; state.told = [];
+    state.field = options => { const box = document.createElement('div'), input = document.createElement('textarea'); input.value = options.value; box.append(input); box.focus = () => input.focus(); state.given = { value: options.value, label: options.label, console: options.console, over: options.over.className }; state.enter = options.enter;
+      return { box, text: () => input.value, show: text => { input.value = text; state.told.push(['show', text]); }, grow: on => state.told.push(['grow', on]), focus: () => input.focus(), dispose: () => state.told.push(['gone']) }; };
+    return open(); });
+  assert.deepEqual(await tab.evaluate(() => [state.given, document.activeElement.value]), [{ value: 'SELECT 1', label: 'Expression', console: 'file:///console.sql', over: 'rb-dialog-backdrop rb-gitd-backdrop' }, 'SELECT 1']);
+  await tab.fill('.rb-dialog textarea', 'select 3'); await tab.evaluate(() => state.enter()); await tab.waitForSelector('.rb-dbgd-wrong'); assert.deepEqual(await tab.evaluate(() => state.asked.at(-1)), ['answer', 'file:///console.sql', 'select 3']);
+  await tab.click('[aria-label="Expand"]'); await tab.keyboard.press('Escape'); assert.deepEqual(await tab.evaluate(() => [state.told, document.querySelectorAll('.rb-dialog').length]), [[['grow', true], ['gone']], 0]);
+  // An editor that cannot be made leaves the text field.
+  await tab.evaluate(() => { state.field = () => { throw Error('no editor'); }; return open(); }); assert.equal((await read()).text, 'SELECT 1'); await tab.keyboard.press('Escape');
 });
 
 test('the popup of Quick Evaluate Expression shows what DataGrip did for each answer, and closes as it did', async t => {

@@ -3,16 +3,38 @@
 // Generate (Alt+Insert) in a SQL editor as DataGrip 2026.3 shows it (docs/desktop-04740-sql-generate.md).
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { generateRows, canGenerateAt, snippetOf } = require('../src/db/sql-generate');
+const { DIALECTS, generateRows, rowKey, canGenerateAt, snippetOf } = require('../src/db/sql-generate');
 
 test('each dialect lists the objects DataGrip offers, in its order', () => {
   const labels = dialect => generateRows(dialect).map(row => row.label);
   assert.deepEqual(labels('sqlite'), ['Table', 'Index', 'Trigger', 'View', 'Virtual Table']);
   assert.deepEqual(labels('mysql'), ['Function', 'Procedure', 'Table', 'Trigger', 'View', 'Schema', 'User', 'Role', 'Event']);
-  assert.deepEqual(labels('MariaDB'), labels('mysql'));
+  assert.deepEqual(labels('MariaDB'), ['Package', 'Package Body', 'Function', 'Procedure', 'Table', 'Trigger', 'View', 'Schema', 'User', 'Role', 'Sequence', 'Event']);
   assert.deepEqual(labels('GenericSQL'), ['Function', 'Procedure', 'Table', 'Index', 'Trigger', 'View', 'Schema', 'Database', 'Sequence']);
   assert.deepEqual(labels(undefined), labels('GenericSQL'));
-  assert.deepEqual(labels('postgresql'), labels('GenericSQL'));
+  for (const unseen of ['firebird', 'duckdb', 'constructor']) assert.deepEqual(labels(unseen), labels('GenericSQL'), unseen);
+  assert.deepEqual(labels('postgresql'), ['Function', 'Procedure', 'Table', 'Index', 'Rule', 'Security Policy', 'Trigger', 'Event Trigger', 'View', 'Materialized View', 'Schema', 'Database', 'Role', 'User', 'Foreign Table', 'Aggregate', 'Operator', 'Sequence', 'Enum',
+    'Domain', 'Composite Type', 'Collation', 'Operator Class', 'Operator Family', 'Foreign Data Wrapper', 'Server', 'Access Method', 'Extension', 'Language', 'Cast', 'Tablespace']);
+  assert.deepEqual(labels('oracle'), ['Block', 'Package', 'Package Body', 'Function', 'Procedure', 'Table', 'Index', 'Trigger', 'View', 'Materialized View', 'User', 'Dblink', 'Cluster', 'Sequence', 'Object Type', 'Object Type Body', 'Collection Type', 'Synonym', 'Tablespace']);
+  assert.deepEqual(labels('sqlserver'), ['Block', 'Function', 'Procedure', 'Table', 'Trigger', 'View', 'Schema', 'Database', 'Database Principal', 'Sequence', 'Alias Type', 'Table Type', 'Synonym', 'Rule', 'Security Policy', 'Column Master Key', 'Column Encryption Key', 'Filegroup', 'Partition Function', 'Partition Scheme', 'Server Principal']);
+  assert.deepEqual(labels('h2'), ['Alias', 'Table', 'Index', 'Trigger', 'View', 'Schema', 'Role', 'User', 'Aggregate', 'Sequence', 'Object Type', 'Synonym', 'Constant']);
+  assert.deepEqual(labels('hsqldb'), ['Function', 'Procedure', 'Table', 'Index', 'Trigger', 'View', 'Schema', 'Sequence', 'Synonym']);
+  assert.deepEqual(labels('derby'), ['Function', 'Procedure', 'Table', 'Index', 'Trigger', 'View', 'Schema', 'Role', 'Sequence', 'Synonym']);
+  assert.deepEqual(labels('clickhouse'), ['Table', 'Index', 'View', 'Materialized View', 'Schema', 'Role', 'User']);
+  assert.deepEqual(labels('cockroach'), ['Table', 'Index', 'View', 'Materialized View', 'Schema', 'Database', 'Role', 'User', 'Sequence', 'Enum']);
+});
+
+test('every row writes one statement with fields, and Edit Generate has the rows of each dialect in their order', () => {
+  for (const dialect of DIALECTS) for (const { label, text } of generateRows(dialect)) {
+    assert.match(text, /^(?:create|alter database|alter table|begin)\b[^]*;$/u, `${dialect} ${label}`); assert.match(snippetOf(text), /\$\{1:/u, `${dialect} ${label}`); assert.doesNotMatch(text.replace(/\{[^{}]+\}/gu, ''), /[{}]|undefined|\?\?/u, `${dialect} ${label}`);
+  }
+  const line = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'desktop', 'workbench', 'rocketbrainTitlebarMenu.ts'), 'utf8').split('\n').find(text => text.startsWith('export const datagripMainMenuSpec'));
+  const rows = JSON.parse(line.slice(line.indexOf('= [') + 2, line.lastIndexOf(']') + 1)).find(menu => menu.title === 'Edit').items.find(row => row.t === 'Generate…').s.filter(row => row.a);
+  for (const dialect of DIALECTS) {
+    const labels = generateRows(dialect).map(row => row.label), key = `|${labels.map(rowKey).join('|')}|`;
+    assert.deepEqual(rows.filter(row => new RegExp(/^rocketbrain\.sql\.generateRows =~ \/(.+)\/$/u.exec(row.w)[1], 'u').test(key)).map(row => row.a), labels, dialect);
+  }
+  assert.ok(rows.every(row => !row.w.includes('||')), 'no sign of a condition inside a pattern');
 });
 
 test('a statement can be written in blanks after a semicolon, in a comment and at the end, not inside a statement', () => {
