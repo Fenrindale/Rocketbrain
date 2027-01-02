@@ -51,3 +51,7 @@ The buttons and the empty list of Problems in DataGrip, the preview when the row
 - `test/preview-tab.test.js`: which tabs of a group are kept.
 - `test/project-window.test.js`: the shared setting and the click in Project.
 - `test/run-configuration-store.test.js`, `test/java-run-widget.test.js` and `test/desktop-run-configurations.test.js`: the configurations of each mode.
+
+## Installed build
+
+This version is published together with 0.592.0. In the isolated installation of the [Windows x64 build 53216987705](https://github.com/Fenrindale/Rocketbrain/actions/runs/53216987705), with the real Java engine, **35 checks** passed: the editor beside the problems, the single click, the preview tab of Problems and Project, Project Errors, and the run configurations of each mode.

@@ -54,3 +54,7 @@ Rocketbrain was tried with small programs made for the tests. Meld, KDiff3, WinM
 - `test/external-diff.test.js`: the pattern, line ends, the files of a conflict, Revert, the tests of a tool and several files, with real programs and repositories on disk.
 - `test/desktop-external-diff.test.js`: the page, the window of a tool, which comparison goes where, and the end of a merge.
 - `test/desktop-git-conflicts.test.js`: a merge of three files through a program.
+
+## Installed build
+
+This version is published together with 0.592.0. In the isolated installation of the [Windows x64 build 53216987705](https://github.com/Fenrindale/Rocketbrain/actions/runs/53216987705), **31 checks** passed with a program made for this test: the page with its two tests, comparisons of one file and of several, and merges that the program resolves, gives up or takes back.

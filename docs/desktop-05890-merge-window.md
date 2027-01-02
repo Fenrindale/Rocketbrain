@@ -48,3 +48,7 @@ What Save and Close leaves in the Conflicts window, pressing a folded place, Sho
 - `test/git-conflicts.test.js`: the versions, the commits of each side during a merge, a cherry-pick and a rebase, and finishing, in repositories on disk.
 - `test/desktop-git-conflicts.test.js`: the two windows over a real merge, from the badges to the commit.
 - `test/desktop-git-merge-window.test.js`: the merge window with the real editors of Code OSS: Undo, folding, comparing, blanks, Show Details and the settings.
+
+## Installed build
+
+This version is published together with 0.592.0. In the isolated installation of the [Windows x64 build 53216987705](https://github.com/Fenrindale/Rocketbrain/actions/runs/53216987705), with the Git of this computer, **41 checks** passed: the merge window with Undo, folding, comparing, blanks and Show Details, a file that is resolved in part, the Conflicts window up to Accept and Finish, and the two boxes of the settings.
