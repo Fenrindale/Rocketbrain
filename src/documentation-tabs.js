@@ -3,29 +3,27 @@
 // The tabs of a Documentation tool window as IntelliJ IDEA and DataGrip 2026.3 keep them
 // (docs/desktop-04500-documentation-window-menus.md, docs/desktop-04510-java-documentation-tabs.md): the kept tabs, then
 // the tab that follows the source, which has the Back and Forward history. The owner draws the pages; the tabs tell the
-// workbench the state of the window's menus through context keys that start with `keys`.
+// workbench the state of the window's menus through context keys that start with `keys`. With inTitle the workbench draws them
+// beside the name of the window (rocketbrainDocumentation.ts; docs/desktop-06010-tool-windows.md) and the page has no row of its own.
 
 const escapeHtml = value => String(value).replace(/[&<>"']/gu, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
-// The style and the script of the tab row. A click chooses or closes a tab; the context menu of a tab asks for its menu. Escape goes back
+// The style and the script of the tab row. A click chooses or closes a tab. Escape goes back
 // to the editor, and the size of Adjust Font Size… comes as a message.
 const TAB_STYLE = 'header{display:flex;gap:2px;align-items:center;flex-wrap:wrap;padding:4px 7px;border-bottom:1px solid var(--vscode-panel-border)}' +
   'header button{background:transparent;color:var(--vscode-foreground);border:0;border-radius:3px;padding:4px 7px;cursor:pointer;font-family:inherit;font-size:inherit}' +
   'header button[aria-selected="true"]{background:var(--vscode-toolbar-activeBackground,var(--vscode-button-secondaryBackground))}';
-const TAB_SCRIPT = "document.addEventListener('contextmenu',event=>{const tab=event.target.closest('[role=\"tab\"]');if(!tab)return;" +
-  "event.preventDefault();vscode.postMessage({action:'tab-menu',id:Number(tab.dataset.id),x:event.clientX,y:event.clientY});});" +
-  "document.addEventListener('click',event=>{const button=event.target.closest('header button[data-action]');" +
+const TAB_SCRIPT = "document.addEventListener('click',event=>{const button=event.target.closest('header button[data-action]');" +
   'if(button)vscode.postMessage({action:button.dataset.action,id:Number(button.dataset.id)});});' +
   "document.addEventListener('keydown',event=>{if(event.key==='Escape')vscode.postMessage({action:'leave'});});" +
   "window.addEventListener('message',event=>{if(Number.isFinite(event.data?.fontSize))document.documentElement.style.setProperty('--doc-size',event.data.fontSize+'px');});";
 
-const HISTORY_LIMIT = 32, KEPT_LIMIT = 8;
+const HISTORY_LIMIT = 32, KEPT_LIMIT = 8, TITLE_TABS = 'rocketbrain.desktop.documentationTabs';
 
-function createDocumentationTabs(vscode, { keys, render, hasView }) {
-  let history = [], kept = [], current = -1, selected, follows = false;
+function createDocumentationTabs(vscode, { keys, render, hasView, inTitle = false }) {
+  let history = [], kept = [], current = -1, selected, follows = false, shownTabs;
   const told = new Map();
-  let telling = Promise.resolve();
   const list = () => [...kept.map(page => page.id), ...history[current] ? [undefined] : []];
   const page = () => kept.find(item => item.id === selected) || history[current];
 
@@ -39,9 +37,10 @@ function createDocumentationTabs(vscode, { keys, render, hasView }) {
       ['HasTabs', count > 0], ['ManyTabs', count > 1], ['TabCount', count]]) {
       if (told.get(name) === value) continue;
       told.set(name, value);
-      const sent = Promise.resolve(vscode.commands.executeCommand?.('setContext', keys + name, value)).catch(() => {});
-      telling = Promise.all([telling, sent]);
+      void Promise.resolve(vscode.commands.executeCommand?.('setContext', keys + name, value)).catch(() => {});
     }
+    const drawn = JSON.stringify(tabList());
+    if (inTitle && drawn !== shownTabs) { shownTabs = drawn; void Promise.resolve(vscode.commands.executeCommand?.(TITLE_TABS, keys, tabList())).catch(() => {}); }
     render();
   }
   // IntelliJ IDEA and DataGrip hid the tool window when Close All Tabs closed its last tab.
@@ -62,11 +61,14 @@ function createDocumentationTabs(vscode, { keys, render, hasView }) {
   }
   function back() { if (current <= 0) return false; current--; selected = undefined; update(); return true; }
   function forward() { if (current >= history.length - 1) return false; current++; selected = undefined; update(); return true; }
+  // The tab that a row of a tab's menu is about: the one it was opened on, which a right click does not choose, or else the one on show. The tab
+  // that follows the source is named null.
+  const aimOf = asked => asked && typeof asked === 'object' && 'id' in asked ? asked.id ?? undefined : selected;
   // Keep This Documentation turns the tab that follows the source into a kept tab; the next page opens a new one.
-  function keep() {
+  function keep(asked) {
     const following = history[current];
-    if (selected !== undefined || !following) return false;
-    kept = [...kept, following].slice(-KEPT_LIMIT); selected = following.id; history = []; current = -1; update(); return true;
+    if (aimOf(asked) !== undefined || !following) return false;
+    kept = [...kept, following].slice(-KEPT_LIMIT); selected ??= following.id; history = []; current = -1; update(); return true;
   }
   function choose(id) {
     if (id === undefined ? !history[current] : !kept.some(item => item.id === id)) return false;
@@ -76,15 +78,16 @@ function createDocumentationTabs(vscode, { keys, render, hasView }) {
     if (!kept.some(item => item.id === id)) return false;
     kept = kept.filter(item => item.id !== id); update(); hideWhenEmpty(); return true;
   }
-  // Close Tab closes the tab on show.
-  function closeTab() {
-    if (selected !== undefined) return closeKept(selected);
+  // Close Tab closes the tab on show, or the one that is named.
+  function closeTab(asked) {
+    const id = aimOf(asked); if (id !== undefined) return closeKept(id);
     if (current < 0) return false;
     history = []; current = -1; update(); hideWhenEmpty(); return true;
   }
   function closeAll() { history = []; kept = []; current = -1; selected = undefined; update(); hideWhenEmpty(); return true; }
-  function closeOthers() {
-    if (list().length < 2) return false;
+  function closeOthers(asked) {
+    const id = aimOf(asked); if (list().length < 2 || !list().includes(id)) return false;
+    selected = id;
     if (selected === undefined) kept = [];
     else { kept = kept.filter(item => item.id === selected); history = []; current = -1; }
     update(); return true;
@@ -96,14 +99,10 @@ function createDocumentationTabs(vscode, { keys, render, hasView }) {
   }
   // Show List of Tabs and the choice in it; the tab that follows the source has no id.
   function tabList() {
-    return list().map(id => ({ ...id === undefined ? {} : { id }, title: id === undefined ? `* ${history[current].label}` : kept.find(item => item.id === id).label,
-      shown: id === selected }));
-  }
-  // The menu of a tab in the view. The tab is chosen first, and the workbench opens the tab menu at the point.
-  async function openTabMenu({ id, x, y } = {}) {
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !choose(Number.isSafeInteger(id) ? id : undefined)) return false;
-    await telling;
-    return vscode.commands.executeCommand('rocketbrain.desktop.toolWindowOptions', { x, y, tab: true });
+    return list().map(id => {
+      const item = id === undefined ? history[current] : kept.find(one => one.id === id);
+      return { ...id === undefined ? {} : { id }, title: `${id === undefined ? '* ' : ''}${item.label}`, ...item.page?.kind && { kind: item.page.kind }, shown: id === selected };
+    });
   }
   // The messages of the tab row; false for a message that is not about the tabs.
   function handle(message) {
@@ -111,7 +110,6 @@ function createDocumentationTabs(vscode, { keys, render, hasView }) {
     else if (message.action === 'select-current') choose(undefined);
     else if (message.action === 'select-pin' && Number.isSafeInteger(message.id)) choose(message.id);
     else if (message.action === 'close-pin' && Number.isSafeInteger(message.id)) closeKept(message.id);
-    else if (message.action === 'tab-menu') void Promise.resolve(openTabMenu(message)).catch(() => {});
     else return false;
     return true;
   }
@@ -121,12 +119,12 @@ function createDocumentationTabs(vscode, { keys, render, hasView }) {
     if (visible && follows && history[current]) return 'focus';
     return visible && history[current] || !popupFirst ? 'page' : 'popup';
   }
-  const header = () => `<header role="tablist" aria-label="Documentation tabs">${kept.map(item =>
+  const header = () => inTitle ? '' : `<header role="tablist" aria-label="Documentation tabs">${kept.map(item =>
     `<button role="tab" data-action="select-pin" data-id="${item.id}" aria-selected="${selected === item.id}">${escapeHtml(item.label)}</button>` +
     `<button data-action="close-pin" data-id="${item.id}" aria-label="Close ${escapeHtml(item.label)}">×</button>`).join('')}${history[current]
     ? `<button role="tab" data-action="select-current" aria-selected="${selected === undefined}">* ${escapeHtml(history[current].label)}</button>` : ''}</header>`;
   return {
-    page, remember, keyStep, back, forward, keep, closeTab, closeAll, closeOthers, openTabMenu, handle, header, update, tabList, showTab: tab => choose(tab?.id),
+    page, remember, keyStep, back, forward, keep, closeTab, closeAll, closeOthers, handle, header, update, tabList, showTab: tab => choose(tab?.id),
     nextTab: () => step(1), previousTab: () => step(-1), selectCurrent: () => choose(undefined), selectPin: id => choose(id),
     // With kept tabs alone, IntelliJ IDEA did not open a new tab as the caret moved; Ctrl+Q does.
     closePin: closeKept, following: () => follows && Boolean(history[current]), follows: () => follows, setFollows(value) { follows = value === true; update(); },

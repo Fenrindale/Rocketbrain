@@ -10,6 +10,17 @@ const MAX_PATTERNS = 64;
 const MAX_FILTERS = 32;
 const PART = 512, MAX_TEXT = 300;
 
+// The look of a pattern that doesn't take that of the color scheme (Editor > TODO > Edit Pattern).
+const LOOK_COLORS = ['foreground', 'background', 'mark', 'effect'], isColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/iu.test(value);
+const EFFECTS = { Bordered: color => ({ border: `1px solid ${color}` }), Underscored: color => ({ textDecoration: `underline solid ${color}` }), 'Bold Underscored': color => ({ textDecoration: `underline solid 2px ${color}` }),
+  Underwaved: color => ({ textDecoration: `underline wavy ${color}` }), Strikeout: color => ({ textDecoration: `line-through solid ${color}` }), 'Dotted Line': color => ({ textDecoration: `underline dotted ${color}` }) };
+function lookOf(value) {
+  if (!value || typeof value !== 'object') return undefined;
+  return { bold: value.bold === true, italic: value.italic === true, ...Object.fromEntries(LOOK_COLORS.filter(name => isColor(value[name])).map(name => [name, value[name]])), effectType: Object.hasOwn(EFFECTS, value.effectType) ? value.effectType : 'Bordered' };
+}
+/** A look in the words of CSS, for the editor and for the tool window. */
+const lookStyle = look => ({ ...look.bold && { fontWeight: 'bold' }, ...look.italic && { fontStyle: 'italic' }, ...look.foreground && { color: look.foreground }, ...look.background && { backgroundColor: look.background }, ...look.effect && EFFECTS[look.effectType](look.effect) });
+
 /** How the comments of a file are read, undefined for a file that holds no text. */
 const languageForFile = kindOfFile;
 
@@ -32,7 +43,7 @@ function normalizePatterns(raw) {
         !safePattern(row.pattern) || !['tasklist', 'warning', 'info', 'question', 'star'].includes(row.icon) ||
         typeof row.caseSensitive !== 'boolean') throw Error('Invalid TODO pattern.');
     seen.add(row.id);
-    return { id: row.id, pattern: row.pattern, icon: row.icon, caseSensitive: row.caseSensitive };
+    const look = lookOf(row.look); return { id: row.id, pattern: row.pattern, icon: row.icon, caseSensitive: row.caseSensitive, ...look && { look } };
   });
 }
 
@@ -125,5 +136,5 @@ function scanTodoText(text, fileName, rawPatterns, { multiline = true, filterPat
   return result;
 }
 
-module.exports = { DEFAULT_PATTERNS, languageForFile, safePattern,
+module.exports = { lookStyle, DEFAULT_PATTERNS, languageForFile, safePattern,
   normalizePatterns, normalizeFilters, scanTodoText };

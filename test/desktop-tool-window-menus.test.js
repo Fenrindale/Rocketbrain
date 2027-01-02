@@ -69,10 +69,10 @@ for (const mode of ['intellij', 'datagrip']) test(`the menus of TODO in ${mode} 
   show(); find('Speed Search').click(); await flush(); assert.deepEqual(last(), ['command', 'rocketbrain.todo.speedSearch']);
 });
 
-for (const mode of ['intellij', 'datagrip']) test(`Clear All Notifications in the menus of Notifications in ${mode}`, async () => {
+for (const mode of ['intellij', 'datagrip']) test(`Find…, Clear All and Mark All Notifications as Read in the menus of Notifications in ${mode}`, async () => {
   const { show, rows, find, last } = await open(mode, 'workbench.view.extension.rocketbrain-db-notifications', 'Notifications');
-  show(); assert.deepEqual(rows().slice(0, 5), ['Find… (disabled)', '-', 'Clear All Notifications', 'Mark All Notifications as Read (disabled)', '-']);
-  find('Clear All Notifications').click(); await flush(); assert.deepEqual(last(), ['command', 'rocketbrain.desktop.notificationsClearAll']);
+  show(); assert.deepEqual(rows().slice(0, 5), ['Find…', '-', 'Clear All Notifications', 'Mark All Notifications as Read', '-']);
+  for (const [row, command] of [['Clear All Notifications', 'desktop.notificationsClearAll'], ['Find…', 'db.notifications.find'], ['Mark All Notifications as Read', 'desktop.notificationsMarkRead']]) { show(); find(row).click(); await flush(); assert.deepEqual(last(), ['command', `rocketbrain.${command}`]); }
 });
 
 test('a right click anywhere in a header opens the menu of its tool window, not that of Code OSS', async () => {

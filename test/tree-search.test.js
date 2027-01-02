@@ -82,7 +82,7 @@ function workbench() {
   } };
   dom.window.addEventListener('keydown', event => { if (keys.dispatchEvent(new StandardKeyboardEvent(event), event.target)) event.preventDefault(); });
   const sqlStructureShown = { shown: { ddl: true, dml: true, other: true, select: true } };
-  const module = load({ StandardKeyboardEvent, CommandsRegistry: { registerCommand: (id, run) => { registered.set(id, (...args) => run({ get: service => service }, ...args)); return { dispose: () => registered.delete(id) }; } }, ICodeEditorService: code, IKeybindingService: keys, sqlStructureShown });
+  const module = load({ StandardKeyboardEvent, CommandsRegistry: { registerCommand: (id, run) => { registered.set(id, (...args) => run({ get: service => service }, ...args)); return { dispose: () => registered.delete(id) }; } }, ICodeEditorService: code, IKeybindingService: keys, sqlStructureShown, drawnStructure: {} });
   const connected = module.connectTreeSearch({ root, run: async (id, ...args) => registered.has(id) ? registered.get(id)(...args) : void ran.push([id, ...args]), say: error => { throw error; }, list: () => state.tree, parts: () => [side, undefined], editor: () => { state.editor++; },
     command: (id, run) => { registered.set(id, run); return { dispose: () => registered.delete(id) }; } });
   return { ...dom, root, side, editor, list, ran, registered, state, module, connected, sqlStructureShown, box: () => root.querySelector('.rb-tree-speed-search') };

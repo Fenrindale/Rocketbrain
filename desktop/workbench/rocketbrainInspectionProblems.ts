@@ -3,6 +3,7 @@ import { IModelService } from '../../editor/common/services/model.js';
 import { CommandsRegistry, ICommandService } from '../../platform/commands/common/commands.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { IMarkerService } from '../../platform/markers/common/markers.js';
+import { problemRows } from '../contrib/markers/browser/markersModel.js';
 
 // BEGIN ROCKETBRAIN INSPECTION PROBLEMS
 // What the inspection profile does to the problems of the tools (Settings > Editor > Inspections). Every problem passes through the marker
@@ -183,4 +184,11 @@ CommandsRegistry.registerCommand('rocketbrain.desktop.inspections.use', (accesso
 // The extension writes addresses as Code OSS does in its own process; both go through the same form.
 CommandsRegistry.registerCommand('rocketbrain.desktop.inspections.live', (accessor, address: string, isTaken: boolean) => inspectionProblemsOf(accessor).take(URI.parse(address).toString(), isTaken === true));
 CommandsRegistry.registerCommand('rocketbrain.desktop.inspections.of', (accessor, address: string, markers: (ProblemMarker | undefined)[]) => { const problems = inspectionProblemsOf(accessor), resource = URI.parse(address); return markers.map(marker => marker && problems.of(marker, resource)); });
+// How Problems orders the problems of a file, and whether those of one inspection stand together (View Options; desktop/problem-rows.cjs). By name
+// means by their text. What is alike stands by its place.
+CommandsRegistry.registerCommand('rocketbrain.desktop.problems.rows', (accessor, look: { severity?: boolean; name?: boolean; grouped?: boolean }) => {
+	const problems = inspectionProblemsOf(accessor), { severity, name, grouped } = look; problemRows.turn++;
+	problemRows.compare = severity && !name ? undefined : (a, b) => (severity ? b.severity - a.severity : 0) || (name ? a.message.localeCompare(b.message) : 0);
+	problemRows.groupOf = grouped ? marker => problems.of(marker as unknown as ProblemMarker, marker.resource)?.name : undefined;
+});
 // END ROCKETBRAIN INSPECTION PROBLEMS

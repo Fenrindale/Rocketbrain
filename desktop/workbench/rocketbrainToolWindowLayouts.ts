@@ -127,6 +127,9 @@ const withRowKeys = (rows: ToolWindowMenuRow[], keys: MenuRowKeys) => (menuRowKe
 // is there for the tab that follows the source; some rows only while there are two tabs or more. prefix starts the window's
 // commands and context keys.
 const documentationRows = ['Show Documentation Popup First', 'Show on Mouse Move', 'Auto-Update from Source'];
+// The rows that are about the tab the menu was opened on (rocketbrainDocumentation.ts connectDocumentationTabs).
+export const documentationTabPrefix = 'rocketbrain.desktop.documentationTab.';
+const aimedDocumentationRows = { 'Keep This Documentation': documentationTabPrefix + 'keep', 'Close Tab': documentationTabPrefix + 'close', 'Close Other Tabs': documentationTabPrefix + 'closeOthers' };
 function documentationMenus(prefix: string): RecordedMenus {
 	const canKeep = prefix + 'CanKeep', manyTabs = prefix + 'ManyTabs', hasTabs = prefix + 'HasTabs';
 	const commands = Object.fromEntries([['Keep This Documentation', 'Pin'], ['Close Tab', 'CloseTab'], ['Close All Tabs', 'CloseAll'], ['Close All', 'CloseAll'],
@@ -137,14 +140,14 @@ function documentationMenus(prefix: string): RecordedMenus {
 	commands['Show List of Tabs'] = 'rocketbrain.desktop.tool.tabList';
 	const checks = { 'Show Documentation Popup First': prefix + 'PopupFirst', 'Show on Mouse Move': prefix + 'MouseMove', 'Auto-Update from Source': prefix + 'FollowsCaret' };
 	const enables = { 'Close Tab': hasTabs, 'Close All Tabs': hasTabs, 'Close Other Tabs': manyTabs, 'Select Next Tab': manyTabs, 'Select Previous Tab': manyTabs };
-	const menu = (rows: ToolWindowMenuRow[], shows: Record<string, string>) => withRowKeys(rows, { commands, checks, enables, shows, stays: true });
+	const menu = (rows: ToolWindowMenuRow[], shows: Record<string, string>, own = commands) => withRowKeys(rows, { commands: own, checks, enables, shows, stays: true });
 	return {
 		header: menu(['Keep This Documentation', ...documentationRows, '-', 'Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help'],
 			{ 'Keep This Documentation': canKeep, 'Group Tabs': manyTabs }),
 		options: menu([...documentationRows, 'Adjust Font Size…', '-', 'Close All', 'Group Tabs', ...shared, '-', 'Help'], { 'Group Tabs': manyTabs }),
 		tab: menu(['Keep This Documentation', '-', 'Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Select Next Tab', 'Select Previous Tab',
 			'Show List of Tabs', '-', ...documentationRows, '-', 'Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help'],
-		{ 'Keep This Documentation': canKeep, 'Show List of Tabs': manyTabs, 'Close All': manyTabs, 'Group Tabs': manyTabs }),
+		{ 'Keep This Documentation': documentationTabPrefix + 'following', 'Show List of Tabs': manyTabs, 'Close All': manyTabs, 'Group Tabs': manyTabs }, { ...commands, ...aimedDocumentationRows }),
 	};
 }
 // Find, Build and TODO, the same in both (docs/desktop-04560-tool-window-menus.md). The windows answer the names that start with their
@@ -182,6 +185,13 @@ const problemsMenus = ((): RecordedMenus => {
 	const choices = { 'Open Files with Single Click': problemsPrefix + 'single', 'Enable Preview Tab': problemsPrefix + 'tab', 'Open Editor Preview': problemsPrefix + 'preview' }, plain = problemsPrefix + 'plain';
 	return { ...made, options: withRowKeys(made.options, { commands: choices, checks: choices, enables: { 'Open Editor Preview': problemsPrefix + 'any' }, shows: { 'Open Files with Single Click': plain, 'Enable Preview Tab': plain }, stays: ['Open Files with Single Click', 'Enable Preview Tab'] }) };
 })();
+// Options of Database Explorer (src/db/explorer-follow.js). The row of the toolbar is there while an editor of a database is in front.
+const databaseExplorerMenus = ((): RecordedMenus => {
+	const made = recorded(['Speed Search', '-'], ['Autoscroll from Editor', '-', 'Show Query Console Toolbar', '-', 'Speed Search', '-'], true);
+	return { ...made, options: withRowKeys(made.options, { commands: { 'Autoscroll from Editor': 'rocketbrain.database.toggleFollowEditor', 'Show Query Console Toolbar': 'rocketbrain.database.toggleConsoleToolbar' },
+		checks: { 'Autoscroll from Editor': 'rocketbrain.database.followsEditor', 'Show Query Console Toolbar': 'rocketbrain.database.showsConsoleToolbar' },
+		shows: { 'Show Query Console Toolbar': 'rocketbrain.database.isEditorOpen' }, stays: true }) };
+})();
 const notificationsMenus = recorded(['Find…', '-', 'Clear All Notifications', 'Mark All Notifications as Read', '-']);
 // The Commit tool window has the same menus in IntelliJ IDEA and DataGrip (_local/qa-0351/observed.md). A row that starts with #
 // is the caption of the rows below it.
@@ -200,6 +210,12 @@ const stripeMenus: Record<'java' | 'database', ToolWindowMenuRow[]> = {
 	java: ['Hide', '-', moveTo, '-', 'Show Tool Window Names'],
 	database: ['Unpin', '-', moveTo],
 };
+// rocketbrainFilesHeader.ts runs the rows that start with own; two of them stand there only with a second session, and Unsplit only in a split.
+const terminalRowKeys = ((own: string, native: string): MenuRowKeys => ({
+	commands: { 'Rename Session': own + 'rename', 'Open as Editor Tab': native + 'moveToEditor', 'Close Tab': native + 'kill', 'Close All Tabs': native + 'killAll', 'Close All': native + 'killAll', 'Close Other Tabs': own + 'closeOthers', 'Split Right': own + 'splitRight',
+		'Split and Move Right': own + 'moveRight', 'Split Down': own + 'splitDown', 'Split and Move Down': own + 'moveDown', Unsplit: own + 'unsplit', 'Select Next Tab': native + 'focusNext', 'Select Previous Tab': native + 'focusPrevious', 'Show List of Tabs': 'rocketbrain.desktop.tool.tabList', Settings: own + 'settings' },
+	enables: { 'Close Other Tabs': own + 'many' }, shows: { 'Split and Move Right': own + 'many', 'Split and Move Down': own + 'many', 'Show List of Tabs': own + 'many', Unsplit: own + 'split' },
+}))('rocketbrain.desktop.terminalTab.', 'workbench.action.terminal.');
 const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>> = {
 	java: {
 		Project: recorded([...tabRows('Show List of Views'), ...projectRows], projectRows, true),
@@ -207,9 +223,9 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 		Problems: problemsMenus, Find: findMenus, Build: buildMenus, TODO: todoMenus,
 		// The header of a terminal is its tab; the Options button ends with Hide.
 		Terminal: {
-			header: ['Rename Session', 'Open as Editor Tab', '-', 'Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Split Right',
-				'Split Down', '-', 'Select Next Tab', 'Select Previous Tab'],
-			options: [['Terminal Engine', ['Reworked', 'Classic']], 'Settings', '-', 'Close All', ...shared, '-', 'Hide'],
+			header: withRowKeys(['Rename Session', 'Open as Editor Tab', '-', 'Close Tab', 'Close All Tabs', 'Close Other Tabs', '-', 'Split Right', 'Split and Move Right',
+				'Split Down', 'Split and Move Down', 'Unsplit', '-', 'Select Next Tab', 'Select Previous Tab', 'Show List of Tabs'], terminalRowKeys),
+			options: withRowKeys([['Terminal Engine', ['Reworked', 'Classic']], 'Settings', '-', 'Close All', ...shared, '-', 'Hide'], terminalRowKeys),
 		},
 		'Version Control': versionControl, Commit: commitMenus, Changes: changesMenus, Repositories: changesMenus,
 		Run: runMenus, Debug: debugMenus, Cover: runMenus,
@@ -227,8 +243,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 			'Maven tool window: Show project version next to name'), undefined, true),
 	},
 	database: {
-		'Database Explorer': recorded(['Speed Search', '-'],
-			['Autoscroll from Editor', '-', 'Show Query Console Toolbar', '-', 'Speed Search', '-'], true),
+		'Database Explorer': databaseExplorerMenus,
 		Files: recorded(fileRows(['Excluded Files', 'Scratches and Consoles', 'File Details', '-', 'File Nesting…', '-',
 			'Customize Tree Views…']), undefined, true),
 		Bookmarks: bookmarks,
@@ -256,11 +271,6 @@ const toolWindowMenuAliases: Record<string, string> = {
 	'Edit Scopes…': 'Edit Scopes',
 };
 // Recorded rows that Rocketbrain menus do not build themselves, and the command each one runs, by tool window.
-const terminalCommands = (prefix: string) => ({
-	'Rename Session': prefix + 'rename', 'Open as Editor Tab': prefix + 'moveToEditor', 'Close Tab': prefix + 'kill',
-	'Close All Tabs': prefix + 'killAll', 'Close All': prefix + 'killAll', 'Split Right': prefix + 'split',
-	'Select Next Tab': prefix + 'focusNext', 'Select Previous Tab': prefix + 'focusPrevious',
-});
 const runTabCommands = (kind: 'run' | 'debug' | 'cover') => Object.fromEntries([['Close Tab', 'close'], ['Close All Tabs', 'closeAll'], ['Close All', 'closeAll'], ['Close Other Tabs', 'closeOthers'],
 	['Select Next Tab', 'next'], ['Select Previous Tab', 'previous']].map(([title, name]) => [title, `rocketbrain.desktop.${kind}Tab.${name}`]));
 // The options of the Services tool window are kept by the window; its commands end with their names.
@@ -268,14 +278,16 @@ export const servicesOptionPrefix = 'rocketbrain.desktop.services.';
 // The rows of the Commit tool window's own options run commands with these names, which also tell their marks.
 export const gitCommitOptionPrefix = 'rocketbrain.desktop.gitCommit.';
 const gitCommitOptions = Object.fromEntries([['Diff', 'diff'], ['Source', 'source'], ['Changelists', 'changelists']].map(([title, name]) => [title, gitCommitOptionPrefix + name]));
+// Kept by the extension; the commands and the context keys with the marks have the same names.
+const bookmarkOptions = Object.fromEntries([['Group Line Bookmarks by File', 'group'], ['Ask Before Rewriting Mnemonic', 'rewrite'], ['Ask Before Deleting Multiple Bookmarks', 'delete'], ['Enable Preview Tab', 'preview'],
+	['Navigate with Single Click', 'single']].map(([title, name]) => [title, `rocketbrain.bookmarks.option.${name}`]));
 const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 	'': { 'Show Tool Window Names': 'rocketbrain.desktop.toggleToolWindowNames', 'Speed Search': 'list.find' },
 	Project: { 'Select Next Tab': 'rocketbrain.project.nextView', 'Select Previous Tab': 'rocketbrain.project.previousView',
 		'Show List of Views': 'rocketbrain.desktop.showProjectViewList' },
 	// Always Select Opened Element keeps the element at the caret selected, as the Code OSS outline's Follow Cursor does.
-	Structure: { 'Expand All': 'outline.expand', 'Collapse All': 'outline.collapse', 'Always Select Opened Element': 'outline.followCursor',
+	Structure: { 'Expand All': 'rocketbrain.desktop.structure.expandAll', 'Collapse All': 'rocketbrain.desktop.structure.collapseAll', 'Always Select Opened Element': 'outline.followCursor',
 		'Navigate with Single Click': 'rocketbrain.desktop.toggleStructureSingleClick' },
-	Terminal: terminalCommands('workbench.action.terminal.'),
 	'Version Control': { 'Close Tab': 'rocketbrain.desktop.gitTab.close', 'Close All Tabs': 'rocketbrain.desktop.gitTab.closeAll', 'Close All': 'rocketbrain.desktop.gitTab.closeAll',
 		'Close Other Tabs': 'rocketbrain.desktop.gitTab.closeOthers', 'Select Next Tab': 'rocketbrain.desktop.gitTab.next', 'Select Previous Tab': 'rocketbrain.desktop.gitTab.previous',
 		'Show List of Tabs': 'rocketbrain.desktop.gitTab.list' },
@@ -285,7 +297,7 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 	'Evaluate JSONPath': { 'Close All': 'rocketbrain.desktop.jsonPath.closeAll' }, Messages: { 'Close All': 'rocketbrain.desktop.messages.closeAll' },
 	'Dependency Viewer': { 'Close All': 'rocketbrain.desktop.dependencies.closeAll' }, 'Module Dependencies': { 'Close All': 'rocketbrain.desktop.dependencies.closeModules' },
 	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs', 'Group Tabs': 'rocketbrain.results.toggleGroupTabs' },
-	Commit: gitCommitOptions, Problems: fixedTabCommands, Notifications: { 'Clear All Notifications': 'rocketbrain.desktop.notificationsClearAll' },
+	Commit: gitCommitOptions, Bookmarks: bookmarkOptions, Problems: fixedTabCommands, Notifications: { 'Find…': 'rocketbrain.db.notifications.find', 'Clear All Notifications': 'rocketbrain.desktop.notificationsClearAll', 'Mark All Notifications as Read': 'rocketbrain.desktop.notificationsMarkRead' },
 };
 // The outline keeps Follow Cursor in its own view; the workbench answers this key from there.
 export const structureFollowsCursorKey = 'rocketbrain.structureFollowsCursor';
@@ -296,7 +308,7 @@ const toolWindowMenuChecks: Record<string, Record<string, string>> = {
 	'Database Output': { 'Group Tabs': 'rocketbrain.results.groupTabs' },
 	Services: Object.fromEntries([['Navigate with Single Click', 'single'], ['Always Select Opened Element', 'opened'], ['Always Select Active Service', 'active'], ['Show Services Tree', 'tree'], ['Double Click to Run Configuration', 'twice']].map(([title, name]) => [title, servicesOptionPrefix + name])),
 	Structure: { 'Always Select Opened Element': structureFollowsCursorKey, 'Navigate with Single Click': structureSingleClickKey },
-	Commit: gitCommitOptions,
+	Commit: gitCommitOptions, Bookmarks: bookmarkOptions,
 };
 // Maximize Tool Window is Rocketbrain's for every part: the bottom part spans the window, and a side tool window takes
 // only the editor's width, where Code OSS would hide the rest of the workbench.
@@ -566,6 +578,8 @@ export type StructureSort = 'position' | 'name' | 'kind';
 /** The statements of an SQL file that Structure shows. ask gives a changed choice to the extension, which tells the outline its rows (src/db/sql-structure-vscode.js); without it the rows of View Options are marks alone. */
 export interface SqlStructureShown { ddl: boolean; dml: boolean; other: boolean; select: boolean }
 export const sqlStructureShown: { shown: SqlStructureShown; ask?: (shown: SqlStructureShown) => void } = { shown: { ddl: true, dml: true, other: true, select: true } };
+/** What the tree of a Java file in Structure answers (rocketbrainStructureWindow.ts): its choices in View Options, and the place of the chosen member. Nothing of it stands here while that module is not connected. */
+export const drawnStructure: { choice?(): Record<string, boolean>; choose?(key: string): void; expand?(isOpen: boolean): boolean; focus?(): boolean; range?(): { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number } | undefined } = {};
 // Structure's View Options in IntelliJ IDEA 2026.3 (a Java file) and DataGrip 2026.3 (an SQL file), with their marks as
 // recorded. A row runs the Code OSS outline option that does the same; the others keep their mark and are disabled. Other
 // languages were not recorded and show Alphabetically alone.
@@ -577,6 +591,10 @@ export function structureViewOptions(language: string | undefined, state: { sort
 	if (language && ['sql', 'rocketbrain-sqlite', 'duckdb-sql', 'rocketbrain-jdbc'].includes(language)) return [{ caption: 'Sort' }, { title: 'Alphabetically', ...toggle('name') }, '-',
 		{ caption: 'Show' }, statements('DDL statements', 'ddl'), statements('DML statements', 'dml'), statements('Other', 'other'), statements('Select statements', 'select'),
 		'-', { caption: 'Group' }, fixed('Group by type')];
+	const drawn = drawnStructure.choice?.(), own = (title: string, key: string) => ({ title, checked: drawn![key], stay: true, run: () => drawnStructure.choose?.(key) });
+	if (language === 'java' && drawn) return [{ caption: 'Sort' }, own('Alphabetically', 'alphabetically'), own('By Kind', 'kind'), own('By Visibility', 'visibility'), '-',
+		{ caption: 'Show' }, own('Anonymous Classes', 'anonymous'), own('Fields', 'fields'), own('Inherited', 'inherited'), own('Lambdas', 'lambdas'), own('Non-public', 'nonPublic'), '-',
+		{ caption: 'Group' }, own('Members by Defining Type', 'defining'), own('Properties', 'properties')];
 	if (language === 'java') return [{ caption: 'Sort' }, { title: 'Alphabetically', ...toggle('name') },
 		{ title: 'By Kind', ...toggle('kind') }, fixed('By Visibility'), '-',
 		{ caption: 'Show' }, fixed('Anonymous Classes'), { title: 'Fields', checked: state.fields, run: () => showFields(!state.fields) },

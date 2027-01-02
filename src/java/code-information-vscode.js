@@ -40,7 +40,7 @@ function registerCodeInformation(vscode,{java,readJava,request,desktop}) {
     readHover:(document,{line,character},cancellation)=>readJava(document,{line,character},PROTOCOL.documentation,cancellation)}):undefined;
   let panel,viewedDocument,documentationView,popupAnchor,closed=false,generation=0,following,followTimer;
   const tabs=createDocumentationTabs(vscode,{keys:'rocketbrain.java.documentation',render:()=>renderDocumentationView(),
-    hasView:()=>Boolean(documentationView)});
+    hasView:()=>Boolean(documentationView),inTitle:Boolean(desktop)});
   const setting=(name,usual)=>vscode.workspace.getConfiguration?.('rocketbrain.java')?.get?.(name,usual)??usual;
   const available=document=>!closed&&vscode.workspace.isTrusted&&document&&!document.isClosed&&
     ['java','kotlin'].includes(document.languageId)&&document.uri?.scheme==='file'&&

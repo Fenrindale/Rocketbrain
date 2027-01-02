@@ -65,11 +65,11 @@ async function withWindows(work, size = {}) {
         if (command === 'rocketbrain.java.dependencies.act') { acts.push(args[0]); const answer = window.answer?.[args[0].do]; return typeof answer === 'function' ? answer(args[0]) : answer; }
         return window.run(command, ...args.map(item => item?.resourceUri ? { resourceUri: String(item.resourceUri) } : item));
       };
-      const made = finding.connectDependencies({ root, mode: () => window.mode, run, say: error => acts.push(['say', String(error?.message ?? error)]), copy() {}, read: key => store.get(key) ?? null, write: (key, value) => store.set(key, value),
+      const made = finding.connectDependencies({ root, mode: () => window.mode, run, say: error => acts.push(['say', String(error?.message ?? error)]), copy() {}, resource: uri => ({ toString: () => uri }), read: key => store.get(key) ?? null, write: (key, value) => store.set(key, value),
         folder: () => 'D:\\p\\', editor: () => acts.push(['editor']), part: usages => window.find.part(usages),
         menu(point, label, entries) { window.closeMenu?.(); window.closeMenu = finding.showRecordedMenu(root, point, label, entries); }, command: (id, run) => { commands[id] = run; return { dispose() { delete commands[id]; } }; },
         dialogs: { root, get closeDialog() { return dialogs.closeDialog; }, set closeDialog(value) { dialogs.closeDialog = value; }, focusBack: previous => previous?.focus() }, viewer: tool('viewer'), modules: tool('modules') });
-      window.act = (name, ...args) => run(`rocketbrain.desktop.dependencies.${name}`, ...args);
+      window.act = (name, ...args) => run(`rocketbrain.desktop.dependencies.${name}`, ...args); window.pageMenu = request => run('rocketbrain.desktop.pageMenu', request);
     });
     const rows = (id, at) => page.$$eval(`#${id} .rb-dv-top > .rb-gitw-tree`, (trees, at) => [...trees[at].querySelectorAll('.rb-gitw-row')].map(row => {
       const detail = row.querySelector('.rb-gitw-detail')?.textContent, level = Number(row.getAttribute('aria-level')) - 1;
@@ -128,6 +128,9 @@ test('the viewer shows what the chosen files use and where', browser, () => with
   await page.locator('#viewer .rb-dv-top > .rb-gitw-tree').first().focus(); await page.keyboard.press('Control+F5'); assert.deepEqual(asked(await acts(), 'rerun'), [{ do: 'rerun', id: '1' }]);
   await act('show', report({ id: '2', title: "Dependencies of Module 'app'", left: [0, 1, 3] })); assert.equal(await page.locator('#viewer [role=tab]').count(), 2); assert.equal((await left()).some(text => text.includes('*')), false);
   await page.locator('#viewer .rb-dv-bar').getByRole('button', { name: 'Close', exact: true }).click(); assert.deepEqual(asked(await acts(), 'close'), [{ do: 'close', id: '2' }]);
+  // The menu of a row in a page of the extension, in either mode: its own rows, and those of Project for the file.
+  const own = [{ title: 'Jump to Source', key: 'F4', command: 'rocketbrain.java.dependencies.act', args: [{ do: 'own' }] }, '-', { title: 'Off' }, { more: 'Git' }]; await page.evaluate(request => window.pageMenu(request), { label: 'TODO', x: 20, y: 30, uri: shelf, rows: own });
+  assert.deepEqual(await menu(), ['Jump to Source', '-', '(off) Off', 'Git']); await pick('Jump to Source'); assert.deepEqual(asked(await acts(), 'own'), [{ do: 'own' }]); await page.evaluate(request => window.pageMenu(request), { label: 'TODO', x: 20, y: 30, rows: own }); await page.locator('.rb-tool-window-context-item', { hasText: 'Git' }).first().hover(); assert.equal(await page.locator('.rb-tool-window-context-submenu button:enabled:not([aria-haspopup])').count(), 0, 'without a file nothing of Git can be chosen'); await page.keyboard.press('Escape');
   await act('closeAll'); assert.deepEqual((await acts()).filter(Array.isArray).at(-1), ['hide', 'viewer']);
 }));
 

@@ -119,8 +119,16 @@ function svg(name){const s=el('span');s.innerHTML=ICONS[name];return s.firstChil
 function row(id){return state.rows.find(r=>r.id===id);}
 function select(id){if(!id||id===state.selected)return;state.selected=id;renderRows();send('select',id);}
 // Rows that come again with the same choice leave the list where it was scrolled to.
+// Another choice among the same rows only moves the mark: a list of thousands isn't drawn for it.
+let drawn='';
 function renderRows(at){
-  tree.replaceChildren();
+  const now=JSON.stringify([state.rows,state.singleClick]);
+  if(now===drawn&&tree.childElementCount===state.rows.length){
+    for(const line of tree.querySelectorAll('[aria-selected="true"]'))line.setAttribute('aria-selected','false');
+    const line=tree.children[state.rows.findIndex(r=>r.id===state.selected)];line?.setAttribute('aria-selected','true');
+    if(at===undefined)line?.scrollIntoView({block:'nearest'});markSearch();return;
+  }
+  drawn=now;const lines=[];
   for(const r of state.rows){
     const line=el('div','row '+r.kind);line.setAttribute('role','treeitem');line.dataset.id=r.id;line.setAttribute('aria-level',String(r.depth));
     line.setAttribute('aria-selected',String(r.id===state.selected));if(!r.leaf)line.setAttribute('aria-expanded',String(r.expanded));
@@ -131,7 +139,8 @@ function renderRows(at){
     if(r.kind==='item'){
       const label=el('span','label');label.append(el('span','line',String(r.line)));
       const text=r.label,start=Math.min(r.start,text.length),end=Math.min(text.length,start+r.length);
-      label.append(document.createTextNode(text.slice(0,start)),el('span','todo',text.slice(start,end)),document.createTextNode(text.slice(end)));
+      const found=el('span','todo',text.slice(start,end));if(r.style)Object.assign(found.style,{color:'inherit',fontStyle:'normal'},r.style);
+      label.append(document.createTextNode(text.slice(0,start)),found,document.createTextNode(text.slice(end)));
       line.append(label);line.setAttribute('aria-label',r.line+' '+text);
     } else {const name=el('span','label',r.label);if(r.state)name.dataset.state=r.state;line.append(name);if(r.detail)line.append(el('span','detail',r.detail));
       line.setAttribute('aria-label',r.detail?r.label+' '+r.detail:r.label);}
@@ -139,8 +148,9 @@ function renderRows(at){
     line.addEventListener('click',()=>{select(r.id);if(state.singleClick&&(r.kind==='item'))send('navigate',{id:r.id,focus:false});});
     line.addEventListener('dblclick',()=>{if(r.kind==='item'||r.kind==='file')send('navigate',{id:r.id,focus:true});else send('toggle',r.id);});
     line.addEventListener('contextmenu',e=>{e.preventDefault();select(r.id);rowMenu({left:e.clientX,bottom:e.clientY,top:e.clientY});});
-    tree.append(line);
+    lines.push(line);
   }
+  tree.replaceChildren(...lines);
   if(at===undefined)tree.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'});else tree.scrollTop=at;markSearch();
 }
 // Speed Search looks at the rows on show, from the selected one on.
@@ -262,6 +272,7 @@ function optionsMenu(){
     {label:'Flatten View',check:state.flatten,keys:'Ctrl+Alt+C',indent:true,disabled:!state.packages,run:()=>send('group',{flatten:!state.flatten})}],anchor);
 }
 function rowMenu(box){
+  if(state.desktop){send('menu',{x:box.left,y:box.bottom});return;}
   const r=row(state.selected);
   openMenu(box,[{label:'Jump to Source',keys:'F4',disabled:!r||(r.kind!=='item'&&r.kind!=='file'),run:()=>send('navigate',{id:state.selected,focus:true})},
     {separator:true},{label:'Expand All',keys:'Ctrl+NumPad +',run:()=>send('expandAll')},{label:'Collapse All',keys:'Ctrl+NumPad -',run:()=>send('collapseAll')}],tree);

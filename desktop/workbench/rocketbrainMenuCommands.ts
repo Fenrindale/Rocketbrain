@@ -249,8 +249,9 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 			const page = pageTabs(), tool = host.tool();
 			if (page && tool) {
 				const rows = await host.run<{ id?: number; title: string; shown: boolean }[]>(page + 'TabList'), box = tool.element.getBoundingClientRect(); if ((rows?.length ?? 0) < 2) return;
-				// Below the row of tabs, the first line of the page under the header.
-				return host.list({ x: box.left + 7, y: (tool.element.querySelector('.composite.title')?.getBoundingClientRect().bottom ?? box.top) + 36 }, 'Tabs',
+				// Below the chosen tab of the title.
+				const tab = tool.element.querySelector('.rb-terminal-tab.rb-selected')?.getBoundingClientRect();
+				return host.list({ x: tab?.left ?? box.left + 7, y: (tab?.bottom ?? tool.element.querySelector('.composite.title')?.getBoundingClientRect().bottom ?? box.top) + 2 }, 'Tabs',
 					rows!.map(row => ({ title: row.title, checked: row.shown, start: row.shown, run: () => void host.run(page + 'ShowTab', { id: row.id }) })));
 			}
 			if (host.tool()?.kind === 'project') return void host.run('rocketbrain.desktop.showProjectViewList');

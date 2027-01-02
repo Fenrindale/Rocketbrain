@@ -1,5 +1,7 @@
-import { createGitTree, gitButton, gitDialog, gitField, gitInput, gitPart } from './rocketbrainGitDialogs.js';
+import { createGitTree, gitButton, gitDialog, gitField, gitInput, gitPart, gitStatusColor } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost, GitTreeRow } from './rocketbrainGitDialogs.js';
+import { intellijContextMenuSpec } from './rocketbrainTitlebarMenu.js';
+import type { MainMenuSpecRow } from './rocketbrainTitlebarMenu.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN HIERARCHY WINDOW
@@ -10,6 +12,8 @@ type HierarchyKind = 'type' | 'call' | 'method';
 type HierarchyView = 'class' | 'supertypes' | 'subtypes' | 'callers' | 'callees' | 'method';
 export interface HierarchyRow {
 	key: string; kind: string; name: string; container: string; usages?: number; mark?: '+' | '-' | '!' | ''; isBase?: boolean; isLocal?: boolean;
+	// Who can see it, and the file of an element of the project.
+	visibility?: string; isStatic?: boolean; isFinal?: boolean; isException?: boolean; uri?: string;
 	// more: rows may stand below that were not asked for yet. note: a line of text instead of an element.
 	rows?: HierarchyRow[]; more?: boolean; note?: string;
 }
@@ -22,6 +26,12 @@ export interface HierarchyWorkbench {
 	pane(): HTMLElement | undefined;
 	say(error: unknown): void; show(): Promise<unknown>; hide(): void; editor(): void; folder(): string;
 	read(key: string): string | null; write(key: string, value: string): void;
+	/** What Git says of a file: ? for one it doesn't know, A, M or nothing. */
+	gitState?(uri: string): string;
+	/** The context keys as they are for the row of a file in Project. */
+	rowKeys?(uri: string): (key: string) => unknown;
+	/** The address of a file as the commands take it. */
+	resource(uri: string): unknown;
 }
 
 const hierarchyStorageKey = 'rocketbrain.workbench.hierarchyWindow.v1', mostOpened = 300;
@@ -34,20 +44,38 @@ const hierarchyIcons: Record<string, [icon: string, color: string]> = {
 	class: ['symbol-class', 'class'], abstract: ['symbol-class', 'class'], record: ['symbol-class', 'class'], anonymous: ['symbol-class', 'class'], interface: ['symbol-interface', 'interface'], annotation: ['symbol-interface', 'interface'],
 	enum: ['symbol-enum', 'enumerator'], method: ['symbol-method', 'method'], constructor: ['symbol-method', 'method'] as [string, string], field: ['symbol-field', 'field'], constant: ['symbol-enum-member', 'enumeratorMember'],
 };
+/**
+ * The rows of a submenu as the menu of a Java file in Project has them. What doesn't fit the state of the file is off or left out; without a file
+ * every row is off.
+ */
+export function projectMenuRows(title: string, uri: string | undefined, host: { run(command: string, ...args: unknown[]): Promise<unknown>; say(error: unknown): void; resource(uri: string): unknown; rowKeys?(uri: string): (key: string) => unknown }): RecordedMenuEntry[] {
+	const spec = intellijContextMenuSpec.find(item => item.place === 'project-file')?.items.find(row => row !== '-' && row.t === title), item = uri === undefined ? undefined : { resourceUri: host.resource(uri) }, keys = uri === undefined ? undefined : host.rowKeys?.(uri);
+	const isTrue = (term: string): boolean => {
+		const view = /^(!?)\(?viewItem =~ \/(.+)\/\)?$/u.exec(term); if (view) return new RegExp(view[2], 'u').test('rocketbrain.project.file.java.source') !== !!view[1];
+		const [, name, sign, value] = /^(\S+?)(?: (==|!=) (\S+))?$/u.exec(term) ?? [], now = keys!(name ?? ''); return name === 'resourceScheme' || (!sign ? !!now : (String(now ?? '') === value) === (sign === '=='));
+	};
+	const holds = (rule: string | undefined) => !rule || !keys || rule.split(' || ').some(part => part.split(' && ').every(isTrue));
+	const entries = (rows: readonly MainMenuSpecRow[]): RecordedMenuEntry[] => rows.filter(row => row === '-' || holds(row.w)).filter((row, index, all) => row !== '-' || index > 0 && index < all.length - 1 && all[index - 1] !== '-').map(row => {
+		if (row === '-') return '-'; const { c: command, a: first } = row;
+		return { title: row.t, ...row.k ? { key: row.k } : {}, ...row.s ? { rows: entries(row.s) } : command && item && holds(row.e) ? { run: () => void host.run(command, ...first === undefined ? [item] : [first, command === 'rocketbrain.desktop.git' ? item.resourceUri : item]).catch(host.say) } : {} };
+	});
+	return spec && spec !== '-' ? entries(spec.s ?? []) : [];
+}
 export const hierarchyTitle = (view: HierarchyView, name: string) => ({ class: `Class ${name}`, supertypes: `Supertypes of ${name}`, subtypes: `Subtypes of ${name}`, callers: `Callers of ${name}`, callees: `Callees of ${name}`, method: `Method ${name}` })[view];
+const hierarchyException: [icon: string, color: string] = ['symbol-event', 'class'];
 const usagesOf = (row: HierarchyRow) => (row.usages ?? 1) > 1 ? ` (${row.usages} usages)` : '';
 export const hierarchyText = (row: HierarchyRow) => row.note ?? `${row.name}${usagesOf(row)}${row.container ? ` (${row.container})` : ''}`;
 const isDefined = (row: HierarchyRow): boolean => row.mark !== '-' || (row.rows ?? []).some(isDefined);
 
 /** The rows as the tree draws them: in order, and without the types that the filter leaves out. */
-export function hierarchyRows(rows: readonly HierarchyRow[], options: { sorted: boolean; filter: boolean }): GitTreeRow[] {
+export function hierarchyRows(rows: readonly HierarchyRow[], options: { sorted: boolean; filter: boolean }, colorOf: (row: HierarchyRow) => string | undefined = () => undefined): GitTreeRow[] {
 	const list = options.filter ? rows.filter(isDefined) : [...rows];
 	if (options.sorted) list.sort((a, b) => hierarchyText(a).localeCompare(hierarchyText(b)));
 	return list.map((row): GitTreeRow => {
 		if (row.note !== undefined) return { key: row.key, text: row.note, data: row, className: 'rb-hw-note' };
-		const [icon, color] = hierarchyIcons[row.kind] ?? hierarchyIcons.class, mark = { '+': ' rb-hw-defined', '-': ' rb-hw-inherited', '!': ' rb-hw-missing', '': '' }[row.mark ?? ''];
-		return { key: row.key, text: hierarchyText(row), icon, color: `var(--vscode-symbolIcon-${color}Foreground)`, data: row, className: `rb-hw-row${row.isBase ? ' rb-hw-base' : ''}${mark}`,
-			pieces: [{ text: row.name }, { text: `${usagesOf(row)}${row.container ? ` (${row.container})` : ''}`, className: 'rb-hw-place' }], rows: row.rows ? hierarchyRows(row.rows, options) : row.more ? [] : undefined };
+		const [icon, color] = row.isException && /^(?:class|abstract)$/u.test(row.kind) ? hierarchyException : hierarchyIcons[row.kind] ?? hierarchyIcons.class, look = `${row.kind === 'abstract' ? ' rb-sw-abstract' : ''}${row.isStatic ? ' rb-sw-static' : ''}${row.isFinal && row.kind !== 'record' ? ' rb-sw-final' : ''}`, mark = { '+': ' rb-hw-defined', '-': ' rb-hw-inherited', '!': ' rb-hw-missing', '': '' }[row.mark ?? ''];
+		return { key: row.key, text: hierarchyText(row), icon, color: `var(--vscode-symbolIcon-${color}Foreground)`, data: row, className: `rb-hw-row${row.isBase ? ' rb-hw-base' : ''}${mark}${look}`, ...row.visibility ? { badge: row.visibility } : {},
+			pieces: [{ text: row.name, color: colorOf(row) }, { text: `${usagesOf(row)}${row.container ? ` (${row.container})` : ''}`, className: 'rb-hw-place' }], rows: row.rows ? hierarchyRows(row.rows, options, colorOf) : row.more ? [] : undefined };
 	});
 }
 /** What the window writes into a file: the rows that can be seen below the first one, four blanks for each level. */
@@ -80,7 +108,7 @@ export function createHierarchyWindow(host: HierarchyWorkbench) {
 	// turn: counts the trees of a tab, so that an answer for an earlier one is left aside.
 	interface Tab { start: HierarchyStart; view: HierarchyView; pinned: boolean; rows: HierarchyRow[]; closed: Set<string>; picked: string; turn: number; state: 'loading' | 'ready' | 'failed' }
 	let tabs: Tab[] = [], active: Tab | undefined, strip: HTMLElement | undefined, header: HTMLButtonElement | undefined, wantsFocus = false;
-	const closed = new Set<string>(), shown = () => active ? hierarchyRows(active.rows, { sorted: options.sorted, filter: options.filter && active.view === 'method' }) : [];
+	const closed = new Set<string>(), shown = () => active ? hierarchyRows(active.rows, { sorted: options.sorted, filter: options.filter && active.view === 'method' }, row => { const state = row.uri && host.gitState?.(row.uri); return state ? gitStatusColor(state) ?? 'var(--vscode-gitDecoration-untrackedResourceForeground)' : undefined; }) : [];
 	const elements = (rows: readonly HierarchyRow[]): HierarchyRow[] => rows.flatMap(row => [row, ...elements(row.rows ?? [])]);
 	const elementOf = (key: string | undefined) => active && elements(active.rows).find(row => row.key === key && row.note === undefined);
 	const picked = () => elementOf(tree.picked()[0]?.key);
@@ -128,18 +156,36 @@ export function createHierarchyWindow(host: HierarchyWorkbench) {
 	const usages = async () => { if (!active || !picked()) return; const at = picked()!; await host.run('rocketbrain.java.hierarchy.open', { id: active.start.id, key: at.key, focus: true }); await host.run('rocketbrain.java.findUsages'); };
 	const change = (to: HierarchyView) => { if (active && active.view !== to) { active.view = to; void fill(active); press(); drawTabs(); } };
 	const isInterface = () => active?.start.kind === 'type' && active.start.view === 'subtypes';
+	/** The refactorings of Project, as the editor does them: it goes to the element first. */
+	const refactorings = (row: HierarchyRow | undefined): RecordedMenuEntry[] => {
+		const list = (place: string) => { const found = intellijContextMenuSpec.find(item => item.place === place)?.items.find(item => item !== '-' && item.t === 'Refactor'); return found && found !== '-' ? found.s ?? [] : []; };
+		const commands = new Map(list('editor').flatMap(item => item !== '-' && item.c ? [[item.t, item.c] as const] : [])), isType = active?.start.kind !== 'call', move = commands.get('Move Members…'), inline = commands.get('Inline Variable');
+		return list('project-file').flatMap((item): RecordedMenuEntry[] => {
+			if (item === '-') return ['-']; if (/^(?:Rename File|Move File|Copy File)…$/u.test(item.t) || !isType && item.t === 'Copy Class…') return [];
+			const isMove = item.t === 'Move Class…', command = isMove ? move : item.t === 'Inline…' ? inline : commands.get(item.t), { id } = active!.start;
+			return [{ title: isMove && !isType ? 'Move Members…' : item.t, ...item.k ? { key: item.k } : {}, ...row?.isLocal && command ? { run: () => void host.run('rocketbrain.java.hierarchy.open', { id, key: row.key, focus: true }).then(() => host.run(command)).catch(host.say) } : {} }];
+		});
+	};
 	const menuOf = (row: HierarchyRow | undefined): RecordedMenuEntry[] => {
+		const uri = row?.isLocal ? row.uri : undefined, part = (title: string): RecordedMenuEntry => ({ title, rows: projectMenuRows(title, uri, host) });
+		const file = (title: string, name: string, key?: string): RecordedMenuEntry => ({ title, ...key ? { key } : {}, ...uri ? { run: () => void host.run(`rocketbrain.project.${name}`, { resourceUri: host.resource(uri) }).catch(host.say) } : {} });
 		const kind = active!.start.kind, off = !row, run = (action: () => void) => off ? {} : { run: action }, own = !off && !row!.isBase ? { run: () => base(row) } : {};
 		const views: RecordedMenuEntry[] = kind !== 'type' ? [] : [...(['class', 'subtypes', 'supertypes'] as const).map((item): RecordedMenuEntry => ({ title: hierarchyViews[item][1], ...item === 'class' && isInterface() ? {} : { run: () => change(item) } })), '-'];
 		return [kind === 'type' ? { title: 'Base on This Class', key: 'Ctrl+H', ...own } : kind === 'call' ? { title: 'Base on This Method', key: 'Ctrl+Alt+H', ...own } : { title: 'Base on This Method', key: 'Ctrl+Shift+H', ...own },
-			...views, { title: 'Jump to Source', key: 'F4', ...run(() => jump()) }, '-', { title: 'Find Usages', key: 'Alt+F7', ...run(() => void usages().catch(host.say)) }, { title: 'Refactor', rows: [] }, '-',
-			{ title: 'Open in Right Split', key: 'Shift+Enter', ...run(() => jump(true, true)) }, { title: 'Open In', rows: [] }, '-', { title: 'Reformat Code', key: 'Ctrl+Alt+L' }, { title: 'Optimize Imports', key: 'Ctrl+Alt+O' }, { title: 'Delete…', key: 'Delete' }, '-',
-			{ title: 'Local History', rows: [] }, { title: 'Git', rows: [] }, '-', { title: 'Compare With…', key: 'Ctrl+D' }, ...kind === 'type' ? [{ title: 'Diagrams', rows: [] }] : []];
+			...views, { title: 'Jump to Source', key: 'F4', ...run(() => jump()) }, '-', { title: 'Find Usages', key: 'Alt+F7', ...run(() => void usages().catch(host.say)) }, { title: 'Refactor', rows: refactorings(row) }, '-',
+			{ title: 'Open in Right Split', key: 'Shift+Enter', ...run(() => jump(true, true)) }, part('Open In'), '-', file('Reformat Code', 'reformatCode', 'Ctrl+Alt+L'), file('Optimize Imports', 'optimizeImports', 'Ctrl+Alt+O'), file('Delete…', 'delete', 'Delete'), '-',
+			part('Local History'), part('Git'), '-', file('Compare With…', 'compareWith', 'Ctrl+D'), file('Compare File with Editor', 'compareFileWithEditor'), ...kind === 'type' ? [part('Diagrams')] : []];
 	};
 	const keyed = (event: KeyboardEvent) => {
 		const name = `${event.ctrlKey ? 'Ctrl+' : ''}${event.altKey ? 'Alt+' : ''}${event.shiftKey ? 'Shift+' : ''}${event.key.length === 1 ? event.key.toUpperCase() : event.key}`;
 		if (name === 'Escape') host.editor(); else if (name === 'Enter' || name === 'F4') jump(); else if (name === 'Shift+Enter') jump(true, true); else if (name === 'Alt+F7') void usages().catch(host.say);
-		else if (name === { type: 'Ctrl+H', call: 'Ctrl+Alt+H', method: 'Ctrl+Shift+H' }[active?.start.kind ?? 'type']) base(); else return false;
+		else if (name === { type: 'Ctrl+H', call: 'Ctrl+Alt+H', method: 'Ctrl+Shift+H' }[active?.start.kind ?? 'type']) base();
+		else {
+			// The other keys that the menu names.
+			if (!/^(?:(?:Ctrl|Alt|Shift)\+.+|F\d+|Delete)$/u.test(name) || !picked()?.isLocal) return false;
+			const find = (rows: readonly RecordedMenuEntry[]): (() => void) | undefined => { const list = rows.filter(row => row !== '-' && 'title' in row), own = list.find(row => row.key === name && row.run)?.run; if (own) return own; for (const row of list) { const below = row.rows && find(row.rows); if (below) return below; } return undefined; };
+			const run = find(menuOf(picked())); if (!run) return false; run();
+		}
 		return true;
 	};
 	const tree = createGitTree(document, { label: 'Hierarchy', closed, openAny: true, key: keyed, open: () => jump(), menu: ([row], point) => { if (active) host.menu(point, 'Hierarchy', menuOf(elementOf(row?.key))); },
@@ -157,7 +203,7 @@ export function createHierarchyWindow(host: HierarchyWorkbench) {
 	const sorted = gitButton(document, 'sort-precedence', 'Alphabetically', () => toggle('sorted')), filter = gitButton(document, 'filter', 'Hide Types That Do Not Declare the Method', () => toggle('filter'));
 	const scope = gitPart(document, 'button', 'rb-hw-scope'), scopeName = gitPart(document, 'span'), single = gitButton(document, 'go-to-file', 'Navigate with Single Click', () => toggle('single'));
 	scope.type = 'button'; scope.append(scopeName, gitPart(document, 'span', 'codicon codicon-chevron-down')); scope.setAttribute('aria-haspopup', 'menu');
-	const chooseScope = () => { const at = scope.getBoundingClientRect(); host.menu({ x: at.left, y: at.bottom + 2 }, 'Scope', [...hierarchyScopes.map(([id, title]): RecordedMenuEntry => ({ title, checked: options.scope === id, run: () => { options.scope = id; save(); press(); if (active) void fill(active); } })), { title: 'Configure…' }]); };
+	const chooseScope = () => { const at = scope.getBoundingClientRect(); host.menu({ x: at.left, y: at.bottom + 2 }, 'Scope', [...hierarchyScopes.map(([id, title]): RecordedMenuEntry => ({ title, checked: options.scope === id, run: () => { options.scope = id; save(); press(); if (active) void fill(active); } })), { title: 'Configure…', run: () => void host.run('rocketbrain.desktop.settingsDialog', { page: 'file-scopes', alone: true }).catch(host.say) }]); };
 	scope.addEventListener('click', chooseScope);
 	const label = gitPart(document, 'span', 'rb-hw-label', 'Scope:'), pin = gitButton(document, 'pin', 'Pin Tab', () => { if (active) { active.pinned = !active.pinned; press(); drawTabs(); } });
 	const expand = async () => {

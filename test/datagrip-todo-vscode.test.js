@@ -161,10 +161,10 @@ test('DataGrip TODO Current File and Scope Based tabs preserve selection and do 
     await waitUntil(() => setup.last().tab === 'scope' && texts(setup.last()).length === 2);
     assert.equal(setup.last().scopeId, 'all');
     assert.deepEqual(setup.last().scopes.map(row => `${row.disabled ? '-' : ''}${row.label}`), ['All Places', 'Project Files',
-      'Attached Directories', 'Scratches and Consoles', '-Recently Viewed Files', '-Recently Changed Files', 'Current File',
-      '-Only changes uncommitted to VCS in all files', `-Only changes uncommitted to VCS in file …${path.sep}a.sql`, '-Context Data Sources',
+      'Attached Directories', 'Scratches and Consoles', 'Recently Viewed Files', 'Recently Changed Files', 'Current File',
+      'Only changes uncommitted to VCS in all files', `Only changes uncommitted to VCS in file …${path.sep}a.sql`, '-Context Data Sources',
       '-Connected Data Sources', '-Cached Database Sources', '-All Data Sources', '-local.sqlite']);
-    setup.send({ type: 'scope', value: 'off:viewed' });
+    setup.send({ type: 'scope', value: 'off:connected' });
     setup.send({ type: 'scope', value: 'attached' });
     await waitUntil(() => setup.last().scopeId === 'attached' && texts(setup.last()).length === 1);
     assert.deepEqual(texts(setup.last()), ['FIXME attachment'], 'Attached Directories scans only the attached directory');
@@ -216,7 +216,7 @@ test('DataGrip TODO Scope Based uses a saved named file scope across project roo
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
-test('named Scope Based scan counts only matching files before the result limit', async () => {
+test('a file behind 1,500 others is read, on Project and by a named scope', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-todo-scope-limit-'));
   try {
     const project = path.join(root, 'project');
@@ -231,7 +231,7 @@ test('named Scope Based scan counts only matching files before the result limit'
     const result = registerDataGripTodo({ subscriptions: [] }, setup.vscode,
       { fileScopes, getMode: () => 'datagrip' });
     setup.resolve(); setup.send({ type: 'ready' });
-    await waitUntil(() => status(setup.last())?.startsWith('Found 0 TODO'));
+    await waitUntil(() => status(setup.last()) === 'Found 1 TODO item in 1 file'); assert.equal(setup.last().rows[0].detail, undefined);
     setup.send({ type: 'tab', value: 'scope' });
     await waitUntil(() => setup.last()?.tab === 'scope');
     setup.send({ type: 'scope', value: 'scope:z' });
@@ -389,7 +389,7 @@ test('TODO tree groups by folders, folds, previews the selected item and switche
     // Scope Based's ... button opens the scopes page.
     setup.send({ type: 'scopes' });
     await waitUntil(() => setup.calls.some(call => call.id === 'rocketbrain.desktop.settingsDialog'));
-    assert.deepEqual(setup.calls.find(call => call.id === 'rocketbrain.desktop.settingsDialog').args, [{ page: 'file-scopes' }]);
+    assert.deepEqual(setup.calls.find(call => call.id === 'rocketbrain.desktop.settingsDialog').args, [{ page: 'file-scopes', alone: true }]);
     result.dispose();
     // The marks kept by 0.455.0 and older belong to Project.
     values.set('rocketbrain.todo.view.v1', { singleClick: true, preview: false, modules: true, packages: true, flatten: true });
@@ -451,6 +451,32 @@ test('the tab of the active changelist has its name and every item of its files,
 
 // IntelliJ IDEA's Scope Based list (orig-idea/todo-scope-combo-0283.json): All Places at first, then its scopes in order, Module per
 // project root; the ones without Rocketbrain behavior are disabled. All Places adds scratch files and consoles to the project.
+test('the scopes of Find in Files: folders, files, changed lines and a class, and what Git can not tell', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-todo-places-'));
+  try {
+    const project = path.join(root, 'project'), file = (...names) => path.join(project, ...names), asked = []; await fs.mkdir(file('src', 'test'), { recursive: true });
+    await fs.writeFile(file('App.java'), '// TODO one\n// TODO two\n'); await fs.writeFile(file('src', 'test', 'AppTest.java'), '// TODO test\n'); await fs.writeFile(path.join(root, 'beside.sql'), '-- TODO beside\n');
+    const setup = mockVscode(project), answers = { test: { folders: [file('src', 'test')] }, viewed: { files: [path.join(root, 'beside.sql'), file('App.java'), file('logo.png')] }, changes: { files: [file('App.java')], lines: { [file('App.java')]: [[2, 2]] } }, hierarchy: { files: [file('App.java')], lines: { [file('App.java')]: [[1, 1]] } } };
+    let chosen = 'shop.App'; const execute = setup.vscode.commands.executeCommand;
+    setup.vscode.commands.executeCommand = async (id, ...args) => { if (id === 'rocketbrain.project.findScope') { asked.push(args[0]); if (!answers[args[0].id]) throw Error('Trust this project to use the scopes of Git.'); return answers[args[0].id]; } return id === 'rocketbrain.desktop.chooseClassDialog' ? chosen : execute(id, ...args); };
+    const kept = [], context = { subscriptions: [], workspaceState: { get: () => undefined, update: async (key, value) => { kept.push([key, value]); } } }, result = registerDataGripTodo(context, setup.vscode, { getMode: () => 'intellij' }); setup.resolve(); setup.send({ type: 'ready' });
+    await setup.commands.get('rocketbrain.todo.tab')('scope'); setup.send({ type: 'expandAll' });
+    const choose = async (value, count) => { setup.send({ type: 'scope', value }); await waitUntil(() => setup.last().scopeId === value && status(setup.last())?.startsWith(`Found ${count} TODO`)); return texts(setup.last()); };
+    assert.deepEqual(await choose('test', 1), ['TODO test']); assert.deepEqual(await choose('viewed', 3), ['TODO one', 'TODO two', 'TODO beside']);
+    assert.deepEqual(await choose('uncommitted', 1), ['TODO two'], 'only what was changed'); assert.deepEqual(await choose('libraries', 3), ['TODO one', 'TODO two', 'TODO test']);
+    assert.deepEqual(await choose('hierarchy', 1), ['TODO one']); assert.deepEqual(asked.at(-1), { id: 'hierarchy', base: 'shop.App' }); assert.equal(setup.last().scopes.find(row => row.id === 'hierarchy').label, 'Class Hierarchy of App');
+    assert.deepEqual(kept.filter(([key]) => key.includes('selectedScope')).map(([, value]) => value), ['test', 'viewed', 'uncommitted', 'libraries'], 'the class is not kept, so neither is its scope');
+    chosen = undefined; await choose('test', 1); setup.send({ type: 'scope', value: 'hierarchy' }); await new Promise(resolve => setTimeout(resolve, 20)); assert.equal(setup.last().scopeId, 'test', 'without a class the scope stays');
+    await choose('changed', 0); assert.equal(setup.last().rows[0].detail, 'Trust this project to use the scopes of Git.');
+    // The menu of a row is one of the window of the app.
+    await choose('uncommitted', 1); setup.send({ type: 'select', value: itemIds(setup.last())[0] }); setup.send({ type: 'menu', value: { x: 40, y: 50 } }); await waitUntil(() => setup.calls.some(call => call.id === 'rocketbrain.desktop.pageMenu'));
+    const [menu] = setup.calls.find(call => call.id === 'rocketbrain.desktop.pageMenu').args; assert.deepEqual([menu.x, menu.y, menu.uri], [40, 50, setup.vscode.Uri.file(file('App.java')).toString()]);
+    assert.deepEqual(menu.rows.map(row => row === '-' ? row : row.more ?? `${row.title}${row.command ? '' : ' (off)'}`), ['Jump to Source', '-', 'Expand All', 'Collapse All', '-', 'Git', 'Local History']);
+    await setup.commands.get(menu.rows[0].command)(...menu.rows[0].args); assert.equal(setup.shown.at(-1).document.uri.fsPath, file('App.java')); assert.equal(setup.shown.at(-1).selection.start.line, 1);
+    result.dispose();
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('IntelliJ IDEA Scope Based lists the original scopes and scans All Places, scratches, a module and the current file', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-todo-idea-scopes-'));
   try {
@@ -470,8 +496,8 @@ test('IntelliJ IDEA Scope Based lists the original scopes and scans All Places, 
     await waitUntil(() => setup.last().tab === 'scope' && status(setup.last())?.startsWith('Found 3 TODO')); setup.send({ type: 'expandAll' });
     assert.equal(setup.last().scopeId, 'all');
     assert.deepEqual(setup.last().scopes.map(row => `${row.disabled ? '-' : ''}${row.label}`), ['All Places', 'Project Files',
-      '-Project and Libraries', '-Project Production Files', '-Project Test Files', 'Scratches and Consoles', '-Recently Viewed Files',
-      '-Recently Changed Files', "Module 'Project'", 'Current File', '-Class Hierarchy', '-Only changes uncommitted to VCS in all files']);
+      'Project and Libraries', 'Project Production Files', 'Project Test Files', 'Scratches and Consoles', 'Recently Viewed Files',
+      'Recently Changed Files', "Module 'Project'", 'Current File', 'Class Hierarchy', 'Only changes uncommitted to VCS in all files']);
     setup.send({ type: 'scope', value: 'scratches' });
     await waitUntil(() => setup.last().scopeId === 'scratches' && status(setup.last())?.startsWith('Found 1 TODO'));
     assert.deepEqual(texts(setup.last()), ['TODO in a scratch']);
@@ -486,7 +512,7 @@ test('IntelliJ IDEA Scope Based lists the original scopes and scans All Places, 
     await waitUntil(() => texts(setup.last())[0] === 'TODO in the project');
     // With a file open the list ends with its uncommitted changes, named by its path in the project.
     assert.equal(setup.last().scopes.at(-1).label, `Only changes uncommitted to VCS in file …${path.sep}App.java`);
-    assert.equal(setup.last().scopes.at(-1).disabled, true);
+    assert.equal(setup.last().scopes.at(-1).disabled, undefined);
     setup.send({ type: 'scope', value: 'off:production' });
     setup.send({ type: 'refresh' });
     await waitUntil(() => setup.last().scopeId === 'current' && status(setup.last())?.startsWith('Found 1 TODO'));

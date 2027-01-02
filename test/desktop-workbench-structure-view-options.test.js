@@ -2,7 +2,7 @@
 
 // Structure's header in IntelliJ IDEA and DataGrip 2026.3 has View Options, Options and Hide. View Options drops a list in
 // sections (Sort, Show, Group) that depends on the file: a Java file in IntelliJ IDEA, an SQL file in DataGrip. Rows that a
-// Code OSS outline option matches run it; the others keep their recorded mark and are disabled.
+// Code OSS outline option matches run it. A Java file has the tree of Rocketbrain, whose choices are its own; the list stays open.
 
 const assert = require('node:assert/strict');
 const { setImmediate: flush } = require('node:timers/promises');
@@ -44,30 +44,37 @@ test('Structure header shows View Options, Options and Hide in that order', asyn
     ['View Options', 'Options for Structure', 'Hide']);
 });
 
-test('a Java file lists the IntelliJ IDEA View Options, and the sort rows run the Code OSS outline sort', async () => {
+test('a Java file lists the IntelliJ IDEA View Options, and a choice marks its row, is kept and leaves the list open', async () => {
   const { workbench, rows, open, row, updates } = await structureHeader('java');
+  const kept = () => JSON.parse(workbench.profileStorage.get('rocketbrain.workbench.javaStructure.v1')), before = workbench.events.length;
   open();
-  assert.deepEqual(rows(), ['[Sort]', 'Alphabetically', 'By Kind', 'By Visibility (off)', '-',
-    '[Show]', 'Anonymous Classes (off)', '✓ Fields', 'Inherited (off)', 'Lambdas (off)', '✓ Non-public (off)', '-',
-    '[Group]', 'Members by Defining Type (off)', 'Properties (off)']);
+  assert.deepEqual(rows(), ['[Sort]', 'Alphabetically', 'By Kind', 'By Visibility', '-',
+    '[Show]', 'Anonymous Classes', '✓ Fields', 'Inherited', 'Lambdas', '✓ Non-public', '-',
+    '[Group]', 'Members by Defining Type', 'Properties']);
   row('Alphabetically').click();
   await settle();
-  assert.deepEqual(workbench.events.filter(event => event[0] === 'command').at(-1), ['command', 'outline.sortByName']);
+  assert.equal(kept().alphabetically, true);
+  row('By Kind').click(); row('Fields').click();
+  await settle();
+  assert.deepEqual(rows().slice(1, 8), ['✓ Alphabetically', '✓ By Kind', 'By Visibility', '-', '[Show]', 'Anonymous Classes', 'Fields'], 'the sorts go together');
+  assert.deepEqual([kept().kind, kept().fields], [true, false]);
+  assert.deepEqual(workbench.events.slice(before).filter(([kind, id]) => kind === 'command' && id.startsWith('outline.')), [], 'the outline of Code OSS is not asked');
+  assert.deepEqual(updates, []);
+});
+
+test('another language sorts the Code OSS outline, and the mark follows the chosen sort', async () => {
+  const { workbench, rows, open, row } = await structureHeader('markdown'), last = () => workbench.events.filter(event => event[0] === 'command').at(-1);
+  open();
+  assert.deepEqual(rows(), ['[Sort]', 'Alphabetically']);
+  row('Alphabetically').click();
+  await settle();
+  assert.deepEqual(last(), ['command', 'outline.sortByName']);
   assert.equal(workbench.profileStorage.get('rocketbrain.workbench.structureSort'), 'name');
   open();
-  assert.equal(rows()[1], '✓ Alphabetically', 'the mark follows the chosen sort');
-  row('By Kind').click();
+  assert.equal(rows()[1], '✓ Alphabetically');
+  row('Alphabetically').click();
   await settle();
-  assert.deepEqual(workbench.events.filter(event => event[0] === 'command').at(-1), ['command', 'outline.sortByKind']);
-  open();
-  assert.deepEqual(rows().slice(1, 3), ['Alphabetically', '✓ By Kind']);
-  row('By Kind').click();
-  await settle();
-  assert.deepEqual(workbench.events.filter(event => event[0] === 'command').at(-1), ['command', 'outline.sortByPosition']);
-  open();
-  row('Fields').click();
-  await settle();
-  assert.deepEqual(updates, [['outline.showFields', false]]);
+  assert.deepEqual(last(), ['command', 'outline.sortByPosition']);
 });
 
 test('an SQL file lists the DataGrip View Options', async () => {
@@ -83,10 +90,14 @@ test('an SQL file lists the DataGrip View Options', async () => {
 });
 
 test('the chosen sort is remembered across a restart', async () => {
-  const profileStorage = new Map([['rocketbrain.workbench.structureSort', 'kind']]);
-  const { rows, open } = await structureHeader('java', { settings: { profileStorage } });
-  open();
-  assert.deepEqual(rows().slice(1, 3), ['Alphabetically', '✓ By Kind']);
+  const profileStorage = new Map([['rocketbrain.workbench.structureSort', 'name'], ['rocketbrain.workbench.javaStructure.v1', JSON.stringify({ alphabetically: false, kind: true })]]);
+  // What was chosen for Java itself counts, and the sort of the other languages is theirs.
+  const java = await structureHeader('java', { settings: { profileStorage } });
+  java.open();
+  assert.deepEqual(java.rows().slice(1, 3), ['Alphabetically', '✓ By Kind']);
+  const other = await structureHeader('markdown', { settings: { profileStorage } });
+  other.open();
+  assert.deepEqual(other.rows(), ['[Sort]', '✓ Alphabetically']);
 });
 
 test('Structure open alone has View Options before Options in its part header', async () => {
@@ -135,7 +146,7 @@ test('Structure Options turns Always Select Opened Element on and off through th
 test('Structure goes to an element on a single click until Navigate with Single Click is turned off', async () => {
   const navigator = { openOnSingleClick: false };
   const row = {};
-  const outline = { element: { contains: node => node === row }, _tree: { internals: { navigator } }, outlineViewState: {} };
+  const outline = { element: { contains: node => node === row, querySelector: () => null }, _tree: { internals: { navigator } }, outlineViewState: {} };
   const { workbench, header } = await structureHeader('java', { settings: { activeView: id => id === 'outline' ? outline : null } });
   const options = () => header.children.find(child => child.className.includes('rb-left-bottom-options'));
   const openOptions = () => header.listeners.get('click')({ target: options(), preventDefault() {}, stopImmediatePropagation() {} });

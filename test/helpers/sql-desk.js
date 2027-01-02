@@ -15,7 +15,7 @@ let loaded;
 /** createInspectionProblems of the workbench. */
 function workbenchProblems() {
   if (loaded) return loaded; const own = { exports: {} };
-  const code = buildSync({ entryPoints: [path.join(__dirname, '../../desktop/workbench/rocketbrainInspectionProblems.ts')], bundle: true, write: false, format: 'cjs', platform: 'node', external: ['../../base/*', '../../editor/*', '../../platform/*'] }).outputFiles[0].text;
+  const code = buildSync({ entryPoints: [path.join(__dirname, '../../desktop/workbench/rocketbrainInspectionProblems.ts')], bundle: true, write: false, format: 'cjs', platform: 'node', external: ['../../base/*', '../../editor/*', '../../platform/*', '../contrib/*'] }).outputFiles[0].text;
   new Function('module', 'exports', 'require', code)(own, own.exports, name => /commands\.js$/u.test(name) ? { CommandsRegistry: { registerCommand() {} }, ICommandService: 'commands' } : /uri\.js$/u.test(name) ? { URI: { parse: text => ({ toString: () => text }) } } : /model\.js$/u.test(name) ? { IModelService: 'models' } : { IMarkerService: 'markers' });
   return loaded = own.exports.createInspectionProblems;
 }

@@ -5,6 +5,11 @@ const { bookmarkIcon, bookmarkPlace, bookmarkUri, validBookmark } = require('./d
 
 const key = 'rocketbrain.lineBookmarks';
 const listKey = 'rocketbrain.bookmarkLists.v1';
+const optionKey = 'rocketbrain.bookmarkOptions.v1';
+// Group Line Bookmarks by File, Ask Before Rewriting Mnemonic, Ask Before Deleting Multiple Bookmarks, Enable Preview Tab and Navigate with
+// Single Click, as both products have them at first.
+const usualOptions = { group: true, rewrite: true, delete: true, preview: false, single: false };
+const MAX_TEXT = 200, MAX_BYTES = 4 * 1024 * 1024;
 const maxBookmarks = 1000;
 const mnemonics = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const sameMark = (left, right) => left.uri === right.uri && left.kind === right.kind &&
@@ -39,6 +44,24 @@ function registerBookmarks(vscode, context) {
     overviewRulerLane: vscode.OverviewRulerLane.Left
   });
 
+  const options = { ...usualOptions }, keptOptions = context.globalState?.get(optionKey);
+  for (const name of Object.keys(options)) if (typeof keptOptions?.[name] === 'boolean') options[name] = keptOptions[name];
+  const tellOption = name => void vscode.commands.executeCommand('setContext', 'rocketbrain.bookmarks.option.' + name, options[name]);
+  function setOption(name, value) {
+    if (options[name] === value) return;
+    options[name] = value; tellOption(name); void context.globalState?.update(optionKey, { ...options });
+    if (name === 'group') changes.fire();
+  }
+  // A question with the box that turns its option off. Outside the window of the app it has no box.
+  async function ask(option, title, text, ok) {
+    if (!options[option]) return true;
+    let answer; try { answer = await vscode.commands.executeCommand('rocketbrain.desktop.confirm', { title, text, ok, cancel: 'Cancel', again: true }); } catch { /* No window of the app. */ }
+    if (!answer) return await vscode.window.showWarningMessage(text, { modal: true }, ok) === ok;
+    if (answer.again === false) setOption(option, false);
+    return typeof answer.again === 'boolean';
+  }
+  const askRewrite = (mnemonic, previous) => ask('rewrite', 'Rewrite Mnemonic', `‘${mnemonic}’ is the key of ${location(previous)}. Take it from there?`, 'Rewrite');
+
   const workspaceFile = uri => uri.scheme === 'file' && Boolean(vscode.workspace.getWorkspaceFolder(uri));
   const stored = context.workspaceState.get(key, []);
   const marks = [];
@@ -52,7 +75,8 @@ function registerBookmarks(vscode, context) {
       if (kind !== 'row' && !workspaceFile(vscode.Uri.parse(item.uri, true)) || marks.some(mark => sameMark(mark, { ...item, kind }) ||
           (item.mnemonic && mark.mnemonic === item.mnemonic))) continue;
       marks.push({ uri: item.uri, kind, ...(kind === 'line' ? { line: item.line } : kind === 'row' ? { row: item.row } : { directory: item.directory === true }),
-        ...(item.mnemonic && { mnemonic: item.mnemonic }), ...(validNote(item.description) && { description: item.description }), list: lists.includes(item.list) ? item.list : projectList,
+        ...(item.mnemonic && { mnemonic: item.mnemonic }), ...(validNote(item.description) && { description: item.description }), ...(kind === 'line' && typeof item.text === 'string' && { text: item.text.slice(0, MAX_TEXT) }),
+        list: lists.includes(item.list) ? item.list : projectList,
         persistent: true });
     } catch { /* Ignore malformed bookmark entries from a previously closed workspace. */ }
   }
@@ -69,8 +93,8 @@ function registerBookmarks(vscode, context) {
   function save() {
     decorate();
     changes.fire();
-    const snapshot = marks.filter(mark => mark.persistent).map(({ uri, kind, line, directory, row, mnemonic, description, list }) =>
-      ({ uri, kind, ...(kind === 'line' ? { line } : kind === 'row' ? { row } : { directory }), ...(mnemonic && { mnemonic }), ...(description && { description }), list }));
+    const snapshot = marks.filter(mark => mark.persistent).map(({ uri, kind, line, directory, row, mnemonic, description, text, list }) =>
+      ({ uri, kind, ...(kind === 'line' ? { line } : kind === 'row' ? { row } : { directory }), ...(mnemonic && { mnemonic }), ...(description && { description }), ...(text && { text }), list }));
     pending = pending.catch(() => {}).then(async () => {
       await context.workspaceState.update(key, snapshot);
       await context.workspaceState.update(listKey, { lists: [...lists], default: defaultList });
@@ -122,8 +146,7 @@ function registerBookmarks(vscode, context) {
     }
     const previous = mnemonic && marks.find(item => item.mnemonic === mnemonic && item !== old);
     if (previous) {
-      const answer = await vscode.window.showWarningMessage(`Move bookmark ${mnemonic} to this line?`, { modal: true }, 'Move Bookmark');
-      if (answer !== 'Move Bookmark' || !current(capture) || !marks.includes(previous) ||
+      if (!await askRewrite(mnemonic, previous) || !current(capture) || !marks.includes(previous) ||
           marks.find(item => sameMark(item, value)) !== old) return;
       marks.splice(marks.indexOf(previous), 1);
     }
@@ -153,8 +176,36 @@ function registerBookmarks(vscode, context) {
     return item.kind === 'resource' ? name + (item.directory ? '/' : '') : `${name}:${item.line + 1}`;
   }
 
-  async function open(item) {
-    if (!marks.includes(item)) return;
+  // The file above the line bookmarks of it: the bookmark of the file itself where it has one, else a row of its own.
+  const fileRows = new Map(), isGroup = item => !!item && (item.isFile || options.group && item.kind === 'resource' && !item.directory);
+  const linesOf = row => marks.filter(mark => mark.kind === 'line' && mark.uri === row.uri && mark.list === row.list).sort((a, b) => a.line - b.line);
+  function fileRow(mark) {
+    const own = marks.find(item => item.kind === 'resource' && item.uri === mark.uri && item.list === mark.list && !item.directory); if (own) return own;
+    const name = JSON.stringify([mark.list, mark.uri]); if (!fileRows.has(name)) fileRows.set(name, { isFile: true, uri: mark.uri, list: mark.list });
+    return fileRows.get(name);
+  }
+  const marksOf = row => row.isList ? marks.filter(mark => mark.list === row.name) : isGroup(row) ? [...row.isFile ? [] : [row], ...linesOf(row)] : marks.includes(row) ? [row] : [];
+  // The text of a marked line: of the open document, else as it was seen last, else of the file.
+  function textOf(mark) {
+    const document = vscode.workspace.textDocuments.find(doc => doc.uri.toString() === mark.uri && !doc.isClosed);
+    if (document) return mark.text = mark.line < document.lineCount ? document.lineAt(mark.line).text.trim().slice(0, MAX_TEXT) : '';
+    if (mark.text === undefined) { mark.text = ''; if (mark.persistent) void readText(mark).catch(() => {}); }
+    return mark.text;
+  }
+  async function readText(mark) {
+    const uri = vscode.Uri.parse(mark.uri, true), { size } = await vscode.workspace.fs.stat(uri); if (!(size <= MAX_BYTES)) return;
+    const line = Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8').split(/\r\n|\r|\n/u)[mark.line]?.trim(); if (!line || mark.text) return;
+    mark.text = line.slice(0, MAX_TEXT); changes.fire();
+  }
+  const nameOf = uri => posix.basename(vscode.Uri.parse(uri, true).path) || 'SQL Console';
+  function folderOf(value) {
+    const uri = vscode.Uri.parse(value, true); if (uri.scheme !== 'file') return '';
+    const folder = posix.dirname(vscode.workspace.asRelativePath(uri)); return folder === '.' ? '' : folder;
+  }
+
+  // how: what is asked of the tab, for a row that was only chosen.
+  async function open(item, how = { preview: false }) {
+    if (!marks.includes(item) && !item?.isFile) return;
     if (item.kind === 'row') { await vscode.commands.executeCommand('rocketbrain.db.tree.key.openBookmark', item.row); return; }
     try {
       let document = vscode.workspace.textDocuments.find(doc => doc.uri.toString() === item.uri && !doc.isClosed);
@@ -164,18 +215,18 @@ function registerBookmarks(vscode, context) {
         await vscode.commands.executeCommand('revealInExplorer', uri);
         return;
       }
-      if (!document && item.persistent && workspaceFile(uri)) document = await vscode.workspace.openTextDocument(uri);
-      if (!marks.includes(item) || document?.isClosed) return;
+      if (!document && (item.persistent || item.isFile) && workspaceFile(uri)) document = await vscode.workspace.openTextDocument(uri);
+      if (!marks.includes(item) && !item.isFile || document?.isClosed) return;
       if (!document || document.uri.toString() !== item.uri || (item.kind === 'line' && item.line >= document.lineCount)) {
         throw Error('Bookmark is outside the current file.');
       }
-      if (item.kind === 'resource') {
-        await vscode.window.showTextDocument(document, { preview: false });
+      if (item.kind === 'resource' || item.isFile) {
+        await vscode.window.showTextDocument(document, { ...how });
         return;
       }
       const line = document.lineAt(item.line);
       const at = new vscode.Position(item.line, line.firstNonWhitespaceCharacterIndex);
-      await vscode.window.showTextDocument(document, { selection: new vscode.Range(at, at), preview: false });
+      await vscode.window.showTextDocument(document, { selection: new vscode.Range(at, at), ...how });
     } catch {
       void vscode.window.showInformationMessage('The bookmarked line is no longer available.');
     }
@@ -262,9 +313,7 @@ function registerBookmarks(vscode, context) {
     }
     const previous = mnemonic && marks.find(item => item.mnemonic === mnemonic && item !== old);
     if (previous) {
-      const answer = await vscode.window.showWarningMessage(`Move bookmark ${mnemonic} to this item?`,
-        { modal: true }, 'Move Bookmark');
-      if (answer !== 'Move Bookmark' || !marks.includes(previous) || marks.find(item => sameMark(item, value)) !== old) return;
+      if (!await askRewrite(mnemonic, previous) || !marks.includes(previous) || marks.find(item => sameMark(item, value)) !== old) return;
       marks.splice(marks.indexOf(previous), 1);
     }
     if (old) marks.splice(marks.indexOf(old), 1);
@@ -324,7 +373,7 @@ function registerBookmarks(vscode, context) {
   }
 
   // The list a selected row belongs to. The project's own list keeps the project name.
-  const listOf = item => item?.isList ? item.name : item && marks.includes(item) ? item.list : undefined;
+  const listOf = item => item?.isList ? item.name : item && (item.isFile || marks.includes(item)) ? item.list : undefined;
   const renamable = item => { const name = listOf(item); return !!name && name !== projectList && lists.includes(name); };
   async function renameList(node) {
     const target = listOf(node?.isList ? node : view.selection?.[0]);
@@ -341,7 +390,7 @@ function registerBookmarks(vscode, context) {
   }
 
   async function expandAll() {
-    for (const name of [...lists]) await view.reveal({ isList: true, name }, { expand: true, select: false, focus: false });
+    for (const name of [...lists]) await view.reveal({ isList: true, name }, { expand: options.group ? 2 : true, select: false, focus: false });
   }
 
   // The next or the previous line bookmark of the file in the editor. After the last one comes the first one again.
@@ -354,12 +403,26 @@ function registerBookmarks(vscode, context) {
     if (found) return open(found);
   }
 
-  async function moveToList(mark) {
-    if (!marks.includes(mark)) return;
+  // The rows that a command is about: those its menu was opened on, else the chosen ones of the window.
+  const chosenRows = (row, rows) => (Array.isArray(rows) && rows.length ? rows : row ? [row] : [...view.selection ?? []]).filter(Boolean);
+  async function moveToList(row, rows) {
+    const own = chosenRows(row, rows).flatMap(item => item.isList ? [] : marksOf(item));
+    if (!own.length) return;
     const picked = await vscode.window.showQuickPick(lists.map(label => ({ label })),
       { title: 'Move Bookmark to List' });
-    if (!picked || !lists.includes(picked.label) || !marks.includes(mark)) return;
-    mark.list = picked.label;
+    if (!picked || !lists.includes(picked.label)) return;
+    for (const mark of own) if (marks.includes(mark)) mark.list = picked.label;
+    save();
+  }
+
+  // One bookmark goes at once and one list after its question; more than one bookmark is asked about, unless that is off.
+  async function deleteRows(rows) {
+    const own = rows.filter(row => !row.isList || row.name !== projectList && lists.includes(row.name));
+    if (own.length === 1 && own[0].isList) return deleteList(own[0]);
+    const gone = new Set(own.flatMap(marksOf)), names = own.filter(row => row.isList).map(row => row.name), count = `${gone.size} bookmark${gone.size === 1 ? '' : 's'}`;
+    if (!own.length || (names.length || gone.size > 1) && !await ask('delete', 'Delete Bookmarks', names.length ? `Delete ${names.length} list${names.length === 1 ? '' : 's'} and ${count}?` : `Delete ${count}?`, 'Delete')) return;
+    for (const name of names) { if (lists.includes(name)) lists.splice(lists.indexOf(name), 1); if (defaultList === name) defaultList = projectList; }
+    for (const mark of gone) if (marks.includes(mark)) marks.splice(marks.indexOf(mark), 1);
     save();
   }
 
@@ -391,8 +454,7 @@ function registerBookmarks(vscode, context) {
     if (!picked || !marks.includes(mark)) return;
     const previous = marks.find(item => item.mnemonic === picked.key && item !== mark);
     if (previous) {
-      const answer = await vscode.window.showWarningMessage(`Move bookmark ${picked.key} to this item?`, { modal: true }, 'Move Bookmark');
-      if (answer !== 'Move Bookmark' || !marks.includes(previous) || !marks.includes(mark)) return;
+      if (!await askRewrite(picked.key, previous) || !marks.includes(previous) || !marks.includes(mark)) return;
       marks.splice(marks.indexOf(previous), 1);
     }
     mark.mnemonic = picked.key;
@@ -409,12 +471,15 @@ function registerBookmarks(vscode, context) {
 
   const register = (name, action) => vscode.commands.registerCommand('rocketbrain.bookmarks.' + name, action);
   // showCollapseAll adds Collapse All after Expand All, as the original header has it.
-  const view = vscode.window.createTreeView('rocketbrain.bookmarks.view', { showCollapseAll: true, treeDataProvider: {
+  const view = vscode.window.createTreeView('rocketbrain.bookmarks.view', { showCollapseAll: true, canSelectMany: true, treeDataProvider: {
     onDidChangeTreeData: changes.event,
-    getParent: item => item.isList ? undefined : { isList: true, name: item.list },
-    getChildren: item => !item ? lists.map(name => ({ isList: true, name })) : item.isList
-      ? marks.filter(mark => mark.list === item.name).sort((a, b) => a.uri.localeCompare(b.uri) ||
-        (a.line ?? -1) - (b.line ?? -1)) : [],
+    getParent: item => item.isList ? undefined : options.group && item.kind === 'line' ? fileRow(item) : { isList: true, name: item.list },
+    getChildren(item) {
+      if (!item) return lists.map(name => ({ isList: true, name }));
+      if (!item.isList) return isGroup(item) ? linesOf(item) : [];
+      const own = marks.filter(mark => mark.list === item.name).sort((a, b) => a.uri.localeCompare(b.uri) || (a.line ?? -1) - (b.line ?? -1));
+      return options.group ? [...new Set(own.map(mark => mark.kind === 'line' ? fileRow(mark) : mark))] : own;
+    },
     getTreeItem(mark) {
       if (mark.isList) {
         const item = new vscode.TreeItem(mark.name, vscode.TreeItemCollapsibleState.Expanded);
@@ -422,11 +487,15 @@ function registerBookmarks(vscode, context) {
         item.contextValue = 'rocketbrain.bookmarkList';
         return item;
       }
-      const item = new vscode.TreeItem(mark.mnemonic ? `${mark.mnemonic} · ${location(mark)}` : location(mark));
-      item.id = JSON.stringify([mark.uri, mark.kind, mark.line]);
-      const about = [mark.description, mark.kind === 'row' && bookmarkPlace(mark.row)].filter(Boolean).join('  ');
+      // A line stands below its file with its number, or alone with its file beside it.
+      const isLine = mark.kind === 'line', text = isLine && textOf(mark), isBelow = isLine && options.group, name = isLine ? isBelow ? `${mark.line + 1}${text && ': ' + text}` : text || location(mark) : mark.kind === 'row' ? mark.row.name : nameOf(mark.uri) + (mark.directory ? '/' : '');
+      const folder = mark.kind === 'row' || isBelow ? '' : folderOf(mark.uri), place = mark.kind === 'row' ? bookmarkPlace(mark.row) : isLine ? !isBelow && text && `${nameOf(mark.uri)} :${mark.line + 1}${folder && `  (${folder})`}` : folder;
+      const item = new vscode.TreeItem(mark.mnemonic ? `${mark.mnemonic} · ${name}` : name, isGroup(mark) && linesOf(mark).length ? vscode.TreeItemCollapsibleState.Expanded : undefined);
+      item.id = mark.isFile ? JSON.stringify(['file', mark.list, mark.uri]) : JSON.stringify([mark.uri, mark.kind, mark.line]);
+      const about = [mark.description, place].filter(Boolean).join('  ');
       if (about) item.description = about;
-      item.iconPath = new vscode.ThemeIcon(mark.kind === 'row' ? bookmarkIcon(mark.row.kind) : 'bookmark');
+      if (mark.isFile) { item.iconPath = vscode.ThemeIcon.File; item.resourceUri = vscode.Uri.parse(mark.uri, true); }
+      else item.iconPath = new vscode.ThemeIcon(mark.kind === 'row' ? bookmarkIcon(mark.row.kind) : 'bookmark');
       item.contextValue = 'rocketbrain.bookmark';
       item.command = { command: 'rocketbrain.bookmarks.openFromView', title: 'Go to Bookmark', arguments: [mark] };
       return item;
@@ -435,8 +504,16 @@ function registerBookmarks(vscode, context) {
   view.message = 'Press F11 in a source editor to add a bookmark.';
   const updateRenamable = () => void vscode.commands.executeCommand('setContext', 'rocketbrain.bookmarks.renamable',
     renamable(view.selection?.[0]));
+  // Enable Preview Tab and Navigate with Single Click show what was chosen; the focus stays here. A folder and a row of the database don't: they
+  // would take it along.
+  function selected() {
+    updateRenamable(); const { selection: rows = [] } = view, [row] = rows;
+    if ((options.preview || options.single) && rows.length === 1 && !row.isList && row.kind !== 'row' && !row.directory) return open(row, { preserveFocus: true, preview: options.preview });
+  }
   void vscode.commands.executeCommand('setContext', 'rocketbrain.bookmarks.available', true);
-  const subscriptions = [decoration, changes, view, view.onDidChangeSelection(updateRenamable),
+  for (const name of Object.keys(options)) tellOption(name);
+  const subscriptions = [decoration, changes, view, view.onDidChangeSelection(selected),
+    ...Object.keys(options).map(name => register('option.' + name, () => setOption(name, !options[name]))),
     vscode.window.onDidChangeVisibleTextEditors(decorate),
     vscode.workspace.onDidChangeTextDocument(adjust),
     vscode.workspace.onDidCloseTextDocument(doc => prune(mark => mark.kind === 'line' && !mark.persistent && mark.uri === doc.uri.toString())),
@@ -456,7 +533,7 @@ function registerBookmarks(vscode, context) {
     register('toggleResource', contextItem => setResource(contextItem)),
     register('assignResource', assignResource),
     register('setResource', (contextItem, digit) => mnemonics.includes(digit) ? setResource(contextItem, digit) : undefined),
-    register('removeFromView', mark => { if (marks.includes(mark)) prune(item => item === mark); }),
+    register('removeFromView', (row, rows) => deleteRows(chosenRows(row, rows))),
     register('createList', createList),
     register('openTabs', bookmarkTabs),
     register('setDefaultList', chooseDefaultList),
@@ -466,9 +543,9 @@ function registerBookmarks(vscode, context) {
     register('deleteList', deleteList),
     // The keys of the row that is chosen in the window, as the menus of the rows show them: Delete, F2, F4 and Ctrl+F11.
     register('assignSelected', () => assignMark(view.selection?.[0])),
-    register('deleteSelected', () => { const [row] = view.selection ?? []; return row?.isList ? deleteList(row) : row && prune(mark => mark === row); }),
+    register('deleteSelected', () => deleteRows(chosenRows())),
     register('renameSelected', () => { const [row] = view.selection ?? []; return row?.isList ? renameList(row) : renameMark(row); }),
-    register('openSelected', () => { const [row] = view.selection ?? []; return row?.isList ? openAll(row.name) : open(row); })
+    register('openSelected', async () => { for (const row of chosenRows()) await (row.isList ? openAll(row.name) : open(row)); })
   ];
   for (const digit of mnemonics.slice(0, 10)) {
     subscriptions.push(register('toggle' + digit, () => set(target(), digit)),

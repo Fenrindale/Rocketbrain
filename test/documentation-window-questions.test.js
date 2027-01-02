@@ -47,7 +47,7 @@ function project(t, { isWatched = true } = {}) {
   const move = (word, by) => { editor.selection.active = place(word, by); events.onSelection.fire({ textEditor: editor }); };
   /** The caret stops at a place and rests there; what the engine was asked meanwhile. */
   const stop = async (word, by) => { asked.length = 0; move(word, by); t.mock.timers.tick(400); await settle(); return [...asked]; };
-  const label = () => /aria-selected="true">([^<]*)</u.exec(view.webview.html)?.[1], text = () => /<main[^>]*>(.*)<\/main>/su.exec(view.webview.html)[1];
+  const label = () => commands.get('rocketbrain.java.documentationTabList')().find(tab => tab.shown)?.title, text = () => /<main[^>]*>(.*)<\/main>/su.exec(view.webview.html)[1];
   const edit = (document, from, to) => { assert.ok(document.text.includes(from), from); document.text = document.text.replace(from, () => to); document.version++; events.onDidChangeTextDocument.fire({ document, contentChanges: [{ text: to }] }); };
   return { t, vscode, service, commands, events, state, engine, projects, folder, item, box, marked, asked, cancelled, view, settle, move, stop, label, text, edit, open, place,
     /** The window is open and shows the method. */

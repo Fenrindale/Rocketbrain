@@ -59,6 +59,14 @@ function isAbstract(source, type) {
   return /\babstract\b/u.test(before);
 }
 
+/** Who can see a type or a member, and whether it is static or final. */
+function signsOf(source, node) {
+  if (!['type', 'method', 'field', 'constant'].includes(node?.type)) return undefined;
+  const words = node.type === 'type' ? /(?:(?:public|protected|private|static|final|abstract|strictfp|sealed|non-sealed)\s+)*$/u.exec(source.text.slice(Math.max(0, node.start - 200), node.start))[0].split(/\s+/u) : node.modifiers ?? [], owner = typeAround(node);
+  const isOfInterface = owner?.type === 'type' && /interface$/u.test(owner.word), visibility = ['public', 'protected', 'private'].find(item => words.includes(item)) ?? (node.type === 'constant' || isOfInterface ? 'public' : 'package');
+  return { visibility, ...(words.includes('static') || node.type === 'constant' || isOfInterface && node.type !== 'method') && node.word !== 'enum' && { isStatic: true }, ...(words.includes('final') || node.type === 'constant') && { isFinal: true } };
+}
+
 /** The row of a type, an anonymous class or a constant with a body of its own. */
 function typeRow(source, node) {
   if (node.type !== 'type') return { kind: 'anonymous', name: 'Anonymous class', container: placeOf(source, node) };
@@ -184,4 +192,4 @@ function libraryMember({ name = '', detail = '' }) {
   return { kind: end > 0 ? 'method' : 'field', name: end > 0 ? name.slice(0, end + 1) : name.replace(/ : .*$/u, ''), container };
 }
 
-module.exports = { callsIn, constructorRow, constructorsOf, declares, javaSource, libraryMember, libraryType, memberAround, memberNamed, memberRow, mustDeclare, nameStart, placeOf, typeAround, typeAt, typeNear, typeRow };
+module.exports = { callsIn, constructorRow, constructorsOf, declares, javaSource, libraryMember, libraryType, memberAround, memberNamed, memberRow, mustDeclare, nameStart, signsOf, placeOf, typeAround, typeAt, typeNear, typeRow };

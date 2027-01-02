@@ -272,10 +272,10 @@ test('Ctrl+Q on a Java name shows its page in the popup, and a link, the tool wi
     assert.equal(await item.commands.get(FOLLOW_LINK)(popup().id,99),undefined);
     assert.equal(await item.commands.get(OPEN_PAGE)(popup().id),true);
     assert.match(item.view.webview.html,/<main class="page">/);
-    assert.match(item.view.webview.html,/\* call\(\)<\/button>/);
+    assert.deepEqual(item.commands.get(DOCUMENTATION_COMMANDS.tabList)(),[{title:'* call()',kind:'method',shown:true}]);
     item.message({action:'link',link});
     await new Promise(resolve=>setTimeout(resolve,30));
-    assert.match(item.view.webview.html,/\* Box<\/button>/);
+    assert.equal(item.commands.get(DOCUMENTATION_COMMANDS.tabList)().find(tab=>tab.shown).title,'* Box');
     // Escape in the page goes back to the editor.
     item.calls.length=0;
     item.message({action:'leave'});

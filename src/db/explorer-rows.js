@@ -73,7 +73,7 @@ function createExplorerRows(vscode, { database, dbConnections }) {
     const ddl = uri.scheme === 'file' && dbConnections.ddlSources?.store?.list().find(item => item.files.some(file => contained(file, uri.fsPath)));
     return ddl ? source(ddl.id) : undefined;
   }
-  return { object, schema, ofEditor, reveal, revealSource: async id => reveal(await source(id)), source };
+  return { idOf, object, schema, ofEditor, reveal, revealSource: async id => reveal(await source(id)), source };
 }
 
 function registerScrollFromEditor(vscode, rows) {

@@ -74,13 +74,15 @@ export function filesMenus(recorded: readonly ContextMenuSpec[]): ContextMenuSpe
 }
 
 // The header of Database Explorer has Scroll from Editor, Expand All and Collapse All before Options, always on (DataGrip 2026.3, 2026-12-31).
-export interface DatabaseHeaderActions { tree(): ITreeView | undefined; run(command: string): Promise<unknown>; error(reason: unknown): void }
-const databaseHeaders = new WeakMap<HTMLButtonElement, { buttons: readonly HTMLButtonElement[]; dispose(): void }>();
+// While Autoscroll from Editor is on, the first of them is not there.
+export interface DatabaseHeaderActions { tree(): ITreeView | undefined; follows?(): boolean; run(command: string): Promise<unknown>; error(reason: unknown): void }
+const databaseHeaders = new WeakMap<HTMLButtonElement, { buttons: readonly HTMLButtonElement[]; follows: boolean; dispose(): void }>();
 export function updateDatabaseHeader(options: HTMLButtonElement, isShown: boolean, actions: DatabaseHeaderActions): void {
 	const title = options.parentElement, known = databaseHeaders.get(options);
-	if (known && isShown && title && known.buttons[0].parentElement === title) return;
+	if (known && isShown && title && known.buttons[0].parentElement === title && known.follows === (actions.follows?.() === true)) return;
 	known?.dispose(); databaseHeaders.delete(options);
 	if (!isShown || !title) return;
+	const follows = actions.follows?.() === true;
 	// Expand All reads what was not read yet, which can take a while: Collapse All ends it, and so does a window that is hidden or closed.
 	let turn = 0;
 	const button = (name: string, icon: string, run: () => Promise<unknown>) => {
@@ -89,10 +91,10 @@ export function updateDatabaseHeader(options: HTMLButtonElement, isShown: boolea
 		element.addEventListener('click', event => { event.stopPropagation(); void run().catch(actions.error); });
 		return element;
 	};
-	const buttons = [button('Scroll from Editor', 'target', () => actions.run('rocketbrain.database.scrollFromEditor')),
+	const buttons = [...follows ? [] : [button('Scroll from Editor', 'target', () => actions.run('rocketbrain.database.scrollFromEditor'))],
 		button('Expand All', 'expand-all', () => { const mine = ++turn; return expandWholeTree(actions.tree, () => mine === turn); }),
 		button('Collapse All', 'collapse-all', () => { turn++; return actions.run('workbench.actions.treeView.rocketbrain.databases.collapseAll'); })];
 	for (const element of buttons) title.insertBefore(element, options);
-	databaseHeaders.set(options, { buttons, dispose() { turn++; for (const element of buttons) element.remove(); } });
+	databaseHeaders.set(options, { buttons, follows, dispose() { turn++; for (const element of buttons) element.remove(); } });
 }
 // END ROCKETBRAIN FILES MENU

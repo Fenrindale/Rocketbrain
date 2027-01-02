@@ -1,21 +1,25 @@
 'use strict';
 
 const path = require('node:path');
-const { DEFAULT_PATTERNS, languageForFile, normalizePatterns, normalizeFilters, scanTodoText } = require('./todo-model');
+const { DEFAULT_PATTERNS, languageForFile, lookStyle, normalizePatterns, normalizeFilters, scanTodoText } = require('./todo-model');
 const { matchesScope } = require('./scopes-model');
 const { todoTreeRows } = require('./todo-tree');
 const { webviewHtml } = require('./todo-webview');
 const { fold, folderLook, keepReads, takingTurns } = require('./kept-reads');
 const { isSkipped } = require('../disk-events');
 const { contained } = require('../project-files');
+const { onLines } = require('../vcs/search-scopes');
 
 const VIEW_ID = 'rocketbrain.todo.view';
 const CONTAINER_ID = 'rocketbrain-db-todo';
-const MAX_FILES = 1500;
-const MAX_SCANNED_FILES = 50000;
-const MAX_DIRECTORIES = 2500;
+// What is read is kept (kept-reads.js), so a big project costs its first look only. The limits stop a folder that was opened by mistake.
+const MAX_FILES = 200000;
+const MAX_SCANNED_FILES = 500000;
+const MAX_DIRECTORIES = 100000;
 const MAX_FILE_BYTES = 1024 * 1024;
-const MAX_RESULTS = 2000;
+const MAX_RESULTS = 20000;
+// So many files are read at once.
+const AT_ONCE = 16;
 const MAX_DEPTH = 14, MAX_SHOWN = 500;
 const OMIT_DIRECTORIES = new Set(['.git', '.gradle', '.idea', 'node_modules', 'target', 'build', 'dist', '.next']);
 const TABS = new Set(['project', 'current', 'scope', 'changes']);
@@ -111,16 +115,18 @@ const VIEW_STATE_KEY = 'rocketbrain.todo.view.v1';
 // All Places first and chosen at first. The ones Rocketbrain can scan work; the others keep their place and are disabled. Saved named
 // scopes follow them. With a file open both add its uncommitted changes, and DataGrip ends with its data sources by name.
 const offScope = (key, label) => ({ id: `off:${key}`, label, disabled: true });
-function scopeChoices(mode, roots, named, { file, sources = [] } = {}) {
-  const viewed = offScope('viewed', 'Recently Viewed Files'), changed = offScope('changed', 'Recently Changed Files');
-  const uncommitted = offScope('uncommitted', 'Only changes uncommitted to VCS in all files');
-  const fileChanges = file ? [offScope('uncommitted-file', `Only changes uncommitted to VCS in file ${file}`)] : [];
+// The scopes that Find in Files finds (rocketbrain.project.findScope), by the names it has for them.
+const PLACES = { production: 'production', test: 'test', viewed: 'viewed', changed: 'recent', uncommitted: 'changes', 'uncommitted-file': 'changesHere', hierarchy: 'hierarchy' };
+function scopeChoices(mode, roots, named, { file, sources = [], base, desktop = true } = {}) {
+  const place = (id, label) => desktop ? { id, label } : offScope(id, label), viewed = place('viewed', 'Recently Viewed Files'), changed = place('changed', 'Recently Changed Files');
+  const uncommitted = place('uncommitted', 'Only changes uncommitted to VCS in all files');
+  const fileChanges = file ? [place('uncommitted-file', `Only changes uncommitted to VCS in file ${file}`)] : [];
   const scopes = mode === 'intellij' ? [
-    { id: 'all', label: 'All Places' }, { id: 'project', label: 'Project Files' }, offScope('libraries', 'Project and Libraries'),
-    offScope('production', 'Project Production Files'), offScope('test', 'Project Test Files'),
+    { id: 'all', label: 'All Places' }, { id: 'project', label: 'Project Files' }, { id: 'libraries', label: 'Project and Libraries' },
+    place('production', 'Project Production Files'), place('test', 'Project Test Files'),
     { id: 'scratches', label: 'Scratches and Consoles' }, viewed, changed,
     ...roots.map(root => ({ id: `module:${root.id}`, label: `Module '${root.label}'` })),
-    { id: 'current', label: 'Current File' }, offScope('hierarchy', 'Class Hierarchy'), uncommitted, ...fileChanges,
+    { id: 'current', label: 'Current File' }, place('hierarchy', `Class Hierarchy${base ? ` of ${base.split('.').at(-1)}` : ''}`), uncommitted, ...fileChanges,
   ] : [
     { id: 'all', label: 'All Places' }, { id: 'project', label: 'Project Files' }, { id: 'attached', label: 'Attached Directories' },
     { id: 'scratches', label: 'Scratches and Consoles' }, viewed, changed, { id: 'current', label: 'Current File' }, uncommitted,
@@ -154,7 +160,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   // The changes that Git knows (useChanges): the name of the tab, the files of the active changelist, and what every other file is to Git.
   let source, changes, isOld = true;
   // The folders and what was found in each file, for the patterns and the filter of `rule`. An open document counts as it is now.
-  const disk = keepReads(vscode, hear, [...OMIT_DIRECTORIES]), drafts = new WeakMap(), turn = takingTurns();
+  const disk = keepReads(vscode, hear, [...OMIT_DIRECTORIES]), drafts = new WeakMap(), turn = takingTurns(), turnFiles = takingTurns(6);
   // isBehind: something the rows follow was another one while the window was hidden.
   let rule = '', isBehind = false, running, timer, since = 0;
   // listed: the folders that were looked through; besides: the watchers of those outside of the project; posted: what the window was told last.
@@ -197,9 +203,12 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
     // Code OSS writes the drive letter in lower case; the originals keep it as Windows shows it (D:\).
     return uri.fsPath.replace(/^([a-z]):/u, (whole, drive) => drive.toUpperCase() + ':');
   };
-  const choices = () => scopeChoices(getMode(), roots, fileScopes?.snapshot().scopes || [], { file: openFile(),
+  const choices = () => scopeChoices(getMode(), roots, fileScopes?.snapshot().scopes || [], { file: openFile(), desktop, base: state.base,
     sources: getMode() === 'datagrip' ? (dataSourceNames() || []).filter(name => typeof name === 'string' && name) : [] });
-  const usable = id => choices().some(row => row.id === id && !row.disabled);
+  const usable = id => choices().some(row => row.id === id && !row.disabled) && (id !== 'hierarchy' || Boolean(state.base));
+  /** Where a scope of Find in Files looks: { files, lines } or { folders }. It says itself what it can't do. */
+  const findPlaces = async id => await vscode.commands.executeCommand('rocketbrain.project.findScope', { id: PLACES[id], ...id === 'hierarchy' && { base: state.base } }) ?? {};
+  const rootOf = file => [...roots, ...specials].filter(({ uri }) => contained(uri.fsPath, file)).sort((one, other) => other.uri.fsPath.length - one.uri.fsPath.length)[0];
   // IntelliJ IDEA and DataGrip both have the TODO tool window (orig-idea/todo-toolwindow-0281.png).
   const active = () => !disposed && ['datagrip', 'intellij'].includes(getMode());
   const openSettings = () => vscode.commands.executeCommand(desktop
@@ -249,7 +258,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       selected: state.selected, canPrevious: Boolean(previous), canNext: Boolean(next),
       scopes: choices(),
       scopeId: state.scopeId, filter: state.filter, filters: normalizedSettings(vscode).filters.map(row => row.name),
-      singleClick: state.singleClick, preview: state.preview, ...grouping[state.tab] }, isQuiet);
+      singleClick: state.singleClick, preview: state.preview, desktop, ...grouping[state.tab] }, isQuiet);
     void sendPreview(isQuiet);
   };
   /** The row of an item after the files were read again: the rows have other numbers then. An item that is gone leaves its file. */
@@ -335,7 +344,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       const filter = settings.filters.find(row => row.name === state.filter);
       if (state.filter && !filter) state.filter = '';
       const filterPatternIds = filter && new Set(filter.patterns);
-      let candidates = [], truncated = false;
+      let candidates = [], truncated = false, lines, trouble = '';
       if (state.tab === 'scope' && !usable(state.scopeId)) state.scopeId = 'all';
       // The colors of the files may come behind the rows; the tab of the changelist needs its files first.
       if (isOld) { const read = readChanges(); if (state.tab === 'changes') await read; else void read.then(isOther => { if (isOther && revision === generation) send(true); }); }
@@ -349,6 +358,15 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
             !path.isAbsolute(path.relative(row.uri.fsPath, document.uri.fsPath)));
           candidates = [{ uri: document.uri, text: document.getText(), rootId: state.tab === 'current' ? undefined : root?.id }];
         }
+      } else if (PLACES[scope]) {
+        // A scope that can't be found out, as one of Git in a project that isn't trusted, says so beside the first row.
+        const found = await findPlaces(scope).catch(error => { trouble = error.message; return {}; }); if (revision !== generation || disposed) return;
+        watchBeside([]); listed.clear(); lines = found.lines;
+        if (found.folders) {
+          const result = await collectFiles(vscode, found.folders.map(folder => ({ id: rootOf(folder)?.id, uri: vscode.Uri.file(folder) })), { list: async uri => { await turn(); listed.add(fold(uri.fsPath)); return disk.folder(uri.fsPath, () => entriesOf(vscode, uri)); } });
+          if (revision !== generation || disposed) return;
+          truncated = result.truncated; candidates = result.files;
+        } else for (const file of found.files ?? []) if (languageForFile(file)) { listed.add(fold(file)); candidates.push({ uri: vscode.Uri.file(file), rootId: rootOf(file)?.id, file }); }
       } else if (state.tab === 'changes') {
         watchBeside([]); listed.clear();
         for (const file of changes.files) {
@@ -378,23 +396,23 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       if (now !== rule) { rule = now; disk.forgetFiles(); }
       const open = new Map((vscode.workspace.textDocuments || []).filter(document => !document.isClosed && onDisk(document.uri))
         .map(document => [fold(document.uri.fsPath), document]));
-      for (const candidate of candidates) {
-        await turn();
+      const read = async candidate => {
+        if (candidate.text !== undefined) return itemsOf(candidate.text, candidate.uri, settings, filterPatternIds);
+        const document = open.get(fold(candidate.uri.fsPath)), own = lines?.[candidate.file];
+        try {
+          const items = document ? itemsOfDocument(document, candidate.uri, settings, filterPatternIds) : await itemsOfFile(candidate.uri, settings, filterPatternIds);
+          return lines ? items?.filter(item => own && onLines(own, item.line)) : items;
+        } catch { return undefined; }
+      };
+      for (let at = 0; at < candidates.length && next.length < MAX_RESULTS; at += AT_ONCE) {
+        await turnFiles();
         if (revision !== generation || disposed) return;
-        let items;
-        if (candidate.text !== undefined) items = itemsOf(candidate.text, candidate.uri, settings, filterPatternIds);
-        else {
-          const document = open.get(fold(candidate.uri.fsPath));
-          try { items = document ? itemsOfDocument(document, candidate.uri, settings, filterPatternIds) : await itemsOfFile(candidate.uri, settings, filterPatternIds); }
-          catch { continue; }
+        const part = candidates.slice(at, at + AT_ONCE), found = await Promise.all(part.map(read));
+        for (const [index, items] of found.entries()) {
           if (!items) continue;
+          const candidate = part[index]; scanned.push(candidate);
+          for (const item of items) { if (next.length >= MAX_RESULTS) { truncated = true; break; } next.push({ ...item, uri: candidate.uri, rootId: candidate.rootId }); }
         }
-        scanned.push(candidate);
-        for (const item of items) {
-          next.push({ ...item, uri: candidate.uri, rootId: candidate.rootId });
-          if (next.length >= MAX_RESULTS) { truncated = true; break; }
-        }
-        if (next.length >= MAX_RESULTS) break;
       }
       if (revision !== generation || disposed) return;
       const chosen = rows[tree.find(row => row.id === state.selected)?.item];
@@ -415,12 +433,13 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
         return byFile.get(key);
       };
       if (state.tab === 'current') for (const candidate of scanned) fileOf(candidate);
+      const looks = new Map(settings.patterns.flatMap(row => row.look ? [[row.id, lookStyle(row.look)]] : []));
       for (const [index, row] of rows.entries()) {
-        fileOf(row).items.push({ index, line: row.line, source: row.preview.text, column: row.preview.column, length: row.length });
+        fileOf(row).items.push({ index, line: row.line, source: row.preview.text, column: row.preview.column, length: row.length, style: looks.get(row.patternId) });
       }
       files = [...byFile.values()];
       state.summary = undefined;
-      state.problem = [truncated ? 'Scanning stopped at the file, folder or result limit.' : '', settings.problem].filter(Boolean).join(' ');
+      state.problem = [truncated ? 'Scanning stopped at the file, folder or result limit.' : '', trouble, settings.problem].filter(Boolean).join(' ');
       send(isQuiet);
     } catch {
       if (revision !== generation || disposed) return;
@@ -475,6 +494,13 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
     state.selected = target.id; send();
     await navigate(target.id, false);
   };
+  // The menu of a row is one of the window of the app, with the rows of Project for its file: this page is too low for the list of Git.
+  const showMenu = async at => {
+    const row = tree.find(item => item.id === state.selected), uri = row?.kind === 'item' ? rows[row.item]?.uri : row?.kind === 'file' ? files.find(file => file.id === row.file)?.path : undefined;
+    const own = (title, key, type, value) => ({ title, key, ...type && { command: 'rocketbrain.todo.act', args: [{ type, value }] } });
+    await vscode.commands.executeCommand('rocketbrain.desktop.pageMenu', { label: 'TODO', x: Number(at?.x) || 0, y: Number(at?.y) || 0, uri: typeof uri === 'string' ? vscode.Uri.file(uri).toString() : uri?.toString(),
+      rows: [own('Jump to Source', 'F4', uri && 'navigate', { id: row?.id, focus: true }), '-', own('Expand All', 'Ctrl+NumPad +', 'expandAll'), own('Collapse All', 'Ctrl+NumPad -', 'collapseAll'), '-', { more: 'Git' }, { more: 'Local History' }] });
+  };
   const handleMessage = async message => {
     if (!active() || !message || typeof message !== 'object') return;
     switch (message.type) {
@@ -482,12 +508,20 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
       // falls through
       case 'ready': await load(); break;
       case 'tab': if (TABS.has(message.value) && (message.value !== 'changes' || changes)) { setTab(message.value); await load(); } break;
-      case 'scope': if (usable(message.value)) {
+      case 'scope': {
+        // Class Hierarchy asks for the class each time it is chosen. Without one the scope stays as it was.
+        if (message.value === 'hierarchy' && desktop) {
+          const base = await vscode.commands.executeCommand('rocketbrain.desktop.chooseClassDialog', { title: 'Choose Class of the Hierarchy', value: state.base ?? '' });
+          if (typeof base !== 'string' || !base) { send(); break; }
+          state.base = base;
+        }
+        if (!usable(message.value)) break;
         state.scopeId = message.value; state.selected = ''; await load();
-        void context.workspaceState?.update('rocketbrain.todo.selectedScope.v1', state.scopeId)
-          ?.then(undefined, () => {});
+        // The class isn't kept, so neither is its scope.
+        if (state.scopeId !== 'hierarchy') void context.workspaceState?.update('rocketbrain.todo.selectedScope.v1', state.scopeId)?.then(undefined, () => {});
       } break;
-      case 'scopes': if (desktop) await vscode.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-scopes' }); break;
+      case 'menu': await showMenu(message.value); break;
+      case 'scopes': if (desktop) await vscode.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'file-scopes', alone: true }); break;
       case 'filter': if (message.value === '' || normalizedSettings(vscode).filters.some(row => row.name === message.value)) {
         state.filter = message.value; state.selected = ''; await load();
       } break;
@@ -530,6 +564,7 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   // The header's Project, Current File, Scope Based and changelist tabs (desktop/workbench/rocketbrainFilesHeader.ts updateTodoHeader).
   register('tab', async tab => { if (active() && TABS.has(tab) && tab !== state.tab && (tab !== 'changes' || changes)) { setTab(tab); await load(); } });
   register('refresh', () => { disk.forget(); return load(); });
+  register('act', message => handleMessage(message));
   register('next', () => step(1));
   register('previous', () => step(-1));
   register('settings', () => active() ? openSettings() : undefined);
@@ -546,6 +581,8 @@ function registerDataGripTodo(context, vscode, { defaultProject, fileScopes, spe
   subscriptions.push(vscode.window.onDidChangeActiveTextEditor?.(() => {
     // Current File follows the active editor, on its tab and as a Scope Based scope.
     if (state.tab === 'current' || (state.tab === 'scope' && state.scopeId === 'current')) follow();
+    // The editor that came to the front is the one that was seen last, and its changes are another file's.
+    else if (state.tab === 'scope' && ['viewed', 'uncommitted-file'].includes(state.scopeId)) follow(true);
     else if (state.tab === 'scope' && view?.visible) send();
   }) || { dispose() {} });
   if (defaultProject?.onDidChange) subscriptions.push(defaultProject.onDidChange(() => follow()));

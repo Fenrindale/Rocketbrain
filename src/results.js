@@ -1176,6 +1176,13 @@ class ResultsView {
       .map(record => ({ id: record.id, source: record.sourceLabel, schema: record.tableSchema, name: record.tableName }));
   }
   tableTitle(record) { return this.nameTableTab?.({ id: record.id, source: record.sourceLabel, schema: record.tableSchema, name: record.tableName }) ?? `${record.tableName} [${record.sourceLabel}]`; }
+  /** Closes the tables of some schemas of a data source, which were hidden. A table with changes that were not submitted stays. */
+  closeTablesOf(sourceId, schemas) {
+    for (const [id, { panel }] of [...this.tablePanels]) {
+      const record = this.history.find(item => item.id === id && item.live); if (!record || record.hasDraft || record.review || record.bulkDraft || record.editBusy || record.sessionState?.inTransaction) continue;
+      if (String(this.sourceIdOf?.(record) ?? '').toLowerCase() === String(sourceId).toLowerCase() && schemas.includes(schemaOfTable(record))) panel.dispose();
+    }
+  }
   titleTable(id, title) { const panel = this.tablePanels.get(id)?.panel; if (panel && panel.title !== title) panel.title = title; }
   /** The table whose tab is in front: { sourceId, schema, name, kind }. */
   frontTable() {

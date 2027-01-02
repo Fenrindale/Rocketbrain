@@ -1,7 +1,7 @@
 import { ICodeEditorService } from '../../editor/browser/services/codeEditorService.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
-import { gitChoice, gitDialog, gitInput, gitPart } from './rocketbrainGitDialogs.js';
+import { gitChoice, gitDialog, gitInput, gitPart, showGitConfirm } from './rocketbrainGitDialogs.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 import { endWithFocus, projectOptionRows, showRecordedMenu, treeRowPlace } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, RecordedMenuRow } from './rocketbrainToolWindowLayouts.js';
@@ -123,6 +123,8 @@ export function connectTreeKeys(host: TreeKeysHost): { dispose(): void } {
 	});
 	// An empty answer says here too that nothing was chosen.
 	const lists = CommandsRegistry.registerCommand('rocketbrain.desktop.bookmarkList', (_, request: BookmarkListRequest = {}) => { const dialogs = host.dialogs?.(); return dialogs && showBookmarkList(dialogs, request).then(answer => answer ?? {}); });
+	// A question of the extension with the box that stops it. An empty answer is Cancel.
+	const questions = CommandsRegistry.registerCommand('rocketbrain.desktop.confirm', (_, request?: Parameters<typeof showGitConfirm>[1]) => { const dialogs = host.dialogs?.(); return dialogs && request && showGitConfirm(dialogs as GitDialogHost, request).then(answer => answer ?? {}); });
 	const command = CommandsRegistry.registerCommand('rocketbrain.desktop.tree.quickActions', async () => {
 		const row = treeRowPlace(host.root), options = row && await host.run<ProjectOptions>('rocketbrain.project.optionState'); if (!row || !options?.groups) return;
 		const run = (id: string, ...args: unknown[]) => void host.run(id, ...args).then(row.back).catch(host.say); close?.();
@@ -130,6 +132,6 @@ export function connectTreeKeys(host: TreeKeysHost): { dispose(): void } {
 			view: id => run('rocketbrain.project.selectView', id), option: (group, id, checked) => run('rocketbrain.project.applyOption', { group, id, expectedViewMode: options.viewMode, expectedChecked: checked }),
 			nesting: host.nesting, scopes: () => void host.run('rocketbrain.desktop.settingsDialog', { page: 'file-scopes' }).catch(host.say) }));
 	});
-	return { dispose() { close?.(); board?.close(); command.dispose(); keys.dispose(); lists.dispose(); } };
+	return { dispose() { close?.(); board?.close(); command.dispose(); keys.dispose(); lists.dispose(); questions.dispose(); } };
 }
 // END ROCKETBRAIN TREE KEYS

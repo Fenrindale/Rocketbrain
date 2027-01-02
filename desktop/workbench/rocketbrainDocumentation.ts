@@ -26,7 +26,9 @@ import { Progress } from '../../platform/progress/common/progress.js';
 import { IViewsService } from '../services/views/common/viewsService.js';
 import { intentionTitle } from './rocketbrainIntentionPopup.js';
 import { connectJavaDocumentation, documentationWord, drawDocumentationProblems, headDocumentationPopup, watchDocumentationMouse, windowsAboveDocumentation, type DocumentationPopup, type DocumentationUnderMouse } from './rocketbrainJavaDocumentation.js';
-import { endWithFocus, showDocumentationPopup, showSourceDocumentation, sourceDocumentationParts } from './rocketbrainToolWindowLayouts.js';
+import { createTabAim } from './rocketbrainGitDialogs.js';
+import { createHeaderTabs } from './rocketbrainMessagesWindow.js';
+import { documentationTabPrefix, endWithFocus, showDocumentationPopup, showSourceDocumentation, sourceDocumentationParts } from './rocketbrainToolWindowLayouts.js';
 import type { DocumentationOptions, RecordedMenuEntry, SourceDocumentation } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN DOCUMENTATION
@@ -123,6 +125,31 @@ interface ProblemsUnderMouse {
 
 /** The fix that is offered for a problem, and the set it came with. */
 interface ProblemFixes { set: CodeActionSet; first: CodeActionItem; marker: IMarker }
+
+// The tabs of the two windows, which src/documentation-tabs.js keeps, in the title of each (docs/desktop-06010-tool-windows.md).
+interface DocumentationTab { id?: number; title: string; kind?: string; shown: boolean; icon?: string; color?: string }
+const documentationTabIcons: Record<string, [icon: string, color?: string]> = { class: ['symbol-class', 'class'], constant: ['symbol-enum-member', 'enumeratorMember'], component: ['symbol-field', 'field'], field: ['symbol-field', 'field'], method: ['symbol-method', 'method'], constructor: ['symbol-method', 'method'] as [string, string],
+	parameter: ['symbol-parameter', 'variable'], variable: ['symbol-variable', 'variable'], 'type-parameter': ['symbol-type-parameter', 'typeParameter'], package: ['package'], module: ['symbol-module'] };
+export function connectDocumentationTabs(host: Pick<DocumentationHost, 'root' | 'mode' | 'run' | 'say' | 'command' | 'menu'>) {
+	const document = host.root.ownerDocument, windows = Object.entries(documentationWindows).map(([mode, { prefix }]) => {
+		const tell = (name: string, ...args: unknown[]) => void host.run(prefix + name, ...args).catch(host.say), aim = createTabAim<DocumentationTab>(document), own = { mode, prefix, aim, tabs: [] as DocumentationTab[], tell, active: () => own.tabs.find(tab => tab.shown) };
+		const strip = createHeaderTabs<DocumentationTab>(document, 'Documentation tabs', { list: () => own.tabs, active: own.active, select: tab => tell('ShowTab', { id: tab.id }), close: tab => tell('CloseTab', { id: tab.id ?? null }), menu: (point, label, entries) => host.menu(point, label, entries), aim, keepsActions: true });
+		return { ...own, own, strip };
+	});
+	const here = () => windows.find(window => window.mode === host.mode())!;
+	const act = (name: string) => () => { const { own } = here(), tab = own.aim.take(own.tabs, own.active()); if (tab) own.tell(name, { id: tab.id ?? null }); };
+	const drops = [host.command('rocketbrain.desktop.documentationTabs', (prefix, rows) => {
+		const window = windows.find(item => item.prefix === prefix); if (!window || !Array.isArray(rows)) return false;
+		window.own.tabs = (rows as DocumentationTab[]).map(row => { const [icon, color] = Object.hasOwn(documentationTabIcons, row.kind ?? '') ? documentationTabIcons[row.kind!] : []; return { ...row, ...icon ? { icon } : {}, ...color ? { color: `var(--vscode-symbolIcon-${color}Foreground)` } : {} }; });
+		window.strip.draw(); return true;
+	}), ...([['keep', 'Pin'], ['close', 'CloseTab'], ['closeOthers', 'CloseOthers']] as const).map(([name, command]) => host.command(documentationTabPrefix + name, act(command)))];
+	return {
+		update(button: HTMLButtonElement, mode: string | undefined) { for (const window of windows) window.strip.header(button, window.mode === mode); },
+		// What the menu of a tab asks about the tab it was opened on.
+		option(name: string): boolean { const { own } = here(), tab = own.aim.at(own.tabs, own.active()); return name === 'following' && !!tab && tab.id === undefined; },
+		dispose() { for (const { strip, aim } of windows) { strip.dispose(); aim.dispose(); } for (const drop of drops) drop.dispose(); },
+	};
+}
 
 export function connectDocumentation(host: DocumentationHost) {
 	const drops: { dispose(): void }[] = [], document = host.root.ownerDocument;

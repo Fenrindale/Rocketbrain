@@ -21,7 +21,7 @@ export interface GitTreeRow {
 	key: string; text: string; icon?: string; color?: string; file?: string; detail?: string; right?: string;
 	parts?: { text: string; color: string }[]; arrow?: boolean; gap?: boolean; rows?: GitTreeRow[]; data?: unknown;
 	// The text in parts of their own look, and a class of the row.
-	pieces?: readonly { text: string; className?: string }[]; className?: string;
+	pieces?: readonly { text: string; className?: string; color?: string }[]; className?: string;
 	/** Who can see a class or a member: a small sign behind the icon. */
 	badge?: string;
 	/** False for a row without a box in a tree with boxes. */
@@ -221,7 +221,7 @@ export function createGitTree(document: Document, options: {
 			if (row.badge) { const sign = gitPart(document, 'span', `rb-gitw-badge codicon codicon-${gitBadges[row.badge] ?? gitBadges.package}`); sign.title = row.badge; line.append(sign); }
 			const text = gitPart(document, 'span', row.file === undefined ? 'rb-gitw-text' : `rb-gitw-text ${gitFileIcon(row.file)}`);
 			const name = gitPart(document, 'span', '', row.pieces ? '' : row.text);
-			if (row.pieces) name.append(...row.pieces.map(piece => gitPart(document, 'span', piece.className, piece.text)));
+			if (row.pieces) name.append(...row.pieces.map(piece => { const part = gitPart(document, 'span', piece.className, piece.text); if (piece.color) part.style.color = piece.color; return part; }));
 			if (row.file !== undefined && row.color) name.style.color = row.color;
 			text.append(name); line.append(text);
 			if (row.detail) line.append(gitPart(document, 'span', 'rb-gitw-detail', row.detail));

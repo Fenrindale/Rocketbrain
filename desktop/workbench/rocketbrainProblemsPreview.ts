@@ -13,7 +13,7 @@ export interface ProblemsHost {
 	/** The project, which keeps its own choices. */
 	readonly project: string;
 	mode(): 'java' | 'database';
-	run(command: string): unknown;
+	run(command: string, ...args: unknown[]): unknown;
 	say(error: unknown): void;
 	command(id: string, run: (request?: unknown) => unknown): { dispose(): void };
 	read(key: string): string | null;
@@ -26,7 +26,9 @@ export interface ProblemsHost {
 }
 
 const problemsStorageKey = 'rocketbrain.problems.view', problemsProjects = 40;
-interface ProblemsLook { single: boolean; preview: boolean; share: number }
+// severity, name and grouped: Sort By and Group by Inspection of View Options.
+interface ProblemsLook { single: boolean; preview: boolean; share: number; severity: boolean; name: boolean; grouped: boolean }
+const problemsOrder = ['severity', 'name', 'grouped'] as const;
 type ProblemsKept = Record<string, Partial<ProblemsLook>>;
 function readProblemsKept(text: string | null): ProblemsKept {
 	try { const all: unknown = JSON.parse(text ?? '{}'); return all && typeof all === 'object' && !Array.isArray(all) ? all as ProblemsKept : {}; } catch { return {}; }
@@ -43,21 +45,25 @@ export function problemPlace(element: unknown): FindPreviewPlace | undefined {
 const problemFile = (element: unknown): string | undefined => { const row = element as { resource?: { toString(): string }; marker?: unknown; raw?: unknown } | null | undefined; return row && !row.marker && !row.raw ? row.resource?.toString() : undefined; };
 
 export function connectProblems(host: ProblemsHost): ProblemsFollow & { dispose(): void } {
-	const own = readProblemsKept(host.read(problemsStorageKey))[host.project] ?? {}, look: ProblemsLook = { single: own.single === true, preview: own.preview === true, share: typeof own.share === 'number' && own.share >= 0.12 && own.share <= 0.88 ? own.share : 0.5 };
+	const own = readProblemsKept(host.read(problemsStorageKey))[host.project] ?? {}, look: ProblemsLook = { single: own.single === true, preview: own.preview === true, share: typeof own.share === 'number' && own.share >= 0.12 && own.share <= 0.88 ? own.share : 0.5,
+		severity: own.severity !== false, name: own.name === true, grouped: own.grouped === true };
+	let refresh: (() => void) | undefined; const order = async () => { await host.run('rocketbrain.desktop.problems.rows', Object.fromEntries(problemsOrder.map(name => [name, look[name]]))); refresh?.(); };
 	const save = () => { const { [host.project]: _, ...others } = readProblemsKept(host.read(problemsStorageKey)); host.write(problemsStorageKey, JSON.stringify(Object.fromEntries([...Object.entries(others).slice(1 - problemsProjects), [host.project, look]]))); };
 	const listeners = new Set<() => void>(), drops: { dispose(): void }[] = []; let focused: () => unknown = () => undefined;
 	const change = () => { for (const listener of [...listeners]) listener(); };
 
 	const follow: ProblemsFollow = {
-		option: name => name === 'single' ? look.single : name === 'tab' ? host.previewTab() : name === 'preview' ? look.preview : name === 'plain' ? !look.preview : name === 'any' && (look.preview || !!focused()),
+		option: name => problemsOrder.includes(name as 'name') ? look[name as 'name'] : name === 'single' ? look.single : name === 'tab' ? host.previewTab() : name === 'preview' ? look.preview : name === 'plain' ? !look.preview : name === 'any' && (look.preview || !!focused()),
 		toggle(name) {
 			if (name === 'tab') { host.previewTab(!host.previewTab()); return; }
+			if (problemsOrder.includes(name as 'name')) { look[name as 'name'] = !look[name as 'name']; save(); void order().catch(host.say); return; }
 			if (name === 'single') look.single = !look.single; else if (look.preview || focused()) look.preview = !look.preview; else return;
 			save(); change();
 		},
 		onDidChange(listener) { listeners.add(listener); return { dispose: () => { listeners.delete(listener); } }; },
 		attach(view: ProblemsViewLike, body: HTMLElement) {
 			const document = body.ownerDocument, tree = view.widget, node = tree?.getHTMLElement(); if (!tree || !node) return { dispose: () => undefined };
+			refresh = () => view.refreshPanel?.(); if (!look.severity || look.name || look.grouped) void order().catch(host.say);
 			let pane: HTMLElement | undefined, line: HTMLElement | undefined, preview: ReturnType<FindHost['preview']> | undefined, shown = '', file = '';
 			const own = () => tree.getFocus()[0]; focused = own;
 			const size = () => { if (pane) pane.style.flexBasis = `${(1 - look.share) * 100}%`; };

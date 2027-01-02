@@ -1,0 +1,1425 @@
+{
+ "files": {
+  "Lamp.java": "package shop;\n\nimport java.util.Comparator;\nimport java.util.List;\nimport java.util.function.Supplier;\n\n/** A lamp of the shop. TODO say which. */\npublic class Lamp extends Base {\n    public static final int WATTS = 40;\n    private String color;\n    protected boolean lit;\n    int sockets;\n\n    Lamp(String color) { this.color = color; }\n\n    public String getColor() { return color; }\n\n    public void setColor(String color) { this.color = color; }\n\n    public boolean isLit() { return lit; }\n\n    @Override\n    public void pack() {\n        Runnable task = new Runnable() {\n            int runs;\n            @Override public void run() { runs++; }\n        };\n        task.run();\n        Supplier<String> name = () -> color;\n        List.of(1, 2).forEach(one -> System.out.println(name.get() + one));\n    }\n\n    @Override\n    public int price() { return 5; } // TODO a real price\n\n    private static int count(List<Lamp> lamps) { return lamps.size(); }\n\n    void sort(List<Lamp> lamps) { lamps.sort(Comparator.comparing(lamp -> lamp.color)); }\n\n    static class Bulb {\n        private int glow;\n        void shine() { }\n    }\n\n    enum Kind { DESK, FLOOR }\n\n    interface Switch { void press(); }\n}\n",
+  "Base.java": "package shop;\n\n/** What all keep. */\npublic abstract class Base implements Priced {\n    protected int weight;\n    private String hidden;\n\n    public abstract void pack();\n\n    protected void seal() { }\n\n    void label() { }\n\n    private void secret() { }\n}\n",
+  "Priced.java": "package shop;\n\npublic interface Priced {\n    int LIMIT = 100;\n\n    int price();\n\n    default int twice() { return price() * 2; }\n}\n"
+ },
+ "library": {
+  "jdt://contents/java.base/java.lang/Runnable.class": "package java.lang;\n\n@FunctionalInterface\npublic interface Runnable {\n    void run();\n}\n",
+  "jdt://contents/java.base/java.lang/Enum.class": "package java.lang;\n\npublic abstract class Enum<E extends Enum<E>> implements Comparable<E> {\n    private final String name;\n    public final String name() { return name; }\n    public final int ordinal() { return 0; }\n    protected Enum(String name, int ordinal) { }\n    public String toString() { return name; }\n}\n",
+  "jdt://contents/java.base/java.lang/Comparable.class": "package java.lang;\n\npublic interface Comparable<T> {\n    int compareTo(T var1);\n}\n",
+  "jdt://contents/java.base/java.util.function/Consumer.class": "package java.util.function;\n\npublic interface Consumer<T> {\n    void accept(T var1);\n    default Consumer<T> andThen(Consumer<? super T> var1) { return null; }\n}\n",
+  "jdt://contents/java.base/java.util.function/Function.class": "package java.util.function;\n\npublic interface Function<T, R> {\n    R apply(T var1);\n}\n"
+ },
+ "symbols": [
+  {
+   "name": "shop",
+   "kind": 4,
+   "range": {
+    "start": {
+     "line": 0,
+     "character": 0
+    },
+    "end": {
+     "line": 0,
+     "character": 13
+    }
+   },
+   "selectionRange": {
+    "start": {
+     "line": 0,
+     "character": 0
+    },
+    "end": {
+     "line": 0,
+     "character": 13
+    }
+   }
+  },
+  {
+   "name": "Lamp",
+   "kind": 5,
+   "uri": "file:///shop/Lamp.java",
+   "range": {
+    "start": {
+     "line": 6,
+     "character": 0
+    },
+    "end": {
+     "line": 47,
+     "character": 1
+    }
+   },
+   "selectionRange": {
+    "start": {
+     "line": 7,
+     "character": 13
+    },
+    "end": {
+     "line": 7,
+     "character": 17
+    }
+   },
+   "children": [
+    {
+     "name": "WATTS",
+     "kind": 14,
+     "detail": " - shop.Lamp",
+     "uri": "file:///shop/Lamp.java",
+     "range": {
+      "start": {
+       "line": 8,
+       "character": 4
+      },
+      "end": {
+       "line": 8,
+       "character": 39
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 8,
+       "character": 28
+      },
+      "end": {
+       "line": 8,
+       "character": 33
+      }
+     }
+    },
+    {
+     "name": "color",
+     "kind": 8,
+     "detail": " - shop.Lamp",
+     "uri": "file:///shop/Lamp.java",
+     "range": {
+      "start": {
+       "line": 9,
+       "character": 4
+      },
+      "end": {
+       "line": 9,
+       "character": 25
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 9,
+       "character": 19
+      },
+      "end": {
+       "line": 9,
+       "character": 24
+      }
+     }
+    },
+    {
+     "name": "lit",
+     "kind": 8,
+     "detail": " - shop.Lamp",
+     "uri": "file:///shop/Lamp.java",
+     "range": {
+      "start": {
+       "line": 10,
+       "character": 4
+      },
+      "end": {
+       "line": 10,
+       "character": 26
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 10,
+       "character": 22
+      },
+      "end": {
+       "line": 10,
+       "character": 25
+      }
+     }
+    },
+    {
+     "name": "sockets",
+     "kind": 8,
+     "detail": " - shop.Lamp",
+     "uri": "file:///shop/Lamp.java",
+     "range": {
+      "start": {
+       "line": 11,
+       "character": 4
+      },
+      "end": {
+       "line": 11,
+       "character": 16
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 11,
+       "character": 8
+      },
+      "end": {
+       "line": 11,
+       "character": 15
+      }
+     }
+    },
+    {
+     "name": "Lamp(String)",
+     "kind": 9,
+     "detail": " - shop.Lamp",
+     "uri": "file:///shop/Lamp.java",
+     "range": {
+      "start": {
+       "line": 13,
+       "character": 4
+      },
+      "end": {
+       "line": 13,
+       "character": 46
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 13,
+       "character": 4
+      },
+      "end": {
+       "line": 13,
+       "character": 8
+      }
+     }
+    },
+    {
+     "name": "getColor()",
+     "kind": 6,
+     "detail": " - shop.Lamp",
+     "uri": "file:///shop/Lamp.java",
+     "range": {
+      "start": {
+       "line": 15,
+       "character": 4
+      },
+      "end": {
+       "line": 15,
+       "character": 46
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 15,
+       "character": 18
+      },
+      "end": {
+       "line": 15,
+       "character": 26
+      }
+     }
+    },
+    {
+     "name": "setColor(String)",
+     "kind": 6,
+     "detail": " - shop.Lamp",
+     "uri": "file:///shop/Lamp.java",
+     "range": {
+      "start": {
+       "line": 17,
+       "character": 4
+      },
+      "end": {
+       "line": 17,
+       "character": 62
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 17,
+       "character": 16
+      },
+      "end": {
+       "line": 17,
+       "character": 24
+      }
+     }
+    },
+    {
+     "name": "isLit()",
+     "kind": 6,
+     "detail": " - shop.Lamp",
+     "uri": "file:///shop/Lamp.java",
+     "range": {
+      "start": {
+       "line": 19,
+       "character": 4
+      },
+      "end": {
+       "line": 19,
+       "character": 42
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 19,
+       "character": 19
+      },
+      "end": {
+       "line": 19,
+       "character": 24
+      }
+     }
+    },
+    {
+     "name": "pack()",
+     "kind": 6,
+     "detail": " - shop.Lamp",
+     "uri": "file:///shop/Lamp.java",
+     "range": {
+      "start": {
+       "line": 21,
+       "character": 4
+      },
+      "end": {
+       "line": 30,
+       "character": 5
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 22,
+       "character": 16
+      },
+      "end": {
+       "line": 22,
+       "character": 20
+      }
+     },
+     "children": [
+      {
+       "name": "new Runnable() {...}",
+       "kind": 5,
+       "uri": "file:///shop/Lamp.java",
+       "range": {
+        "start": {
+         "line": 23,
+         "character": 24
+        },
+        "end": {
+         "line": 26,
+         "character": 9
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 23,
+         "character": 28
+        },
+        "end": {
+         "line": 23,
+         "character": 36
+        }
+       },
+       "children": [
+        {
+         "name": "runs",
+         "kind": 8,
+         "detail": " - shop.Lamp.pack().new Runnable() {...}",
+         "uri": "file:///shop/Lamp.java",
+         "range": {
+          "start": {
+           "line": 24,
+           "character": 12
+          },
+          "end": {
+           "line": 24,
+           "character": 21
+          }
+         },
+         "selectionRange": {
+          "start": {
+           "line": 24,
+           "character": 16
+          },
+          "end": {
+           "line": 24,
+           "character": 20
+          }
+         }
+        },
+        {
+         "name": "run()",
+         "kind": 6,
+         "detail": " - shop.Lamp.pack().new Runnable() {...}",
+         "uri": "file:///shop/Lamp.java",
+         "range": {
+          "start": {
+           "line": 25,
+           "character": 12
+          },
+          "end": {
+           "line": 25,
+           "character": 51
+          }
+         },
+         "selectionRange": {
+          "start": {
+           "line": 25,
+           "character": 34
+          },
+          "end": {
+           "line": 25,
+           "character": 37
+          }
+         }
+        },
+        {
+         "name": "run()",
+         "kind": 6,
+         "detail": " - java.lang.Runnable",
+         "uri": "jdt://contents/java.base/java.lang/Runnable.class",
+         "range": {
+          "start": {
+           "line": 0,
+           "character": 0
+          },
+          "end": {
+           "line": 0,
+           "character": 0
+          }
+         },
+         "selectionRange": {
+          "start": {
+           "line": 0,
+           "character": 0
+          },
+          "end": {
+           "line": 0,
+           "character": 0
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "price()",
+     "kind": 6,
+     "detail": " - shop.Lamp",
+     "uri": "file:///shop/Lamp.java",
+     "range": {
+      "start": {
+       "line": 32,
+       "character": 4
+      },
+      "end": {
+       "line": 33,
+       "character": 57
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 33,
+       "character": 15
+      },
+      "end": {
+       "line": 33,
+       "character": 20
+      }
+     }
+    },
+    {
+     "name": "count(List<Lamp>)",
+     "kind": 6,
+     "detail": " - shop.Lamp",
+     "uri": "file:///shop/Lamp.java",
+     "range": {
+      "start": {
+       "line": 35,
+       "character": 4
+      },
+      "end": {
+       "line": 35,
+       "character": 71
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 35,
+       "character": 23
+      },
+      "end": {
+       "line": 35,
+       "character": 28
+      }
+     }
+    },
+    {
+     "name": "sort(List<Lamp>)",
+     "kind": 6,
+     "detail": " - shop.Lamp",
+     "uri": "file:///shop/Lamp.java",
+     "range": {
+      "start": {
+       "line": 37,
+       "character": 4
+      },
+      "end": {
+       "line": 37,
+       "character": 89
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 37,
+       "character": 9
+      },
+      "end": {
+       "line": 37,
+       "character": 13
+      }
+     }
+    },
+    {
+     "name": "Bulb",
+     "kind": 5,
+     "uri": "file:///shop/Lamp.java",
+     "range": {
+      "start": {
+       "line": 39,
+       "character": 4
+      },
+      "end": {
+       "line": 42,
+       "character": 5
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 39,
+       "character": 17
+      },
+      "end": {
+       "line": 39,
+       "character": 21
+      }
+     },
+     "children": [
+      {
+       "name": "glow",
+       "kind": 8,
+       "detail": " - shop.Lamp.Bulb",
+       "uri": "file:///shop/Lamp.java",
+       "range": {
+        "start": {
+         "line": 40,
+         "character": 8
+        },
+        "end": {
+         "line": 40,
+         "character": 25
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 40,
+         "character": 20
+        },
+        "end": {
+         "line": 40,
+         "character": 24
+        }
+       }
+      },
+      {
+       "name": "shine()",
+       "kind": 6,
+       "detail": " - shop.Lamp.Bulb",
+       "uri": "file:///shop/Lamp.java",
+       "range": {
+        "start": {
+         "line": 41,
+         "character": 8
+        },
+        "end": {
+         "line": 41,
+         "character": 24
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 41,
+         "character": 13
+        },
+        "end": {
+         "line": 41,
+         "character": 18
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "Kind",
+     "kind": 10,
+     "uri": "file:///shop/Lamp.java",
+     "range": {
+      "start": {
+       "line": 44,
+       "character": 4
+      },
+      "end": {
+       "line": 44,
+       "character": 29
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 44,
+       "character": 9
+      },
+      "end": {
+       "line": 44,
+       "character": 13
+      }
+     },
+     "children": [
+      {
+       "name": "DESK",
+       "kind": 22,
+       "detail": " - shop.Lamp.Kind",
+       "uri": "file:///shop/Lamp.java",
+       "range": {
+        "start": {
+         "line": 44,
+         "character": 16
+        },
+        "end": {
+         "line": 44,
+         "character": 20
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 44,
+         "character": 16
+        },
+        "end": {
+         "line": 44,
+         "character": 20
+        }
+       }
+      },
+      {
+       "name": "FLOOR",
+       "kind": 22,
+       "detail": " - shop.Lamp.Kind",
+       "uri": "file:///shop/Lamp.java",
+       "range": {
+        "start": {
+         "line": 44,
+         "character": 22
+        },
+        "end": {
+         "line": 44,
+         "character": 27
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 44,
+         "character": 22
+        },
+        "end": {
+         "line": 44,
+         "character": 27
+        }
+       }
+      },
+      {
+       "name": "name",
+       "kind": 8,
+       "detail": " - java.lang.Enum",
+       "uri": "jdt://contents/java.base/java.lang/Enum.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "ordinal",
+       "kind": 8,
+       "detail": " - java.lang.Enum",
+       "uri": "jdt://contents/java.base/java.lang/Enum.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "hash",
+       "kind": 8,
+       "detail": " - java.lang.Enum",
+       "uri": "jdt://contents/java.base/java.lang/Enum.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "name()",
+       "kind": 6,
+       "detail": " - java.lang.Enum",
+       "uri": "jdt://contents/java.base/java.lang/Enum.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "ordinal()",
+       "kind": 6,
+       "detail": " - java.lang.Enum",
+       "uri": "jdt://contents/java.base/java.lang/Enum.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "Enum(String, int)",
+       "kind": 9,
+       "detail": " - java.lang.Enum",
+       "uri": "jdt://contents/java.base/java.lang/Enum.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "toString()",
+       "kind": 6,
+       "detail": " - java.lang.Enum",
+       "uri": "jdt://contents/java.base/java.lang/Enum.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "equals(Object)",
+       "kind": 6,
+       "detail": " - java.lang.Enum",
+       "uri": "jdt://contents/java.base/java.lang/Enum.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "hashCode()",
+       "kind": 6,
+       "detail": " - java.lang.Enum",
+       "uri": "jdt://contents/java.base/java.lang/Enum.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "clone()",
+       "kind": 6,
+       "detail": " - java.lang.Enum",
+       "uri": "jdt://contents/java.base/java.lang/Enum.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "compareTo(E)",
+       "kind": 6,
+       "detail": " - java.lang.Enum",
+       "uri": "jdt://contents/java.base/java.lang/Enum.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "getDeclaringClass()",
+       "kind": 6,
+       "detail": " - java.lang.Enum",
+       "uri": "jdt://contents/java.base/java.lang/Enum.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "describeConstable()",
+       "kind": 6,
+       "detail": " - java.lang.Enum",
+       "uri": "jdt://contents/java.base/java.lang/Enum.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "valueOf(Class<T>, String) <T extends Enum<T>>",
+       "kind": 6,
+       "detail": " - java.lang.Enum",
+       "uri": "jdt://contents/java.base/java.lang/Enum.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "finalize()",
+       "kind": 6,
+       "detail": " - java.lang.Enum",
+       "uri": "jdt://contents/java.base/java.lang/Enum.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "readObject(ObjectInputStream)",
+       "kind": 6,
+       "detail": " - java.lang.Enum",
+       "uri": "jdt://contents/java.base/java.lang/Enum.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "readObjectNoData()",
+       "kind": 6,
+       "detail": " - java.lang.Enum",
+       "uri": "jdt://contents/java.base/java.lang/Enum.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "describeConstable()",
+       "kind": 6,
+       "detail": " - java.lang.constant.Constable",
+       "uri": "jdt://contents/java.base/java.lang.constant/Constable.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      },
+      {
+       "name": "compareTo(T)",
+       "kind": 6,
+       "detail": " - java.lang.Comparable",
+       "uri": "jdt://contents/java.base/java.lang/Comparable.class",
+       "range": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 0,
+         "character": 0
+        },
+        "end": {
+         "line": 0,
+         "character": 0
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "Switch",
+     "kind": 11,
+     "uri": "file:///shop/Lamp.java",
+     "range": {
+      "start": {
+       "line": 46,
+       "character": 4
+      },
+      "end": {
+       "line": 46,
+       "character": 38
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 46,
+       "character": 14
+      },
+      "end": {
+       "line": 46,
+       "character": 20
+      }
+     },
+     "children": [
+      {
+       "name": "press()",
+       "kind": 6,
+       "detail": " - shop.Lamp.Switch",
+       "uri": "file:///shop/Lamp.java",
+       "range": {
+        "start": {
+         "line": 46,
+         "character": 23
+        },
+        "end": {
+         "line": 46,
+         "character": 36
+        }
+       },
+       "selectionRange": {
+        "start": {
+         "line": 46,
+         "character": 28
+        },
+        "end": {
+         "line": 46,
+         "character": 33
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "weight",
+     "kind": 8,
+     "detail": " - shop.Base",
+     "uri": "file:///shop/Base.java",
+     "range": {
+      "start": {
+       "line": 4,
+       "character": 4
+      },
+      "end": {
+       "line": 4,
+       "character": 25
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 4,
+       "character": 18
+      },
+      "end": {
+       "line": 4,
+       "character": 24
+      }
+     }
+    },
+    {
+     "name": "hidden",
+     "kind": 8,
+     "detail": " - shop.Base",
+     "uri": "file:///shop/Base.java",
+     "range": {
+      "start": {
+       "line": 5,
+       "character": 4
+      },
+      "end": {
+       "line": 5,
+       "character": 26
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 5,
+       "character": 19
+      },
+      "end": {
+       "line": 5,
+       "character": 25
+      }
+     }
+    },
+    {
+     "name": "pack()",
+     "kind": 6,
+     "detail": " - shop.Base",
+     "uri": "file:///shop/Base.java",
+     "range": {
+      "start": {
+       "line": 7,
+       "character": 4
+      },
+      "end": {
+       "line": 7,
+       "character": 32
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 7,
+       "character": 25
+      },
+      "end": {
+       "line": 7,
+       "character": 29
+      }
+     }
+    },
+    {
+     "name": "seal()",
+     "kind": 6,
+     "detail": " - shop.Base",
+     "uri": "file:///shop/Base.java",
+     "range": {
+      "start": {
+       "line": 9,
+       "character": 4
+      },
+      "end": {
+       "line": 9,
+       "character": 29
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 9,
+       "character": 19
+      },
+      "end": {
+       "line": 9,
+       "character": 23
+      }
+     }
+    },
+    {
+     "name": "label()",
+     "kind": 6,
+     "detail": " - shop.Base",
+     "uri": "file:///shop/Base.java",
+     "range": {
+      "start": {
+       "line": 11,
+       "character": 4
+      },
+      "end": {
+       "line": 11,
+       "character": 20
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 11,
+       "character": 9
+      },
+      "end": {
+       "line": 11,
+       "character": 14
+      }
+     }
+    },
+    {
+     "name": "secret()",
+     "kind": 6,
+     "detail": " - shop.Base",
+     "uri": "file:///shop/Base.java",
+     "range": {
+      "start": {
+       "line": 13,
+       "character": 4
+      },
+      "end": {
+       "line": 13,
+       "character": 29
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 13,
+       "character": 17
+      },
+      "end": {
+       "line": 13,
+       "character": 23
+      }
+     }
+    },
+    {
+     "name": "LIMIT",
+     "kind": 8,
+     "detail": " - shop.Priced",
+     "uri": "file:///shop/Priced.java",
+     "range": {
+      "start": {
+       "line": 3,
+       "character": 4
+      },
+      "end": {
+       "line": 3,
+       "character": 20
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 3,
+       "character": 8
+      },
+      "end": {
+       "line": 3,
+       "character": 13
+      }
+     }
+    },
+    {
+     "name": "price()",
+     "kind": 6,
+     "detail": " - shop.Priced",
+     "uri": "file:///shop/Priced.java",
+     "range": {
+      "start": {
+       "line": 5,
+       "character": 4
+      },
+      "end": {
+       "line": 5,
+       "character": 16
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 5,
+       "character": 8
+      },
+      "end": {
+       "line": 5,
+       "character": 13
+      }
+     }
+    },
+    {
+     "name": "twice()",
+     "kind": 6,
+     "detail": " - shop.Priced",
+     "uri": "file:///shop/Priced.java",
+     "range": {
+      "start": {
+       "line": 7,
+       "character": 4
+      },
+      "end": {
+       "line": 7,
+       "character": 47
+      }
+     },
+     "selectionRange": {
+      "start": {
+       "line": 7,
+       "character": 16
+      },
+      "end": {
+       "line": 7,
+       "character": 21
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

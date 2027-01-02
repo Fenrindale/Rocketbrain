@@ -9,7 +9,7 @@ const { localUri } = require('./dependency-workspace');
 const { destination, requestLocations } = require('./navigation-symbols');
 const { nameIn } = require('./usage-kind');
 const { offsetAt, pointAt } = require('./usage-target');
-const { callsIn, declares, javaSource, libraryMember, libraryType, memberAround, memberNamed, memberRow, mustDeclare, nameStart, typeAround, typeAt, typeNear, typeRow } = require('./hierarchy');
+const { callsIn, declares, javaSource, libraryMember, libraryType, memberAround, memberNamed, memberRow, mustDeclare, nameStart, signsOf, typeAround, typeAt, typeNear, typeRow } = require('./hierarchy');
 
 const SHOW = 'rocketbrain.desktop.hierarchy.show';
 const TREE = 'rocketbrain.java.hierarchy.tree', ROWS = 'rocketbrain.java.hierarchy.rows', OPEN = 'rocketbrain.java.hierarchy.open', BASE = 'rocketbrain.java.hierarchy.base', CLOSE = 'rocketbrain.java.hierarchy.close';
@@ -51,14 +51,14 @@ function createHierarchy(vscode, java, { describe, openSource }) {
     const uri = uriOf(item.uri), element = { key: typeKey(item), uri, point: startOf(item), item, isType: true, isLocal: isLocal(uri) };
     if (element.isLocal) {
       const source = await sourceOf(uri).catch(() => undefined), node = source && typeAt(source, offsetAt(source.text, element.point));
-      if (node) return { ...element, node, source, row: typeRow(source, node) };
+      if (node) return { ...element, node, source, row: typeRow(source, node), signs: signsOf(source, node) };
     }
     const row = libraryType(item);
     return { ...element, row: row.kind === 'class' && item.kind === INTERFACE ? { ...row, kind: 'interface' } : row };
   }
   /** found: what hierarchy.js says about a member. calls: the places the row counts, the first of them is opened. */
   const memberElement = (uri, source, found, calls) => ({
-    key: `${uri}#${found.at}`, uri, point: pointAt(source.text, found.at), row: found.row, word: found.word, kind: found.kind, isLocal: isLocal(uri), inherits: found.inherits, parameters: found.parameters, calls,
+    key: `${uri}#${found.at}`, uri, point: pointAt(source.text, found.at), row: found.row, word: found.word, kind: found.kind, isLocal: isLocal(uri), inherits: found.inherits, parameters: found.parameters, calls, signs: signsOf(source, found.node),
   });
   const order = (a, b) => Number(b.isLocal) - Number(a.isLocal) || (a.isLocal ? a.uri.toString().localeCompare(b.uri.toString()) || a.point.line - b.point.line || a.point.character - b.point.character :
     a.row.name.localeCompare(b.row.name) || a.row.container.localeCompare(b.row.container));
@@ -178,11 +178,13 @@ function createHierarchy(vscode, java, { describe, openSource }) {
   /** Keeps an element for later questions and makes what the window draws. */
   function keep(session, element, above, rows) {
     const key = `${session.id}:${session.elements.size}`, { name, container, kind } = element.row;
-    session.elements.set(key, { ...element, above });
+    // What stands below Throwable is an exception.
+    const isException = element.isException || name === 'Throwable' && container === 'java.lang' || element.isType && session.elements.get(above)?.isException;
+    session.elements.set(key, { ...element, above, isException });
     let again = false;
     // What is already among the rows above ends here.
     for (let at = above; at && !again; at = session.elements.get(at).above) again = session.elements.get(at).key === element.key;
-    return { key, kind, name, container, usages: element.calls?.length, mark: element.mark, isLocal: element.isLocal, rows: again ? undefined : rows, more: !again && !rows };
+    return { key, kind, name, container, usages: element.calls?.length, mark: element.mark, isLocal: element.isLocal, ...element.signs, ...isException && { isException }, ...element.isLocal && { uri: element.uri.toString() }, rows: again ? undefined : rows, more: !again && !rows };
   }
   const listed = (session, { list, note }, above) => note ? [{ key: `${above}:note`, note }] : list.map(element => keep(session, element, above));
   /** From the outermost type down to the one the tree is about. */

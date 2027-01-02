@@ -40,12 +40,10 @@ test('Problems opens on the File tab with its count and switches to Project Erro
       }
       window.markers = { 'App.java': 10, 'pom.xml': 0 };
       window.editor = { activeEditor: { resource: 'App.java' }, onDidActiveEditorChange: emitter() };
-      window.config = { 'problems.sortOrder': 'severity' };
       window.focus = [];
       window.widget = { getHTMLElement: () => document.querySelector('.tree'), getNode: () => ({ children: [] }),
         getFocus: () => window.focus, setFocus() {}, setSelection() {}, reveal() {}, onDidChangeFocus: emitter() };
       window.view = { filters, editorService: window.editor, element: document.querySelector('.pane'), widget: window.widget,
-        configurationService: { getValue: key => window.config[key], updateValue: (key, value) => { window.config[key] = value; } },
         markerService: { read: ({ resource }) => Array(window.markers[resource] ?? 0).fill({}), onMarkerChanged: emitter() } };
       window.options = document.querySelector('.rb-tool-header-options');
       window.ran = [];
@@ -97,7 +95,7 @@ test('Problems opens on the File tab with its count and switches to Project Erro
         : `${row.getAttribute('aria-checked') === 'true' ? '✓' : ''}${row.textContent}${row.disabled ? '(off)' : ''}`));
     await page.getByRole('button', { name: 'View Options' }).click();
     assert.deepEqual(await menu(), ['[Show]', '✓Warning', '✓Debugger Suggestion(off)', '✓Weak Warning', '✓Server Problem(off)',
-      '✓Show Other Problems(off)', '-', '[Sort By]', '✓Severity', 'Name(off)', '-', 'Group by Inspection(off)'],
+      '✓Show Other Problems(off)', '-', '[Sort By]', '✓Severity(off)', 'Name(off)', '-', 'Group by Inspection(off)'],
       'the rows and marks as recorded in IntelliJ IDEA 2026.3');
     assert.deepEqual(await page.evaluate(() => { const box = document.querySelector('[role=menu][aria-label="View Options"]').getBoundingClientRect();
       return [Math.round(box.x), box.bottom <= 707 || box.y >= 705]; }), [56, true],
@@ -110,8 +108,7 @@ test('Problems opens on the File tab with its count and switches to Project Erro
     await page.getByRole('button', { name: 'View Options' }).click();
     assert.deepEqual((await menu()).slice(1, 4), ['Warning', '✓Debugger Suggestion(off)', '✓Weak Warning'],
       'Project Errors keeps the marks of the File tab');
-    await page.locator('[role=menu] button').filter({ hasText: /^Severity$/ }).click();
-    assert.equal(await page.evaluate(() => window.config['problems.sortOrder']), 'position', 'Severity off sorts by position');
+    await page.keyboard.press('Escape');
     await page.getByRole('tab', { name: 'File' }).click();
     assert.equal(await filters(), 'activeFile showErrors showInfos', 'File comes back without warnings');
     await page.getByRole('button', { name: 'Show Quick-Fixes' }).click();

@@ -288,7 +288,7 @@ class DriverWorker {
     /** What the lists of a catalog may still take: rows of tables, bytes of their comments, and bytes of the names in the schemas besides the current one. */
     static final class Room { int rows, remarks = 256 * 1024; final int[] names = { 1024 * 1024 }; }
 
-    // The rules of src/db/schema-scope.js: every schema (A), the current one (D), one by its name (N...) and some by an expression (P...).
+    // The rules of src/db/schema-scope.js: every schema (A), the current one (D), one by its name (N...) and some by an expression (P...), or none at all (X).
     static boolean isChosen(String[] rules, String name, boolean isCurrent) {
         for (String rule : rules) {
             if (rule.equals("A") || rule.equals("D") && isCurrent || rule.startsWith("N") && rule.substring(1).equals(name)) return true;
@@ -321,7 +321,7 @@ class DriverWorker {
         String[] rules = scope.split("\0");
         if (!scope.isEmpty()) for (String name : all) if (!name.equals(schema) && isChosen(rules, name, false)) others.add(name);
         // Where the rules find nothing, the current schema is read, as it is without a rule.
-        boolean isRead = scope.isEmpty() || others.isEmpty() || isChosen(rules, nullText(schema), true);
+        boolean isRead = !scope.equals("X") && (scope.isEmpty() || others.isEmpty() || isChosen(rules, nullText(schema), true));
         if (!all.isEmpty()) {
             for (String name : all.subList(0, Math.min(all.size(), SCHEMAS))) emit("S", name);
             emit("SCHEMAS", Boolean.toString(all.size() > SCHEMAS), Boolean.toString(isRead));

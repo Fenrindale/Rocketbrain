@@ -122,7 +122,7 @@ test('Terminal keeps the field of Rename Session, a session opened as an editor 
   const document = workbench.root.ownerDocument, create = () => { const node = document.createElement('input'); workbench.root.append(node); return node; }, field = create(), tab = create();
   const plain = workbench.commands.executeCommand.bind(workbench.commands), prefix = 'workbench.action.terminal.'; let held;
   workbench.instance.commands.executeCommand = async (command, ...args) => {
-    if (command === prefix + 'rename') { field.focus(); await settle(); held = document.activeElement === field; return; }
+    if (command === 'rocketbrain.desktop.terminalTab.rename') { field.focus(); await settle(); held = document.activeElement === field; return; }
     // The editor opens behind the command.
     if (command === prefix + 'moveToEditor') { setTimeout(() => tab.focus()); return; }
     return plain(command, ...args);

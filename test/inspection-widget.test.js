@@ -18,7 +18,7 @@ export class Range { constructor(...place) { this.place = place; } }
 export const HoverStartMode = { Immediate: 1 }, HoverStartSource = { Keyboard: 2 }, shownProblemFix = globalThis.rbFix = {}, ContextKeyExpr = { deserialize: text => text };
 export const ContentHoverController = { get: () => ({ showContentHover: (range, mode, source, focus) => globalThis.rbCalls.push(['tooltip', range.place.join(), mode, source, focus]) }) };
 export const MessageController = { get: () => ({ showMessage: (text, place) => globalThis.rbCalls.push(['hint', text, place.lineNumber]) }) };
-export const MenuRegistry = { addCommand: () => ({ dispose() {} }) };
+export const MenuRegistry = { addCommand: () => ({ dispose() {} }) }, problemRows = { turn: 0 };
 export const CommandsRegistry = { registerCommand(id, run) { (globalThis.rbCommands ??= {})[id] = run; return { dispose() { delete globalThis.rbCommands[id]; } }; } };`;
 const codeOss = { name: 'code-oss', setup(build) {
   build.onResolve({ filter: /^\.\.\/(?:\.\.|contrib|services)\// }, () => ({ path: 'all', namespace: 'code-oss' }));

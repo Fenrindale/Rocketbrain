@@ -113,6 +113,14 @@ test('a schema that is gone from the server has no row and is not counted', asyn
   assert.deepEqual([await w.labels('A'), (await w.row('A')).description], [['shop'], '1 of 2']);
 });
 
+test('a source whose schemas were all hidden says so, and a press on that row asks which ones to show', async t => {
+  const w = await explorer(t); await w.keep('a'); await w.catalog.select(['shop'], w.ids.a); await w.settle(); assert.deepEqual(await w.labels('A'), ['shop']);
+  await w.catalog.select([], w.ids.a); await w.settle(); const source = await w.row('A'), [row] = await w.tree.getChildren(source);
+  assert.deepEqual([await w.labels('A'), source.description, row.command.command, row.command.arguments], [['No schemas selected …'], '0 of 3', 'rocketbrain.db.explorer.selectSchema', [source]]);
+  const next = await w.restart(); t.after(() => next.close()); assert.deepEqual(await next.labels('A'), ['No schemas selected …'], 'and after a restart');
+  await next.catalog.select(['crm'], next.ids.a); await next.settle(); assert.deepEqual(await next.labels('A'), ['crm']);
+});
+
 test('Deactivate leaves the rows as they are, and what was open or closed is so again after a restart', async t => {
   const w = await explorer(t); await w.keep('a'); const isOpen = async (window, ...way) => window.tree.getTreeItem(await window.row(...way)).collapsibleState === 2;
   for (const way of [['A'], ['A', 'shop'], ['A', 'shop', 'tables'], ['A', 'shop', 'tables', 'orders'], ['A', 'crm']]) w.view.expand(await w.row(...way));

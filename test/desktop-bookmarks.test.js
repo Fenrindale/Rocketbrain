@@ -11,7 +11,7 @@ class Range {
   constructor(start, end) { Object.assign(this, { start, end }); }
 }
 
-function fixture({ stored = {}, answers = {} } = {}) {
+function fixture({ stored = {}, answers = {}, options, files = {} } = {}) {
   const uri = value => {
     const parsed = new URL(value);
     return { scheme: parsed.protocol.slice(0, -1), path: parsed.pathname, authority: parsed.host,
@@ -24,7 +24,7 @@ function fixture({ stored = {}, answers = {} } = {}) {
       firstNonWhitespaceCharacterIndex: source[line].length - source[line].trimStart().length, text: source[line] }) });
   const main = document('file:///workspace/Book.java', ['class Book {', '  int pages;', '}']);
   const sql = document('untitled:///Console', ['SELECT 1;', 'SELECT 2;']);
-  const opened = [], notices = [], choices = [], views = new Map(), executed = [], trees = new Map();
+  const kept = [], opened = [], notices = [], choices = [], views = new Map(), executed = [], trees = new Map();
   const editor = doc => ({ document: doc, selection: { active: new Position(0, 0) },
     setDecorations(_, value) { this.decorations = value; } });
   const primary = editor(main);
@@ -54,18 +54,21 @@ function fixture({ stored = {}, answers = {} } = {}) {
     commands: { registerCommand(name, handler) { commands.set(name, handler); return disposable; },
       executeCommand(name, ...args) { executed.push({ name, args }); return answers[name]?.(...args); } },
     workspace: { textDocuments: [main, sql], workspaceFolders: [{ name: 'Project', uri: uri('file:///workspace') }],
-      fs: { async stat(value) { return { type: value.path.endsWith('/src') ? 2 : 1 }; } },
+      fs: { async stat(value) { return { type: value.path.endsWith('/src') ? 2 : 1, size: files[value.path]?.length ?? 1 }; }, async readFile(value) { return Buffer.from(files[value.path]); } },
       async openTextDocument(value) { if (value.toString() === main.uri.toString()) return main; throw Error('Missing file'); },
       getWorkspaceFolder: value => value.path.startsWith('/workspace/'),
       asRelativePath: value => value.path.split('/').at(-1),
       onDidChangeTextDocument: event('change'), onDidCloseTextDocument: event('close'),
       onDidRenameFiles: event('rename'), onDidDeleteFiles: event('delete') }
   };
-  registerBookmarks(vscode, { workspaceState: { get: (name, usual) => stored[name] ?? usual, update: async (_, value) => { persisted.push(value); } } });
+  registerBookmarks(vscode, { workspaceState: { get: (name, usual) => stored[name] ?? usual, update: async (_, value) => { persisted.push(value); } },
+    globalState: { get: () => options, update: async (_, value) => { kept.push(value); } } });
   const invoke = (name, ...args) => commands.get('rocketbrain.bookmarks.' + name)(...args);
   const at = (editor, line) => { window.activeTextEditor = editor; editor.selection.active = new Position(line, 0); };
-  return { primary, consoleEditor, main, sql, window, opened, notices, choices, persisted, events, invoke, at, views, executed, uri, trees };
+  return { primary, consoleEditor, main, sql, window, opened, notices, choices, persisted, events, invoke, at, views, executed, uri, trees, kept };
 }
+// The rows of the window as they are seen: the label, what stands beside it, and the rows below.
+const tree = (provider, node) => provider.getChildren(node).map(row => { const item = provider.getTreeItem(row), rows = tree(provider, row), text = [item.label, item.description].filter(Boolean).join(' | '); return rows.length ? [text, rows] : text; });
 
 test('the menu of the gutter marks the line it was opened on, wherever the caret stands', async () => {
   const f = fixture(), lines = editor => editor.decorations.map(item => item.range.start.line);
@@ -103,7 +106,8 @@ test('line bookmarks support anonymous, digit and letter navigation while consol
   const bookView = f.views.get('rocketbrain.bookmarks.view');
   const list = bookView.getChildren()[0];
   assert.equal(bookView.getTreeItem(list).label, 'Project');
-  const marker = bookView.getChildren(list).map(item => bookView.getTreeItem(item)).find(item => item.label === '7 · Book.java:2');
+  assert.deepEqual(tree(bookView, list), [['Book.java', ['1: class Book {', '7 · 2: int pages;']], ['Console', ['A · 2: SELECT 2;']]]);
+  const marker = bookView.getChildren(list).flatMap(row => bookView.getChildren(row)).map(item => bookView.getTreeItem(item)).find(item => item.label === '7 · 2: int pages;');
   await f.invoke('openFromView', ...marker.command.arguments);
   assert.equal(f.opened.at(-1).doc, f.main);
   f.events.get('close')(f.sql);
@@ -160,10 +164,10 @@ test('replacing a used mnemonic requires confirmation, and line edits move the e
   await f.invoke('toggle7');
   f.at(f.primary, 1);
   await f.invoke('toggle7');
-  assert.match(f.notices[0], /Move bookmark 7/);
+  assert.match(f.notices[0], /‘7’ is the key of Book\.java:1/u);
   await f.invoke('go7');
   assert.equal(f.opened.at(-1).selection.start.line, 0);
-  f.window.confirm = 'Move Bookmark';
+  f.window.confirm = 'Rewrite';
   await f.invoke('toggle7');
   f.events.get('change')({ document: f.main, contentChanges: [
     { rangeOffset: 0, range: new Range(new Position(0, 0), new Position(0, 0)), text: '\n' }
@@ -203,7 +207,7 @@ test('the Bookmarks header renames the selected list, expands every list and let
   // A bookmark row knows its list, and Expand All reveals every list expanded.
   assert.deepEqual(provider.getParent(provider.getChildren(provider.getChildren()[0])[0]), { isList: true, name: 'Later' });
   await f.invoke('expandAll');
-  assert.deepEqual(tree.revealed.map(([node, how]) => [node.name, how.expand]), [['Later', true], ['Project', true]]);
+  assert.deepEqual(tree.revealed.map(([node, how]) => [node.name, how.expand]), [['Later', 2], ['Project', 2]]);
 });
 
 test('a row of Database Explorer keeps its names in the list and opens by them', async () => {
@@ -222,7 +226,7 @@ test('a row of Database Explorer keeps its names in the list and opens by them',
 test('F11 takes a bookmark away whether or not it has a digit, and another digit only changes it', async () => {
   const f = fixture(), provider = f.views.get('rocketbrain.bookmarks.view');
   const row = { source: 'lamps', sourceName: 'lamps.sqlite', kind: 'table', schema: 'main', name: 'lamp' };
-  const keys = () => provider.getChildren(provider.getChildren()[0]).map(mark => mark.mnemonic);
+  const keys = () => provider.getChildren(provider.getChildren()[0]).flatMap(row => row.isFile ? provider.getChildren(row) : row).map(mark => mark.mnemonic);
   const places = [
     [digit => f.invoke('toggle' + digit), () => f.invoke('toggle')],
     [digit => f.invoke('setResource', f.main.uri, digit), () => f.invoke('toggleResource', f.main.uri)],
@@ -246,19 +250,50 @@ test('F11 takes a bookmark away whether or not it has a digit, and another digit
 test('Bookmark Open Tabs… makes a list of the open files, and takes those that have a bookmark along', async () => {
   const asked = [], answers = { 'rocketbrain.desktop.bookmarkList': request => { asked.push(request); return answers.next; } }, f = fixture({ answers }), provider = f.views.get('rocketbrain.bookmarks.view'), LISTS = 'rocketbrain.bookmarkLists.v1';
   const lists = () => Object.fromEntries(provider.getChildren().map(list => [list.name, provider.getChildren(list).map(mark => provider.getTreeItem(mark).label)])), tab = uri => ({ input: { uri: f.uri(uri) } });
-  await f.invoke('toggleResource', f.main.uri); f.at(f.primary, 1); await f.invoke('toggle'); assert.deepEqual(lists(), { Project: ['Book.java', 'Book.java:2'] });
+  await f.invoke('toggleResource', f.main.uri); f.at(f.primary, 1); await f.invoke('toggle'); assert.deepEqual(lists(), { Project: ['Book.java'] });
+  assert.deepEqual(tree(provider), [['Project', [['Book.java', ['2: int pages;']]]]], 'the line stands below the bookmark of its file');
   f.window.tabGroups = { all: [{ tabs: [tab('file:///workspace/Book.java'), tab('file:///workspace/Shelf.java'), { input: undefined }, { input: { original: {}, modified: {} } }] }, { tabs: [tab('file:///workspace/Shelf.java'), tab('untitled:///Console'), tab('file:///elsewhere/gone.txt')] }] };
   answers.next = {}; await f.invoke('openTabs'); assert.deepEqual(asked, [{ names: ['Project'] }]); assert.deepEqual(Object.keys(lists()), ['Project'], 'Cancel makes no list');
-  answers.next = { name: 'New List', isDefault: true }; await f.invoke('openTabs'); assert.deepEqual(lists(), { 'New List': ['Book.java', 'Shelf.java', 'Console'], Project: ['Book.java:2'] }, 'the line keeps its list'); for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+  answers.next = { name: 'New List', isDefault: true }; await f.invoke('openTabs'); assert.deepEqual(lists(), { 'New List': ['Book.java', 'Shelf.java', 'Console'], Project: ['Book.java'] }, 'the line keeps its list'); assert.deepEqual(tree(provider).at(-1), ['Project', [['Book.java', ['2: int pages;']]]]); for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(f.persisted.at(-1), { lists: ['New List', 'Project'], default: 'New List' }); assert.deepEqual(f.persisted.at(-2).map(mark => mark.uri).sort(), ['file:///workspace/Book.java', 'file:///workspace/Book.java', 'file:///workspace/Shelf.java'], 'a console is not kept, for it may be gone the next time');
   const again = fixture({ stored: { [LISTS]: f.persisted.at(-1), 'rocketbrain.lineBookmarks': f.persisted.at(-2) } }), next = again.views.get('rocketbrain.bookmarks.view'); assert.deepEqual(next.getChildren().map(list => [list.name, next.getChildren(list).length]), [['New List', 2], ['Project', 1]], 'the order is kept');
   f.window.tabGroups = { all: [{ tabs: [] }] }; await f.invoke('openTabs'); assert.equal(asked.length, 2); assert.match(f.notices.at(-1), /no open file/u);
 });
 
+test('the options of the window: rows by file, the two questions with their box, and what a chosen row shows', async () => {
+  const asked = [], answers = { 'rocketbrain.desktop.confirm': request => { asked.push([request.title, request.text, request.ok, request.again]); return answers.next; } };
+  const f = fixture({ answers }), provider = f.views.get('rocketbrain.bookmarks.view'), view = f.trees.get('rocketbrain.bookmarks.view'), told = () => Object.fromEntries(f.executed.filter(item => item.name === 'setContext' && item.args[0].includes('.option.')).map(({ args }) => [args[0].split('.').at(-1), args[1]]));
+  assert.deepEqual(told(), { group: true, rewrite: true, delete: true, preview: false, single: false }); assert.equal(view.options.canSelectMany, true);
+  for (const line of [0, 1, 2]) { f.at(f.primary, line); await f.invoke('toggle' + line); }
+  await f.invoke('option.group'); assert.equal(told().group, false); assert.equal(f.kept.at(-1).group, false);
+  assert.deepEqual(tree(provider), [['Project', ['0 · class Book { | Book.java :1', '1 · int pages; | Book.java :2', '2 · } | Book.java :3']]]); await f.invoke('option.group');
+  const file = () => provider.getChildren(provider.getChildren()[0])[0], line = at => provider.getChildren(file())[at]; assert.equal(provider.getParent(line(0)), file()); assert.equal(provider.getTreeItem(file()).resourceUri.toString(), 'file:///workspace/Book.java');
+  // The key of another bookmark: Cancel leaves both, the box stops the question.
+  answers.next = {}; await f.invoke('toggle0'); assert.deepEqual(asked, [['Rewrite Mnemonic', '‘0’ is the key of Book.java:1. Take it from there?', 'Rewrite', true]]); assert.equal(provider.getChildren(file()).length, 3); assert.equal(told().rewrite, true);
+  answers.next = { again: false }; await f.invoke('toggle0'); assert.equal(told().rewrite, false); assert.deepEqual(tree(provider, file()), ['1 · 2: int pages;', '0 · 3: }']);
+  await f.invoke('toggle1'); assert.equal(asked.length, 2); assert.deepEqual(tree(provider, file()), ['1 · 3: }']);
+  // More than one row, or a file with several lines, is asked about; one is not.
+  f.at(f.primary, 0); await f.invoke('toggle'); answers.next = {}; view.selection = [line(0), line(1)]; await f.invoke('deleteSelected'); assert.deepEqual(asked.at(-1), ['Delete Bookmarks', 'Delete 2 bookmarks?', 'Delete', true]); assert.equal(provider.getChildren(file()).length, 2);
+  await f.invoke('removeFromView', line(1), [line(1)]); assert.equal(asked.length, 3); assert.equal(provider.getChildren(file()).length, 1); f.at(f.primary, 1); await f.invoke('toggle');
+  f.window.input = 'Review'; await f.invoke('createList'); f.window.pick = item => item.label === 'Review'; const [review] = provider.getChildren(), project = provider.getChildren()[1]; await f.invoke('moveToList', provider.getChildren(project)[0]); assert.deepEqual(tree(provider), [['Review', [['Book.java', ['1: class Book {', '2: int pages;']]]], 'Project']);
+  answers.next = { again: false }; view.selection = [review, project, provider.getChildren(review)[0]]; await f.invoke('deleteSelected'); assert.equal(asked.at(-1)[1], 'Delete 1 list and 2 bookmarks?'); assert.deepEqual(tree(provider), ['Project']); assert.deepEqual(f.kept.at(-1), { group: true, rewrite: false, delete: false, preview: false, single: false });
+  // A chosen row is only marked at first; Enable Preview Tab and Navigate with Single Click show it, and the focus stays in the window.
+  f.at(f.primary, 1); await f.invoke('toggle'); f.opened.length = 0; view.selection = [line(0)]; await view.selected(); assert.equal(f.opened.length, 0);
+  await f.invoke('option.preview'); await view.selected(); await f.invoke('option.single'); await f.invoke('option.preview'); view.selection = [file()]; await view.selected(); view.selection = [line(0), file()]; await view.selected();
+  assert.deepEqual(f.opened.map(item => [item.selection?.start.line, item.preserveFocus, item.preview]), [[1, true, true], [undefined, true, false]]);
+});
+
+test('a line of a file that is not open shows the text it had, or that of the file', async () => {
+  const mark = (name, line, more) => ({ uri: `file:///workspace/src/${name}`, kind: 'line', line, list: 'Project', ...more }), stored = { 'rocketbrain.lineBookmarks': [mark('Lamp.java', 1), mark('Lamp.java', 9), mark('Shelf.java', 0, { text: 'class Shelf {' })] };
+  const f = fixture({ stored, options: { group: false, single: 'yes' }, files: { '/workspace/src/Lamp.java': 'class Lamp {\r\n\tint watts;\r\n}' } }), provider = f.views.get('rocketbrain.bookmarks.view');
+  assert.deepEqual(tree(provider)[0][1], ['Lamp.java:2', 'Lamp.java:10', 'class Shelf { | Shelf.java :1']); for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(tree(provider)[0][1], ['int watts; | Lamp.java :2', 'Lamp.java:10', 'class Shelf { | Shelf.java :1']);
+});
+
 test('Delete, F2 and F4 act on the row that is chosen in the Bookmarks window', async () => {
   const f = fixture();
   const provider = f.views.get('rocketbrain.bookmarks.view'), tree = f.trees.get('rocketbrain.bookmarks.view');
-  const rows = () => provider.getChildren().flatMap(list => provider.getChildren(list));
+  const rows = () => provider.getChildren().flatMap(list => provider.getChildren(list)).flatMap(row => provider.getChildren(row));
   f.at(f.primary, 1); await f.invoke('toggle');
   f.at(f.primary, 2); await f.invoke('toggle');
   // F2 on a bookmark writes the words beside it, and an empty answer takes them away again.

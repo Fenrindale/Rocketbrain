@@ -7,6 +7,8 @@ const {JAVA_GROUPS} = require('./typed-file-structure');
 const COMMAND='rocketbrain.java.fileStructure';
 // The popup of every other file, which only the desktop application has.
 const POPUP='rocketbrain.files.fileStructure';
+// The popup with the members of a Java file (structure-members-vscode.js).
+const MEMBERS='rocketbrain.desktop.javaFileStructure';
 const MAX_SOURCE_BYTES=2*1024*1024;
 const KINDS=['File','Module','Namespace','Package','Class','Method','Property','Field','Constructor','Enum','Interface','Function',
   'Variable','Constant','String','Number','Boolean','Array','Object','Key','Null','Enum member','Struct','Event','Operator','Type parameter'];
@@ -14,7 +16,7 @@ const KINDS=['File','Module','Namespace','Package','Class','Method','Property','
 // How long to wait before a reading that failed is tried again.
 const RETRIES=[2000,5000,15000,30000,60000];
 
-function registerFileStructure(vscode,{java,readJava,output,retries=RETRIES}) {
+function registerFileStructure(vscode,{java,readJava,output,retries=RETRIES,members}) {
   const reviews=new WeakMap();
   const typedReviews=new WeakSet();
   const waiting=new Map();
@@ -196,7 +198,9 @@ function registerFileStructure(vscode,{java,readJava,output,retries=RETRIES}) {
     try {
       const editor=vscode.window.activeTextEditor;
       // The engine reads the sources of the project; any other one shows what the languages tell about it.
-      if (editor && !available(editor.document) && (await vscode.commands.getCommands(true)).includes(POPUP)) return await vscode.commands.executeCommand(POPUP);
+      const known = editor && (members || !available(editor.document) || editor.document.languageId==='kotlin') ? await vscode.commands.getCommands(true) : [];
+      if (members && editor.document.languageId==='java' && known.includes(MEMBERS) && await members.popup()) return;
+      if (editor && (!available(editor.document) || editor.document.languageId==='kotlin') && known.includes(POPUP)) return await vscode.commands.executeCommand(POPUP);
       if (!available(editor?.document)) throw Error('Open a trusted Java or Kotlin workspace source.');
       const {document}=editor, {active:position}=editor.selection, {version}=document,text=document.getText();
       const groups=document.languageId==='java'&&typedService?{...GROUPS,...JAVA_GROUPS}:GROUPS;

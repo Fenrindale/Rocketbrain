@@ -120,7 +120,7 @@ test('rows that come again leave the TODO list where it is, and another choice i
   const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 900, height: 277 } });
   const html = webviewHtml({ cspSource: "'self'" }), nonce = html.match(/'nonce-([^']+)'/)[1], open = `<script nonce="${nonce}">`;
-  await page.setContent(html.replace(open, `${open}window.acquireVsCodeApi=()=>({postMessage(){}});</script>${open}`));
+  await page.setContent(html.replace(open, `${open}window.sent=[];window.acquireVsCodeApi=()=>({postMessage:message=>window.sent.push(message)});</script>${open}`));
   const rows = count => todoTreeRows([{ id: 'a', name: 'Lamp.java', root: { id: 'r', label: 'work' }, folders: [], items: Array.from({ length: count }, (_, index) => ({ index, line: index + 1, source: 'TODO row ' + index, column: 0, length: 4 })) }], { tab: 'project' }).map(({ shown, ...row }) => row);
   const show = (count, selected, tab = 'project') => page.evaluate(message => new Promise(done => { addEventListener('message', () => setTimeout(() => done(document.getElementById('tree').scrollTop)), { once: true }); postMessage(message, '*'); }),
     { type: 'results', tab, selected, rows: rows(count), canPrevious: false, canNext: false, scopes: [], scopeId: 'all', filters: [], filter: '', singleClick: false, preview: false, modules: false, packages: true, flatten: false });
@@ -130,6 +130,11 @@ test('rows that come again leave the TODO list where it is, and another choice i
   assert.ok(await show(201, 'item:1') < 200, 'the row that Next TODO chose is brought into view');
   await page.evaluate(() => { document.getElementById('tree').scrollTop = 2000; });
   assert.ok(await show(201, 'item:1', 'current') < 200, 'another tab begins at its choice');
+  // A list of thousands isn't drawn again for another choice, and the menu of a row is the window's own there.
+  await show(5000, 'item:3'); await page.evaluate(() => { document.querySelector('#tree').children[9].dataset.seen = 'yes'; }); await show(5000, 'item:4');
+  assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('[data-seen]').length, [...document.querySelectorAll('[aria-selected="true"]')].map(line => line.dataset.id)]), [1, ['item:4']]);
+  const menus = async isDesktop => { await page.evaluate(desktop => { sent.length = 0; state.desktop = desktop; }, isDesktop); await page.locator('[data-id="item:4"]').click({ button: 'right', position: { x: 30, y: 5 } }); return page.evaluate(() => [sent.filter(({ type }) => type === 'menu').map(({ value }) => value.x > 0 && value.y > 0), document.querySelector('#menu').hidden]); };
+  assert.deepEqual(await menus(false), [[], false]); await page.keyboard.press('Escape'); assert.deepEqual(await menus(true), [[true], true]);
 });
 
 test('the letter that ends a shortcut of two strokes is not looked for in the TODO tree', { skip: runtime.skip }, async t => {

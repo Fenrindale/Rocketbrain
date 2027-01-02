@@ -22,7 +22,7 @@ const KINDS = {
   kept: `db.explorer.connectSource db.explorer.disconnectSource db.explorer.properties db.explorer.duplicateSource db.explorer.removeSource db.explorer.selectSchema db.explorer.newConsole db.explorer.openSelectedDefaultConsole
     db.explorer.diagram db.explorer.diagramPopup db.tree.diagram db.tree.diagramPopup schema.diagram schema.diagramPopup
     db.explorer.copyReference db.explorer.copyDataSource db.explorer.newObject db.explorer.refresh db.explorer.forceRefresh
-    db.tree.newConsole db.tree.selectSchema db.tree.refresh db.tree.documentation db.tree.copyNames db.tree.copyReference db.tree.findUsages db.tree.showUsages db.tree.selectAll db.tree.selectFirst
+    db.tree.newConsole db.tree.selectSchema db.tree.hideSchemas db.tree.refresh db.tree.documentation db.tree.copyNames db.tree.copyReference db.tree.findUsages db.tree.showUsages db.tree.selectAll db.tree.selectFirst
     db.tree.insertRows db.tree.updateRows db.tree.deleteRows db.tree.runScript db.tree.key.definition db.tree.key.newWindow db.tree.key.selectIn db.tree.key.refactorThis db.tree.key.properties db.tree.key.jump db.tree.key.usageSettings
     db.tree.key.bookmark db.tree.key.assignBookmark db.tree.key.bookmarkWith db.tree.key.openBookmark db.tree.key.showSource db.searchRows
     db.virtual.modify db.virtual.drop db.virtual.editData db.virtual.goToDdl db.virtual.copyReference db.virtual.refresh db.virtual.newConsole db.tree.newVirtualView db.tree.externalFile

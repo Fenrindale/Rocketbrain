@@ -62,7 +62,7 @@ test('Open Editor Preview shows the chosen problem beside the tree and keeps its
   await page.evaluate(() => { window.problems = window.problems.slice(3); window.draw(); window.pick(undefined); }); assert.deepEqual(await log(), ['show ']);
   assert.equal(await preview.isDisabled(), false, 'it can still be closed');
   const line = await page.locator('.rb-problems-preview').boundingBox(); await page.mouse.move(line.x - 1, 760); await page.mouse.down(); await page.mouse.move(1025.5, 760); await page.mouse.up();
-  assert.deepEqual([(await boxes())[1], JSON.parse(await page.evaluate(() => window.kept))], [[1026, 1351], { shop: { single: false, preview: true, share: 0.75 } }]);
+  assert.deepEqual([(await boxes())[1], JSON.parse(await page.evaluate(() => window.kept))], [[1026, 1351], { shop: { single: false, preview: true, share: 0.75, severity: true, name: false, grouped: false } }]);
   await preview.click(); assert.deepEqual([await log(), await boxes()], [['gone'], [[87, 1351], undefined]]);
   // Another start of the project has what was chosen, another project has its own.
   await row('Other.java4').click(); await preview.click(); await page.evaluate(() => { window.show(); window.follow.dispose(); }); assert.deepEqual(await log(), ['show file:///Other.java:4', 'gone']);
@@ -101,4 +101,14 @@ test('Project Errors counts the errors of all files, opens and closes its rows a
   await page.getByRole('tab', { name: 'File 1' }).click(); assert.equal(await said(hidden), 'Nothing fits.\nClear Filters', 'the open file has a warning'); assert.equal(await said('<span>None.</span>'), 'Broken.java has no problems.');
   // DataGrip has no build.
   await page.evaluate(() => { window.show(); window.follow.dispose(); window.follow = window.connect('shop', 'database'); window.show(window.follow, 'database'); }); await page.getByRole('tab', { name: 'Project Errors' }).click(); assert.equal(await said('<span>None.</span>'), 'The project has no known errors.');
+});
+
+test('Sort By and Group by Inspection go to the tree and are kept for the project', { skip: runtime.skip }, async t => {
+  const { page, log } = await open(t), rows = () => page.evaluate(() => window.rb.problemsViewOptions(window.view, 'java', window.follow).slice(7).map(row => row === '-' ? '-' : row.caption ?? `${row.checked ? '✓' : ''}${row.title}`)), press = title => page.evaluate(title => window.rb.problemsViewOptions(window.view, 'java', window.follow).find(row => row.title === title).run(), title);
+  await page.evaluate(() => { const run = []; window.orders = run; window.view.refreshPanel = () => run.push('refresh'); const connect = window.connect; window.connect = (...args) => { const made = window.rb.connectProblems; window.rb = { ...window.rb, connectProblems: host => made({ ...host, run: (command, ...rest) => { run.push([command, ...rest]); } }) }; const follow = connect(...args); window.rb = { ...window.rb, connectProblems: made }; return follow; }; window.follow.dispose(); window.follow = window.connect(); window.show(undefined); window.show(window.follow); });
+  const orders = () => page.evaluate(() => window.orders.splice(0)), sent = (severity, name, grouped) => [['rocketbrain.desktop.problems.rows', { severity, name, grouped }], 'refresh']; await log();
+  assert.deepEqual((await orders()).filter(Array.isArray), [], 'nothing is said as long as all is as at first'); assert.deepEqual(await rows(), ['Sort By', '✓Severity', 'Name', '-', 'Group by Inspection'].slice(-(await rows()).length));
+  await press('Severity'); assert.deepEqual(await orders(), sent(false, false, false)); await press('Name'); await press('Group by Inspection'); await orders(); assert.deepEqual((await rows()).slice(-4), ['Severity', '✓Name', '-', '✓Group by Inspection']);
+  // The next session says it to the tree by itself.
+  await page.evaluate(() => { window.follow.dispose(); window.show(undefined); window.follow = window.connect(); window.show(window.follow); }); assert.deepEqual((await orders()).filter(Array.isArray), sent(false, true, true).slice(0, 1)); await page.evaluate(() => { window.follow.dispose(); window.follow = window.connect('other'); window.show(undefined); window.show(window.follow); }); assert.deepEqual((await rows()).slice(-4), ['✓Severity', 'Name', '-', 'Group by Inspection']);
 });

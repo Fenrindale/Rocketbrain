@@ -158,6 +158,8 @@ function unnamedOf(file, body, path) {
   const own = { file, node: { ...parent, name, body }, name: '', kind: 'class', start: parent.start, end: body.end, at: parent.start, doc: undefined, modifiers: [], visibility: 'package', isAbstract: false, isInterface: false, isUnnamed: true, isConstant, head: { generics: '' }, indent: indentAt(text, body.start), path, fullName: '' };
   own.members = body.members.flatMap(member => membersOf(own, member, fromOf(body.members, body, member))); return own;
 }
+/** The members between the braces of a class, as memberOf tells one. own: what the class is, with its file. */
+const membersIn = (own, body) => { const { fromOf } = beginningsIn(own.file, new Map()); return body.members.flatMap(member => membersOf(own, member, fromOf(body.members, body, member))); };
 /** The class without a name whose braces are the nearest around a place, before those of any type with one. */
 function unnamedAt(text, offset, file = source(text)) {
   const list = bodiesOf(file), inmost = file.parts.filter(node => node.type === 'class-body' && node.start < offset && offset < node.end).sort((a, b) => (a.end - a.start) - (b.end - b.start))[0], index = list.indexOf(inmost);
@@ -378,4 +380,4 @@ function headRemovals(own, word, items) {
   return items.map(item => { const index = part.items.indexOf(item), next = part.items[index + 1]; return next ? { start: item.start, end: next.start, text: '' } : { start: part.items[index - 1].end, end: item.end, text: '' }; });
 }
 
-module.exports = { changed, classAt, classIn, classNamed, classesOf, commentsBefore, eolOf, headEdit, headRemovals, headWords, importEdits, importText, importsFor, importsOf, indented, insertions, localPlaces, localsIn, memberOf, memberText, membersUsed, namesIn, removal, removals, shownMembers, simpleName, source, stepOf, unnamedAt, unusedImports, visibilityIn };
+module.exports = { changed, classAt, classIn, classNamed, classesOf, commentsBefore, eolOf, headEdit, headRemovals, headWords, importEdits, importText, importsFor, importsOf, indented, insertions, localPlaces, localsIn, memberOf, memberText, membersUsed, namesIn, removal, removals, shownMembers, simpleName, source, stepOf, membersIn, unnamedAt, unusedImports, visibilityIn };

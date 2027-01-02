@@ -1669,7 +1669,13 @@ function registerJavaFeatures(context, vscode, { backgroundTasks, inspections, b
   api.kotlinMultiplatform=require('./kmp-vscode').registerKmpWorkbench(vscode,api);
   api.androidDebug=require('./android-debug-vscode').registerAndroidDebug(vscode,api);
   api.kotlinEditor=require('./kotlin-editor-vscode').registerKotlinEditor(context,vscode,api);
-  api.structure=registerFileStructure(vscode,{java:api,output,readJava:async (document,token)=>{
+  const askEngine=(method,params)=>client?.isRunning()&&vscode.workspace.isTrusted?client.sendRequest(method,params):Promise.resolve(undefined);
+  api.structureMembers=require('./structure-members-vscode').registerStructureMembers(vscode,{java:api,output,
+    extended:document=>askEngine('java/extendedDocumentSymbol',{textDocument:{uri:document.uri.toString()}}),
+    hover:(document,position)=>askEngine('textDocument/hover',{textDocument:{uri:document.uri.toString()},position}),
+    content:uri=>askEngine('java/classFileContents',{uri}),symbols:query=>askEngine('workspace/symbol',{query})});
+  subscriptions.push(api.structureMembers);
+  api.structure=registerFileStructure(vscode,{java:api,output,members:api.structureMembers,readJava:async (document,token)=>{
     const server=client;
     if (!server?.isRunning()||!vscode.workspace.isTrusted) throw Error('The Java language server is getting ready.');
     const symbols=await server.sendRequest('textDocument/documentSymbol',{textDocument:{uri:document.uri.toString()}},token);

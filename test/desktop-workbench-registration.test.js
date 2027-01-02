@@ -27,7 +27,8 @@ test('runtime imports used by the compiled workbench have a binding', () => {
     for (const imported of match[1].split(',')) {
       const name = imported.trim().split(/\s+as\s+/).pop();
       if (!name || !new RegExp(`\\b${name}\\b`).test(registration) || parameters.has(name)) { continue; }
-      if (!new RegExp(`\\b(?:class|function|const|let|var)\\s+${name}\\b`).test(registration)) {
+      // One statement can bring several names: const first = …, second = …;
+      if (!new RegExp(`\\b(?:class|function|const|let|var)\\s+${name}\\b|\\b(?:const|let|var)\\s[^;\\n]*,\\s*${name}\\s*=`).test(registration)) {
         unbound.add(name);
       }
     }

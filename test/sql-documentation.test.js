@@ -10,7 +10,7 @@ function host(dependencies) {
     languageId: 'sql', version: 1, isClosed: false, getText: () => 'SELECT people.id FROM people;',
     offsetAt: position => position.character };
   const editor = { document, selection: { active: { line: 0, character: 14 } } };
-  const posted = [], webview = { html: '', async postMessage(message) { posted.push(message); }, onDidReceiveMessage(listener) { listeners.message = listener; return { dispose() {} }; } };
+  const titled = [], posted = [], webview = { html: '', async postMessage(message) { posted.push(message); }, onDidReceiveMessage(listener) { listeners.message = listener; return { dispose() {} }; } };
   const view = { webview, onDidDispose() { return { dispose() {} }; } };
   let provider;
   const settings = { documentationAutoUpdate: false };
@@ -32,7 +32,7 @@ function host(dependencies) {
       onDidChangeConfiguration(listener) { listeners.configuration = listener; return { dispose() {} }; },
       async openTextDocument(uri) { assert.equal(uri, document.uri); return document; } },
     commands: { registerCommand(id, handler) { commands.set(id, handler); return { dispose() { commands.delete(id); } }; },
-      async executeCommand(id, key, value) { if (id === 'setContext') { context.set(key, value); return; } calls.push(key === undefined ? ['command', id] : ['command', id, key]);
+      async executeCommand(id, key, value) { if (id === 'setContext') { context.set(key, value); return; } if (id === 'rocketbrain.desktop.documentationTabs') { assert.equal(key, 'rocketbrain.sql.documentation'); titled.push(value.map(tab => tab.title + (tab.shown ? ' (selected)' : ''))); return; } calls.push(key === undefined ? ['command', id] : ['command', id, key]);
         if (id === VIEW_ID + '.focus') provider.resolveWebviewView(view); }
     } };
   const reads = [];
@@ -40,7 +40,7 @@ function host(dependencies) {
     assert.equal(doc, document); reads.push(position.character);
     return position.character === 14 ? 'id <script>alert(1)</script>' : 'people table';
   } }, dependencies);
-  return { controller, vscode, editor, document, view, posted, commands, calls, reads, listeners, context, settings, message: value => listeners.message(value) };
+  return { controller, titled, vscode, editor, document, view, posted, commands, calls, reads, listeners, context, settings, message: value => listeners.message(value) };
 }
 
 test('SQL Documentation opens a safe bottom view with history, pinned tab and source navigation', async () => {
@@ -99,7 +99,7 @@ test('grid documentation shows the cells of the value popup under the range of t
         transposed: { head: ['Column', 'Value (1)', 'Value (2)'], rows: [['id', '1', '2'], ['label', 'edited', '<b>fresh</b>']] }, mode: 'regular' } };
     assert.equal(await h.commands.get(COMMANDS.grid)(input), true);
     const html = h.view.webview.html;
-    assert.match(html, /<button role="tab" data-action="select-current" aria-selected="true">\* \[1x2\.\.2x2\]<\/button>/);
+    assert.deepEqual(h.titled.at(-1), ['* [1x2..2x2] (selected)']);
     assert.match(html, /<a href="#" data-grid-mode>Transposed mode<\/a>/);
     assert.match(html, /<div data-grid-form="regular"><table><thead><tr><th>label<\/th><\/tr><\/thead><tbody><tr><td>edited<\/td><\/tr><tr><td>&lt;b&gt;fresh&lt;\/b&gt;<\/td><\/tr>/);
     assert.match(html, /<div data-grid-form="transposed" hidden><table><thead><tr><th>Column<\/th><th>Value \(1\)<\/th><th>Value \(2\)<\/th>/);
@@ -151,9 +151,9 @@ test('Documentation shows its pages as tabs and tells the workbench the state of
     assert.equal(h.context.get('rocketbrain.sql.documentationFollowsCaret'), false);
     assert.equal(h.context.get('rocketbrain.sql.documentationHasTabs'), false);
     assert.equal(await h.commands.get(COMMANDS.open)(), true);
-    const tabs = () => [...h.view.webview.html.matchAll(/<button role="tab"[^>]*aria-selected="(true|false)">([^<]*)<\/button>/g)]
-      .map(([, selected, label]) => label + (selected === 'true' ? ' (selected)' : ''));
-    assert.match(h.view.webview.html, /<header role="tablist" aria-label="Documentation tabs"><button role="tab" data-action="select-current" aria-selected="true">\* id<\/button><\/header>/);
+    // The workbench draws them in the title of the window; the page has no row of its own.
+    const tabs = () => h.titled.at(-1);
+    assert.deepEqual(tabs(), ['* id (selected)']); assert.doesNotMatch(h.view.webview.html, /<header|role="tab"/);
     assert.doesNotMatch(h.view.webview.html, /data-action="(back|forward|pin|source|follow|close-all)"/);
     // 0.448.0 drew the tabs and links in the browser's serif font: "font:" with a family alone is not a valid shorthand.
     assert.match(h.view.webview.html, /body\{[^}]*font-family:var\(--vscode-font-family\)/);
@@ -177,13 +177,9 @@ test('Documentation shows its pages as tabs and tells the workbench the state of
     assert.equal(h.context.get('rocketbrain.sql.documentationCanKeep'), false);
     assert.equal(await h.commands.get(COMMANDS.previousTab)(), true);
     assert.deepEqual(tabs(), ['id', '* people (selected)']);
-    // The menu of a tab chooses the tab and asks the workbench for the tab menu at the point.
-    h.message({ action: 'tab-menu', id: 1, x: 20, y: 12 });
-    await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(tabs(), ['id (selected)', '* people']);
-    assert.deepEqual(h.calls.at(-1), ['command', 'rocketbrain.desktop.toolWindowOptions', { x: 20, y: 12, tab: true }]);
-    assert.equal(await h.controller.openTabMenu({ id: 9, x: 1, y: 1 }), false);
-    assert.equal(await h.commands.get(COMMANDS.closeTab)(), true);
+    // The menu and the cross of a tab that is not on show are about that tab.
+    assert.equal(await h.commands.get(COMMANDS.closeTab)({ id: 9 }), false); assert.equal(await h.commands.get(COMMANDS.closeOthers)({ id: 9 }), false);
+    assert.equal(await h.commands.get(COMMANDS.closeTab)({ id: (await h.commands.get(COMMANDS.tabList)())[0].id }), true);
     assert.deepEqual(tabs(), ['* people (selected)']);
     h.message({ action: 'source' });
     await new Promise(resolve => setImmediate(resolve));
@@ -238,7 +234,7 @@ test('the tool window follows the caret in a SQLite console with the page of its
     assert.equal(asked.length, 1, 'opening asks for the name at the caret');
     answers.shift()(lamp); await opened;
     assert.equal(controller.snapshot().hasPage, true);
-    assert.match(h.view.webview.html, /\* lamp/u);
+    assert.deepEqual(h.titled.at(-1), ['* lamp (selected)']);
     assert.match(h.view.webview.html, /<b>Data Source<\/b>: local\.sqlite<\/div><div class="line"><b>Schema<\/b>: main<\/div><div class="line"><b>Table<\/b>: lamp<\/div><div class="line">&nbsp;<\/div><pre class="block">create table lamp/u);
     move(3); move(12);
     t.mock.timers.tick(FOLLOW_DELAY - 1); await settle();
@@ -247,19 +243,19 @@ test('the tool window follows the caret in a SQLite console with the page of its
     assert.deepEqual(asked[1], ['file:///project/query.sql', 12]);
     answers.shift()(room); await settle();
     assert.equal(controller.snapshot().history, 2);
-    assert.match(h.view.webview.html, /\* room/u);
+    assert.deepEqual(h.titled.at(-1), ['* room (selected)']);
     // A caret that moved on drops the answer it asked for before.
     move(5); t.mock.timers.tick(FOLLOW_DELAY); await settle();
     const late = answers.shift();
     move(8); late(lamp); await settle();
-    assert.match(h.view.webview.html, /\* room/u);
+    assert.deepEqual(h.titled.at(-1), ['* room (selected)']);
     t.mock.timers.tick(FOLLOW_DELAY); await settle();
     answers.shift()(room); await settle();
     assert.equal(controller.snapshot().history, 2, 'the same object is not a second page');
     // Where nothing is found the page stays.
     move(1); t.mock.timers.tick(FOLLOW_DELAY); await settle();
     answers.shift()(undefined); await settle();
-    assert.match(h.view.webview.html, /\* room/u);
+    assert.deepEqual(h.titled.at(-1), ['* room (selected)']);
     // With kept tabs alone the caret opens no new tab.
     const before = asked.length;
     assert.equal(controller.pin(), true);

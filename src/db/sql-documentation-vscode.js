@@ -58,7 +58,7 @@ const escapeHtml = value => String(value).replace(/[&<>"']/gu, character =>
 function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections, sized, virtualObjects } = {}) {
   let view, viewMessages, closed = false, generation = 0, asked = 0, waiting, rowWaiting;
   const disposables = [];
-  const tabs = createDocumentationTabs(vscode, { keys: 'rocketbrain.sql.documentation', render: () => render(), hasView: () => Boolean(view) });
+  const tabs = createDocumentationTabs(vscode, { keys: 'rocketbrain.sql.documentation', render: () => render(), hasView: () => Boolean(view), inTitle: true });
   const currentPage = tabs.page, remember = tabs.remember;
 
   const setting = (name, usual) => vscode.workspace.getConfiguration('rocketbrain.database').get(name, usual) ?? usual;
@@ -441,7 +441,7 @@ function registerSqlDocumentation(vscode, sqlAnalysis, { database, dbConnections
   }));
   tabs.setFollows(setting('documentationAutoUpdate', true) !== false);
   return { open, openExplorer, openGrid, back: tabs.back, forward: tabs.forward, pin: tabs.keep, follow, source, closeAll: tabs.closeAll,
-    closeTab: tabs.closeTab, closeOthers: tabs.closeOthers, nextTab: tabs.nextTab, previousTab: tabs.previousTab, openTabMenu: tabs.openTabMenu,
+    closeTab: tabs.closeTab, closeOthers: tabs.closeOthers, nextTab: tabs.nextTab, previousTab: tabs.previousTab,
     selectCurrent: tabs.selectCurrent, selectPin: tabs.selectPin, closePin: tabs.closePin,
     snapshot: () => ({ ...tabs.snapshot(), followCaret: tabs.follows(), hasView: Boolean(view), hasPage: Boolean(currentPage()) }),
     dispose() { closed = true; clearTimeout(waiting); clearTimeout(rowWaiting); viewMessages?.dispose(); for (const item of disposables) item.dispose(); } };

@@ -1,5 +1,5 @@
 import { findSplitter } from './rocketbrainFindWindow.js';
-import { createGitTree, gitButton, gitPart } from './rocketbrainGitDialogs.js';
+import { createGitTree, createTabAim, gitButton, gitPart } from './rocketbrainGitDialogs.js';
 import type { GitTreeRow } from './rocketbrainGitDialogs.js';
 import { hierarchyExport } from './rocketbrainHierarchyWindow.js';
 import type { HttpViewer, HttpViewerOptions } from './rocketbrainHttpResponses.js';
@@ -21,25 +21,42 @@ export interface MarkupHost {
 }
 interface ToolPlace { show(): Promise<unknown>; hide(): void }
 
-/** The tabs of a tool window in its title, after the name and before Options and Hide. */
-export function createHeaderTabs<T extends { title: string }>(document: Document, label: string, options: { list(): readonly T[]; active(): T | undefined; select(tab: T): void; close(tab: T): void; add?: { label: string; run(): void }; untitled?: boolean }) {
+/**
+ * The tabs of a tool window in its title, after the name and before Options and Hide. With `menu` the tabs keep their width, and those without room
+ * are listed by Show Hidden Tabs after the last one; with `aim` the menu of a tab is about the tab it was opened on. `keepsActions`: the view has buttons of its
+ * own there.
+ */
+export function createHeaderTabs<T extends { title: string; icon?: string; color?: string }>(document: Document, label: string, options: { list(): readonly T[]; active(): T | undefined; select(tab: T): void; close(tab: T): void; add?: { label: string; run(): void }; untitled?: boolean; menu?(point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]): void; aim?: ReturnType<typeof createTabAim<T>>; keepsActions?: boolean }) {
 	const strip = gitPart(document, 'div', 'rb-terminal-tabs rb-gitw-tabs'); strip.setAttribute('role', 'tablist'); strip.setAttribute('aria-label', label); let header: HTMLButtonElement | undefined;
 	const add = options.add && gitButton(document, 'add', options.add.label, options.add.run, 'rb-ms-add');
 	// The Dependency Viewer has no name in front of its tabs.
 	const name = () => header?.parentElement?.classList.toggle('rb-untitled', options.untitled === true && options.list().length > 0);
+	const more = options.menu && gitButton(document, 'chevron-down', 'Show Hidden Tabs', () => {
+		const box = more!.getBoundingClientRect(), tabs = options.list(); options.menu!({ x: box.left, y: box.bottom + 2 }, 'Hidden Tabs', items().flatMap((item, at) => item.hidden ? [{ title: tabs[at].title, run: () => options.select(tabs[at]) }] : []));
+	}, 'rb-header-tabs-more');
+	const items = () => Array.from(strip.querySelectorAll<HTMLElement>(':scope > .rb-terminal-tab'));
+	// From the last one on the tabs give way to the chosen one.
+	const fit = () => {
+		if (!more || !strip.isConnected) return; const all = items(); for (const item of all) item.hidden = false; more.hidden = true; if (strip.scrollWidth <= strip.clientWidth) return;
+		more.hidden = false; for (const item of all.toReversed()) { if (strip.scrollWidth <= strip.clientWidth) break; if (!item.classList.contains('rb-selected')) item.hidden = true; }
+	};
+	const Observer = more && (document.defaultView as (Window & typeof globalThis) | null)?.ResizeObserver, watching = Observer && new Observer(fit); if (more) strip.classList.add('rb-header-tabs');
 	const draw = () => { name(); strip.replaceChildren(...options.list().map(tab => {
 		const chosen = tab === options.active(), item = gitPart(document, 'div', `rb-terminal-tab${chosen ? ' rb-selected' : ''}`), shut = gitPart(document, 'button', 'rb-terminal-tab-close codicon codicon-close'); shut.type = 'button'; shut.title = 'Close Tab'; shut.setAttribute('aria-label', `Close ${tab.title}`);
-		item.setAttribute('role', 'tab'); item.setAttribute('aria-selected', String(chosen)); item.setAttribute('aria-label', tab.title); item.title = tab.title; item.append(gitPart(document, 'span', '', tab.title), shut);
+		item.setAttribute('role', 'tab'); item.setAttribute('aria-selected', String(chosen)); item.setAttribute('aria-label', tab.title); item.title = tab.title; options.aim?.watch(item, tab); item.append(gitPart(document, 'span', 'rb-terminal-tab-label', tab.title), shut);
+		if (tab.icon) { const icon = gitPart(document, 'span', `rb-dbg-tab-icon codicon codicon-${tab.icon}`); if (tab.color) icon.style.color = tab.color; item.prepend(icon); }
 		shut.addEventListener('click', event => { event.stopPropagation(); options.close(tab); }); item.addEventListener('mousedown', event => { if (event.button === 1) { event.preventDefault(); options.close(tab); } }); item.addEventListener('click', () => { if (tab !== options.active()) options.select(tab); });
 		return item;
-	}), ...add ? [add] : []); };
+	}), ...add ? [add] : []); fit(); };
 	return {
 		draw,
 		header(button: HTMLButtonElement, shown: boolean) {
-			const title = button.parentElement; if (!shown || !title) { if (header === button) { strip.remove(); header = undefined; title?.classList.remove('rb-untitled'); title?.parentElement?.classList.remove('rb-terminal-header'); } return; }
-			header = button; title.parentElement?.classList.add('rb-terminal-header'); if (strip.parentElement !== title) { title.insertBefore(strip, title.querySelector(':scope > .title-label')?.nextSibling ?? title.firstChild); draw(); } else name();
+			const title = button.parentElement; if (!shown || !title) { if (header === button) { strip.remove(); more?.remove(); watching?.disconnect(); header = undefined; title?.classList.remove('rb-untitled'); title?.parentElement?.classList.remove('rb-header-actions');
+				// Another window may stand there already, with tabs of its own.
+				if (!title?.querySelector(':scope > .rb-terminal-tabs')) title?.parentElement?.classList.remove('rb-terminal-header'); } return; }
+			header = button; title.parentElement?.classList.add('rb-terminal-header'); if (options.keepsActions) title.parentElement?.classList.add('rb-header-actions'); if (strip.parentElement !== title) { title.insertBefore(strip, title.querySelector(':scope > .title-label')?.nextSibling ?? title.firstChild); if (more) title.insertBefore(more, strip.nextSibling); watching?.disconnect(); watching?.observe(title); draw(); } else name();
 		},
-		dispose() { strip.remove(); },
+		dispose() { strip.remove(); more?.remove(); watching?.disconnect(); },
 	};
 }
 

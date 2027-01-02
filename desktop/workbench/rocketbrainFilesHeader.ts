@@ -111,12 +111,15 @@ export function updateFilesHeader(options: HTMLButtonElement, active: boolean, t
 // Session, then Options and Hide. A Code OSS terminal group is a session: a split stays in its tab. The services are the
 // Terminal view's own.
 interface TerminalListener { (listener: () => void): { dispose(): void } }
-interface TerminalInstanceLike { readonly title: string; readonly titleSource?: number; readonly shellLaunchConfig?: { name?: string } }
-interface TerminalGroupLike { readonly terminalInstances: readonly TerminalInstanceLike[] }
+interface TerminalInstanceLike { readonly title: string; readonly titleSource?: number; readonly shellLaunchConfig?: { name?: string }; rename?(title: string): Promise<void> }
+// The panes of a session stand side by side (1) or one below the other (0).
+interface TerminalPanesLike { _width?: number; _height?: number; setOrientation(orientation: 0 | 1): void; layout(width: number, height: number): void }
+interface TerminalGroupLike { readonly terminalInstances: readonly TerminalInstanceLike[]; readonly _splitPaneContainer?: TerminalPanesLike }
 export interface TerminalViewLike {
 	readonly _terminalGroupService?: {
 		readonly groups: readonly TerminalGroupLike[]; readonly activeGroupIndex: number; readonly activeInstance?: TerminalInstanceLike;
-		setActiveGroupByIndex(index: number): void;
+		setActiveGroupByIndex(index: number): void; setActiveInstance?(instance: TerminalInstanceLike): void;
+		moveGroup?(source: TerminalInstanceLike, target: TerminalInstanceLike): void; moveInstance?(source: TerminalInstanceLike, target: TerminalInstanceLike, side: 'before' | 'after'): void; unsplitInstance?(instance: TerminalInstanceLike): void;
 		onDidChangeGroups: TerminalListener; onDidChangeActiveGroup: TerminalListener; onDidChangeInstances: TerminalListener;
 	};
 	readonly _terminalService?: { safeDisposeTerminal(instance: TerminalInstanceLike): Promise<void>; onAnyInstanceTitleChange: TerminalListener };
@@ -132,6 +135,7 @@ interface TerminalHeaderActions {
 interface TerminalHeaderState { view: TerminalViewLike; tabs: HTMLElement; actions: TerminalHeaderActions; dispose(): void }
 const terminalSessionNames = new WeakMap<object, string>();
 const terminalHeaderState = new WeakMap<HTMLButtonElement, TerminalHeaderState>();
+const terminalStrips = new WeakMap<TerminalViewLike, HTMLElement>();
 
 // The originals name a session Local (Tools > Terminal > Default tab name), or after the shell it was started from, and number
 // repeats: Local, Local (2). A renamed session keeps its name.
@@ -166,10 +170,11 @@ export function updateTerminalHeader(options: HTMLButtonElement, view: TerminalV
 		const render = () => renderTerminalTabs(options);
 		const listeners = [groups.onDidChangeGroups(render), groups.onDidChangeActiveGroup(render), groups.onDidChangeInstances(render)];
 		if (view._terminalService) listeners.push(view._terminalService.onAnyInstanceTitleChange(render));
+		terminalStrips.set(view, tabs);
 		state = { view, tabs, actions, dispose: () => { for (const listener of listeners) listener.dispose(); tabs.remove(); } };
 		terminalHeaderState.set(options, state);
 	}
-	state.actions = actions;
+	state.actions = actions; terminalHeaderRuns.set(view, actions.run);
 	const label = title.querySelector(':scope > .title-label');
 	if (state.tabs.parentElement !== title) title.insertBefore(state.tabs, label?.nextSibling ?? title.firstChild);
 	renderTerminalTabs(options);
@@ -199,12 +204,17 @@ function renderTerminalTabs(options: HTMLButtonElement): void {
 		const name = document.createElement('span');
 		name.className = 'rb-terminal-tab-label'; name.textContent = text;
 		const close = button('rb-terminal-tab-close codicon codicon-close', 'Close Tab');
-		const select = () => { if (groups.activeGroupIndex !== index) groups.setActiveGroupByIndex(index); };
+		const select = () => { if (groups.activeGroupIndex !== index) groups.setActiveGroupByIndex(index); }, own = groups.groups[index];
 		// A right click acts on the session under it (the header menu: Rename Session, Close Tab and the rest).
 		// The tabs are drawn again when the session changes, so a left click selects on click, not as the button goes down.
-		tab.addEventListener('mousedown', event => { if (event.button === 2) select(); });
+		// The middle button closes the session, and a second press gives it another name.
+		tab.addEventListener('mousedown', event => {
+			if (event.button === 2) select(); else if (event.button === 1) { event.preventDefault(); closeSession(index); }
+			else if (event.button === 0 && event.detail === 2 && event.target !== close) { event.preventDefault(); renameTerminalSession(view); }
+		});
+		tab.addEventListener('pointerdown', event => { if (event.button === 0 && event.target !== close) dragTerminalTab(view, tabs, own, event); });
 		tab.addEventListener('click', event => {
-			if (event.target === close) return;
+			if (event.target === close || event.detail > 1) return;
 			select();
 			void actions.run('workbench.action.terminal.focus').catch(actions.error);
 		});
@@ -227,6 +237,55 @@ function renderTerminalTabs(options: HTMLButtonElement): void {
 	]));
 	tabs.replaceChildren(...items, add, sessions);
 }
+// A tab that is drawn over the middle of another one takes its place; the session on show stays the same.
+function dragTerminalTab(view: TerminalViewLike, tabs: HTMLElement, own: TerminalGroupLike, start: PointerEvent): void {
+	const groups = view._terminalGroupService!, document = tabs.ownerDocument; let isMoving = false;
+	const move = (event: PointerEvent) => {
+		if (!isMoving && Math.abs(event.clientX - start.clientX) < 6) return;
+		isMoving = true; const from = groups.groups.indexOf(own), boxes = Array.from(tabs.querySelectorAll(':scope > .rb-terminal-tab'), tab => tab.getBoundingClientRect());
+		const at = boxes.findIndex(box => event.clientX >= box.left && event.clientX < box.right), box = boxes[at]; if (from < 0 || !box || at === from || (at > from ? event.clientX < box.left + box.width / 2 : event.clientX > box.left + box.width / 2)) return;
+		const active = groups.groups[groups.activeGroupIndex]; groups.moveGroup?.(own.terminalInstances[0], groups.groups[at].terminalInstances[0]); groups.setActiveGroupByIndex(groups.groups.indexOf(active));
+	};
+	const end = () => { document.removeEventListener('pointermove', move, true); document.removeEventListener('pointerup', end, true); document.removeEventListener('pointercancel', end, true); };
+	document.addEventListener('pointermove', move, true); document.addEventListener('pointerup', end, true); document.addEventListener('pointercancel', end, true);
+}
+/** Rename Session: a field above the tab (IntelliJ IDEA 2026.3). Enter gives the name; Escape and a press anywhere else leave it. */
+export function renameTerminalSession(view: TerminalViewLike): boolean {
+	const groups = view._terminalGroupService, tab = terminalStrips.get(view)?.querySelector<HTMLElement>(':scope > .rb-selected'), root = tab?.closest<HTMLElement>('.monaco-workbench'), instance = groups?.groups[groups.activeGroupIndex]?.terminalInstances[0];
+	if (!tab || !root || !instance?.rename) return false;
+	const document = root.ownerDocument, popup = document.createElement('div'), label = document.createElement('label'), field = document.createElement('input'), box = tab.getBoundingClientRect(), place = root.getBoundingClientRect();
+	popup.className = 'rb-session-name'; popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', 'Rename Session'); label.textContent = 'Session name:'; field.type = 'text'; field.value = tab.getAttribute('aria-label') ?? ''; field.setAttribute('aria-label', 'Session name'); label.append(field); popup.append(label); root.append(popup);
+	popup.style.left = `${Math.max(4, box.left - place.left + box.width / 2 - popup.offsetWidth / 2)}px`; popup.style.top = `${Math.max(4, box.top - place.top - popup.offsetHeight - 8)}px`;
+	const close = () => { document.removeEventListener('pointerdown', outside, true); popup.remove(); }, outside = (event: Event) => { if (!popup.contains(event.target as Node)) close(); };
+	document.addEventListener('pointerdown', outside, true);
+	field.addEventListener('keydown', event => {
+		if (event.key !== 'Enter' && event.key !== 'Escape') return; event.preventDefault(); event.stopPropagation(); const name = field.value.trim(); close();
+		if (event.key === 'Enter' && name) void instance.rename!(name); void terminalHeaderRun(view)?.('workbench.action.terminal.focus');
+	});
+	// The press that opened it may still give the focus to the session.
+	for (const delay of [0, 120]) document.defaultView!.setTimeout(() => { if (popup.isConnected && document.activeElement !== field) { field.focus(); field.select(); } }, delay);
+	return true;
+}
+const terminalHeaderRuns = new WeakMap<TerminalViewLike, TerminalHeaderActions['run']>(), terminalHeaderRun = (view: TerminalViewLike) => terminalHeaderRuns.get(view);
+// The rows of the menus that Code OSS has no command for. Each runs the command of its name, and many and split tell which of them there are.
+export const terminalTabPrefix = 'rocketbrain.desktop.terminalTab.', terminalTabRows = ['rename', 'closeOthers', 'splitRight', 'splitDown', 'moveRight', 'moveDown', 'unsplit'] as const;
+export function terminalTabOption(view: TerminalViewLike | undefined, name: string): boolean {
+	const groups = view?._terminalGroupService; return !!groups && (name === 'many' ? groups.groups.length > 1 : name === 'split' && (groups.groups[groups.activeGroupIndex]?.terminalInstances.length ?? 0) > 1);
+}
+export async function runTerminalTab(view: TerminalViewLike | undefined, name: typeof terminalTabRows[number], run: TerminalHeaderActions['run']): Promise<void> {
+	const groups = view?._terminalGroupService, index = groups?.activeGroupIndex ?? -1, group = groups?.groups[index], active = groups?.activeInstance; if (!groups || !group) return;
+	// A split stays in its tab, so all its panes stand the same way.
+	const turn = (own: TerminalGroupLike | undefined) => { const panes = own?._splitPaneContainer; if (!panes) return; panes.setOrientation(name.endsWith('Down') ? 0 : 1); if (panes._width && panes._height) panes.layout(panes._width, panes._height); };
+	if (name === 'rename') { if (!renameTerminalSession(view!)) await run('workbench.action.terminal.rename'); return; }
+	if (name === 'closeOthers') { for (const other of groups.groups.filter(item => item !== group)) for (const instance of [...other.terminalInstances]) await view!._terminalService?.safeDisposeTerminal(instance); return; }
+	if (name === 'splitRight' || name === 'splitDown') { turn(group); await run('workbench.action.terminal.split'); return; }
+	if (name === 'unsplit') for (const instance of group.terminalInstances.slice(1)) groups.unsplitInstance?.(instance);
+	else {
+		const beside = groups.groups[index - 1] ?? groups.groups[index + 1]; if (!beside) return;
+		for (const instance of [...group.terminalInstances]) groups.moveInstance?.(instance, beside.terminalInstances.at(-1)!, 'after'); turn(beside);
+	}
+	if (active) groups.setActiveInstance?.(active);
+}
 // IntelliJ IDEA and DataGrip draw the Problems header as the title, then the File tab with the number of problems in the open file and
 // Project Errors. The Code OSS Problems view shows them through its own filters: File is the open file, Project Errors every
 // file with errors only, with their number. A vertical toolbar left of the tree holds View Options, Show Quick-Fixes (Project Errors: Expand All
@@ -236,7 +295,6 @@ export interface ProblemsViewLike {
 	readonly filters?: ProblemsFilters;
 	readonly markerService?: { read(filter?: { resource?: unknown; severities?: number }): readonly unknown[]; onMarkerChanged: TerminalListener };
 	readonly editorService?: { readonly activeEditor?: { readonly resource?: unknown; getName?(): string }; onDidActiveEditorChange: TerminalListener };
-	readonly configurationService?: { getValue(key: string): unknown; updateValue(key: string, value: unknown): unknown };
 	readonly element?: HTMLElement;
 	readonly widget?: ProblemsTreeLike;
 	onDidChangeVisibility?(listener: (visible: boolean) => void): { dispose(): void };
@@ -259,7 +317,8 @@ interface ProblemsTreeLike {
 	onDidChangeFocus?: TerminalListener;
 	expandAll?(): void;
 }
-// What the chosen row shows and opens (rocketbrainProblemsPreview.ts). The names: single, tab, preview, and for the menu plain and any.
+// What the chosen row shows and opens (rocketbrainProblemsPreview.ts). The names: single, tab, preview, for the menu plain and any, and for
+// View Options severity, name and grouped.
 export interface ProblemsFollow {
 	option(name: string): boolean; toggle(name: string): void; onDidChange(listener: () => void): { dispose(): void };
 	attach(view: ProblemsViewLike, body: HTMLElement): { dispose(): void };
@@ -433,27 +492,25 @@ function renderProblemsTabs(options: HTMLButtonElement): void {
 }
 /** The parts of the view, read when they are asked for: Code OSS makes some of them anew. */
 const problemsParts = (view: ProblemsViewLike): ProblemsViewLike => ({
-	get filters() { return view.filters; }, get markerService() { return view.markerService; }, get editorService() { return view.editorService; }, get widget() { return view.widget; }, countErrors: () => problemsErrors(view),
+	get filters() { return view.filters; }, get markerService() { return view.markerService; }, get editorService() { return view.editorService; }, get widget() { return view.widget; }, countErrors: () => problemsErrors(view), refreshPanel: () => view.refreshPanel?.(),
 });
 
 // View Options as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/problems-options-0221.png). Warning and Weak Warning show
-// or hide the Code OSS warnings and infos of the File tab, and Severity sorts by severity instead of position. Rocketbrain
-// has no debugger suggestions, server problems or inspections, so those rows keep their recorded mark and are disabled.
-export function problemsViewOptions(view: ProblemsViewLike, mode: 'java' | 'database' = 'java'): RecordedMenuEntry[] {
+// or hide the Code OSS warnings and infos of the File tab. Without Severity and Name the problems stand by their place. Rocketbrain
+// has no debugger suggestions and server problems, so those rows keep their recorded mark and are disabled.
+export function problemsViewOptions(view: ProblemsViewLike, mode: 'java' | 'database' = 'java', follow?: ProblemsFollow): RecordedMenuEntry[] {
 	const filters = view.filters!, saved = problemsFileSeverities.get(view)!;
 	const severity = (key: 'warnings' | 'infos', filter: 'showWarnings' | 'showInfos') => {
 		const checked = filters.activeFile ? filters[filter] : saved[key];
 		return { checked, run: () => { saved[key] = !checked; if (filters.activeFile) filters[filter] = !checked; } };
 	};
 	const fixed = (title: string, checked = false) => ({ title, checked });
-	const sort = view.configurationService?.getValue('problems.sortOrder') !== 'position';
+	const row = (title: string, name: string, first = false): RecordedMenuEntry => follow ? { title, checked: follow.option(name), run: () => follow.toggle(name) } : fixed(title, first);
 	// DataGrip 2026.3 has no Debugger Suggestion row (orig-dg/problems-options-0221.png).
 	return [{ caption: 'Show' }, { title: 'Warning', ...severity('warnings', 'showWarnings') },
 		...(mode === 'java' ? [fixed('Debugger Suggestion', true)] : []),
 		{ title: 'Weak Warning', ...severity('infos', 'showInfos') }, fixed('Server Problem', true), fixed('Show Other Problems', true), '-',
-		{ caption: 'Sort By' }, { title: 'Severity', checked: sort,
-			run: () => { void view.configurationService?.updateValue('problems.sortOrder', sort ? 'position' : 'severity'); } },
-		fixed('Name'), '-', fixed('Group by Inspection')];
+		{ caption: 'Sort By' }, row('Severity', 'severity', true), row('Name', 'name'), '-', row('Group by Inspection', 'grouped')];
 }
 
 function problemsToolbar(view: ProblemsViewLike, options: HTMLButtonElement, actions?: ProblemsActions): HTMLElement {
@@ -479,7 +536,7 @@ function problemsToolbar(view: ProblemsViewLike, options: HTMLButtonElement, act
 		let root: HTMLElement | null = options;
 		while (root && !root.classList.contains('monaco-workbench')) root = root.parentElement;
 		const box = viewOptions.getBoundingClientRect();
-		showRecordedMenu(root ?? document.body, { x: box.left, y: box.bottom + 2 }, 'View Options', problemsViewOptions(view, actions?.mode));
+		showRecordedMenu(root ?? document.body, { x: box.left, y: box.bottom + 2 }, 'View Options', problemsViewOptions(view, actions?.mode, actions?.follow));
 	});
 	button('Show Quick-Fixes', 'lightbulb', 'file').addEventListener('click', () => { void actions?.run('problems.action.showQuickFixes'); });
 	const preview = button('Open Editor Preview', 'open-preview'); preview.disabled = true;

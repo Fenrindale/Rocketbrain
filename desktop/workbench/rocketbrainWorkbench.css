@@ -5036,18 +5036,24 @@
 	color: var(--vscode-list-activeSelectionForeground);
 }
 .monaco-workbench.rb-workbench .rb-todo-child-backdrop { z-index: 10002; }
-.monaco-workbench.rb-workbench .rb-todo-child-dialog { max-width: 580px; }
+.monaco-workbench.rb-workbench .rb-todo-child-dialog { max-width: 580px; padding: 14px 18px; }
 .monaco-workbench.rb-workbench .rb-todo-pattern-choices {
 	max-height: 180px;
 	overflow: auto;
 	margin-block: 12px;
 }
-.monaco-workbench.rb-workbench .rb-todo-pattern-choice {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 3px;
-}
+.monaco-workbench.rb-workbench .rb-todo-choice { display: flex; align-items: center; gap: 8px; height: 28px; }
+.monaco-workbench.rb-workbench .rb-todo-choice:has(input:disabled) { opacity: .5; }
+/* Edit Pattern (IntelliJ IDEA 2026.3, 290 x 557): the look stands under the box that takes that of the color scheme. */
+.monaco-workbench.rb-workbench .rb-todo-pattern-dialog.rb-clone-dialog { width: 290px; height: auto; min-height: 0; }
+.monaco-workbench.rb-workbench .rb-todo-pattern-dialog > .rb-settings-field { grid-template-columns: 52px minmax(0, 1fr); gap: 5px 6px; padding: 4px 0; border-top: 0; }
+.monaco-workbench.rb-workbench .rb-todo-pattern-dialog > .rb-settings-field > .rb-clone-select { width: 110px; }
+.monaco-workbench.rb-workbench .rb-todo-fonts { display: flex; gap: 20px; margin-left: 40px; height: 34px; align-items: center; }
+.monaco-workbench.rb-workbench .rb-todo-color { display: flex; align-items: center; justify-content: space-between; height: 40px; margin-left: 6px; }
+.monaco-workbench.rb-workbench .rb-todo-swatch { box-sizing: border-box; width: 64px; height: 28px; padding: 3px; border: 1px solid var(--vscode-input-border, var(--rb-border)); border-radius: 4px; background: var(--vscode-input-background); }
+.monaco-workbench.rb-workbench .rb-todo-swatch:disabled { opacity: .35; }
+.monaco-workbench.rb-workbench .rb-todo-swatch:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+.monaco-workbench.rb-workbench .rb-todo-effect.rb-clone-select { flex: none; align-self: flex-end; width: 141px; margin: 4px 0 10px; }
 .monaco-workbench.rb-workbench .rb-quick-list-action-backdrop {
 	z-index: 20;
 }
@@ -9952,6 +9958,9 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-dbg-tab-icon.codicon { position: relative; flex: none; margin-right: 5px; font-size: 16px; }
 .monaco-workbench.rb-workbench :is(.rb-dbg-live, .rb-tool-live > .codicon)::after { content: ''; position: absolute; top: -1px; right: -2px; width: 6px; height: 6px; border-radius: 50%; background: #57965c; }
 .monaco-workbench.rb-workbench .rb-tool-live > .codicon { position: relative; }
+/* The bell while there is a notification that was not seen yet. */
+.monaco-workbench.rb-workbench .rb-tool-unread > .codicon { position: relative; }
+.monaco-workbench.rb-workbench .rb-tool-unread > .codicon::after { content: ''; position: absolute; top: 0; right: 1px; width: 6px; height: 6px; border-radius: 50%; background: var(--vscode-notificationsInfoIcon-foreground, #3574f0); }
 .monaco-workbench.rb-workbench .rb-run-detached .rb-project-detached-title { flex: none; }
 .monaco-workbench.rb-workbench .rb-run-detached .rb-project-detached-options { margin-left: auto; }
 
@@ -10688,6 +10697,21 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-ms .rb-gitw-text { white-space: pre; }
 .monaco-workbench.rb-workbench .rb-ms-file > .rb-gitw-text { font-weight: 700; }
 .monaco-workbench.rb-workbench .rb-ms .rb-bw-stop:not(:disabled) { color: var(--vscode-debugIcon-stopForeground, #db5c5c); }
+/* Rename Session, above the tab it is about (IntelliJ IDEA 2026.3, 98 x 65). */
+.monaco-workbench.rb-workbench .rb-session-name { position: absolute; z-index: 2600; box-sizing: border-box; min-width: 98px; padding: 5px 9px 9px; border: 1px solid var(--vscode-widget-border, var(--rb-border)); border-radius: 6px; background: var(--vscode-editorWidget-background); color: var(--vscode-editorWidget-foreground, var(--vscode-foreground)); box-shadow: 0 2px 8px var(--vscode-widget-shadow, transparent); font-weight: 600; }
+.monaco-workbench.rb-workbench .rb-session-name::after { content: ''; position: absolute; left: calc(50% - 7px); bottom: -8px; width: 14px; height: 14px; border: solid var(--vscode-widget-border, var(--rb-border)); border-width: 0 1px 1px 0; background: inherit; transform: rotate(45deg); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.monaco-workbench.rb-workbench .rb-session-name input { display: block; box-sizing: border-box; width: 140px; height: 28px; margin-top: 4px; padding: 0 8px; border: 1px solid var(--vscode-input-border, var(--rb-border)); border-radius: 4px; outline: none; background: var(--vscode-input-background); color: var(--vscode-input-foreground); font: inherit; font-weight: 400; }
+.monaco-workbench.rb-workbench .rb-session-name input:focus { border-color: var(--vscode-focusBorder); box-shadow: 0 0 0 1px var(--vscode-focusBorder); }
+/* Documentation has Back and Forward between its tabs and Options. */
+.monaco-workbench.rb-workbench .part.rb-terminal-header.rb-header-actions > .composite.title > .title-actions,
+.monaco-workbench.rb-workbench .monaco-pane-view .pane.rb-terminal-header.rb-header-actions > .pane-header.rb-left-bottom-header > .actions { display: flex !important; flex: none; margin-left: auto; }
+.monaco-workbench.rb-workbench .part.rb-terminal-header.rb-header-actions > .composite.title > .rb-tool-header-options,
+.monaco-workbench.rb-workbench .monaco-pane-view .pane.rb-terminal-header.rb-header-actions > .pane-header.rb-left-bottom-header > .rb-left-bottom-options { margin-left: 0; }
+/* Tabs that keep their width; Show Hidden Tabs lists those without room (rocketbrainMessagesWindow.ts createHeaderTabs). */
+.monaco-workbench.rb-workbench .rb-terminal-tabs.rb-header-tabs > .rb-terminal-tab.rb-terminal-tab { flex: none; max-width: 220px; }
+.monaco-workbench.rb-workbench .rb-header-tabs > .rb-terminal-tab[hidden] { display: none; }
+.monaco-workbench.rb-workbench .rb-header-tabs-more { flex: none; align-self: center; }
+.monaco-workbench.rb-workbench .rb-header-tabs-more[hidden] { display: none; }
 .monaco-workbench.rb-workbench .rb-terminal-tabs > .rb-ms-add { flex: none; align-self: center; margin-left: 2px; }
 .monaco-workbench.rb-workbench .rb-gitw > .rb-jp-tab { display: flex; flex-direction: column; }
 .monaco-workbench.rb-workbench .rb-jp-label { margin-right: 6px; }
@@ -11952,3 +11976,26 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-schema-scope-note { margin: 0; padding: 6px 10px; border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); color: var(--vscode-descriptionForeground); overflow-wrap: anywhere; }
 .monaco-workbench.rb-workbench .rb-schema-scope-problem { color: var(--vscode-errorForeground); }
 .monaco-workbench.rb-workbench .rb-schema-scope-foot { padding: 5px 10px; border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); color: var(--vscode-descriptionForeground); font-size: 11px; }
+
+/* Structure of a Java file: the tree stands in place of the outline of Code OSS (rocketbrainStructureWindow.ts). */
+.monaco-workbench.rb-workbench .pane-body.rb-sw-on > :not(.rb-sw) { display: none !important; }
+.monaco-workbench.rb-workbench .rb-sw { display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden; }
+.monaco-workbench.rb-workbench .rb-sw > .rb-gitw-tree { flex: 1; min-height: 0; }
+.monaco-workbench.rb-workbench .rb-sw-tail { color: var(--vscode-descriptionForeground); white-space: pre; }
+.monaco-workbench.rb-workbench .rb-sw-inherited .rb-sw-name { color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench :is(.rb-gitw-tree:focus > .rb-gitw-row, .rb-file-structure .rb-sw-row)[aria-selected="true"] :is(.rb-sw-tail, .rb-sw-inherited .rb-sw-name) { color: inherit; opacity: .75; }
+.monaco-workbench.rb-workbench .rb-sw-old .rb-sw-name { text-decoration: line-through; }
+.monaco-workbench.rb-workbench .rb-sw-row > .rb-gitw-icon { position: relative; }
+.monaco-workbench.rb-workbench .rb-sw-static:not(.rb-hw-base) > .rb-gitw-icon::after { content: ''; position: absolute; left: -1px; bottom: 2px; width: 5px; height: 5px; border: 1px solid var(--vscode-foreground); background: var(--vscode-sideBar-background, transparent); transform: rotate(45deg); }
+.monaco-workbench.rb-workbench .rb-sw-final > .rb-gitw-icon { background: radial-gradient(circle at 2px 2px, var(--vscode-foreground) 1.5px, transparent 2px); }
+.monaco-workbench.rb-workbench .rb-sw-abstract > .rb-gitw-icon { opacity: .7; }
+.monaco-workbench.rb-workbench .rb-sw-over > .rb-gitw-icon { color: var(--vscode-charts-green) !important; }
+.monaco-workbench.rb-workbench .rb-tree-hit { border-radius: 3px; background: var(--vscode-editor-findMatchBackground, rgba(186, 141, 70, .8)); }
+
+/* A group of Group by Inspection in Problems (desktop/problem-rows.cjs): only the name of the inspection. */
+.monaco-workbench.rb-workbench .rb-problem-group > :is(.actions, .icon, .related-info-resource, .marker-line, .related-info-resource-separator) { display: none; }
+
+/* Scopes in a window of its own. */
+.monaco-workbench.rb-workbench .rb-settings-alone { width: min(816px, 100%); height: min(700px, calc(100vh - 32px)); }
+.monaco-workbench.rb-workbench .rb-settings-alone :is(.rb-settings-sidebar, .rb-settings-page-tools, .rb-settings-content > .rb-settings-heading:first-child) { display: none; }
+.monaco-workbench.rb-workbench .rb-settings-alone .rb-settings-content { padding: 0; }

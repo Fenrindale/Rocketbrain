@@ -110,7 +110,7 @@ test('the header of Database Explorer has Scroll from Editor, Expand All and Col
       item.children = (below[item.handle] ?? []).map(name => row(name, below[name] || name === 'shop.views' ? 1 : 0));
       if (window.stopAt === item.handle) document.querySelector('[aria-label="Collapse All"]').click();
     } };
-    window.show = on => window.rb.updateDatabaseHeader(options, on, { tree: () => tree, run: async id => { called.push(id); }, error: reason => { called.push(String(reason)); } });
+    window.show = on => window.rb.updateDatabaseHeader(options, on, { tree: () => tree, follows: () => window.follows, run: async id => { called.push(id); }, error: reason => { called.push(String(reason)); } });
     window.show(true); window.show(true);
   });
   const labels = () => page.getByRole('button').evaluateAll(items => items.map(item => item.getAttribute('aria-label')));
@@ -127,5 +127,8 @@ test('the header of Database Explorer has Scroll from Editor, Expand All and Col
   await page.evaluate(() => { window.tree.root.children = window.tree.root.children.map(({ handle }) => ({ handle, collapsibleState: 1 })); window.stopAt = 'shop'; });
   await page.getByRole('button', { name: 'Expand All' }).click(); await page.waitForTimeout(50);
   assert.deepEqual(await page.evaluate(() => window.called.splice(0)), ['shop', 'workbench.actions.treeView.rocketbrain.databases.collapseAll']);
+  // While Autoscroll from Editor is on, Scroll from Editor is not there.
+  await page.evaluate(() => { window.follows = true; window.show(true); window.show(true); }); assert.deepEqual(await labels(), ['Expand All', 'Collapse All', 'Options', 'Hide']);
+  await page.evaluate(() => { window.follows = false; window.show(true); }); assert.deepEqual(await labels(), ['Scroll from Editor', 'Expand All', 'Collapse All', 'Options', 'Hide']);
   await page.evaluate(() => window.show(false)); assert.deepEqual(await labels(), ['Options', 'Hide']);
 });

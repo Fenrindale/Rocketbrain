@@ -6413,10 +6413,12 @@ test('DataGrip Explorer Options and header menus follow the recorded DataGrip ro
   const menu = () => first.root.children.find(child => child.className === 'rb-tool-window-context-menu');
   const rows = () => menu().children.map(row => row.attributes.get('role') === 'separator' ? '-' : (row.children[0] ?? row).textContent);
   options.listeners.get('click')({ stopPropagation() {} });
-  assert.deepEqual(rows(), ['Autoscroll from Editor', '-', 'Show Query Console Toolbar', '-', 'Speed Search', '-',
-    'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar', '-', 'Help']);
-  assert.equal(menu().children[0].children[0].disabled, true, 'a recorded row without a Rocketbrain action is disabled');
-  first.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  const last = ['Speed Search', '-', 'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar', '-', 'Help'], close = () => first.documentListeners.get('keydown')({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.deepEqual(rows(), ['Autoscroll from Editor', '-', ...last], 'no editor of a database is in front');
+  const follow = menu().children[0].children[0]; assert.deepEqual([Boolean(follow.disabled), follow.attributes.get('aria-checked')], [false, 'false']); close();
+  first.updateContext('rocketbrain.database.isEditorOpen', true); first.updateContext('rocketbrain.database.followsEditor', true); first.updateContext('rocketbrain.database.showsConsoleToolbar', true);
+  options.listeners.get('click')({ stopPropagation() {} }); assert.deepEqual(rows(), ['Autoscroll from Editor', '-', 'Show Query Console Toolbar', '-', ...last]);
+  assert.deepEqual([0, 2].map(at => menu().children[at].children[0].attributes.get('aria-checked')), ['true', 'true']); close();
   title.listeners.get('contextmenu')({ target: title, clientX: 120, clientY: 60,
     preventDefault() {}, stopImmediatePropagation() {} });
   assert.deepEqual(rows(), ['Speed Search', '-', 'View Mode', 'Move to', 'Resize', '-', 'Remove from Sidebar', '-',
@@ -6480,17 +6482,22 @@ test('Terminal, Structure and DataGrip Files menus follow their recorded rows', 
     'Split Right', 'Split Down', '-', 'Select Next Tab', 'Select Previous Tab']);
   assert.deepEqual(['Open as Editor Tab', 'Close Tab'].map(text => entry(text).attributes.get('aria-keyshortcuts')),
     ['Alt+Shift+Enter', 'Ctrl+Shift+F4']);
-  assert.deepEqual(['Close Other Tabs', 'Split Down'].map(text => entry(text).disabled), [true, true],
-    'Code OSS has no action for these rows');
-  for (const [text, command] of [['Rename Session', 'rename'], ['Open as Editor Tab', 'moveToEditor'], ['Close Tab', 'kill'],
-    ['Close All Tabs', 'killAll'], ['Split Right', 'split'], ['Select Next Tab', 'focusNext'], ['Select Previous Tab', 'focusPrevious']]) {
+  // The rows for a second session and for a split are in test/desktop-terminal-tabs.test.js.
+  assert.deepEqual(['Close Other Tabs', 'Split Down'].map(text => !!entry(text).disabled), [true, false]);
+  const native = 'workbench.action.terminal.', own = 'rocketbrain.desktop.terminalTab.';
+  for (const [text, command] of [['Rename Session', own + 'rename'], ['Open as Editor Tab', native + 'moveToEditor'], ['Close Tab', native + 'kill'],
+    ['Close All Tabs', native + 'killAll'], ['Split Right', own + 'splitRight'], ['Split Down', own + 'splitDown'], ['Select Next Tab', native + 'focusNext'], ['Select Previous Tab', native + 'focusPrevious']]) {
     open('panel', true);
     entry(text).click();
     await flush();
     assert.equal(menu(), undefined, text + ' closes the menu');
-    assert.deepEqual(lastCommand(), ['command', 'workbench.action.terminal.' + command]);
+    assert.deepEqual(lastCommand(), ['command', command]);
   }
   open('panel');
+  assert.equal(entry('Terminal Engine').disabled, true);
+  entry('Settings').click(); await flush();
+  assert.equal(JSON.stringify(workbench.events.filter(event => event[0] === 'command' && /terminalTab|settingsDialog/.test(event[1])).slice(-2).map(event => event.slice(1))), JSON.stringify([[own + 'settings'], ['rocketbrain.desktop.settingsDialog', { page: 'tools-terminal' }]]));
+  workbench.root.querySelector?.('.rb-settings-backdrop')?.remove?.(); open('panel');
   assert.deepEqual(rows(), ['Terminal Engine', 'Settings', '-', 'Close All', 'View Mode', 'Move to', 'Resize', '-',
     'Remove from Sidebar', '-', 'Hide']);
   assert.deepEqual(submenu('Resize').map(item => [item.textContent, !!item.disabled]), [['Stretch to Left', true],

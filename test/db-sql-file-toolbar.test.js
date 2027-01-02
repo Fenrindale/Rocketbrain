@@ -88,6 +88,10 @@ test('a project SQL file without a data source gets the toolbar with its dialect
   assert.equal(console.shown, false);
   assert.equal(await tab.evaluate(() => !!document.querySelector('.rb-sql-console-toolbar')), true);
   assert.equal(await tab.evaluate(() => { bar.refresh(); return read().shown && !document.querySelector('.rb-sql-console-toolbar:not(.rb-sql-file-toolbar)'); }), true, 'and gives the row back');
+  // Show Query Console Toolbar of Database Explorer takes both away, and the breadcrumbs and Run SQL are there again.
+  const without = await tab.evaluate(() => { state.context['rocketbrain.database.showsConsoleToolbar'] = false; bar.refresh(); const file = read(); state.context['rocketbrain.dbFiles.managedConsoleActive'] = true; bar.refresh();
+    const console = !!document.querySelector('.rb-sql-console-toolbar'); delete state.context['rocketbrain.dbFiles.managedConsoleActive']; state.context['rocketbrain.database.showsConsoleToolbar'] = true; bar.refresh(); return [file, console, read().shown]; });
+  assert.deepEqual(without, [{ shown: false, host: false, global: false }, false, true]);
   await tab.evaluate(() => bar.dispose());
   assert.deepEqual(await tab.evaluate(() => { const { shown, host } = read(); return { shown, host }; }), { shown: false, host: false });
   assert.deepEqual(await tab.evaluate(() => state.errors), []);

@@ -4,6 +4,7 @@
 // (db/mysql-sources.js), so they are the same with and without a connection. Drawing them never connects and asks no server for tables. A row
 // names its source, its connection and its schema: an action that takes one has to go there and nowhere else (db/live-row.js).
 
+const { noSchemas } = require('./engine-tree');
 const { mysqlDetail } = require('./mysql-tree-detail');
 const { isRetainedTable } = require('./catalog-origin');
 
@@ -143,6 +144,7 @@ function createKeptRows(vscode, { sources, rows, options, catalog = () => undefi
     const gray = offer ? known.names.filter(name => !schemas.some(schema => isSame(name, schema, known.isSensitive))) : [];
     const make = self => [...schemas.map(name => schemaRow(record, self, name)), ...gray.map(name => grayRow(record, self, name, offer)),
       ...offer && known.truncated && record.db ? [moreRow(record, self, known.names.length, offer)] : []];
+    if (!schemas.length && !gray.length && !sources.shown(record.id).length) return [noSchemas(rows, parent), ...serverRows(record, parent)];
     return [...databasesAndSchemas ? [rows.folder(parent, 'schemas', schemas.length, { id: `schemas:${keyOf(record)}`, schemaFolder: true, children: make })] : make(parent), ...serverRows(record, parent)];
   }
   /** The same once everything these rows need was read from the disk. A promise only where something has to be. */

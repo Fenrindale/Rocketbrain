@@ -111,12 +111,15 @@ function schemasOf(objects, connection, read, catalog) {
     schemas.get(name).push({ name: object.name, kind: kindOf(object.kind), comment: object.comment, ...read(object, index) });
   });
   const others = new Map((catalog?.others ?? []).map(one => [one.name, one]));
-  if (!schemas.size && !others.size) { schemas.set(current, []); named.add(connection?.catalog); }
+  if (!schemas.size && !others.size && !catalog?.withoutCurrent) { schemas.set(current, []); named.add(connection?.catalog); }
   if (!schemas.has(current) && !catalog?.withoutCurrent && (others.size || NAME_KEYS.some(key => catalog?.[key]?.length || catalog?.[`${key}Truncated`]))) schemas.set(current, []);
   for (const name of others.keys()) { named.add(name); if (!schemas.has(name)) schemas.set(name, []); }
   return [...schemas].sort(([one], [other]) => one < other ? -1 : 1).map(([name, found]) => ({ name, objects: found,
     ...(!named.has(name) && { nameless: true }), ...schemaNames(name === current ? catalog : others.get(name)) }));
 }
+
+/** The row of a source whose schemas were all hidden. A press on it asks which ones to show. */
+const noSchemas = (rows, parent) => rows.row(parent, 'No schemas selected', { id: 'none', kind: 'source-empty', description: '…', command: { command: 'rocketbrain.db.explorer.selectSchema', title: 'Manage Shown Schemas', arguments: [parent] } });
 
 /**
  * The rows below a connected source, made by `rows` (src/db/source-tree.js). The row of a nameless schema gets an empty `schemaName`: that is
@@ -124,6 +127,7 @@ function schemasOf(objects, connection, read, catalog) {
  * driver had more tables than were read, no folder of them is known to be whole: they say so, and `cutNote` is what a statement for all of them tells.
  */
 function schemaRows(rows, parent, outline) {
+  if (!outline.schemas.length) return [noSchemas(rows, parent)];
   const nameless = new Set(outline.schemas.filter(schema => schema.nameless).map(schema => schema.name));
   const viewDdl = ['h2', 'hsqldb', 'derby', 'postgresql', 'firebird', 'duckdb'].includes(outline.dialect);
   const marked = found => {
@@ -146,4 +150,4 @@ function schemaRows(rows, parent, outline) {
   return nameless.size || outline.current || outline.truncated || viewDdl || outline.schemas.some(schema => schema.lastKnown) ? marked(found) : found;
 }
 
-module.exports = { createEngineTree, driverDetail, schemasOf, schemaCount, schemaRows, unread };
+module.exports = { createEngineTree, driverDetail, noSchemas, schemasOf, schemaCount, schemaRows, unread };

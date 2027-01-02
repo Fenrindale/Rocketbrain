@@ -19,7 +19,7 @@ new Function('module', 'exports', 'require', buildSync({ entryPoints: [path.join
 
 const row = (key, name, more = {}) => ({ key, kind: 'method', name, container: 'shop.Till', isLocal: true, ...more });
 const trees = {
-  callers: row('a', 'ring(int)', { isBase: true, rows: [row('b', 'total', { kind: 'field', more: true }), row('c', 'run()', { usages: 2, more: true }), row('d', 'kept(T)', { more: true }), row('z', 'sort(Object[])', { container: 'java.util.Arrays', isLocal: false, more: true })] }),
+  callers: row('a', 'ring(int)', { isBase: true, rows: [row('b', 'total', { kind: 'field', more: true }), row('c', 'run()', { usages: 2, more: true }), row('d', 'kept(T)', { more: true, uri: 'file:///shop/Till.java', visibility: 'private', isStatic: true, isFinal: true }), row('z', 'sort(Object[])', { container: 'java.util.Arrays', isLocal: false, more: true })] }),
   callees: row('a', 'ring(int)', { isBase: true, rows: [row('e', 'zero()'), row('f', 'abs(int)')] }),
   class: { key: 'o', kind: 'class', name: 'Object', container: 'java.lang', rows: [{ key: 't', kind: 'class', name: 'Till', container: 'shop', isBase: true, isLocal: true }] },
   subtypes: { key: 't', kind: 'interface', name: 'Till', container: 'shop', isBase: true, isLocal: true, rows: [] }, supertypes: { key: 't', kind: 'class', name: 'Till', container: 'shop', isBase: true, isLocal: true },
@@ -39,7 +39,7 @@ async function open(t, saved = {}) {
     const answer = { 'rocketbrain.java.hierarchy.tree': ({ view }) => trees[view], 'rocketbrain.java.hierarchy.rows': ({ key }) => below[key] ?? [], 'rocketbrain.java.hierarchy.browse': () => 'D:\\picked.txt' };
     const update = () => made_.update(document.querySelector('#options'), true);
     const made_ = window.hierarchy = made.connectHierarchy({ root, dialogs: { root, get closeDialog() { return close; }, set closeDialog(value) { close = value; }, focusBack: previous => previous?.focus() }, run: async (id, ...args) => { seen.ran.push([id, ...args]); return structuredClone(answer[id]?.(...args)); },
-      command: (id, run) => { commands[id] = run; return { dispose() {} }; }, menu: (point, label, entries) => { made.showRecordedMenu(root, point, label, entries); }, pane: () => document.querySelector('.pane'), say: error => { throw error; }, show: async () => { seen.shown++; update(); }, hide: () => { seen.hidden++; }, editor: () => { seen.editor++; }, folder: () => 'D:\\shop\\',
+      command: (id, run) => { commands[id] = run; return { dispose() {} }; }, menu: (point, label, entries) => { made.showRecordedMenu(root, point, label, entries); }, pane: () => document.querySelector('.pane'), say: error => { throw error; }, show: async () => { seen.shown++; update(); }, hide: () => { seen.hidden++; }, editor: () => { seen.editor++; }, folder: () => 'D:\\shop\\', gitState: uri => uri.endsWith('Till.java') ? 'M' : '', resource: uri => ({ uri }), rowKeys: () => key => ({ 'rocketbrain.git.rowTracked': true, 'rocketbrain.git.rowChanged': true, isWorkspaceTrusted: true, workspaceFolderCount: 1 })[key],
       read: key => store.get(key) ?? null, write: (key, value) => store.set(key, value) });
     update();
   }, [saved, trees, below]);
@@ -79,12 +79,20 @@ test('callers: arrows, opening, the other view, order and menu', { skip: runtime
   await page.keyboard.press('Control+Alt+h'); assert.deepEqual(await ran('hierarchy.base'), [{ id: 1, key: 'd' }]); await page.keyboard.press('Alt+F7'); await page.waitForTimeout(50); assert.equal((await ran('findUsages')).length, 1);
   await page.keyboard.press('Escape'); assert.equal(await r.seen('editor'), 1);
   await page.locator('.rb-gitw-row[data-key="d"]').click({ button: 'right' });
-  assert.deepEqual(await r.menu(), ['+Base on This Method', '+Jump to Source', '+Find Usages', '-Refactor', '+Open in Right Split', '-Open In', '-Reformat Code', '-Optimize Imports', '-Delete…', '-Local History', '-Git', '-Compare With…']); await page.keyboard.press('Escape');
+  assert.deepEqual(await r.menu(), ['+Base on This Method', '+Jump to Source', '+Find Usages', '+Refactor', '+Open in Right Split', '+Open In', '+Reformat Code', '+Optimize Imports', '+Delete…', '+Local History', '+Git', '+Compare With…', '+Compare File with Editor']);
+  // The rows of Project for the file, those of the editor for the element: it is opened first.
+  const pick = async (title, name) => { await page.locator('[role^="menuitem"]').filter({ hasText: new RegExp(`^${title}$`, 'u') }).hover(); await page.locator('[role^="menuitem"]').filter({ hasText: new RegExp(`^${name}`, 'u') }).last().click(); await page.waitForTimeout(30); }, last = async count => (await r.seen('ran')).slice(-count);
+  await pick('Git', 'Show Diff'); assert.deepEqual(await last(1), [['rocketbrain.desktop.git', 'fileDiff', { uri: 'file:///shop/Till.java' }]]);
+  await page.locator('.rb-gitw-row[data-key="d"]').click({ button: 'right' }); await pick('Refactor', 'Change Signature'); assert.deepEqual((await last(2)).map(([id]) => id), ['rocketbrain.java.hierarchy.open', 'rocketbrain.java.changeSignature']);
+  await page.locator('.rb-gitw-row[data-key="d"]').click(); await page.keyboard.press('Control+Alt+l'); assert.deepEqual(await last(1), [['rocketbrain.project.reformatCode', { resourceUri: { uri: 'file:///shop/Till.java' } }]]); await page.keyboard.press('F6'); await page.waitForTimeout(30); assert.deepEqual((await last(1))[0][0], 'rocketbrain.java.moveSelected');
+  assert.deepEqual(await page.locator('.rb-gitw-row[data-key="d"]').evaluate(line => [line.querySelector('.rb-gitw-badge').title, line.matches('.rb-sw-static.rb-sw-final'), line.querySelector('.rb-gitw-text span span').style.color]), ['private', true, 'var(--vscode-gitDecoration-modifiedResourceForeground)']);
+  // A library and a file that is not known to the window have none of them.
+  await page.locator('.rb-gitw-row[data-key="z"]').click({ button: 'right' }); assert.deepEqual((await r.menu()).filter(text => text.startsWith('-')), ['-Reformat Code', '-Optimize Imports', '-Delete…', '-Compare With…', '-Compare File with Editor']); await page.keyboard.press('Escape');
   // The pressed button, the tab and the rows change together.
   await button('Callee Methods Hierarchy').click(); await settled(['v *ring(int) (shop.Till)', ' zero() (shop.Till)', ' abs(int) (shop.Till)']); assert.deepEqual(await r.tabs(), ['Callees of ring']);
   assert.deepEqual([await button('Callee Methods Hierarchy').getAttribute('aria-pressed'), await button('Caller Methods Hierarchy').getAttribute('aria-pressed'), await button('Class Hierarchy').isVisible()], ['true', 'false', false]);
   await button('Alphabetically').click(); assert.deepEqual(await rows(), ['v *ring(int) (shop.Till)', ' abs(int) (shop.Till)', ' zero() (shop.Till)']); assert.equal(await page.locator('.rb-gitw-tree').evaluate(tree => tree === document.activeElement), true, 'the bar leaves the focus in the tree');
-  await button('Scope: All').click(); assert.deepEqual(await r.menu(), ['+Production', '+Tests', '+✓All', '+This Class', '+This Module', '-Configure…']); await page.getByRole('menuitemcheckbox', { name: 'This Class' }).click(); assert.equal((await ran('hierarchy.tree')).at(-1).scope, 'class'); assert.equal(await button('Scope: This Class').isVisible(), true);
+  await button('Scope: All').click(); assert.deepEqual(await r.menu(), ['+Production', '+Tests', '+✓All', '+This Class', '+This Module', '+Configure…']); await page.getByRole('menuitemcheckbox', { name: 'This Class' }).click(); assert.equal((await ran('hierarchy.tree')).at(-1).scope, 'class'); assert.equal(await button('Scope: This Class').isVisible(), true);
   // The choices are kept, the pressed view is not.
   assert.deepEqual(JSON.parse((await page.evaluate(() => [...seen.store.values()]))[0]), { sorted: true, filter: false, single: false, scope: 'class', path: '' });
 });

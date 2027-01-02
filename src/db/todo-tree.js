@@ -25,7 +25,7 @@ function todoTreeRows(files, { tab = 'project', modules = false, packages = true
     for (const item of file.items) {
       const trimmed = item.source.trimStart(), lead = item.source.length - trimmed.length;
       add({ id: `item:${item.index}`, kind: 'item', depth: depth + 1, line: item.line, label: trimmed.trimEnd(),
-        start: Math.max(0, item.column - 1 - lead), length: item.length, leaf: true, item: item.index, file: file.id }, open);
+        start: Math.max(0, item.column - 1 - lead), length: item.length, ...item.style && { style: item.style }, leaf: true, item: item.index, file: file.id }, open);
     }
   };
   if (tab === 'current') {

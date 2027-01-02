@@ -2,11 +2,8 @@ import { URI } from '../../base/common/uri.js';
 import { createDependencyViewer, createModuleWindow, showDependencyRules, showDependencyScope } from './rocketbrainDependencyWindow.js';
 import type { DependencyAsked, DependencyHost, DependencyKind, DependencyModules, DependencyReport, DependencyRules } from './rocketbrainDependencyWindow.js';
 import type { GitDialogHost } from './rocketbrainGitDialogs.js';
-import { showHierarchyExport } from './rocketbrainHierarchyWindow.js';
+import { projectMenuRows, showHierarchyExport } from './rocketbrainHierarchyWindow.js';
 import type { MarkupHost } from './rocketbrainMessagesWindow.js';
-import { intellijContextMenuSpec } from './rocketbrainTitlebarMenu.js';
-import type { MainMenuSpecRow } from './rocketbrainTitlebarMenu.js';
-import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN DEPENDENCY CONNECT
 // Puts the windows of rocketbrainDependencyWindow.ts into the workbench, with the commands the extension calls. IntelliJ IDEA has them
@@ -19,6 +16,7 @@ export interface DependencyConnectHost extends Omit<MarkupHost, 'editor'> {
 	editor(): void;
 	// The folder of the project, with a separator at its end.
 	folder(): string;
+	resource(uri: string): unknown; rowKeys?(uri: string): (key: string) => unknown;
 	readonly part: DependencyHost['part'];
 	readonly viewer: DependencyTool; readonly modules: DependencyTool;
 }
@@ -26,11 +24,14 @@ export function connectDependencies(host: DependencyConnectHost) {
 	const drops: { dispose(): void }[] = [], outer = { root: host.root, run: host.run, menu: host.menu, say: host.say, copy: host.copy, read: host.read, write: host.write, editor: host.editor };
 	const dialogs: GitDialogHost = Object.assign(host.dialogs, { menu: host.menu, pickFile: () => Promise.resolve(undefined), pickFolder: () => Promise.resolve(undefined) });
 	const act: DependencyHost['act'] = request => host.run('rocketbrain.java.dependencies.act', request), editScopes = () => void host.run('rocketbrain.desktop.settingsDialog', { page: 'Appearance & Behavior > Scopes' }).catch(host.say);
-	const rows: DependencyHost['rows'] = (title, uri) => {
-		const spec = intellijContextMenuSpec.find(item => item.place === 'project-file')?.items.find(row => row !== '-' && row.t === title), item = uri === undefined ? undefined : { resourceUri: URI.parse(uri) };
-		const entry = (row: MainMenuSpecRow): RecordedMenuEntry => { if (row === '-') return '-'; const command = row.c; return { title: row.t, ...row.k ? { key: row.k } : {}, ...row.s ? { rows: row.s.map(entry) } : command && item ? { run: () => void host.run(command, item).catch(host.say) } : {} }; };
-		return spec && spec !== '-' ? (spec.s ?? []).map(entry) : [];
-	};
+	const rows: DependencyHost['rows'] = (title, uri) => projectMenuRows(title, uri, host);
+	// The menu of a row in a page of the extension. The page is a frame and has the focus; `more` names a submenu that has the rows of Project.
+	interface PageRow { title?: string; key?: string; more?: string; command?: string; args?: unknown[] }
+	drops.push(host.command('rocketbrain.desktop.pageMenu', request => {
+		const { x, y, label, uri, rows: asked } = request as { x: number; y: number; label: string; uri?: string; rows: readonly ('-' | PageRow)[] }, frame = host.root.ownerDocument.activeElement, box = frame?.tagName === 'IFRAME' ? frame.getBoundingClientRect() : undefined;
+		host.menu({ x: x + (box?.left ?? 0), y: y + (box?.top ?? 0) }, label, asked.map(row => row === '-' ? '-' : row.more ? { title: row.more, rows: projectMenuRows(row.more, uri, host) }
+			: { title: row.title ?? '', ...row.key ? { key: row.key } : {}, ...row.command ? { run: () => void host.run(row.command!, ...row.args ?? []).catch(host.say) } : {} }));
+	}));
 	let path = '';
 	const editRules = async () => { if (dialogs.closeDialog) return; const known = await act<DependencyRules>({ do: 'rules' }), next = known && await showDependencyRules(dialogs, known, editScopes); if (next) await act({ do: 'saveRules', ...next }); };
 	const exportText = async (text: string) => { if (dialogs.closeDialog) return; const answer = await showHierarchyExport(dialogs, { path, text, copy: host.copy, browse: file => host.run<string>('rocketbrain.java.hierarchy.browse', file) }); if (answer) { path = answer.path; await host.run('rocketbrain.java.hierarchy.save', answer); } };

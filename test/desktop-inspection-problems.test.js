@@ -11,7 +11,7 @@ const { problemTable } = require('../src/inspections/checks');
 
 const commands = new Map(), module_ = { exports: {} };
 const code = buildSync({ entryPoints: [path.join(__dirname, '../desktop/workbench/rocketbrainInspectionProblems.ts')], bundle: true, write: false, format: 'cjs', platform: 'node',
-  external: ['../../base/*', '../../editor/*', '../../platform/*'] }).outputFiles[0].text;
+  external: ['../../base/*', '../../editor/*', '../../platform/*', '../contrib/*'] }).outputFiles[0].text;
 new Function('module', 'exports', 'require', code)(module_, module_.exports, name => /commands\.js$/.test(name) ? { CommandsRegistry: { registerCommand: (id, run) => commands.set(id, run) }, ICommandService: 'commands' }
   : /uri\.js$/.test(name) ? { URI: { parse: text => ({ toString: () => text.replace('%3A', ':') }) } } : /model\.js$/.test(name) ? { IModelService: 'models' } : { IMarkerService: 'markers' });
 const { createInspectionProblems, inImport, problemFamily, syntaxError } = module_.exports;

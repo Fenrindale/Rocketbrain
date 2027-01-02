@@ -150,8 +150,9 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
   const isOwnCatalog = (record, schema) => Boolean(record.db && record.metadata) && schema === record.database;
   const isWhole = record => Boolean(record.metadata) && !lastKnown.has(record.metadata);
   function shownOf(record) {
-    const names = shownStore ? shownStore.get(record.id) : chosen.get(idOf(record.id)), wanted = Array.isArray(names) ? names.filter(isName) : [];
-    return wanted.length ? [...new Set(wanted)] : [databaseOf(record)].filter(isName);
+    const names = shownStore ? shownStore.get(record.id) : chosen.get(idOf(record.id));
+    // Nothing chosen is the default schema. An empty list was chosen: every schema was hidden.
+    return Array.isArray(names) ? [...new Set(names.filter(isName))] : [databaseOf(record)].filter(isName);
   }
   const catalogOf = (record, schema) => isOwnCatalog(record, schema) ? record.metadata : contents.peek(placeOf(record), schema);
   const levelsOf = record => levelStore?.read(record.id) ?? { source: undefined, schemas: {} };
@@ -740,7 +741,7 @@ function createMysqlSources({ state, contents, profiles = { list: () => [] }, op
     },
     /** Why the objects of a schema are only the last known ones, or undefined. */
     staleReason(id, schema) { const record = known(id), name = schema ?? databaseOf(record); return isOwnCatalog(record, name) && lastKnown.has(record.metadata) ? LAST_KNOWN : contents.staleReason(placeOf(record), name); },
-    /** The schemas a source shows; the default one while nothing was chosen. */
+    /** The schemas a source shows; the default one while nothing was chosen, and none when all were hidden. */
     shown: id => shownOf(known(id)),
     async setShown(id, names) {
       const record = known(id), wanted = [...new Set(names)].filter(isName);

@@ -214,7 +214,8 @@ async function activate(context) {
   const ideaDirectoryMappings = desktop && require('./vcs/idea-directory-mappings-vscode')
     .registerIdeaDirectoryMappings(context, vscode, { getMode: () => workspaceMode });
   const { createExplorerRows, registerScrollFromEditor } = require('./db/explorer-rows'), explorerRows = createExplorerRows(vscode, { database, dbConnections });
-  if (desktop) context.subscriptions.push(registerScrollFromEditor(vscode, explorerRows));
+  let sqlUsages;
+  if (desktop) context.subscriptions.push(registerScrollFromEditor(vscode, explorerRows), require('./db/explorer-follow').registerExplorerFollow(vscode, { memory: context.globalState, database, rows: explorerRows, underCaret: () => sqlUsages?.underCaret() }));
   const dataGripFiles = require('./db/datagrip-files-vscode').registerDataGripFiles(context, vscode,
     { database, dbConnections, defaultProject: defaultDataGripProject,
       isDataGripMode: () => workspaceMode === 'datagrip', projectAnalysis: dataGripProjectAnalysis, revealSource: id => explorerRows.revealSource(id),
@@ -289,6 +290,7 @@ async function activate(context) {
     sqlProposalReview = require('./db/sql-proposal-review-vscode').registerSqlProposalReview(context, vscode, database);
   }
   context.subscriptions.push(lazyCatalog,objectSources,schemaCatalog,explainPlans);
+  if (desktop) context.subscriptions.push(require('./db/hide-schemas').registerHideSchemas(vscode, { database, dbConnections, schemaCatalog }));
   const tableTransfer=require('./db/table-transfer-vscode').registerTableTransfer(context,vscode,{database,backgroundTasks});
   activeTableTransfer=tableTransfer;
   context.subscriptions.push(tableTransfer);
@@ -490,7 +492,7 @@ async function activate(context) {
   context.subscriptions.push(sqlEditing);
   const schemaRename=require('./db/schema-vscode').registerSchemaRename(context,vscode,{database,sqlAnalysis});
   activeSchemaRename=schemaRename;context.subscriptions.push(schemaRename);
-  let scriptRuns, sqlUsages;
+  let scriptRuns;
   const treeObjects = desktop && require('./db/tree-objects-vscode').registerTreeObjects(context, vscode, { database, dbConnections, objectSources, virtualObjects, renames: () => schemaRename, memory: context.globalState, scripts: () => scriptRuns, usages: () => sqlUsages?.forRename,
     speakers: uri => { const id = sqlFileDialect(uri), engines = require('./db/attach-data-source-vscode').enginesOfDialect(id) ?? []; return id ? dataGripFiles.dataSources().filter(({ engine }) => engines.includes(engine)).map(source => source.id) : undefined; } });
   if (desktop) { database.attachRowExport(treeObjects.exportGrid, treeObjects.copyGrid); database.attachQueryConsole?.(treeObjects.openConsole); }

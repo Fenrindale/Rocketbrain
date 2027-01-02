@@ -55,6 +55,14 @@ test('a text that takes long waits longer after a letter, but not for ever', t =
   slow = 9000; app.write(document, '// TODO b'); t.mock.timers.tick(200); app.write(document, '// TODO c'); t.mock.timers.tick(499); assert.equal(java.sets.length, 3); t.mock.timers.tick(1); assert.deepEqual(java.sets.at(-1), ['TODO c']);
 });
 
+test('a pattern with a look of its own has it, until the settings say another one', () => {
+  const look = { bold: true, italic: false, foreground: '#112233', mark: '#445566', effect: '#778899', effectType: 'Dotted Line' }, pattern = (id, more) => ({ id, pattern: `\\b${id.toUpperCase()}\\b.*`, icon: 'info', caseSensitive: false, ...more });
+  const app = desk({ todoPatterns: [pattern('todo'), pattern('fixme', { look }), pattern('note', { look })] }), java = app.editor('// TODO a\n// FIXME b\n// NOTE c'), drawn = new Map(); java.setDecorations = (type, ranges) => drawn.set(type, ranges.map(range => range.at[0]));
+  app.start(); app.show(java); assert.equal(app.looks.length, 2, 'two patterns with one look share it'); assert.deepEqual([...drawn.values()], [[0], [1, 2]]);
+  assert.deepEqual({ ...app.looks[1].options }, { fontWeight: 'bold', color: '#112233', textDecoration: 'underline dotted #778899', overviewRulerColor: '#445566', overviewRulerLane: 4, rangeBehavior: 3 });
+  app.settings.todoPatterns = [pattern('todo'), pattern('fixme')]; app.tell('settings', { affectsConfiguration: () => true }); assert.equal(app.looks[1].isGone, true); assert.deepEqual(drawn.get(app.looks[0]), [0, 1]);
+});
+
 test('the patterns and the row of further lines are those of the settings', () => {
   const app = desk(), java = app.editor('// TODO weigh\n//   the box\n// COST 2'); app.start(); app.show(java);
   const change = (name, value) => { app.settings[name] = value; app.tell('settings', { affectsConfiguration: key => key === `rocketbrain.database.${name}` }); };

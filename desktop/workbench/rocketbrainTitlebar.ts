@@ -77,7 +77,7 @@ import { installCompactMainMenu, keepMenuFocus, createMainMenuSpec, mainMenuSpec
 import type { MainMenuSpecItem, MainMenuSpecMode } from './rocketbrainTitlebarMenu.js';
 import { createFirstRunFrame, mountFirstRun } from './rocketbrainFirstRunFocus.js';
 import { updateDatabaseHeader } from './rocketbrainFilesMenu.js';
-import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, showProblems, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
+import { openDatabaseFiles, openProblemsSpeedSearch, removeFilesHeader, showProblems, runTerminalTab, terminalTabOption, terminalTabPrefix, terminalTabRows, updateFilesHeader, updateProblemsHeader, updateTerminalHeader, updateTodoHeader } from './rocketbrainFilesHeader.js';
 import type { ProblemsViewLike, TerminalViewLike } from './rocketbrainFilesHeader.js';
 import type { DataSourceDialogState, DataSourcesStart } from './rocketbrainDataSourceDialogState.js';
 import { dataSourceNetworkPage } from './rocketbrainDataSourceNetwork.js';
@@ -92,7 +92,7 @@ import { connectTreeKeys, databaseRowHasData } from './rocketbrainTreeKeys.js';
 import { connectTreeSearch } from './rocketbrainTreeSearch.js';
 import { navigationName, navigationOnlyType, navigationRowCommand, navigationRowName, navigationSymbolName, navigationTreeNames, navigationTreePath, showNavigationList } from './rocketbrainNavigationList.js';
 import type { NavigationList, NavigationNeighbour } from './rocketbrainNavigationList.js';
-import { keepToolWindowFocus, readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, findTabPrefix, buildTabPrefix, problemsPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
+import { keepToolWindowFocus, readUsedToolWindows, structureFollowsCursorKey, servicesOptionPrefix, gitCommitOptionPrefix, findTabPrefix, buildTabPrefix, documentationTabPrefix, problemsPrefix, structureSingleClickKey, toolWindowBarStateKeys, placeToolWindowButtons, updateToolWindowBarButtons, usedToolWindowsStorageKey, writeUsedToolWindows,
 	arrangeToolWindowMenu, arrangeToolWindowRows, moveSavedDocumentationRight, passTreeFocus, endWithFocus, showSwitcher, switcherKeys, captureToolWindowLayouts, focusToolWindowMenu, keepFocusAfterPopups, keepMenuInWindow, keepClearOfRightToolWindowBar, setTitleInView, showRecordedMenu, treeRowPlace, statusBarWidgetEntries, statusBarWidgetRows, projectOptionRows, projectToolWindowViewModes, readToolWindowLayouts, toolWindowMenuFor, toolWindowMenuItems, structureViewOptions } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, StructureSort, SwitcherRow, ToolWindowLayouts, ToolWindowMenuPlace, ToolWindowViewMode } from './rocketbrainToolWindowLayouts.js';
 import { openCloneRepositoryDialog } from './rocketbrainCloneRepository.js';
@@ -126,6 +126,9 @@ import { connectUsagesPopup } from './rocketbrainUsagesPopup.js';
 import { connectSchemaScope, dataSourceScopePage, type SchemaScopeState } from './rocketbrainSchemaScope.js';
 import { connectBuild } from './rocketbrainBuildWindow.js';
 import { connectHierarchy } from './rocketbrainHierarchyWindow.js';
+import { connectStructure } from './rocketbrainStructureWindow.js';
+import { readTodoSettings, showTodoEditor, todoProblem } from './rocketbrainTodoPattern.js';
+import type { TodoFilterSetting, TodoPatternSetting, TodoSettingsDraft } from './rocketbrainTodoPattern.js';
 import { connectCoverage } from './rocketbrainCoverageConnect.js';
 import { createEndpointsWindow } from './rocketbrainEndpointsWindow.js';
 import { createDatabaseChangesWindow } from './rocketbrainDatabaseChangesWindow.js';
@@ -145,9 +148,10 @@ import { connectCsvFormats } from './rocketbrainCsvFormats.js';
 import { createUserParameters } from './rocketbrainUserParameters.js';
 import { createAliasTable } from './rocketbrainAliasTable.js';
 import { connectStatusWidgets } from './rocketbrainStatusWidgets.js';
+import { connectNotificationFeed } from './rocketbrainNotificationFeed.js';
 import { backgroundJobs, connectMenuCommands } from './rocketbrainMenuCommands.js';
 import { asksPrograms, connectExitQuestion, exitProgramsKey, keepAsksPrograms } from './rocketbrainExitQuestion.js';
-import { connectDocumentation } from './rocketbrainDocumentation.js';
+import { connectDocumentation, connectDocumentationTabs } from './rocketbrainDocumentation.js';
 import { connectInspectionWidget, nextProblemKey } from './rocketbrainInspectionWidget.js';
 import { connectReaderMode } from './rocketbrainReaderMode.js';
 import { connectRenderedComments } from './rocketbrainRenderedComments.js';
@@ -505,9 +509,6 @@ const otherDataSourceMenuEntries: readonly string[] = [
 	'Tarantool', 'Teradata Vantage', 'TiDB', 'TmaxTibero', 'Trino', 'YugabyteDB'
 ];
 
-interface TodoPatternSetting { id: string; pattern: string; icon: string; caseSensitive: boolean }
-interface TodoFilterSetting { name: string; patterns: string[] }
-interface TodoSettingsDraft { patterns: TodoPatternSetting[]; filters: TodoFilterSetting[] }
 interface DataGripFileScopeSetting { id: string; name: string; pattern: string }
 interface DataGripFileScopeDraft { revision: number; scopes: DataGripFileScopeSetting[]; dirty: boolean }
 
@@ -702,7 +703,7 @@ const stateKeys = new Set(['rocketbrain.dbFiles.canSelectOpenedFile', 'rocketbra
 	'rocketbrain.sqlToolbarExplainHidden',
 	'rocketbrain.sqlToolbarSchema', 'rocketbrain.sqlToolbarIntrospectedSchema', 'rocketbrain.sqlToolbarResolveMode',
 	'rocketbrain.sqlInEditorResults', 'rocketbrain.dbFiles.managedConsoleActive', 'rocketbrain.profileDdlEditor', 'rocketbrain.db.objectChanged',
-	'rocketbrain.databaseQuickStart', 'rocketbrain.db.sqlFileToolbar', 'rocketbrain.db.sqlFilePlaygrounds', 'rocketbrain.sqlToolbarDataSource', 'rocketbrain.mysqlConnected',
+	'rocketbrain.databaseQuickStart', 'rocketbrain.db.sqlFileToolbar', 'rocketbrain.db.sqlFilePlaygrounds', 'rocketbrain.sqlToolbarDataSource', 'rocketbrain.mysqlConnected', 'rocketbrain.database.showsConsoleToolbar',
 ]);
 const modeStateKeys = new Set([modeKey]);
 const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey, gitConflictFilesKey, sqlDialectBannerKey, syncChangesKey]);
@@ -711,7 +712,7 @@ const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey, gitConflictFil
 const gitMergingKey = 'rocketbrain.git.merging', gitRebasingKey = 'rocketbrain.git.rebasing', gitRebasingBranchKey = 'rocketbrain.git.rebasingBranch', gitCherryPickingKey = 'rocketbrain.git.cherryPicking', gitRevertingKey = 'rocketbrain.git.reverting', gitConflictsKey = 'rocketbrain.git.conflicts';
 const gitMergeStateKeys = new Set([gitMergingKey, gitRebasingKey, gitRebasingBranchKey, gitCherryPickingKey, gitRevertingKey, gitConflictsKey]);
 // What the headers show: the TODO tool window's chosen tab (src/db/todo-vscode.js), and what Files can do with the file in front.
-const headerStateKeys = new Set(['rocketbrain.todo.tab', 'rocketbrain.todo.changes', 'rocketbrain.dbFiles.canSelectOpenedFile', 'isWorkspaceTrusted']), boldSourceKeys = new Set(['rocketbrain.databaseBoldSources']), powerSaveKeys = new Set(['rocketbrain.powerSave']);
+const headerStateKeys = new Set(['rocketbrain.database.followsEditor', 'rocketbrain.todo.tab', 'rocketbrain.todo.changes', 'rocketbrain.dbFiles.canSelectOpenedFile', 'isWorkspaceTrusted']), boldSourceKeys = new Set(['rocketbrain.databaseBoldSources']), powerSaveKeys = new Set(['rocketbrain.powerSave']);
 const projectWindowStateKeys = new Set([modeKey, 'workspaceFolderCount']);
 // src/file-colors.js counts this up when the scopes, the source roots or the open files changed.
 const fileColorStateKeys = new Set([modeKey, 'rocketbrain.fileColors.revision']);
@@ -812,6 +813,7 @@ const watchGitRows = (contextKeys: IContextKeyService): void => {
 	}
 	markGitRow();
 };
+const gitRowState = (uri: string): string => { const key = gitRowKey(uri); return treeGitRows.untracked.has(key) ? '?' : treeGitRows.added.has(key) ? 'A' : treeGitRows.changed.has(key) ? 'M' : ''; };
 const gitRowTarget = (value: unknown): unknown => {
 	const id = (value as { $treeViewId?: unknown } | undefined)?.$treeViewId;
 	return typeof id === 'string' && treeGitRows.focus.has(id) ? treeGitRows.focus.get(id) : value;
@@ -1646,8 +1648,6 @@ class RocketbrainWorkbench {
 	private readonly databaseSupplementaryActions: WorkbenchAction[];
 	private readonly databaseRunTool: WorkbenchAction;
 	private readonly toolActions: WorkbenchAction[];
-	private readonly notificationFeedIds = new WeakMap<object, number>();
-	private nextNotificationFeedId = 0;
 	private readonly toolWindowTargets = new Map<string, { label: string; kind: 'view' | 'container' }>();
 	private readonly toolSizes: ToolWindowSizes;
 	private readonly places: ToolWindowSizes['places'];
@@ -2994,7 +2994,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.showSelectedChange', () => this.showSelectedChange()));
 		// The Conflicts dialog of the Git window (docs/desktop-03820-git-conflicts.md).
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.resolveGitConflicts', () => this.commands.executeCommand('rocketbrain.desktop.git', 'conflicts')));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsDialog', (accessor, options?: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string; search?: string; added?: string }) =>
+		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsDialog', (accessor, options?: { alone?: boolean; page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string; search?: string; added?: string }) =>
 			this.openSettingsDialog(accessor.get(IConfigurationService), accessor.get(IExtensionsWorkbenchService),
 				accessor.get(IExtensionGalleryService), accessor.get(IWorkbenchExtensionEnablementService),
 				accessor.get(IFileDialogService), accessor.get(IKeybindingService), options)));
@@ -3013,13 +3013,6 @@ class RocketbrainWorkbench {
 			this.sqlConsoleToolbarController?.showError(request)));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.pluginsDialog', () =>
 			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'plugins' })));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.notificationsSnapshot', () =>
-			this.notificationsSnapshot()));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.notificationLink', (_, id: number, index: number) => this.openNotificationLink(id, index)));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.notificationClearOne',
-			(_, id: number) => this.clearNotification(id)));
-		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.notificationsClearAll', () =>
-			this.clearNotifications()));
 		this.disposables.add(CommandsRegistry.registerCommand('rocketbrain.desktop.settingsForNewProjects', () =>
 			this.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'new-project-defaults', scope: 'newProjects' })));
 		this.disposables.add(CommandsRegistry.registerCommand(editorTabsMenuCommand, () => this.showEditorTabsMenu()));
@@ -3144,6 +3137,8 @@ class RocketbrainWorkbench {
 			}
 			if (event.id === databaseContainer) this.updateDatabaseQuickStart();
 			if (event.id === resultsContainer && event.visible) this.ensureInitialDatabasePanelHeight();
+			// Find opens over a third of the window the first time, also where only a line was left for the lower tool windows.
+			if (event.id === findContainer && event.visible && !this.usedToolWindows.has('Find')) this.raisePanel(140);
 			if (event.id === nativeFilesContainer && event.visible) {
 				void this.restoreModeSidebar().catch(error => this.notifications.error(error));
 			}
@@ -3169,7 +3164,8 @@ class RocketbrainWorkbench {
 		const shared = { root: this.root, mode: () => this.currentMode(), run: <T>(command: string, ...args: unknown[]) => this.commands.executeCommand<T>(command, ...args), say: (error: unknown) => void this.notifications.error(error as Error),
 			command: (id: string, run: (...args: unknown[]) => unknown) => CommandsRegistry.registerCommand(id, (_, ...args: unknown[]) => run(...args)), prompt: (severity: number, message: string, choices: { label: string; run(): void }[]) => void this.notifications.prompt(severity, message, choices),
 			menu: (point: { x: number; y: number }, label: string, entries: RecordedMenuEntry[]) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
-			read: (key: string) => this.layoutStorage?.getItem(key) ?? null, write: (key: string, value: string) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the choice of this window. */ } }, copy: (text: string) => void this.nativeHost.writeClipboardText(text) };
+			read: (key: string) => this.layoutStorage?.getItem(key) ?? null, write: (key: string, value: string) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the choice of this window. */ } }, copy: (text: string) => void this.nativeHost.writeClipboardText(text),
+			gitState: gitRowState, resource: (uri: string): unknown => URI.parse(uri), rowKeys: (uri: string) => { treeGitRows.last = URI.parse(uri); markGitRow(); return (key: string): unknown => this.context.getContextKeyValue(key); } };
 		const panes = () => Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) });
 		this.disposables.add(connectExternalDiff(this.externalDiffHost()));
 		// DataGrip has no button for them: the window opens in the left part, where Database Explorer is.
@@ -3186,7 +3182,10 @@ class RocketbrainWorkbench {
 			commitPane: () => (this.views.getActiveViewPaneContainerWithId?.(gitCommitContainer)?.getView?.('rocketbrain.gitCommit') as unknown as { element?: HTMLElement } | undefined)?.element,
 			changes: gitSide('Changes', gitChangesContainer, 'rocketbrain.gitChanges', () => this.gitChangesContext), repositories: gitSide('Repositories', gitRepositoriesContainer, 'rocketbrain.gitRepositories', () => this.gitRepositoriesContext) });
 		this.disposables.add(this.git);
-		this.finding = connectFind({ ...shared, setting: key => this.configuration.getValue?.(key), dialogs: this.fileActionsHost(), changed: () => this.updateToolWindowHeaders(), hide: () => this.hideToolWindow(findContainer, 'container'), button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
+		this.finding = connectFind({ ...shared, setting: key => this.configuration.getValue?.(key), dialogs: this.fileActionsHost(), changed: () => this.updateToolWindowHeaders(), hide: () => {
+				// Its button leaves the bar with the last tab.
+				void this.hideToolWindow(findContainer, 'container')?.then(() => { if (this.usedToolWindows.delete('Find')) { this.keepUsedTools(); this.updateToolButtons(); } });
+			}, button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element });
 		this.disposables.add(this.finding);
 		this.disposables.add(connectDefinitions(shared)); this.disposables.add(connectTargets(shared)); this.disposables.add(connectUsagesPopup(shared)); this.disposables.add(connectSchemaScope(shared)); this.disposables.add(connectSearchPreview());
@@ -3194,7 +3193,7 @@ class RocketbrainWorkbench {
 		this.disposables.add(connectTreeSearch({ ...shared, list: () => this.lists.lastFocusedList, editor: () => this.editors.activeEditorPane?.focus(), parts: () => toolWindowParts.map(part => this.layout.isVisible(part) ? this.layout.getContainer(this.root.ownerDocument.defaultView!, part) : undefined) }));
 		this.building = connectBuild({ ...shared,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(buildContainer)?.getView?.(buildView) as unknown as { element?: HTMLElement } | undefined)?.element,
-			used: () => { if (this.usedToolWindows.has('Build')) return; this.usedToolWindows.add('Build'); this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey), this.workspace.getWorkspace().id, this.usedToolWindows)); },
+			used: () => { if (this.usedToolWindows.has('Build')) return; this.usedToolWindows.add('Build'); this.keepUsedTools(); },
 			changed: () => this.updateToolButtons(), note: (severity, message) => void this.notifications.notify({ severity, message, priority: 2 /* Only in Notifications */ }),
 			open: (place, keep) => this.editors.openEditor({ resource: URI.parse(place.uri), options: { selection: { startLineNumber: place.line, startColumn: place.column }, preserveFocus: keep, pinned: true } }),
 			show: async focus => { const tool = this.javaToolActions.find(action => action.label === 'Build'); if (focus) { if (!tool?.pressed?.()) await tool?.open?.(); } else if (!tool?.pressed?.()) { if (this.layoutPreferences.get(this.currentMode()) !== 'custom') this.dockPanelAtBottom(); await this.views.openView(buildView, false); this.updateToolButtons(); } setTimeout(() => this.updateToolWindowHeaders(), 300); },
@@ -3217,6 +3216,10 @@ class RocketbrainWorkbench {
 		this.hierarchies = connectHierarchy({ ...shared, dialogs: panes(), folder,
 			pane: () => viewIn(hierarchyContainer, hierarchyView), show: () => showSideTool('Hierarchy', hierarchyContainer), hide: () => hideSideTool('Hierarchy'), editor: () => this.editors.activeEditorPane?.focus() });
 		this.disposables.add(this.hierarchies);
+		this.disposables.add(this.structures = connectStructure({ ...shared, editor: () => this.editors.activeEditorPane?.focus(), goesWithClick: () => this.structureSingleClick(),
+			followsCaret: () => (this.views.getActiveViewWithId?.('outline') as unknown as { outlineViewState?: { followCursor?: boolean } } | null)?.outlineViewState?.followCursor === true,
+			pane: () => this.views.isViewVisible('outline') ? (this.views.getActiveViewWithId?.('outline') as unknown as { element?: HTMLElement } | null)?.element?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined : undefined,
+			onDidChangeEditor: run => this.editors.onDidActiveEditorChange(run) }));
 		this.covering = connectCoverage({ ...shared, dialogs: panes(), editor: () => this.editors.activeEditorPane?.focus(),
 			pane: () => viewIn(coverageContainer, 'rocketbrain.java.coverage'), show: () => showSideTool('Coverage', coverageContainer), hide: () => hideSideTool('Coverage'),
 			changed: () => notifyMainMenuChanged([mainMenuId(MenuId.MenubarDebugMenu)]), openFile: (uri, focus) => void this.editors.openEditor({ resource: URI.parse(uri), options: { preserveFocus: !focus, pinned: focus } }) });
@@ -3257,13 +3260,19 @@ class RocketbrainWorkbench {
 			add: (widget, id) => this.statusbar.addEntry(widget, id, 1 /* right */), visible: id => this.statusbar.isEntryVisible(id), hide: id => this.statusbar.updateEntryVisibility(id, false),
 			saving: () => this.context.getContextKeyValue('rocketbrain.powerSave') === true, focusBack: previous => this.focusBack(previous), bell: this.databaseSupplementaryActions[2] });
 		this.disposables.add(this.statusWidgets);
+		this.feed = connectNotificationFeed({ ...shared, service: this.notifications, link: diagnosticLink, open: at => void this.commands.executeCommand('rocketbrain.desktop.diagnosticFile', at), isShown: () => this.views.isViewContainerVisible(notificationsContainer),
+			button: () => this.javaSupplementaryActions.find(action => action.label === 'Notifications')?.button, bell: look => (this.statusbar as unknown as { overrideEntry?(id: string, look: object): { dispose(): void } }).overrideEntry?.('status.notifications', look) });
+		this.disposables.add(this.feed);
 		this.menuCommands = connectMenuCommands({ ...shared, say: (message, choices) => void this.notifications.prompt(1, message, choices ?? []), tool: () => this.activeTool(), lastTool: () => this.lastShownTool(),
 			sides: () => ({ left: this.layout.isVisible(this.sidePart('left')), right: this.layout.isVisible(this.sidePart('right')) }), hideSide: side => { this.layout.setPartHidden(true, this.sidePart(side)); this.keepToolLayout(); },
 			maximize: side => side === 'bottom' ? this.toggleMaximizedPanel() : this.toggleMaximizedSidePart(this.sidePart(side)),
-			list: shared.menu, closeFirstNotification: () => this.notificationFeedModel()?.notifications[0]?.close(),
+			list: shared.menu, closeFirstNotification: () => this.feed?.closeFirst(),
 			zoomed: () => notifyMainMenuChanged([mainMenuId(MenuId.MenubarViewMenu)]) });
 		this.disposables.add(this.menuCommands);
 		// Quick Documentation and its options (rocketbrainDocumentation.ts).
+		for (const row of terminalTabRows) this.disposables.add(shared.command(terminalTabPrefix + row, () => runTerminalTab(this.terminalView(), row, (id, ...args) => this.commands.executeCommand(id, ...args))));
+		this.disposables.add(shared.command(terminalTabPrefix + 'settings', () => shared.run('rocketbrain.desktop.settingsDialog', { page: 'tools-terminal' })));
+		this.documenting = connectDocumentationTabs(shared); this.disposables.add(this.documenting);
 		this.disposables.add(connectDocumentation({ ...shared, tree: () => this.databaseTreeView()?.container as HTMLElement | undefined, editor: () => this.editors.activeTextEditorControl as ICodeEditor | undefined, key: name => this.context.getContextKeyValue(name) }));
 		const active = () => { const all = this.plainEditors(); return all.find(editor => editor === (this.editors as { activeTextEditorControl?: unknown }).activeTextEditorControl) ?? all[0]; }, reader = this.reader!;
 		this.disposables.add(this.renderedComments = connectRenderedComments({ ...shared, editors: () => this.plainEditors(), active, reader, configuration: this.configuration }));
@@ -7048,6 +7057,8 @@ class RocketbrainWorkbench {
 	private debugging?: ReturnType<typeof connectDebug>; // The Run and Debug tool windows (rocketbrainDebugConnect.ts).
 	private menuCommands: ReturnType<typeof connectMenuCommands> | undefined; // rocketbrainMenuCommands.ts
 	private statusWidgets: ReturnType<typeof connectStatusWidgets> | undefined;
+	private feed?: ReturnType<typeof connectNotificationFeed>;
+	private documenting?: ReturnType<typeof connectDocumentationTabs>;
 	private inspectionWidget: ReturnType<typeof connectInspectionWidget> | undefined; // rocketbrainInspectionWidget.ts
 	private syncBar: ReturnType<typeof connectSyncChanges> | undefined; // rocketbrainSyncChanges.ts
 	private reader: ReturnType<typeof connectReaderMode> | undefined; // rocketbrainReaderMode.ts
@@ -7063,6 +7074,7 @@ class RocketbrainWorkbench {
 	private covering!: ReturnType<typeof connectCoverage>; // Run with Coverage (rocketbrainCoverageConnect.ts).
 	private endpoints?: ReturnType<typeof createEndpointsWindow>; // The Endpoints tool window (rocketbrainEndpointsWindow.ts).
 	private databaseChanges?: ReturnType<typeof createDatabaseChangesWindow>; // DataGrip's Database Changes (rocketbrainDatabaseChangesWindow.ts).
+	private structures?: ReturnType<typeof connectStructure>; // The tree of a Java file in Structure (rocketbrainStructureWindow.ts).
 	private hierarchies!: ReturnType<typeof connectHierarchy>; // The Hierarchy tool window (rocketbrainHierarchyWindow.ts).
 	private problems!: ReturnType<typeof connectProblems>;
 	private inspecting!: ReturnType<typeof connectInspections>; // The results of Inspect Code… in Problems (rocketbrainInspectionConnect.ts).
@@ -10866,11 +10878,10 @@ class RocketbrainWorkbench {
 	// The Documentation tool window of the mode on show.
 	private documentationWindow(): string { return this.currentMode() === 'database' ? dbDocumentationContainer : documentationContainer; }
 
-	// The point is the Options button's lower left corner in the view. Documentation draws its tabs in its view and opens
-	// the menu of a tab there.
+	// Database Output draws its header in its view; the point is the lower left corner of its Options button there.
 	private showViewToolWindowOptions(point: unknown): boolean {
-		const { x, y, tab } = (point ?? {}) as { x?: unknown; y?: unknown; tab?: unknown };
-		const id = tab === true ? this.documentationWindow() : resultsContainer, found = this.viewToolWindow(id);
+		const { x, y } = (point ?? {}) as { x?: unknown; y?: unknown };
+		const id = resultsContainer, found = this.viewToolWindow(id);
 		if (!found || typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return false;
 		const box = ((this.sharesSide(id, 'container') ? this.paneOf(id)?.element?.querySelector<HTMLElement>(':scope > .pane-body') : undefined) ?? this.layout.getContainer(this.root.ownerDocument.defaultView!, found.part)
 			?.querySelector<HTMLElement>(':scope > .content'))?.getBoundingClientRect();
@@ -10879,7 +10890,7 @@ class RocketbrainWorkbench {
 		const anchor = this.element('button', 'rb-tool-view-options');
 		anchor.focus = () => { void this.views.openViewContainer(id, true); };
 		this.showToolWindowContextMenu(anchor, found.target.label, found.target.id, found.target.kind,
-			{ x: box.left + x, y: box.top + y }, undefined, tab === true ? 'tab' : 'options');
+			{ x: box.left + x, y: box.top + y }, undefined, 'options');
 		// The click in the view gives the view focus after the menu opens, so the menu takes it back for its keys.
 		const menu = this.root.querySelector<HTMLElement>(':scope > .rb-tool-window-context-menu');
 		const window = this.root.ownerDocument.defaultView!;
@@ -11520,13 +11531,18 @@ class RocketbrainWorkbench {
 			!this.layout.isVisible(Parts.PANEL_PART) ||
 			!this.views.isViewContainerVisible(resultsContainer) ||
 			this.layout.getPanelPosition() !== Position.BOTTOM) return;
+		this.raisePanel(); this.initialDatabasePanelHeightPending = false;
+	}
+
+	/** The lower tool windows get a third of the window when they have less than that, or than what is given. */
+	private raisePanel(least = Infinity): void {
+		if (this.layout.getPanelPosition() !== Position.BOTTOM) return;
 		const current = this.layout.getSize(Parts.PANEL_PART);
 		const windowHeight = this.root.ownerDocument.defaultView?.innerHeight ?? this.root.getBoundingClientRect().height;
 		const target = Math.max(200, Math.round(windowHeight * 0.33));
-		if (Number.isFinite(current.width) && Number.isFinite(current.height) && current.height < target - 2) {
+		if (Number.isFinite(current.width) && Number.isFinite(current.height) && current.height < Math.min(least, target - 2)) {
 			this.layout.setSize(Parts.PANEL_PART, { width: current.width, height: target });
 		}
-		this.initialDatabasePanelHeightPending = false;
 	}
 
 	// The More button on IntelliJ IDEA's tool window bars opens a list beside itself of the tool windows that are not on
@@ -11787,7 +11803,7 @@ class RocketbrainWorkbench {
 			return row;
 		});
 		noteFolders(files, row => this.folderNote(places.get(row)));
-		showSwitcher(this.root, this.recentTools(), files, !this.focusedToolPart() && files.length > 1 ? 1 : 0, !pinned,
+		showSwitcher(this.root, this.recentTools(), files, files.length > 1 ? 1 : 0, !pinned,
 			() => this.openHomeRecentLocations(), (row, element, label) => this.dressFileRow(places.get(row), element, label));
 	}
 
@@ -12559,7 +12575,7 @@ class RocketbrainWorkbench {
 	// focus a while after it is asked to, so it is not asked when the focus belongs elsewhere.
 	private async openSplitView(id: string, focus: boolean): Promise<void> {
 		if (id !== 'outline') await this.views.openView(id, focus);
-		else if (focus) await this.commands.executeCommand('outline.focus');
+		else if (focus) { await this.commands.executeCommand('outline.focus'); this.structures?.update(); this.structures?.focus(); }
 		else await this.commands.executeCommand('outline.focus', { preserveFocus: true });
 	}
 
@@ -12650,10 +12666,10 @@ class RocketbrainWorkbench {
 		try { return this.layoutStorage?.getItem(structureSingleClickStorageKey) !== 'false'; } catch { return true; }
 	}
 
-	// DataGrip draws Database Explorer's buttons in a toolbar row under its header. Code OSS puts the buttons of a view alone
+	// DataGrip, and IntelliJ IDEA at its right, draw the buttons of Database Explorer in a toolbar row under its header. Code OSS puts the buttons of a view alone
 	// in its container in the part header, so the view's own header comes back as that row (see installDatabaseViewOptionsHeader).
 	private updateDatabaseExplorerRow(host: HTMLElement | undefined, containerId: string | undefined): void {
-		const container = this.currentMode() === 'database' && containerId === databaseContainer
+		const container = containerId === databaseContainer
 			? this.views.getActiveViewPaneContainerWithId?.(databaseContainer) as unknown as
 				{ panes?: readonly { element?: HTMLElement; headerVisible?: boolean }[] } | null : null;
 		const panes = container?.panes ?? [];
@@ -14231,7 +14247,7 @@ class RocketbrainWorkbench {
 
 	private async openSettingsDialog(configuration: IConfigurationService, extensions: IExtensionsWorkbenchService,
 		gallery: IExtensionGalleryService, enablement: IWorkbenchExtensionEnablementService,
-		fileDialog: IFileDialogService, keybindings: IKeybindingService, options: { page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string; search?: string; added?: string } = {}): Promise<void> {
+		fileDialog: IFileDialogService, keybindings: IKeybindingService, options: { alone?: boolean; page?: string; settingKey?: string; scope?: 'newProjects'; actionGroup?: string; inspection?: string; intention?: string; search?: string; added?: string } = {}): Promise<void> {
 		if (this.closeDialog || this.disposed) return;
 		const document = this.root.ownerDocument;
 		const window = document.defaultView!;
@@ -14252,6 +14268,7 @@ class RocketbrainWorkbench {
 		const closeButton = this.element('button', 'rb-clone-close'); closeButton.type = 'button';
 		closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close');
 		header.append(title, closeButton);
+		if (options.alone) { dialog.classList.add('rb-settings-alone'); dialog.setAttribute('aria-label', title.textContent = 'Scopes'); }
 		const body = this.element('div', 'rb-settings-body');
 		const sidebar = this.element('div', 'rb-settings-sidebar');
 		const search = this.element('input', 'rb-settings-search'); search.type = 'search';
@@ -14736,141 +14753,17 @@ class RocketbrainWorkbench {
 			const candidate = MenuRegistry.getCommand(command)?.title || CommandsRegistry.getCommand(command)?.metadata?.description;
 			return typeof candidate === 'string' ? candidate : candidate?.value || command;
 		};
-		const todoIcons = ['tasklist', 'warning', 'info', 'question', 'star'];
-		const readTodoState = (): TodoSettingsDraft => {
-			const rawPatterns = configuration.getValue<TodoPatternSetting[]>('rocketbrain.database.todoPatterns');
-			const patterns = Array.isArray(rawPatterns) ? rawPatterns.filter(row => row &&
-				typeof row.id === 'string' && typeof row.pattern === 'string' &&
-				typeof row.caseSensitive === 'boolean' && typeof row.icon === 'string')
-				.map(row => ({ id: row.id, pattern: row.pattern, icon: row.icon, caseSensitive: row.caseSensitive }))
-				: [{ id: 'todo', pattern: '\\bTODO\\b.*', icon: 'tasklist', caseSensitive: false },
-					{ id: 'fixme', pattern: '\\bFIXME\\b.*', icon: 'warning', caseSensitive: false }];
-			const rawFilters = configuration.getValue<TodoFilterSetting[]>('rocketbrain.database.todoFilters');
-			const filters = Array.isArray(rawFilters) ? rawFilters.filter(row => row &&
-				typeof row.name === 'string' && Array.isArray(row.patterns))
-				.map(row => ({ name: row.name, patterns: [...row.patterns] })) : [];
-			return { patterns, filters };
-		};
-		const todoState = () => todoDraft ?? readTodoState();
-		const editTodo = () => {
-			if (!todoDraft) todoDraft = readTodoState();
-			return todoDraft;
-		};
-		const validTodoPattern = (value: string) => {
-			if (!value.trim() || value.length > 256 || /[\x00-\x1f\x7f]/u.test(value) || /[()|{}]/u.test(value) ||
-				/\\[1-9]/u.test(value)) return false;
-			const leading = value.endsWith('.*') ? value.slice(0, -2) : value;
-			if ((leading.match(/[+*?]/gu) || []).length > 1) return false;
-			try { new RegExp(value); return true; } catch { return false; }
-		};
-		const validateTodo = (state: TodoSettingsDraft): string | undefined => {
-			if (state.patterns.length > 64 || state.filters.length > 32) return 'Too many TODO patterns or filters.';
-			const ids = new Set<string>();
-			for (const row of state.patterns) {
-				if (!/^[A-Za-z0-9_-]{1,64}$/u.test(row.id) || ids.has(row.id) ||
-					!validTodoPattern(row.pattern) || !todoIcons.includes(row.icon)) return 'A TODO pattern is invalid.';
-				ids.add(row.id);
-			}
-			const names = new Set<string>();
-			for (const row of state.filters) {
-				const name = row.name.trim().toLocaleLowerCase();
-				if (!name || row.name.length > 80 || names.has(name) || !row.patterns.length ||
-					new Set(row.patterns).size !== row.patterns.length || row.patterns.some(id => !ids.has(id))) {
-					return 'A TODO filter is invalid or names an unavailable pattern.';
-				}
-				names.add(name);
-			}
-			return undefined;
-		};
+		const readTodoState = () => readTodoSettings(key => configuration.getValue(key)), todoState = () => todoDraft ?? readTodoState(), editTodo = () => todoDraft ??= readTodoState();
 		const openTodoEditor = (kind: 'pattern' | 'filter', index: number) => {
 			if (closeTodoChildDialog) return;
-			const state = todoState();
-			const childBackdrop = this.element('div', 'rb-clone-backdrop rb-todo-child-backdrop');
-			const child = this.element('div', 'rb-clone-dialog rb-todo-child-dialog');
-			child.setAttribute('role', 'dialog'); child.setAttribute('aria-modal', 'true');
-			const editing = index >= 0;
-			const title = this.element('h3', 'rb-settings-heading');
-			title.textContent = `${editing ? 'Edit' : 'Add'} ${kind === 'pattern' ? 'Pattern' : 'Filter'}`;
-			child.setAttribute('aria-label', title.textContent);
-			child.append(title);
-			const field = (labelText: string, value: string) => {
-				const row = this.element('label', 'rb-settings-field');
-				const caption = this.element('span', 'rb-settings-field-name'); caption.textContent = labelText;
-				const input = this.element('input', 'rb-settings-input'); input.type = 'text'; input.value = value;
-				input.setAttribute('aria-label', labelText);
-				row.append(caption, input); child.append(row); return input;
-			};
-			let patternInput: HTMLInputElement | undefined, iconInput: HTMLSelectElement | undefined;
-			let caseInput: HTMLInputElement | undefined, nameInput: HTMLInputElement | undefined;
-			const selectedIds = new Set<string>(editing && kind === 'filter' ? state.filters[index].patterns : []);
-			if (kind === 'pattern') {
-				patternInput = field('Pattern', editing ? state.patterns[index].pattern : '');
-				const iconRow = this.element('label', 'rb-settings-field');
-				const iconLabel = this.element('span', 'rb-settings-field-name'); iconLabel.textContent = 'Icon';
-				iconInput = this.element('select', 'rb-clone-select'); iconInput.setAttribute('aria-label', 'Icon');
-				for (const icon of todoIcons) {
-					const option = this.element('option', ''); option.value = icon; option.textContent = icon;
-					iconInput.append(option);
-				}
-				iconInput.value = editing ? state.patterns[index].icon : 'tasklist';
-				iconRow.append(iconLabel, iconInput); child.append(iconRow);
-				const caseRow = this.element('label', 'rb-settings-field');
-				const caseLabel = this.element('span', 'rb-settings-field-name'); caseLabel.textContent = 'Case sensitive';
-				caseInput = this.element('input', ''); caseInput.type = 'checkbox';
-				caseInput.checked = editing ? state.patterns[index].caseSensitive : false;
-				caseInput.setAttribute('aria-label', 'Case sensitive'); caseRow.append(caseLabel, caseInput); child.append(caseRow);
-			} else {
-				nameInput = field('Name', editing ? state.filters[index].name : '');
-				const choices = this.element('div', 'rb-todo-pattern-choices');
-				choices.setAttribute('aria-label', 'Patterns');
-				for (const pattern of state.patterns) {
-					const row = this.element('label', 'rb-todo-pattern-choice');
-					const box = this.element('input', ''); box.type = 'checkbox'; box.checked = selectedIds.has(pattern.id);
-					box.setAttribute('aria-label', pattern.pattern);
-					box.addEventListener('change', () => box.checked ? selectedIds.add(pattern.id) : selectedIds.delete(pattern.id));
-					const caption = this.element('span', ''); caption.textContent = pattern.pattern;
-					row.append(box, caption); choices.append(row);
-				}
-				child.append(choices);
-			}
-			const childStatus = this.element('div', 'rb-settings-status'); childStatus.setAttribute('role', 'status');
-			const actions = this.element('div', 'rb-clone-actions');
-			const cancelChild = this.element('button', 'rb-clone-button'); cancelChild.type = 'button'; cancelChild.textContent = 'Cancel';
-			const save = this.element('button', 'rb-clone-button rb-clone-primary'); save.type = 'button'; save.textContent = 'OK';
-			// Closing hands the focus back to the table the dialog came from; the page's redraw keeps it there.
-			const close = () => {
-				childBackdrop.remove(); closeTodoChildDialog = undefined;
-				(content.querySelector(`.rb-dbmisc-table[aria-label="${kind === 'pattern' ? 'Patterns' : 'Filters'}"]`) as HTMLElement | null)?.focus();
-			};
-			closeTodoChildDialog = close;
-			cancelChild.addEventListener('click', close);
-			save.addEventListener('click', () => {
-				if (kind === 'pattern') {
-					const expression = patternInput!.value.trim();
-					if (!validTodoPattern(expression)) { childStatus.textContent = 'Enter a valid bounded regular expression.'; return; }
-					const next = editTodo();
-					const id = editing ? next.patterns[index].id : `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-					const row = { id, pattern: expression, icon: iconInput!.value, caseSensitive: caseInput!.checked };
-					if (editing) next.patterns[index] = row; else { next.patterns.push(row); todoSelectedPattern = next.patterns.length - 1; }
-				} else {
-					const name = nameInput!.value.trim();
-					if (!name || name.length > 80 || !selectedIds.size ||
-						state.filters.some((row, position) => position !== index && row.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
-						childStatus.textContent = 'Enter a unique name and select at least one pattern.'; return;
-					}
-					const next = editTodo(); const row = { name, patterns: [...selectedIds] };
-					if (editing) next.filters[index] = row; else { next.filters.push(row); todoSelectedFilter = next.filters.length - 1; }
-				}
-				close(); message = ''; renderPage(); updateFooter();
+			closeTodoChildDialog = showTodoEditor({ root: this.root, element: this.element.bind(this) }, todoState(), { kind, index }, ({ pattern, filter }) => {
+				const next = editTodo(), put = <T,>(rows: T[], row: T) => { if (index >= 0) { rows[index] = row; return index; } return rows.push(row) - 1; };
+				if (pattern) todoSelectedPattern = put(next.patterns, pattern); if (filter) todoSelectedFilter = put(next.filters, filter);
+				message = ''; renderPage(); updateFooter();
+			}, () => {
+				// Closing hands the focus back to the table the dialog came from; the page's redraw keeps it there.
+				closeTodoChildDialog = undefined; (content.querySelector(`.rb-dbmisc-table[aria-label="${kind === 'pattern' ? 'Patterns' : 'Filters'}"]`) as HTMLElement | null)?.focus();
 			});
-			actions.append(cancelChild, save); child.append(childStatus, actions); childBackdrop.append(child); this.root.append(childBackdrop);
-			childBackdrop.addEventListener('keydown', event => {
-				if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
-				else if (event.key === 'Enter' && document.activeElement !== cancelChild) {
-					event.preventDefault(); event.stopPropagation(); save.click();
-				}
-			});
-			(patternInput || nameInput)?.focus();
 		};
 		// Editor > TODO (rocketbrainSystemSettingsPages.ts todoRows): the staged patterns and filters in the originals' two tables.
 		const todoPage = createDatabaseMiscPage(this, { content, title: 'Editor › TODO', className: 'rb-dbmisc-todo', height: 545,
@@ -16715,7 +16608,7 @@ class RocketbrainWorkbench {
 		const applyChanges = async (): Promise<boolean> => {
 			if (busy || closed) return false;
 			if (todoDraft) {
-				const problem = validateTodo(todoDraft);
+				const problem = todoProblem(todoDraft);
 				if (problem) { message = problem; updateFooter(); return false; }
 			}
 			if (quickListsPage.draft) {
@@ -17089,9 +16982,9 @@ class RocketbrainWorkbench {
 		void refreshInstalled();
 	}
 
-	// The focused row of the focused tree opens, and so does every row below it whose own rows are already read. Rows that are
-	// read only now stay closed: DataGrip 2026.3 opened Server Objects with its folders closed and opened them on a second press,
-	// while IntelliJ IDEA 2026.3 opened a test folder and its package at once.
+	// The focused row of the focused tree opens, and so does every row below it whose own rows are already read. The rows of one that is
+	// read only now stay closed: DataGrip 2026.3 opened Server Objects with its folders closed and opened them on a second press, while
+	// IntelliJ IDEA 2026.3 opened two levels of a folder with each press (docs/desktop-06010-tool-windows.md).
 	private async expandTreeRowFully(): Promise<void> {
 		type Row = { readonly collapsible: boolean; readonly element: unknown; readonly children: readonly Row[] };
 		type Tree = { getFocus(): readonly unknown[]; getNode(element: unknown): Row; expand(element: unknown): boolean | Promise<boolean> };
@@ -17101,15 +16994,15 @@ class RocketbrainWorkbench {
 		}
 		const tree = list as Tree;
 		const node = (element: unknown): Row | undefined => { try { return tree.getNode(element); } catch { return undefined; } };
-		const open = async (element: unknown): Promise<void> => {
+		const open = async (element: unknown, below = this.currentMode() === 'java'): Promise<void> => {
 			const read = (node(element)?.children.length ?? 0) > 0;
 			await tree.expand(element);
-			if (!read) {
+			if (!read && !below) {
 				return;
 			}
 			for (const child of [...node(element)?.children ?? []]) {
 				if (child.collapsible) {
-					await open(child.element);
+					await open(child.element, read && below);
 				}
 			}
 		};
@@ -17568,11 +17461,12 @@ class RocketbrainWorkbench {
 		return own?.panes?.find(pane => pane.id === view);
 	}
 
+	private terminalView(): TerminalViewLike | undefined { return this.views.getActiveViewWithId?.('terminal') as unknown as TerminalViewLike | null ?? undefined; }
+
 	/** The tabs and the buttons that a window of our own has in its header, wherever that is. */
 	private updateToolWindowTabs(button: HTMLButtonElement, part: ToolWindowPart, target: { id: string; label: string } | undefined): void {
 		button.parentElement?.classList.remove('rb-gitc-title', 'rb-untitled');
-		updateTerminalHeader(button, part === Parts.PANEL_PART && target?.label === 'Terminal'
-			? this.views.getActiveViewWithId?.('terminal') as unknown as TerminalViewLike | null ?? undefined : undefined, {
+		updateTerminalHeader(button, part === Parts.PANEL_PART && target?.label === 'Terminal' ? this.terminalView() : undefined, {
 			run: (id, ...args) => this.commands.executeCommand(id, ...args), error: e => this.notifications.error(e as Error),
 			defaultName: () => String(this.configuration.getValue?.('rocketbrain.terminal.defaultTabName') ?? '').trim().slice(0, 80) || 'Local',
 			menu: (anchor, items) => { const box = anchor.getBoundingClientRect(); this.showHomeRecentMenu({ x: box.left, y: box.bottom + 2 }, items, anchor); } });
@@ -17581,7 +17475,7 @@ class RocketbrainWorkbench {
 			{ run: id => this.commands.executeCommand(id), mode: this.currentMode(), ...this.inspecting ? { extra: this.inspecting.extra } : {}, ...this.problems ? { follow: this.problems } : {} });
 		updateTodoHeader(button, part === Parts.PANEL_PART && target?.id === todoContainer, this.context.getContextKeyValue('rocketbrain.todo.tab'),
 			(id, ...args) => this.commands.executeCommand(id, ...args), this.context.getContextKeyValue('rocketbrain.todo.changes'));
-		updateDatabaseHeader(button, this.currentMode() === 'database' && target?.id === databaseContainer, { tree: () => (this.descriptors.getViewDescriptorById('rocketbrain.databases') as ITreeViewDescriptor | null)?.treeView,
+		updateDatabaseHeader(button, this.currentMode() === 'database' && target?.id === databaseContainer, { follows: () => this.context.getContextKeyValue('rocketbrain.database.followsEditor') === true, tree: () => (this.descriptors.getViewDescriptorById('rocketbrain.databases') as ITreeViewDescriptor | null)?.treeView,
 			run: id => this.commands.executeCommand(id), error: e => this.notifications.error(e as Error) });
 		this.git?.update(button, target?.id === gitLogContainer); this.git?.updateCommit(button, target?.id === gitCommitContainer); this.git?.updateChanges(button, target?.id === gitChangesContainer); this.git?.updateRepositories(button, target?.id === gitRepositoriesContainer);
 		this.finding?.update(button, part === Parts.PANEL_PART && target?.label === 'Find');
@@ -17595,6 +17489,8 @@ class RocketbrainWorkbench {
 		this.marking?.update(button, target?.id === messagesContainer ? 'messages' : target?.id === jsonPathContainer ? 'jsonPath' : undefined);
 		this.depending?.update(button, target?.id === dependencyContainer ? 'viewer' : target?.id === moduleContainer ? 'modules' : undefined);
 		for (const kind of ['debug', 'cover'] as const) this.debugging?.update(kind, button, target?.id === runContainers[kind]);
+		// Last: the others take the look of a header with tabs away as they leave it.
+		this.documenting?.update(button, target?.id === documentationContainer ? 'java' : target?.id === dbDocumentationContainer ? 'database' : undefined);
 		if (button.parentElement) this.renderProjectViewSwitcher(button.parentElement,
 			this.currentMode() === 'java' && target?.id === projectContainer);
 	}
@@ -17627,8 +17523,7 @@ class RocketbrainWorkbench {
 					run: async id => id === 'workbench.action.closeAuxiliaryBar' ? this.hideToolWindow(filesContainer, 'container') : this.commands.executeCommand(id), error: e => this.notifications.error(e) });
 			setTitleInView(this.layout, part, host, isAcross || target?.id === resultsContainer);
 			const databaseExplorer = target?.id === databaseContainer;
-			host?.classList.toggle('rb-single-database-explorer',
-				this.currentMode() === 'database' && databaseExplorer);
+			host?.classList.toggle('rb-single-database-explorer', databaseExplorer);
 			// Code OSS names the outline view Outline; IntelliJ IDEA and DataGrip call the tool window Structure. Code OSS sets the
 			// title of Structure open alone after this runs, so the title label is watched.
 			const titleLabel = host?.querySelector<HTMLElement>(':scope > .composite.title .title-label');
@@ -17642,7 +17537,7 @@ class RocketbrainWorkbench {
 				}
 			}
 			renameOutline(titleLabel?.querySelector<HTMLElement>('h2'));
-			this.updateStructureHeader(part, button, host, target?.id === 'outline');
+			this.updateStructureHeader(part, button, host, target?.id === 'outline'); this.structures?.update();
 			for (const header of host?.querySelectorAll<HTMLElement>('.monaco-pane-view .pane-header') ?? []) {
 				renameOutline(header.querySelector<HTMLElement>('.title'));
 				const name = header.querySelector<HTMLElement>('.title')?.textContent?.trim();
@@ -17833,7 +17728,7 @@ class RocketbrainWorkbench {
 	}
 
 	// Hide in a tool window's menus and header: the tool window closes, and one split below it stays.
-	private hideToolWindow(id: string, kind: 'view' | 'container'): void {
+	private hideToolWindow(id: string, kind: 'view' | 'container'): Promise<void> | undefined {
 		if (id === projectContainer && this.projectDetachedHost) {
 			void this.hideProjectDetachedHost().catch(error => this.notifications.error(error));
 			return;
@@ -17846,10 +17741,11 @@ class RocketbrainWorkbench {
 			void this.hideRunDetachedHost().catch(error => this.notifications.error(error));
 			return;
 		}
-		void this.closeTool(id, kind);
+		const closed = this.closeTool(id, kind);
 		this.rememberLayout('custom');
 		this.captureModeLayout(this.currentMode());
 		this.updateToolButtons();
+		return closed;
 	}
 
 	private showToolWindowContextMenu(button: HTMLButtonElement, label: string, id: string,
@@ -18251,7 +18147,7 @@ class RocketbrainWorkbench {
 				{ outlineViewState?: { followCursor?: boolean } } | null)?.outlineViewState?.followCursor === true
 				: key === structureSingleClickKey ? this.structureSingleClick() : key.startsWith(servicesOptionPrefix) ? (this.currentMode() === 'database' ? this.dbServices : this.services)?.option(key.slice(servicesOptionPrefix.length)) === true
 					: key.startsWith(gitCommitOptionPrefix) ? this.git?.commitOption(key.slice(gitCommitOptionPrefix.length)) === true : key.startsWith(findTabPrefix) ? this.finding?.option(key.slice(findTabPrefix.length))
-						: key.startsWith(buildTabPrefix) ? this.building?.option(key.slice(buildTabPrefix.length)) : key.startsWith(problemsPrefix) ? this.problems?.option(key.slice(problemsPrefix.length)) === true : this.context.getContextKeyValue(key));
+						: key.startsWith(buildTabPrefix) ? this.building?.option(key.slice(buildTabPrefix.length)) : key.startsWith(terminalTabPrefix) ? terminalTabOption(this.terminalView(), key.slice(terminalTabPrefix.length)) : key.startsWith(documentationTabPrefix) ? this.documenting?.option(key.slice(documentationTabPrefix.length)) : key.startsWith(problemsPrefix) ? this.problems?.option(key.slice(problemsPrefix.length)) === true : this.context.getContextKeyValue(key));
 		const rect = button.getBoundingClientRect();
 		const x = Math.max(8, Math.min(point?.x ?? rect.left, window.innerWidth - 188));
 		const y = Math.max(8, Math.min(point?.y ?? rect.bottom, window.innerHeight - 180));
@@ -18317,57 +18213,6 @@ class RocketbrainWorkbench {
 			this.captureModeLayout(mode);
 		}
 		this.updateToolButtons();
-	}
-
-	private notificationFeedModel(): { notifications: {
-		severity: number; message?: { raw?: string; linkedText?: { nodes?: readonly (string | { label: string; href: string })[] } }; source?: string; close(): void;
-	}[] } | undefined {
-		const model = (this.notifications as INotificationService & { model?: unknown }).model;
-		if (!model || typeof model !== 'object' || !('notifications' in model) ||
-			!Array.isArray(model.notifications)) return undefined;
-		return model as { notifications: {
-			severity: number; message?: { raw?: string; linkedText?: { nodes?: readonly (string | { label: string; href: string })[] } }; source?: string; close(): void;
-		}[] };
-	}
-
-	private notificationsSnapshot(): { available: boolean; notifications: {
-		id: number; severity: number; message: string; source: string; parts?: (string | { label: string })[];
-	}[] } {
-		const model = this.notificationFeedModel();
-		if (!model) return { available: false, notifications: [] };
-		const notifications = model.notifications.slice(0, 200).flatMap(item => {
-			if (!item || typeof item !== 'object' || typeof item.message?.raw !== 'string') return [];
-			let id = this.notificationFeedIds.get(item);
-			if (id === undefined) {
-				id = ++this.nextNotificationFeedId;
-				this.notificationFeedIds.set(item, id);
-			}
-			const nodes = item.message.linkedText?.nodes, linked = nodes?.some(node => typeof node === 'object' && node.href.startsWith(diagnosticLink));
-			return [{ id, severity: item.severity, message: item.message.raw.slice(0, 1000),
-				source: typeof item.source === 'string' ? item.source.slice(0, 120) : '', ...linked ? { parts: nodes!.map(node => typeof node === 'string' ? node : { label: node.label }) } : {} }];
-		});
-		return { available: true, notifications };
-	}
-
-	// A link of our own balloons, pressed in the Notifications window.
-	private openNotificationLink(id: number, index: number): boolean {
-		const node = this.notificationFeedModel()?.notifications.find(item => this.notificationFeedIds.get(item) === id)?.message?.linkedText?.nodes?.[index];
-		if (typeof node !== 'object' || !node.href.startsWith(diagnosticLink)) return false;
-		void this.commands.executeCommand('rocketbrain.desktop.diagnosticFile', Number(node.href.slice(diagnosticLink.length))); return true;
-	}
-
-	private clearNotification(id: number): boolean {
-		if (!Number.isSafeInteger(id) || id < 1) return false;
-		const item = this.notificationFeedModel()?.notifications.find(item => this.notificationFeedIds.get(item) === id);
-		if (!item || typeof item.close !== 'function') return false;
-		item.close(); return true;
-	}
-
-	private clearNotifications(): boolean {
-		const model = this.notificationFeedModel();
-		if (!model) return false;
-		for (const item of [...model.notifications]) if (typeof item.close === 'function') item.close();
-		return true;
 	}
 
 	private toolWindow(label: string, icon: string, id: string, defaultPart: ToolWindowPart, kind: 'view' | 'container' = 'view'): WorkbenchAction {
@@ -18466,8 +18311,12 @@ class RocketbrainWorkbench {
 		}
 	}
 
+	private keepUsedTools(): void {
+		this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey), this.workspace.getWorkspace().id, this.usedToolWindows));
+	}
+
 	private updateToolButtons(): void {
-		this.menuCommands?.changed(); this.statusWidgets?.tint();
+		this.menuCommands?.changed(); this.statusWidgets?.tint(); this.feed?.update();
 		const live = new Set<string | undefined>(this.debugging?.running().map(item => item.window === 'services' || item.window === 'servicesDebug' ? servicesView : runContainers[item.kind]));
 		if (this.building?.running) live.add(buildView);
 		for (const action of [...this.toolActions, ...this.databaseTopActions, ...this.databaseRunTool ? [this.databaseRunTool] : []]) {
@@ -18480,12 +18329,11 @@ class RocketbrainWorkbench {
 			{ 'Left Top': this.javaTools, 'Right Top': this.javaRightTools, 'Bottom Left': this.javaBottomTools, ...this.javaSecondTools }, action => this.places.place(action.dragTarget!.id), this.movedToolWindows, this.toolButtonHomes);
 		if (this.javaSupplementaryActions && updateToolWindowBarButtons([...this.javaToolActions, ...this.javaSupplementaryActions], this.usedToolWindows,
 			key => this.context.getContextKeyValue(key))) {
-			this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey),
-				this.workspace.getWorkspace().id, this.usedToolWindows));
+			this.keepUsedTools();
 		}
 		if (!this.usedToolWindows.has('SQL Generator') && this.views.isViewContainerVisible(sqlGeneratorContainer)) {
 			this.usedToolWindows.add('SQL Generator');
-			this.layoutStorage?.setItem(usedToolWindowsStorageKey, writeUsedToolWindows(this.layoutStorage.getItem(usedToolWindowsStorageKey), this.workspace.getWorkspace().id, this.usedToolWindows));
+			this.keepUsedTools();
 		}
 		this.usedToolsContext?.set([...this.usedToolWindows].join());
 		this.updateToolWindowHeaders();

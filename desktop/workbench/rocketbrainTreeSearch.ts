@@ -3,8 +3,9 @@ import { ICodeEditorService } from '../../editor/browser/services/codeEditorServ
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { IKeybindingService } from '../../platform/keybinding/common/keybinding.js';
-import { endWithFocus, speedSearchRanges, sqlStructureShown } from './rocketbrainToolWindowLayouts.js';
+import { drawnStructure, endWithFocus, speedSearchRanges, sqlStructureShown } from './rocketbrainToolWindowLayouts.js';
 import type { SqlStructureShown } from './rocketbrainToolWindowLayouts.js';
+import type { GitTreeRow } from './rocketbrainGitDialogs.js';
 
 // BEGIN ROCKETBRAIN TREE SEARCH
 /** The name of a row of a tree of a tool window, as the search box reads it. */
@@ -19,9 +20,25 @@ interface SearchedTree {
 	setFocus(elements: unknown[]): void; setSelection(elements: unknown[]): void; reveal(element: unknown): void; expand(element: unknown): boolean | Promise<boolean>;
 }
 /** box: the number of the check box that shows a row of the first level and all below it. */
-export interface FileStructureRow { depth: number; label: string; detail?: string; icon?: string; chip?: string; box?: number }
+export interface FileStructureRow {
+	depth: number; label: string; detail?: string; icon?: string; chip?: string; box?: number;
+	/** A member of a Java file: the row of the tree in Structure, whose look it has, and a name by which it is found again when the rows are made anew. */
+	tree?: GitTreeRow; id?: string;
+}
 /** box: the one check box of an HTML file, which asks for other rows. boxes: those that show and hide kinds of rows, two in a line, each with a letter for Ctrl. isSearched: letters narrow the rows. */
-export interface FileStructureRequest { title: string; box?: { label: string; checked: boolean }; boxes?: { label: string; key: string; checked: boolean }[]; rows: FileStructureRow[]; selected?: number; isSearched?: boolean }
+export interface FileStructureRequest {
+	title: string; box?: { label: string; checked: boolean }; boxes?: { label: string; key: string; checked: boolean }[]; rows: FileStructureRow[]; selected?: number; isSearched?: boolean;
+	/** The labels of the boxes are long. */
+	isWide?: boolean;
+	/** Makes the rows anew for what the boxes say. Without it a box shows and hides the rows that name it. */
+	remake?(boxes: boolean[]): FileStructureRow[];
+	/** Letters take away the rows that don't fit; else they only choose the first one that does. */
+	isNarrow?(): boolean;
+	/** The menu of the gear beside the title. changed: to be called when a choice asks for other rows. */
+	options?(point: { x: number; y: number }, changed: () => void): void;
+	/** Hands out the function that makes the rows anew when more is known. */
+	connect?(refresh: () => void): void;
+}
 export type FileStructureAnswer = { row: number; boxes?: boolean[] } | { boxes: boolean[] } | { box: boolean } | undefined;
 const fileStructureIcons: Record<string, string> = { object: 'codicon-json', array: 'codicon-symbol-array', tag: 'codicon-code', header: 'codicon-symbol-array', body: 'codicon-json', handler: 'codicon-debug-continue', symbol: 'codicon-symbol-field' };
 // The rows of an SQL file (src/db/sql-structure.js): signs of our own that say what those of DataGrip 2026.3 say. A cube for a package and a gray one for its
@@ -46,24 +63,29 @@ function sqlStructureIcon(part: (tag: string, css: string, text?: string) => HTM
 const fileStructureRowHeight = 24;
 /** The File Structure popup of a file (Ctrl+F12): the name of the file above a tree of what it holds. back: gives the focus back when nothing was chosen. */
 export function showFileStructure(root: HTMLElement, request: FileStructureRequest, done: (answer: FileStructureAnswer) => void, back: () => void = () => undefined): () => void {
-	const document = root.ownerDocument, page = document.defaultView!, rows = request.rows, boxes = request.boxes?.map(box => ({ ...box, was: box.checked, input: undefined as HTMLInputElement | undefined })) ?? [];
+	let rows = request.rows; const document = root.ownerDocument, page = document.defaultView!, boxes = request.boxes?.map(box => ({ ...box, was: box.checked, input: undefined as HTMLInputElement | undefined })) ?? [];
 	const part = (tag: string, css: string, text = '') => { const element = document.createElement(tag); element.style.cssText = css; element.textContent = text; return element; };
 	const popup = part('div', 'position:fixed;z-index:2600;box-sizing:border-box;width:540px;height:539px;display:flex;flex-direction:column;outline:none;border-radius:8px;' +
 		'border:1px solid var(--vscode-editorWidget-border,var(--vscode-widget-border));background:var(--vscode-editorWidget-background);color:var(--vscode-foreground);box-shadow:0 8px 24px var(--vscode-widget-shadow,rgba(0,0,0,.4))');
 	popup.className = 'rb-file-structure'; popup.tabIndex = -1; popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', request.title);
 	popup.style.left = `${Math.max(0, (page.innerWidth - 540) / 2)}px`; popup.style.top = `${Math.max(0, (page.innerHeight - 539) / 2)}px`;
 	const heading = part('div', 'flex:none;height:42px;line-height:42px;padding:0 12px;text-align:center;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', request.title);
-	const bar = part('div', boxes.length ? 'flex:none;display:grid;grid-template-columns:170px auto;grid-auto-rows:24px;align-items:center;justify-content:start;padding:0 14px' : 'flex:none;height:24px;display:flex;align-items:center;padding:0 12px');
-	const tree = part('div', `flex:1;overflow:auto;padding:${boxes.length ? '2px 12px' : '6px 12px'}`);
+	const bar = part('div', boxes.length ? `flex:none;display:grid;grid-template-columns:${request.isWide ? '188px 188px' : '170px'} auto;grid-auto-rows:24px;align-items:center;justify-content:start;padding:0 14px` : 'flex:none;height:24px;display:flex;align-items:center;padding:0 12px');
+	const tree = part('div', `flex:1;overflow:auto;padding:${request.isWide ? '7px 12px' : boxes.length ? '2px 12px' : '6px 12px'}`);
 	tree.setAttribute('role', 'tree');
 	const tick = (text: string, checked: boolean, changed: (input: HTMLInputElement) => void) => {
 		const label = part('label', 'display:flex;align-items:center;gap:8px;font-size:12px;white-space:nowrap'), input = document.createElement('input');
 		input.type = 'checkbox'; input.tabIndex = -1; input.checked = checked; input.addEventListener('change', () => changed(input)); if (boxes.length) input.style.cssText = 'margin:0;width:16px;height:16px'; label.append(input, text); bar.append(label); return input;
 	};
 	if (request.box) tick(request.box.label, request.box.checked, input => finish({ box: input.checked }));
-	const turn = (box: typeof boxes[number]) => { box.checked = !box.checked; box.input!.checked = box.checked; stay(); draw(); popup.focus(); };
+	const turn = (box: typeof boxes[number]) => { box.checked = !box.checked; box.input!.checked = box.checked; if (request.remake) remake(); else { stay(); draw(); } popup.focus(); };
 	for (const box of boxes) box.input = tick(box.label, box.checked, () => turn(box));
 	popup.append(heading, bar, tree);
+	if (request.options) {
+		const gear = part('button', 'position:absolute;right:8px;top:43px;width:22px;height:22px;padding:0;border:0;border-radius:4px;background:transparent;color:inherit;cursor:pointer') as HTMLButtonElement;
+		gear.type = 'button'; gear.tabIndex = -1; gear.className = 'codicon codicon-settings-gear'; gear.title = 'View Options'; gear.setAttribute('aria-label', 'View Options'); gear.setAttribute('aria-haspopup', 'menu');
+		gear.addEventListener('click', () => { const box = gear.getBoundingClientRect(); request.options!({ x: box.left, y: box.bottom + 2 }, remake); }); popup.append(gear);
+	}
 	// Letters go into a field that nobody sees and stand in place of the title: only in a field can those of Korean and other languages be put together.
 	const field = request.isSearched ? document.createElement('input') : undefined;
 	if (field) {
@@ -72,8 +94,9 @@ export function showFileStructure(root: HTMLElement, request: FileStructureReque
 		field.addEventListener('input', () => { if (!field.value.trim()) field.value = ''; search(field.value); }); popup.addEventListener('focus', () => field.focus()); popup.append(field);
 	}
 	// The row above each row, and the row of the first level it belongs to.
-	const above: number[] = [], first: number[] = [], path: number[] = [];
-	rows.forEach((row, index) => { while (path.length && rows[path.at(-1)!].depth >= row.depth) path.pop(); above.push(path.at(-1) ?? -1); first.push(path[0] ?? index); path.push(index); });
+	let above: number[] = [], first: number[] = [];
+	const arrange = () => { const path: number[] = []; above = []; first = []; rows.forEach((row, index) => { while (path.length && rows[path.at(-1)!].depth >= row.depth) path.pop(); above.push(path.at(-1) ?? -1); first.push(path[0] ?? index); path.push(index); }); };
+	arrange();
 	const holds = (index: number) => (rows[index + 1]?.depth ?? 0) > rows[index].depth;
 	// The first level stands open, and so does every row above the chosen one.
 	const open = new Set(rows.flatMap((row, index) => row.depth === 0 ? [index] : []));
@@ -89,10 +112,23 @@ export function showFileStructure(root: HTMLElement, request: FileStructureReque
 	const stay = () => { const list = shown(); if (!list.includes(chosen)) chosen = list.findLast(index => index < chosen) ?? list[0] ?? chosen; };
 	const search = (text: string) => {
 		typed = text; heading.textContent = typed || request.title;
+		if (typed && request.isNarrow?.() === false) {
+			// Without Narrow down the rows stay, and the first one that fits is chosen.
+			found = undefined; const list = shown(); if (!speedSearchRanges(rows[chosen]?.label ?? '', typed)?.length) chosen = list.find(index => speedSearchRanges(rows[index].label, typed)?.length) ?? chosen; draw(); return;
+		}
 		if (!typed) { found = undefined; for (let at = above[chosen] ?? -1; at >= 0; at = above[at]) open.add(at); draw(); return; }
 		const hits = new Set(rows.flatMap((row, index) => speedSearchRanges(row.label, typed)?.length ? [index] : [])); found = new Set();
 		for (const hit of hits) for (let at = hit; at >= 0 && !found.has(at); at = above[at]) found.add(at);
 		const list = shown(); if (!hits.has(chosen) || !list.includes(chosen)) chosen = list.find(index => hits.has(index)) ?? list[0] ?? chosen; draw();
+	};
+	/** Other rows: what was chosen and open stays so as long as its row is there. */
+	const remake = () => {
+		if (closed || !request.remake) return; const was = rows[chosen]?.id, isEnd = !holds(chosen), before = above[chosen], parent = before >= 0 ? rows[before].id : undefined, opened = new Set([...open].map(index => rows[index].id));
+		rows = request.remake(boxes.map(box => box.checked)); arrange(); open.clear(); rows.forEach((row, index) => { if (row.depth === 0 || opened.has(row.id)) open.add(index); });
+		const at = rows.findIndex(row => row.id === was), up = rows.findIndex(row => row.id === parent); chosen = at >= 0 ? at : Math.max(0, up);
+		// What the chosen row holds now is shown.
+		if (at >= 0 && isEnd) for (let index = at; index === at || rows[index]?.depth > rows[at].depth; index++) open.add(index);
+		if (typed) search(typed); else { for (let index = above[chosen] ?? -1; index >= 0; index = above[index]) open.add(index); draw(); }
 	};
 	const lineOf = (index: number) => {
 		const row = rows[index], line = part('div', `display:flex;align-items:center;gap:4px;height:${fileStructureRowHeight}px;border-radius:4px;white-space:nowrap;padding-left:${row.depth * 19}px;` +
@@ -103,6 +139,16 @@ export function showFileStructure(root: HTMLElement, request: FileStructureReque
 		// Opening and closing a row fast is no double click on it.
 		twist.addEventListener('dblclick', event => event.stopPropagation());
 		line.append(twist);
+		if (row.tree) {
+			const { icon, color, badge, className = '', pieces = [] } = row.tree, sign = part('span', `flex:none;width:16px;position:relative;color:${color ?? 'inherit'}`); line.className = className; sign.className = `rb-gitw-icon codicon codicon-${icon}`; line.append(sign);
+			if (badge) { const seen = part('span', 'flex:none;width:11px;font-size:11px;text-align:center;opacity:.75'); seen.className = `codicon codicon-${({ public: 'unlock', protected: 'key', private: 'lock' } as Record<string, string>)[badge] ?? 'circle-small'}`; seen.title = badge; line.append(seen); }
+			line.append(...pieces.map((piece, order) => {
+				const text = part('span', order ? 'overflow:hidden;text-overflow:ellipsis' : '', piece.text); text.className = piece.className ?? ''; let from = 0;
+				for (const [start, end] of typed && !order ? speedSearchRanges(piece.text, typed) ?? [] : []) { if (!from) text.textContent = ''; const hit = part('span', '', piece.text.slice(start, end)); hit.className = 'rb-tree-hit'; text.append(piece.text.slice(from, start), hit); from = end; }
+				if (from) text.append(piece.text.slice(from)); return text;
+			}));
+			line.addEventListener('click', () => { chosen = index; draw(); }); line.addEventListener('dblclick', () => finish({ row: index })); return line;
+		}
 		const own = row.icon ? sqlStructureIcon(part, row.icon) : undefined;
 		if (row.chip) line.append(part('span', `flex:none;box-sizing:border-box;height:18px;line-height:16px;padding:0 7px;border:1px solid;border-radius:9px;font-size:11px;color:var(--vscode-charts-${row.chip === 'GET' ? 'blue' : row.chip === 'POST' ? 'green' : 'foreground'})`, row.chip));
 		else if (row.icon === 'value') line.append(part('span', 'flex:none;box-sizing:border-box;width:14px;height:14px;line-height:12px;margin:0 1px;text-align:center;border:1px solid;border-radius:50%;font-size:10px;color:var(--vscode-charts-purple)', 'p'));
@@ -158,7 +204,9 @@ export function showFileStructure(root: HTMLElement, request: FileStructureReque
 		else return;
 		event.preventDefault();
 	};
-	const outside = (event: Event) => { if (!popup.contains(event.target as Node)) finish(undefined); };
+	// The menu of the gear stands beside the popup and belongs to it.
+	const isMenu = (place: EventTarget | null) => !!request.options && !!(place as Element | null)?.closest?.('.rb-tool-window-context-menu');
+	const outside = (event: Event) => { if (!popup.contains(event.target as Node) && !isMenu(event.target)) finish(undefined); };
 	let closed = false;
 	const close = () => { if (closed) return; closed = true; document.removeEventListener('pointerdown', outside, true); popup.remove(); };
 	// What the boxes are set to is told with the answer, and also without one when it was changed.
@@ -168,7 +216,7 @@ export function showFileStructure(root: HTMLElement, request: FileStructureReque
 	};
 	tree.addEventListener('scroll', () => { if (space) draw(false); });
 	popup.addEventListener('keydown', keys); document.addEventListener('pointerdown', outside, true);
-	root.append(popup); endWithFocus(popup, () => finish(undefined, false), back); if (boxes.length) stay(); draw(); popup.focus();
+	root.append(popup); endWithFocus(popup, () => finish(undefined, false), back, isMenu); if (boxes.length && !request.remake) stay(); draw(); popup.focus(); request.connect?.(remake);
 	return () => finish(undefined);
 }
 export interface TreeSearchHost {
@@ -366,7 +414,7 @@ export function connectTreeSearch(host: TreeSearchHost): { dispose(): void } {
 	for (const [id, run] of Object.entries(commands)) disposables.push(host.command(id, (...args) => Promise.resolve(run(...args)).catch(host.say)));
 	// A member of Structure: the caret goes to its name in the editor. The keys of the editor then act on it there.
 	const member = (accessor: ServicesAccessor) => {
-		const range = row()?.symbol?.selectionRange ?? row()?.symbol?.range, editor = accessor.get(ICodeEditorService).getActiveCodeEditor();
+		const range = drawnStructure.range?.() ?? row()?.symbol?.selectionRange ?? row()?.symbol?.range, editor = accessor.get(ICodeEditorService).getActiveCodeEditor();
 		if (!range || !editor) return undefined;
 		editor.setSelection({ startLineNumber: range.startLineNumber, startColumn: range.startColumn, endLineNumber: range.startLineNumber, endColumn: range.startColumn });
 		editor.revealRangeInCenterIfOutsideViewport(range); editor.focus();

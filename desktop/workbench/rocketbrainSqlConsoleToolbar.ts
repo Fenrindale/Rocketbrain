@@ -400,10 +400,12 @@ export function createSqlConsoleToolbar(options: SqlConsoleToolbarOptions): {
 			ddlRow.classList.add('rb-ddl-source-host'); ddlRow.prepend(ddlToolbar); ddlHost = ddlRow;
 		}
 		const changed = options.activeResource()?.scheme === 'rocketbrain-object-edit' && options.context('rocketbrain.db.objectChanged') === true;
+		// Show Query Console Toolbar of Database Explorer: off, consoles and SQL files have no toolbar. That of a definition stays.
+		const isHidden = options.context('rocketbrain.database.showsConsoleToolbar') === false;
 		for (const child of ddlToolbar?.children ?? []) (child as HTMLButtonElement).disabled =
 			((child as HTMLElement).dataset.needsChange !== undefined && !changed) || options.context('isWorkspaceTrusted') !== true;
-		const row = ddlRow ? undefined : managedActive() ? activeBreadcrumbRow() : undefined;
-		const fileName = ddlRow || row ? undefined : fileDialect();
+		const row = ddlRow || isHidden ? undefined : managedActive() ? activeBreadcrumbRow() : undefined;
+		const fileName = ddlRow || row || isHidden ? undefined : fileDialect();
 		const fileRow = fileName === undefined ? undefined : activeBreadcrumbRow();
 		const globalExecute = options.globalExecute();
 		if (globalExecute) globalExecute.hidden = Boolean(row || ddlRow || fileRow);

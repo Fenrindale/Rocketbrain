@@ -1502,7 +1502,7 @@ test('Escape in a tree of a tool window goes to the editor and the find box of C
   const tree = { listFocus: true, listHasSelectionOrFocus: true, inputFocus: false, editorTextFocus: false, inQuickInput: false, inQuickOpen: false, terminalFocus: false };
   for (const compiled of [false, true]) {
     // The rows of the lists of Code OSS in the order of their weight, and by name within one, as its registry sorts them.
-    const native = [rule('escape', 'list.clear', null, 'listFocus && !inputFocus && listHasSelectionOrFocus'), rule('escape', 'list.closeFind', null, 'listFocus && treeFindOpen'), rule('f3', 'list.find'), rule('ctrl+alt+f', 'list.find'), rule('ctrl+left', 'list.collapseAll')];
+    const native = [rule('escape', 'list.clear', null, 'listFocus && !inputFocus && listHasSelectionOrFocus'), rule('escape', 'list.closeFind', null, 'listFocus && treeFindOpen'), rule('f3', 'list.find'), rule('ctrl+alt+f', 'list.find'), rule('ctrl+left', 'list.collapseAll'), rule('ctrl+shift+up', 'list.collapseAll'), rule('ctrl+shift+enter', 'list.toggleSelection'), rule('alt+up', 'list.focusAnyUp'), rule('alt+down', 'list.focusAnyDown'), rule('alt+home', 'list.focusAnyFirst')];
     const rules = evaluateProfile(compiled, true, [...incoming, ...native]);
     // The stand-in rules of the editor have no condition here; the rows of the lists and ours are what counts.
     const answering = (all, chord, state) => all.filter(item => /^(?:list|rocketbrain)\./.test(item.command) && item.keybinding.label === chord && matchesWhen(item.when?.serialize(), state)).map(item => item.command);
@@ -1514,7 +1514,7 @@ test('Escape in a tree of a tool window goes to the editor and the find box of C
     assert.equal(answering(rules, 'escape', { ...tree, sideBarFocus: true, treeFindOpen: true }).at(-1), 'list.closeFind');
     assert.deepEqual(rules.filter(item => item.command === 'list.find' && ['f3', 'ctrl+alt+f'].includes(item.keybinding.label)), []);
     assert.deepEqual(rules.filter(item => item.command === 'list.clear').length, 1, 'only the row of Code OSS: one of ours would come after every other row for Escape');
-    assert.deepEqual(answering(rules, 'ctrl+left', tree), ['list.collapseAll']);
+    for (const key of ['ctrl+left', 'ctrl+shift+up', 'ctrl+shift+enter', 'alt+up', 'alt+down', 'alt+home']) assert.deepEqual(answering(rules, key, tree).filter(name => name.startsWith('list.')), [], key);
   }
 });
 

@@ -64,8 +64,9 @@ const nativeKeyExclusions = [
   ['quickInput.pageNext', 'ctrl+alt+pagedown'], ['quickInput.pagePrevious', 'ctrl+alt+pageup'],
   ['quickInput.hide', 'ctrl+alt+escape'], ['quickInput.hide', 'alt+escape'],
   ['quickInput.accept', 'ctrl+shift+alt+enter'], ['list.focusAnyLast', 'alt+end'],
-  // A tree of a tool window has the search box of the originals.
-  ['list.find', 'ctrl+alt+f'], ['list.find', 'f3'],
+  // A tree of a tool window has the search box of the originals, and none of these: Collapse All is Ctrl+NumPad -, and Alt+Home the Navigation Bar.
+  ['list.find', 'ctrl+alt+f'], ['list.find', 'f3'], ['list.collapseAll', 'ctrl+left'], ['list.collapseAll', 'ctrl+shift+up'], ['list.toggleSelection', 'ctrl+shift+enter'],
+  ['list.focusAnyUp', 'alt+up'], ['list.focusAnyDown', 'alt+down'], ['list.focusAnyFirst', 'alt+home'],
   // Shift+F10 is Run, and Stretch, Next Change and Move Element have the arrows (docs/desktop-04850-editor-keys.md).
   ['editor.action.showContextMenu', 'shift+f10'],
   ...['Up', 'Down', 'Left', 'Right'].map(way => ['cursorColumnSelect' + way, 'ctrl+shift+alt+' + way.toLowerCase()]),
@@ -278,6 +279,8 @@ const newBindings = [
   // The terminal's own keys of both keymaps: Ctrl+Insert copies a selection as Ctrl+C does, and Ctrl+Shift+T opens a new tab.
   ['ctrl+insert', 'workbench.action.terminal.copyAndClearSelection', 'terminalFocus && terminalTextSelected'],
   ['ctrl+shift+t', 'workbench.action.terminal.new', 'terminalFocus && !inQuickOpen && !inQuickInput'],
+  // Open as Editor Tab of a session.
+  ['alt+shift+enter', 'workbench.action.terminal.moveToEditor', 'terminalFocus && !terminalEditorFocus && !inQuickOpen && !inQuickInput'],
   ['alt+home', 'rocketbrain.desktop.focusNavigationBar', workspace + ' && !inQuickInput'],
   ['alt+shift+c', 'rocketbrain.desktop.recentChanges', workspace + ' && !inQuickInput && workspaceFolderCount > 0'],
   ['f12', 'rocketbrain.desktop.focusLastTool', workspace + ' && !inQuickInput'],

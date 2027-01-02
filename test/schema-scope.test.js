@@ -70,6 +70,8 @@ test('the worker reads the default schema and those of the scope, and names all 
   assert.deepEqual([without.withoutCurrent, read(without)], [true, ['SALES_1.A', 'SALES_2.B']]);
   assert.equal((await ask({ names: ['GONE'] })).withoutCurrent, undefined, 'where the rules find nothing the default schema is read');
   assert.equal((await ask({ all: true })).others.length, 5);
+  // Every shown schema was hidden: the names of all are there and nothing else.
+  const none = await ask({ none: true }); assert.deepEqual([none.withoutCurrent, read(none), none.others, none.schemas], [true, [], undefined, all]);
   assert.equal((await ask({ patterns: ['('], names: ['AUDIT'] })).others.length, 1);
 
   const session = await openJdbcSession({ ...db, scope: { standard: true, names: ['AUDIT'] } });

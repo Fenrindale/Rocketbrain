@@ -16,14 +16,22 @@ const usual = () => ({ all: false, standard: true, names: [], patterns: [] });
 /** A scope with nothing but its rules in it. One without a rule reads the default schema, as the original does. */
 function scopeOf(value) {
   const scope = { all: value?.all === true, standard: value?.standard === true, names: textsOf(value?.names, MOST_NAMES), patterns: textsOf(value?.patterns, MOST_PATTERNS) };
-  return scope.all || scope.standard || scope.names.length || scope.patterns.length ? scope : usual();
+  if (scope.all || scope.standard || scope.names.length || scope.patterns.length) return scope;
+  // Every schema that was named has been hidden: nothing is read until one is chosen again.
+  return value?.none === true ? { ...scope, none: true } : usual();
+}
+/** A scope without some of its names (Hide Schemas); undefined where none of them is in it by its name. */
+function hideIn(scope, schemas) {
+  const own = scopeOf(scope), names = own.names.filter(name => !schemas.includes(name));
+  return names.length === own.names.length ? undefined : scopeOf({ ...own, names, none: true });
 }
 const isUsual = scope => { const { all, standard, names, patterns } = scopeOf(scope); return !all && standard && !names.length && !patterns.length; };
 
 /** What the worker of a driver gets (runtime/jdbc/DriverWorker.java, catalog): the rules one after the other, or nothing for the default schema alone. */
 function wireScope(scope) {
   if (scope === undefined || isUsual(scope)) return '';
-  const { all, standard, names, patterns } = scopeOf(scope);
+  const { all, standard, names, patterns, none } = scopeOf(scope);
+  if (none) return 'X';
   return [...all ? ['A'] : [], ...standard ? ['D'] : [], ...names.map(name => `N${name}`), ...patterns.map(pattern => `P${pattern}`)].join('\0');
 }
 
@@ -49,4 +57,4 @@ function createSchemaScopes({ memento }) {
   };
 }
 
-module.exports = { createSchemaScopes, scopeOf, isUsual, wireScope, whyNoPattern };
+module.exports = { createSchemaScopes, hideIn, scopeOf, isUsual, wireScope, whyNoPattern };

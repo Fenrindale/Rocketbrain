@@ -3252,7 +3252,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     nameConsoles(name) { nameConsole = name; },
     /** The open tables for the names of their tabs. `name` answers that of one table. */
     frontTable: () => results.frontTable(),
-    tableTabs: { list: () => results.tableObjects(), title: (id, text) => results.titleTable(id, text), use: name => { results.nameTableTab = name; } },
+    tableTabs: { closeOf: (sourceId, schemas) => results.closeTablesOf(sourceId, schemas), list: () => results.tableObjects(), title: (id, text) => results.titleTable(id, text), use: name => { results.nameTableTab = name; } },
     setProjectImportedProjects(provider) { project.setImportedProjects(provider); },
     setProjectSpecialFilesProvider(provider) { project.setSpecialFilesProvider(provider); },
     projectTree: () => projectTree,
@@ -3331,9 +3331,11 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     },
     onDidChangeDatabaseTreeSelection: databaseTreeSelectionEvents.event,
     sendDocumentationSize: fontSize => results.sendDocumentationOptions({ fontSize }),
-    async revealDatabaseTreeItem(item) {
+    isDatabaseExplorerVisible: () => databaseTreeView?.visible === true,
+    onDidShowDatabaseExplorer: listener => databaseTreeView?.onDidChangeVisibility?.(({ visible }) => { if (visible) listener(); }),
+    async revealDatabaseTreeItem(item, { focus = true } = {}) {
       if (!databaseTreeView?.visible || !vscode.workspace.isTrusted) return false;
-      await databaseTreeView.reveal(item, { select: true, focus: true });
+      await databaseTreeView.reveal(item, { select: true, focus });
       return true;
     },
     async publishJdbcResult({ sql, source, report, editor }) {
