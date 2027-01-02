@@ -307,8 +307,8 @@ test('a new terminal session takes Default tab name, numbered when it repeats, w
     format: 'cjs', platform: 'node', write: false }).outputFiles[0].text;
   const header = { exports: {} };
   new Function('module', 'exports', code)(header, header.exports);
-  const instance = (title, titleSource = 1) => ({ title, titleSource, shellLaunchConfig: {} });
-  const groups = [{ terminalInstances: [instance('powershell')] }, { terminalInstances: [instance('Build', 0)] },
+  const instance = (title, staticTitle) => ({ title, staticTitle, shellLaunchConfig: {} });
+  const groups = [{ terminalInstances: [instance('powershell')] }, { terminalInstances: [instance('Build', 'Build')] },
     { terminalInstances: [instance('powershell')] }];
   assert.deepEqual(header.exports.terminalSessionLabels(groups), ['Local', 'Build', 'Local (2)']);
   assert.deepEqual(header.exports.terminalSessionLabels(groups, 'Shell'), ['Shell', 'Build', 'Shell (2)']);

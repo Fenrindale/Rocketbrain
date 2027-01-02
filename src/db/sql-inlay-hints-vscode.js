@@ -4,6 +4,7 @@ const { createDocumentCatalogs } = require('./document-catalog');
 const { insertValueColumnHints } = require('./sql-inlay-hints');
 const { sqlHints } = require('./sql-hints');
 const { SqlModel } = require('../inspections/sql/model');
+const { catalogFor: withSchema } = require('../inspections/sql-live');
 const { analysisOf } = require('./sql-vscode');
 
 // Each kind of hint with its setting. In MySQL and MariaDB the values of an INSERT have rules of their own (sql-inlay-hints.js), for a wrong column there would be a wrong promise.
@@ -37,8 +38,8 @@ function registerSqlInlayHints(vscode, { getMode, catalogSnapshot, isProfileSql,
   const enabled = document => config(document).get('enabled', true) !== false;
   /** The kinds that are wanted and whose words stand in the text. */
   const wantedIn = (document, text) => { const settings = config(document), has = { values: /\binsert\b[^]*\bvalues?\b/iu, select: /\binsert\b[^]*\bselect\b/iu, arguments: /\(/u }; return Object.entries(SETTINGS).filter(([kind, key]) => settings.get(key, true) && (has[kind] ?? /\bjoin\b/iu).test(text)).map(([kind]) => kind); };
-  // Each part of the text that comes into view asks for itself, and all of them have the same trees.
-  let read; const modelOf = (document, text, catalog) => { if (read?.text !== text || read.catalog !== catalog || read.document !== document) read = { document, text, catalog, model: new SqlModel(text, { dialect: catalog.dialect, catalog, ansiQuotes: hasAnsiQuotes(catalog) }) }; return read.model; };
+  // Each part of the text that comes into view asks for itself, and all of them have the same trees. A table may have its schema before its name.
+  let read; const modelOf = (document, text, catalog) => { if (read?.text !== text || read.catalog !== catalog || read.document !== document) read = { document, text, catalog, model: new SqlModel(text, { dialect: catalog.dialect, catalog: withSchema(catalog, catalog.dialect), ansiQuotes: hasAnsiQuotes(catalog) }) }; return read.model; };
   function hintsOf(document, text, catalog, kinds, from, to) {
     const isStrict = isMysql(catalog), hints = isStrict && kinds.includes('values') ? insertValueColumnHints(text, catalog).filter(hint => hint.offset >= from && hint.offset <= to) : [], others = isStrict ? kinds.filter(kind => kind !== 'values') : kinds;
     return others.length && text.length <= MAX_TEXT ? [...hints, ...sqlHints(modelOf(document, text, catalog), { kinds: others, from, to })].sort((a, b) => a.offset - b.offset) : hints;

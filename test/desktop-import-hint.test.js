@@ -57,7 +57,8 @@ async function open(t) {
     const box = document.querySelector('.rb-import-hint'); if (!box || box.hidden) return undefined; const { left, top, width, height } = box.getBoundingClientRect();
     return { text: [...box.children].map(part => part.textContent).join(' | '), at: [left, top, width, height].map(Math.round), below: box.classList.contains('rb-import-hint-below') };
   });
-  const settle = () => page.waitForTimeout(400);
+  // A timer of the page: on a busy computer it is late together with those of the hint, and comes after them.
+  const settle = () => page.evaluate(() => new Promise(resolve => setTimeout(() => requestAnimationFrame(() => setTimeout(resolve, 0)), 400)));
   const applied = () => page.evaluate(() => calls.filter(([command]) => command === 'rocketbrain.java.importHint.apply').map(([, argument]) => argument));
   return { page, look, settle, applied, shot: async name => { if (process.env.RB_PD_SHOTS) await page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, `${name}.png`) }); } };
 }

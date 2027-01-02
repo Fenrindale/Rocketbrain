@@ -48,7 +48,7 @@ function fixture({ stored = {}, answers = {}, options, files = {} } = {}) {
     async showInputBox(options) { this.inputOptions = options; return this.input; }
   };
   const vscode = { window, Position, Range, OverviewRulerLane: { Left: 1 }, ThemeColor: class {}, Uri: { parse: uri },
-    EventEmitter: class { fire() {} }, TreeItem: class { constructor(label) { this.label = label; } }, ThemeIcon: class {},
+    EventEmitter: class { heard = []; event = callback => { this.heard.push(callback); return disposable; }; fire(value) { for (const callback of this.heard) callback(value); } }, TreeItem: class { constructor(label) { this.label = label; } }, ThemeIcon: class {},
     TreeItemCollapsibleState: { Expanded: 2 }, FileType: { File: 1, Directory: 2 },
     Disposable: { from: () => disposable },
     commands: { registerCommand(name, handler) { commands.set(name, handler); return disposable; },
@@ -236,7 +236,9 @@ test('F11 takes a bookmark away whether or not it has a digit, and another digit
     await digit('5'); assert.deepEqual(keys(), ['5']);
     await digit('6'); assert.deepEqual(keys(), ['6'], 'another digit changes it');
     await plain(); assert.deepEqual(keys(), [], 'F11 removes it');
-    await plain(); assert.deepEqual(keys(), [undefined], 'and adds one without a digit');
+    // How a bookmark is made is told while there is none.
+    assert.match(f.trees.get('rocketbrain.bookmarks.view').message, /F11/);
+    await plain(); assert.deepEqual(keys(), [undefined], 'and adds one without a digit'); assert.equal(f.trees.get('rocketbrain.bookmarks.view').message, undefined);
     await digit('5'); assert.deepEqual(keys(), ['5'], 'a digit joins a bookmark without one');
     await digit('5'); assert.deepEqual(keys(), [], 'its own digit removes it');
   }

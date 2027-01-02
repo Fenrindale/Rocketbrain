@@ -46,6 +46,8 @@ export interface HalvesHost {
 	share(container: string): number | undefined;
 	setShare(container: string, share: number): void;
 	open(view: string): unknown;
+	/** Whether a window leaves the main one (rocketbrainToolWindowModes.ts): it does not come along with another one of its side. */
+	isApart?(id: string): boolean;
 }
 
 /** The container of Explorer holds other views than the outline: that one never goes back into it. */
@@ -118,7 +120,7 @@ export function createToolWindowHalves(host: HalvesHost) {
 			if (view && sharedContainers.has(host.containerOf(view) ?? '')) host.alone(view, side);
 			if (view && isSecond(tool.id)) return inOther();
 			// What stood in the second place of this window the last time is gone since.
-			const own = view ? host.containerOf(view) : tool.id, old = own ? inside(own).second : undefined, kept = there.second ?? (there.first && isSecond(there.first.id) ? there.first : undefined);
+			const own = view ? host.containerOf(view) : tool.id, old = own ? inside(own).second : undefined, kept = [there.second, there.first && isSecond(there.first.id) ? there.first : undefined].find(other => other && !host.isApart?.(other.id));
 			if (old && old.id !== kept?.id) leave(old);
 			if (!kept || !viewOf(kept) || !own) return inOther();
 			return { ...inOther(), then: () => { if (joined(kept)) leave(kept); enter(kept, own); settleShare(own); } };

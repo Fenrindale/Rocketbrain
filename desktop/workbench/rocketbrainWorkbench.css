@@ -10721,7 +10721,8 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .part.rb-terminal-header.rb-header-actions > .composite.title > .rb-tool-header-options,
 .monaco-workbench.rb-workbench .monaco-pane-view .pane.rb-terminal-header.rb-header-actions > .pane-header.rb-left-bottom-header > .rb-left-bottom-options { margin-left: 0; }
 /* A tool window that is not docked has the looks of a side of Code OSS, in a frame above the editor or in a window of its own (rocketbrainToolWindowModes.ts). */
-.monaco-workbench.rb-workbench .part.rb-apart { display: flex; flex-direction: column; }
+/* Code OSS hides a side that is closed by the name that the frame has too. */
+.monaco-workbench.rb-workbench .part.rb-apart.rb-project-detached { display: flex !important; visibility: visible !important; flex-direction: column; }
 .monaco-workbench.rb-workbench .part.rb-apart.rb-project-undock { position: fixed; }
 .monaco-workbench.rb-workbench .part.rb-apart:is(.rb-project-float, .rb-project-window) { position: absolute; }
 .monaco-workbench.rb-workbench .part.rb-apart > .composite.title { display: flex; flex: none; align-items: center; }

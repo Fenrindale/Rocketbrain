@@ -2116,11 +2116,12 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     runMarks.clear(document);
     let { range } = held;
     if (suppress && held.allows === 'unsafe') {
-      const found = require('./inspections/sql/suppress').suppressEdit(document.getText(), { dialect: consoleDialect(document) }, { id: 'SqlWithoutWhereInspection', ...range }, 'statement');
+      const before = document.getText(), found = require('./inspections/sql/suppress').suppressEdit(before, { dialect: consoleDialect(document) }, { id: 'SqlWithoutWhereInspection', ...range }, 'statement');
       if (found) {
         const [from, to, text] = found, change = new vscode.WorkspaceEdit(); change.replace(document.uri, new vscode.Range(document.positionAt(from), document.positionAt(to)), text);
         if (!await vscode.workspace.applyEdit(change)) throw Error('The comment could not be written. Run the statement again.');
-        range = { ...range, start: range.start + text.length, end: range.end + text.length };
+        // The editor writes the line ends of the file.
+        const by = document.getText().length - before.length; range = { ...range, start: range.start + by, end: range.end + by };
         // The comments before a statement are sent with it.
         if (!held.sql.includes(document.getText().slice(range.start, range.end))) throw Error('The statement changed. Run it again.');
       }

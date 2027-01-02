@@ -22,6 +22,7 @@ Structure, Problems, Hierarchy, Bookmarks, TODO, Notifications, Documentation an
 
 - **Group Line Bookmarks by File**, **Ask Before Rewriting Mnemonic**, **Ask Before Deleting Multiple Bookmarks**, **Enable Preview Tab** and **Navigate with Single Click**. Several rows can be chosen and deleted together.
 - Before a mnemonic goes to another place, or several bookmarks are deleted, Rocketbrain asks. `Don't ask again` turns the option off.
+- The line that tells how to make a bookmark goes away with the first one. *
 
 ## TODO
 
@@ -42,7 +43,7 @@ Structure, Problems, Hierarchy, Bookmarks, TODO, Notifications, Documentation an
 ## Terminal
 
 - **Split Right**, **Split Down**, **Split and Move Right**, **Split and Move Down**, **Unsplit** and **Close Other Tabs** in the menu of a tab. The rows that need a second tab or a split are there only then.
-- A double click on a tab asks for another name of its session. The middle button ends a session, and a tab can be drawn to another place.
+- A double click on a tab asks for another name of its session. The tab keeps the name when the folder of the shell changes. * The middle button ends a session, and a tab can be drawn to another place.
 - **Alt+Shift+Enter** opens the session as a tab of the editor.
 
 ## Database Explorer

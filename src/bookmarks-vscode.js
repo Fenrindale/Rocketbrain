@@ -501,7 +501,7 @@ function registerBookmarks(vscode, context) {
       return item;
     }
   } });
-  view.message = 'Press F11 in a source editor to add a bookmark.';
+  const tellEmpty = () => { view.message = marks.length ? undefined : 'Press F11 in a source editor to add a bookmark.'; }; tellEmpty();
   const updateRenamable = () => void vscode.commands.executeCommand('setContext', 'rocketbrain.bookmarks.renamable',
     renamable(view.selection?.[0]));
   // Enable Preview Tab and Navigate with Single Click show what was chosen; the focus stays here. A folder and a row of the database don't: they
@@ -512,7 +512,7 @@ function registerBookmarks(vscode, context) {
   }
   void vscode.commands.executeCommand('setContext', 'rocketbrain.bookmarks.available', true);
   for (const name of Object.keys(options)) tellOption(name);
-  const subscriptions = [decoration, changes, view, view.onDidChangeSelection(selected),
+  const subscriptions = [decoration, changes, view, changes.event(tellEmpty), view.onDidChangeSelection(selected),
     ...Object.keys(options).map(name => register('option.' + name, () => setOption(name, !options[name]))),
     vscode.window.onDidChangeVisibleTextEditors(decorate),
     vscode.workspace.onDidChangeTextDocument(adjust),

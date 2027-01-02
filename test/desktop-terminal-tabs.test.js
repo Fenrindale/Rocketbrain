@@ -16,7 +16,7 @@ async function open(t) {
     const emitter = () => { const heard = new Set(), event = listener => { heard.add(listener); return { dispose: () => heard.delete(listener) }; }; event.fire = () => heard.forEach(listener => listener()); return event; };
     window.called = []; let number = 0;
     // The sessions and their groups as ITerminalGroupService of Code OSS moves them.
-    const session = title => { const made = { id: ++number, title, titleSource: 0, shellLaunchConfig: {}, async rename(name) { made.title = name; window.called.push('name ' + name); titles.fire(); } }; return made; }, titles = emitter();
+    const session = title => { const made = { id: ++number, title, staticTitle: title, titleSource: 0, shellLaunchConfig: {}, async rename(name) { made.title = made.staticTitle = name; made.titleSource = 0; window.called.push('name ' + name); titles.fire(); } }; return made; }, titles = emitter();
     const group = (...names) => ({ terminalInstances: names.map(session), _splitPaneContainer: { _width: 880, _height: 160, setOrientation(way) { window.called.push('way ' + way); }, layout: (width, height) => window.called.push(`size ${width} ${height}`) } });
     const groups = window.groups = { groups: [group('One'), group('Two'), group('Three')], activeGroupIndex: 0, active: undefined, onDidChangeGroups: emitter(), onDidChangeActiveGroup: emitter(), onDidChangeInstances: emitter(),
       get activeInstance() { const own = this.groups[this.activeGroupIndex]?.terminalInstances; return own?.includes(this.active) ? this.active : own?.[0]; },
@@ -41,6 +41,8 @@ test('a second press on a tab gives its session another name', { skip: runtime.s
   const place = await page.locator('.rb-session-name').boundingBox(), own = await tab('Two').boundingBox(); assert.ok(place.y + place.height <= own.y && Math.abs(place.x + place.width / 2 - own.x - own.width / 2) < 2, JSON.stringify([place, own]));
   if (process.env.RB_PD_SHOTS) await page.screenshot({ path: path.join(process.env.RB_PD_SHOTS, 'terminal-name.png') });
   await called(); await field.fill('Server'); await page.keyboard.press('Enter'); assert.deepEqual(await called(), ['name Server', 'workbench.action.terminal.focus']); assert.deepEqual(await tabs(), ['One', '*Server', 'Three']); assert.equal(await field.count(), 0);
+  // Another folder in the shell: Code OSS tells that the title comes from the settings now, and keeps the name.
+  await page.evaluate(() => { const { groups, onDidChangeInstances } = window.groups; groups[1].terminalInstances[0].titleSource = 3; onDidChangeInstances.fire(); }); assert.deepEqual(await tabs(), ['One', '*Server', 'Three']);
   // Escape, no name at all and a press elsewhere leave it as it is.
   await page.evaluate(() => window.does('rename')); await field.fill('Other'); await page.keyboard.press('Escape'); assert.equal(await field.count(), 0);
   await page.evaluate(() => window.does('rename')); await field.fill('  '); await page.keyboard.press('Enter'); assert.equal(await field.count(), 0);

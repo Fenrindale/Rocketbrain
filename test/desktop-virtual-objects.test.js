@@ -28,7 +28,7 @@ test('a new virtual foreign key begins with the chosen column, takes its target 
   const done = editor.open({ ...server, run: async list => { ran.push(list); return { completed: list.length, attempted: true }; } }, { schema: 'shop', name: 'loan', virtual }); await dialog.waitFor();
   assert.deepEqual(await dialog.locator('.rb-te-page .rb-te-label').allTextContents(), ['Name', 'Target Table', 'Columns', 'Column Name', 'Target Name']);
   assert.deepEqual([await field('Name').inputValue(), await page.evaluate(() => document.activeElement.getAttribute('aria-label')), await dialog.locator('.rb-te-columns-row').textContent()], ['virtual_foreign_key_name', 'Name', 'book_id → <none>']);
-  await field('Name').fill('loan_book'); await dialog.getByRole('button', { name: 'OK', exact: true }).click(); assert.match(await dialog.locator('.rb-gitd-error').textContent(), /Choose a target table/u);
+  await field('Name').fill('loan_book'); await dialog.getByRole('button', { name: 'OK', exact: true }).click(); await dialog.locator('.rb-gitd-error', { hasText: 'Choose a target table' }).waitFor();
   await field('Target Table').fill('book'); await field('Target Table').blur(); assert.deepEqual(await dialog.locator('datalist').last().locator('option').evaluateAll(items => items.map(item => item.value)), ['id', 'title']);
   await field('Target Name').fill('id'); assert.equal(await dialog.locator('.rb-te-columns-row').textContent(), 'book_id → id'); await shot('virtual-key');
   // The first time no file is chosen: the window stays with everything in it.

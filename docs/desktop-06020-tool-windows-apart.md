@@ -6,13 +6,13 @@ Every tool window can leave the main window or float over it, the Maven window h
 
 - **Options > View Mode** of every tool window has Dock Pinned, Dock Unpinned, Undock, Float and Window. So far only Project, Database Explorer, Run and Results had some of them.
 - **Undock** lays the window over the editor at its side. It hides when the focus goes to the editor or to another tool window. **Resize** keeps working for it.
-- **Float** is a window with a header of its own inside the main window, and **Window** is a window of the system with the title `<tool window> - <project>`. Both begin in the middle of the main window with the size they had, have a **Dock** button in the header and stay open while you work elsewhere.
+- **Float** is a window without a frame of the system that stays above the main window, and **Window** is a window of the system with the title `<tool window> - <project>`. Both begin in the middle of the main window with the size they had, have a **Dock** button in the header and stay open while you work elsewhere.
 - The modes, places and sizes are kept for each project, and are part of the layouts under Window > Layouts.
 - At one side only one undocked window is open at a time.
 
 ## The bar and the headers
 
-- **Remove from Sidebar** takes the button of a tool window away. Opening the window again through the menu or its shortcut brings the button back, and the restoring of a layout does so too.
+- **Remove from Sidebar** takes the button of a tool window away. Opening the window again through the menu, its shortcut or a command that shows something in it brings the button back, and the restoring of a layout does so too.
 - **Group Tabs** shows the tabs of a tool window as one name with a list. A click on the name opens the list also when its tab is chosen.
 - **Help** in Options and in the menus of headers opens the page about this tool window on jetbrains.com in your browser.
 - In DataGrip mode every window of More Tool Windows can be pinned to the bar.

@@ -451,6 +451,8 @@ function createWorkbench(initialMode = 'intellij', restoredOutline = false, work
       if (visible) hiddenStatusbarEntries.delete(id);
       else hiddenStatusbarEntries.add(id);
       events.push(['statusbar-widget', id, visible]);
+      // Code OSS tells nothing of an entry that is not on the bar.
+      if (id.startsWith('rocketbrain.') && !ownStatusbarEntries.has(id)) return;
       for (const listener of statusbarVisibilityListeners) listener({ id, visible });
     },
     onDidChangeEntryVisibility(listener) {

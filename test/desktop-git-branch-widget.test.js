@@ -48,6 +48,18 @@ test('a widget that is turned on in one mode stays off in the other', async () =
   workbench.dispose();
 });
 
+// The widgets that are off at first stayed so only until the window got the focus again: the list of the mode was older than they are.
+test('the widgets that are off at first stay off when the window gets the focus again', async () => {
+  const hiddenStatusbarEntries = new Set(), workbench = createWorkbench('intellij', false, 1, [], { hiddenStatusbarEntries, externalCommands: { 'rocketbrain.desktop.gitBranch': () => ({ label: 'main', available: true }) } });
+  const own = [entryId, 'rocketbrain.powerSaveMode', 'rocketbrain.memoryIndicator', 'rocketbrain.fileSystemSync'], off = () => own.filter(id => hiddenStatusbarEntries.has(id));
+  for (let turn = 0; turn < 4; turn++) await flush(); assert.deepEqual(off(), own);
+  workbench.instance.showModeWidgets(); assert.deepEqual(off(), own);
+  // One that is chosen stays too, in its mode.
+  workbench.statusbarService.updateEntryVisibility('rocketbrain.fileSystemSync', true); workbench.instance.showModeWidgets(); assert.deepEqual(off(), own.slice(0, 3));
+  workbench.updateContext('rocketbrain.workspaceMode', 'datagrip'); for (let turn = 0; turn < 4; turn++) await flush(); workbench.instance.showModeWidgets(); assert.deepEqual(off(), own.slice(0, 3));
+  workbench.dispose();
+});
+
 test('DataGrip mode has the Git Branch widget too', async () => {
   const ownStatusbarEntries = new Map(), hiddenStatusbarEntries = new Set();
   const workbench = createWorkbench('datagrip', false, 1, [], { ownStatusbarEntries,

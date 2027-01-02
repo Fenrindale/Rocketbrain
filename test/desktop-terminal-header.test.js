@@ -31,10 +31,10 @@ test('Terminal sessions are header tabs with New Tab and New Predefined Session 
     await page.evaluate(() => {
       const emitter = () => { const listeners = new Set(); const event = listener => { listeners.add(listener);
         return { dispose: () => listeners.delete(listener) }; }; event.fire = () => listeners.forEach(listener => listener()); return event; };
-      const instance = (title, titleSource = 1) => ({ title, titleSource, shellLaunchConfig: {} });
+      const instance = (title, staticTitle) => ({ title, staticTitle, shellLaunchConfig: {} });
       window.called = [];
       const groups = {
-        groups: [{ terminalInstances: [instance('powershell')] }, { terminalInstances: [instance('Build', 0)] },
+        groups: [{ terminalInstances: [instance('powershell')] }, { terminalInstances: [instance('Build', 'Build')] },
           { terminalInstances: [instance('powershell'), instance('powershell')] }],
         activeGroupIndex: 0, get activeInstance() { return this.groups[this.activeGroupIndex]?.terminalInstances[0]; },
         setActiveGroupByIndex(index) { this.activeGroupIndex = index; window.called.push('activate ' + index); this.onDidChangeActiveGroup.fire(); },

@@ -111,7 +111,7 @@ export function updateFilesHeader(options: HTMLButtonElement, active: boolean, t
 // Session, then Options and Hide. A Code OSS terminal group is a session: a split stays in its tab. The services are the
 // Terminal view's own.
 interface TerminalListener { (listener: () => void): { dispose(): void } }
-interface TerminalInstanceLike { readonly title: string; readonly titleSource?: number; readonly shellLaunchConfig?: { name?: string }; rename?(title: string): Promise<void> }
+interface TerminalInstanceLike { readonly title: string; readonly staticTitle?: string; readonly shellLaunchConfig?: { name?: string }; rename?(title: string): Promise<void> }
 // The panes of a session stand side by side (1) or one below the other (0).
 interface TerminalPanesLike { _width?: number; _height?: number; setOrientation(orientation: 0 | 1): void; layout(width: number, height: number): void }
 interface TerminalGroupLike { readonly terminalInstances: readonly TerminalInstanceLike[]; readonly _splitPaneContainer?: TerminalPanesLike }
@@ -138,12 +138,12 @@ const terminalHeaderState = new WeakMap<HTMLButtonElement, TerminalHeaderState>(
 const terminalStrips = new WeakMap<TerminalViewLike, HTMLElement>();
 
 // The originals name a session Local (Tools > Terminal > Default tab name), or after the shell it was started from, and number
-// repeats: Local, Local (2). A renamed session keeps its name.
+// repeats: Local, Local (2). A renamed session keeps its name: staticTitle. Its titleSource is another one as soon as the folder of the shell changes.
 export function terminalSessionLabels(groups: readonly TerminalGroupLike[], fallback = 'Local'): string[] {
 	const seen = new Map<string, number>();
 	return groups.map(group => {
 		const first = group.terminalInstances[0];
-		const base = first && (first.titleSource === 0 || first.shellLaunchConfig?.name) ? first.title
+		const base = first && (first.staticTitle || first.shellLaunchConfig?.name) ? first.title
 			: (first && terminalSessionNames.get(first)) || fallback;
 		const count = (seen.get(base) ?? 0) + 1;
 		seen.set(base, count);

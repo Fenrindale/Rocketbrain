@@ -208,6 +208,10 @@ test('a statement that changes every row is held back in the bar, and "Execute a
   await run('rocketbrain.sql.executeHeldStatement', { resource, suppress: true });
   assert.deepEqual([sent().splice(0), document.text, await read('select id from jar')], [['update jar set id = 6;'], 'select 1;\n  -- noinspection SqlWithoutWhere\n  update jar set id = 6;', ['6', '6']]);
   told.length = 0; await execute(document.text, 'update'); assert.deepEqual([sent().splice(0), told.filter(value => value.isHeld)], [['-- noinspection SqlWithoutWhere\n  update jar set id = 6;'], []]);
+  // A console of Windows with one line: nothing in its text tells of the line end that the editor gives the comment.
+  const plain = vscode.workspace.applyEdit; vscode.workspace.applyEdit = async edit => { const isDone = await plain(edit); document.text = document.text.replace(/\r?\n/g, '\r\n'); return isDone; };
+  await execute('update jar set id = 7;').catch(() => {}); assert.deepEqual(sent().splice(0), []); await run('rocketbrain.sql.executeHeldStatement', { resource, suppress: true });
+  assert.deepEqual([sent().splice(0), document.text, await read('select id from jar')], [['update jar set id = 7;'], '-- noinspection SqlWithoutWhere\r\nupdate jar set id = 7;', ['7', '7']]); vscode.workspace.applyEdit = plain;
   await execute('-- All of them\nupdate jar set id = 7;').catch(() => {}); await run('rocketbrain.sql.executeHeldStatement', { resource, suppress: true }); assert.deepEqual([sent().splice(0).length, document.text, await read('select id from jar')], [1, '-- All of them\n-- noinspection SqlWithoutWhere\nupdate jar set id = 7;', ['7', '7']]);
   // Of a read-only source both questions are asked, one after the other.
   const [{ profileId, profile }] = api.profileSessionList(), id = profileId ?? profile.id, { DEFAULTS } = require('../src/db/source-options'); await api.sourceOptions.set(id, { ...DEFAULTS, readOnly: true });

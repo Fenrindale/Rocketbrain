@@ -50,6 +50,7 @@ Derby, Firebird, Oracle, SQL Server, CockroachDB에서는 조인의 힌트가 �
 - `Go to Type Declaration`은 DataGrip처럼 SQL에서 아무것도 하지 않는다.
 - `Ctrl+Q`: `WITH`로 만든 이름과 서브쿼리의 별명에도 문서가 나온다. 그 열에서는 원래 테이블의 열을 보여 준다.
 - 키워드에서 `Ctrl+F6`을 누르면 나오던 오류가 없어졌다.
+- `Navigate` 메뉴의 `Jump to Query Console…`와 `Browse Query History`는 DataGrip처럼 데이터 소스가 있는 편집기에서만 나온다.
 
 ## 결과와 창
 

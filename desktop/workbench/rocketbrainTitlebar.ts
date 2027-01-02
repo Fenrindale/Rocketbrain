@@ -3278,7 +3278,7 @@ class RocketbrainWorkbench {
 			// The sign stands after the encoding. A click stops the recording.
 			sign: shown => { macroSign.entry?.dispose(); macroSign.entry = shown ? this.statusbar.addEntry({ name: 'Macro Recording', text: '$(device-camera-video)', ariaLabel: 'A macro is being recorded', tooltip: 'A macro is being recorded. Click to stop.', command: 'rocketbrain.desktop.macro.record' }, 'rocketbrain.macroRecording', 1 /* right */, { location: { id: 'status.editor.encoding', priority: 100.3 }, alignment: 1 }) : undefined; } }));
 		this.statusWidgets = connectStatusWidgets({ ...shared,
-			add: (widget, id) => this.statusbar.addEntry(widget, id, 1 /* right */), visible: id => this.statusbar.isEntryVisible(id), hide: id => this.statusbar.updateEntryVisibility(id, false),
+			add: (widget, id) => this.statusbar.addEntry(widget, id, 1 /* right */), visible: id => this.statusbar.isEntryVisible(id), hide: id => this.hideWidgetAtFirst(id),
 			saving: () => this.context.getContextKeyValue('rocketbrain.powerSave') === true, focusBack: previous => this.focusBack(previous), bell: this.databaseSupplementaryActions[2] });
 		this.disposables.add(this.statusWidgets);
 		this.feed = connectNotificationFeed({ ...shared, service: this.notifications, link: diagnosticLink, open: at => void this.commands.executeCommand('rocketbrain.desktop.diagnosticFile', at), isShown: () => this.views.isViewContainerVisible(notificationsContainer),
@@ -7111,7 +7111,7 @@ class RocketbrainWorkbench {
 	private gitBranchEntry: { update(entry: { name: string; text: string; ariaLabel: string; tooltip: string; command: string }): void; dispose(): void } | undefined;
 	private showGitBranchStatus(status: { label: string; tooltip: string } | null = this.gitBranchStatus): void {
 		this.gitBranchStatus = status;
-		try { if (this.layoutStorage && this.layoutStorage.getItem(gitBranchWidgetStorageKey) === null) { this.statusbar.updateEntryVisibility(gitBranchEntryId, false); this.layoutStorage.setItem(gitBranchWidgetStorageKey, '1'); } }
+		try { if (this.layoutStorage && this.layoutStorage.getItem(gitBranchWidgetStorageKey) === null) { this.hideWidgetAtFirst(gitBranchEntryId); this.layoutStorage.setItem(gitBranchWidgetStorageKey, '1'); } }
 		catch { /* The widget keeps the visibility Code OSS has for it. */ }
 		if (!status || !(Number(this.context.getContextKeyValue('workspaceFolderCount')) > 0)) { this.gitBranchEntry?.dispose(); this.gitBranchEntry = undefined; return; }
 		const entry = { name: 'Git Branch', text: `$(git-branch) ${status.label.replace(/\$\(/g, '\\$(')}`, ariaLabel: `Git Branch: ${status.label}`, tooltip: status.tooltip, command: 'rocketbrain.desktop.statusWidget.gitBranch' };
@@ -10571,6 +10571,12 @@ class RocketbrainWorkbench {
 		const off = Object.values(statusBarWidgetEntries).filter(id => !this.statusbar.isEntryVisible(id));
 		try { this.layoutStorage?.setItem(modeWidgetsStorageKey, JSON.stringify({ ...this.modeWidgets(), [mode]: off })); } catch { /* The choice of this window stays. */ }
 	}
+	/** A widget that is off until it is chosen. Code OSS tells nothing of one that is not on the bar yet, so the lists that are there already get it here. */
+	private hideWidgetAtFirst(id: string): void {
+		this.statusbar.updateEntryVisibility(id, false); const known = this.modeWidgets(), lists = Object.values(known).filter(Array.isArray); if (!lists.length) return;
+		for (const off of lists) if (!off.includes(id)) off.push(id);
+		try { this.layoutStorage?.setItem(modeWidgetsStorageKey, JSON.stringify(known)); } catch { /* The choice of this window stays. */ }
+	}
 	private showModeWidgets(): void {
 		const mode = this.currentMode(), known = this.modeWidgets()[mode]; this.widgetsMode = mode;
 		if (!Array.isArray(known)) { this.keepModeWidgets(); return; }
@@ -12562,7 +12568,7 @@ class RocketbrainWorkbench {
 			moveContainer: (id, side) => { const own = container(id); if (own) this.descriptors.moveViewContainerToLocation(own, toolWindowLocations[partOf(side)], undefined, 'rocketbrain-tool-window-place'); },
 			// Beside each other the two have widths of their own (rocketbrainToolWindowSizes.ts).
 			share: id => beside(id) ? undefined : share(id), setShare: (id, part) => { if (!beside(id)) setShare(id, part); },
-			open: view => this.stayingTool = this.openSplitView(view, false).catch(error => { this.notifications.error(error); }),
+			open: view => this.stayingTool = this.openSplitView(view, false).catch(error => { this.notifications.error(error); }), isApart: id => isApartMode(this.apart?.mode(id)),
 		});
 		const isOn = (key: string) => this.configuration.getValue?.(key) === true;
 		return sizes = createToolWindowSizes(halves, {
@@ -12764,15 +12770,15 @@ class RocketbrainWorkbench {
 		this.updateToolButtons();
 	}
 
-	/** The button leaves the bar and the window closes, until it is opened from a menu, a key or the list of More Tool Windows. */
+	/** The button leaves the bar and the window closes, until it is opened from a menu, a key, the list of More Tool Windows or by a command. */
 	private async removeToolButton(id: string, kind: 'view' | 'container'): Promise<void> {
 		if (this.currentMode() === 'database' && this.pinnedDatabaseTools.has(id)) this.setDatabaseToolPinned(id, false);
-		this.removedButtons.set(id, true); await this.hideToolWindow(id, kind); this.updateToolButtons();
+		await this.hideToolWindow(id, kind); this.removedButtons.set(id, true); this.updateToolButtons();
 	}
 
 	private async removeProjectFromSidebar(): Promise<void> {
 		if (this.projectDetachedHost) await this.hideProjectDetachedHost();
-		if (this.views.isViewContainerVisible(projectContainer)) this.views.closeViewContainer(projectContainer);
+		if (this.views.isViewContainerVisible(projectContainer)) await this.views.closeViewContainer(projectContainer);
 		this.setProjectRemovedFromSidebar(true);
 		this.rememberLayout('custom', 'java');
 		this.captureModeLayout('java');
@@ -18328,6 +18334,8 @@ class RocketbrainWorkbench {
 
 	private updateToolButtons(): void {
 		this.menuCommands?.changed(); this.statusWidgets?.tint(); this.feed?.update();
+		// What opens a window by itself brings its button back. While the mode changes, the windows of the other one are still there.
+		const isSettled = this.appliedMode === this.currentMode(); if (isSettled && this.appliedMode === 'java' && this.projectRemovedFromSidebar && this.javaToolActions?.[0]?.pressed?.()) { this.setProjectRemovedFromSidebar(false); return; }
 		const live = new Set<string | undefined>(this.debugging?.running().map(item => item.window === 'services' || item.window === 'servicesDebug' ? servicesView : runContainers[item.kind]));
 		if (this.building?.running) live.add(buildView);
 		for (const action of [...this.toolActions, ...this.databaseTopActions, ...this.databaseRunTool ? [this.databaseRunTool] : []]) {
@@ -18342,7 +18350,7 @@ class RocketbrainWorkbench {
 			key => this.context.getContextKeyValue(key))) {
 			this.keepUsedTools();
 		}
-		if (this.removedButtons) for (const action of [...this.javaToolActions ?? [], ...this.javaSupplementaryActions ?? [], ...this.databaseToolActions ?? [], ...this.databaseSupplementaryActions ?? []]) action.button?.classList.toggle('rb-tool-removed', this.removedButtons.has(action.dragTarget?.id ?? ''));
+		if (this.removedButtons) for (const action of [...this.javaToolActions ?? [], ...this.javaSupplementaryActions ?? [], ...this.databaseToolActions ?? [], ...this.databaseSupplementaryActions ?? []]) { const id = action.dragTarget?.id ?? ''; if (isSettled && this.removedButtons.has(id) && action.pressed?.()) this.removedButtons.set(id, false); action.button?.classList.toggle('rb-tool-removed', this.removedButtons.has(id)); }
 		if (!this.usedToolWindows.has('SQL Generator') && this.views.isViewContainerVisible(sqlGeneratorContainer)) {
 			this.usedToolWindows.add('SQL Generator');
 			this.keepUsedTools();

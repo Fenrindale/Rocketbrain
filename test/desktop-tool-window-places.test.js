@@ -25,7 +25,7 @@ function windowOf({ storage = new Map(), mode = 'java', saved } = {}) {
     tools: () => [{ id: PROJECT, kind: 'container' }, { id: 'outline', kind: 'view' }, { id: COMMIT, kind: 'container' }, { id: 'rocketbrain.bookmarks.view', kind: 'view' }, { id: RUN, kind: 'container' }, { id: GIT, kind: 'container' }, { id: 'terminal', kind: 'view' }, { id: JAVA, kind: 'container' }, { id: NOTES, kind: 'container' }],
     registered: id => registered[id] ?? [], active: id => views[id] ?? [], containerOf: w.containerOf, defaultContainerOf: view => Object.keys(registered).find(id => registered[id].includes(view)), sideOf: id => sides[id], usualSideOf: id => usual[id], shown: side => shown[side],
     join: (view, id) => { take(view); views[id].push(view); }, alone: (view, side) => { take(view); const id = `own-${own.push(view)}`; views[id] = [view]; sides[id] = side; }, moveContainer: (id, side) => { if (shown[sides[id]] === id) delete shown[sides[id]]; sides[id] = side; },
-    share: id => shares[id], setShare: (id, share) => { shares[id] = share; }, open: view => w.view(view)
+    share: id => shares[id], setShare: (id, share) => { shares[id] = share; }, open: view => w.view(view), isApart: id => w.apart === id
   });
   const show = (id, then) => { shown[sides[id]] = id; then?.(); };
   w.view = view => { const { then } = halves.opening('view', view); show(w.containerOf(view), then); };
@@ -45,6 +45,14 @@ test('a window of the second place stands beside the one of the first', () => {
   // Another one of the first place comes above it, and another one of the second place below.
   w.container(COMMIT); assert.deepEqual(w.at('left'), ['rocketbrain.gitCommit', 'outline']); assert.deepEqual(w.views[PROJECT], ['rocketbrain.project']);
   w.view('rocketbrain.bookmarks.view'); assert.deepEqual(w.at('left'), ['rocketbrain.gitCommit', 'rocketbrain.bookmarks.view']); assert.equal(w.sides[w.containerOf('outline')], 'left'); assert.notEqual(w.containerOf('outline'), EXPLORER);
+});
+
+test('a window that leaves the main one does not come along with the other one of its side', async () => {
+  const w = windowOf(), id = 'rocketbrain.bookmarks.view'; w.container(PROJECT); w.view(id); assert.deepEqual(w.at('left'), ['rocketbrain.project', id]);
+  // As it is taken: it opens alone, and then the side shows again what it did before.
+  w.apart = id; w.close('view', id); await w.halves.openAlone(id, async () => w.view(id)); assert.deepEqual(w.at('left'), [id]); w.container(PROJECT); assert.deepEqual([w.at('left'), w.containerOf(id)], [['rocketbrain.project'], BOOKMARKS]);
+  // Docked again it stands below the other one.
+  w.apart = undefined; w.view(id); assert.deepEqual(w.at('left'), ['rocketbrain.project', id]);
 });
 
 test('closing one of the two leaves the other', () => {

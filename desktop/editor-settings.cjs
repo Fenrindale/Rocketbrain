@@ -36,6 +36,8 @@ module.exports = { files: [{
   edits: [
     ['\t\tconst group = this._getEditorGroup(event.payload);\n\t\tif (group !== undefined) {\n\t\t\t// reveal the item\n',
       '\t\tconst group = this._getEditorGroup(event.payload) ?? (event.payload instanceof StandardMouseEvent && !(element instanceof FileElement) ? ACTIVE_GROUP : undefined);\n\t\tif (group !== undefined) {\n\t\t\t// reveal the item\n'],
+    // The outline knows its own element only, not what the breadcrumbs put around it: Code OSS goes nowhere here.
+    ['\t\t\telement.outline.reveal(element, { pinned }, group === SIDE_GROUP, false);\n', '\t\t\telement.outline.reveal(element.element, { pinned }, group === SIDE_GROUP, false);\n'],
   ],
 }, {
   // The offsets and the jumps of the canvas, and where it puts a place that was gone to.

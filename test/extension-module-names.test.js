@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..');
 const node = `require module exports __dirname __filename process Buffer console setTimeout clearTimeout setInterval clearInterval setImmediate queueMicrotask
  AbortController AbortSignal Blob Event FormData Headers MessageChannel Request Response TextDecoder TextEncoder URL URLSearchParams atob btoa crypto fetch performance structuredClone`;
 // Files that are the script of a page have the names of the browser instead.
-const page = `acquireVsCodeApi document window FileReader HTMLInputElement MutationObserver Node Option Path2D ResizeObserver getComputedStyle innerHeight innerWidth requestAnimationFrame`;
+const page = `acquireVsCodeApi document window FileReader HTMLInputElement MutationObserver Node Option Path2D ResizeObserver getComputedStyle getSelection innerHeight innerWidth requestAnimationFrame`;
 const own = vm.runInNewContext('Object.getOwnPropertyNames(globalThis)');
 const known = new Set([...own, ...node.split(/\s+/u)]), knownInPage = new Set([...known, ...page.split(/\s+/u)]);
 

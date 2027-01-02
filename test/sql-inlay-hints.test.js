@@ -127,6 +127,9 @@ test('a console of another engine has the hints of its statements, each kind und
     assert.deepEqual(await labels(), ['id:', 'shelf_id:', 'id:', 'book_id:', '1..n<->0..1:']); h.settings.joinInner = false; assert.equal((await labels()).length, 5); h.settings.joinLeft = false; assert.deepEqual(await labels(), ['id:', 'shelf_id:', 'id:', 'book_id:']);
     h.settings.insertValues = false; h.settings.arguments = false; assert.deepEqual(await labels(), ['id:']); h.settings.enabled = false; assert.deepEqual(await labels(), []);
   } finally { h.registration.dispose(); }
+  // The schema may stand before the names. The same table in a schema that nobody read is another one.
+  const own = host('select 1 from garden.book b join garden.shelf s on s.id = b.shelf_id;\nselect 1 from other.book b join garden.shelf s on s.id = b.shelf_id;\ninsert into garden.book values (1, 2);', { given: { ...given, database: 'garden' } });
+  try { assert.deepEqual((await own.hints()).map(item => [item.position.line, item.label]), [[0, '1..n<->1:'], [2, 'id:'], [2, 'shelf_id:']]); } finally { own.registration.dispose(); }
 });
 
 test('profile console uses its own checked catalog and recaptures a changed session', async () => {
