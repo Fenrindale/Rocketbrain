@@ -13,7 +13,10 @@ const { documentationSize } = require('./documentation-tabs');
 const { createResultLayouts, resultTableKey } = require('./db/result-layouts');
 const { createResultFilters, filterName } = require('./db/result-filters');
 const { createResultSorts, sortPresetName } = require('./db/result-sorts');
-const { analyzeResult, numericColumns, integerColumns, temporalColumns } = require('./db/result-analysis');
+const { analyzeResult, binaryColumns, numericColumns, integerColumns, temporalColumns } = require('./db/result-analysis');
+const { cellLink } = require('./cell-link');
+const { readerOf } = require('./db/data-transfer');
+const { compareCells, pickCellFile } = require('./cell-files');
 const { formatSample, gridFormats } = require('./db/grid-formats');
 const { mapResult, mapColumns } = require('./db/result-map');
 const { compareDatasets: compareCaptures, selectDatasetChanges } = require('./db/dataset-comparison');
@@ -229,6 +232,12 @@ class ResultsView {
       localFilterByDefault: config?.get?.('dataEditor.localFilterByDefault', true) !== false,
       sortViaOrderBy: config?.get?.('dataEditor.sortViaOrderBy', true) !== false,
       submitChangesImmediately: config?.get?.('dataEditor.submitChangesImmediately', false) === true,
+      joinDmlPreview: config?.get?.('dataEditor.joinDmlPreview', true) !== false,
+      immediateCompletion: config?.get?.('dataEditor.immediateCompletion', true) !== false,
+      addColumnsByClick: config?.get?.('dataEditor.addColumnsToSorting', 'altClick') === 'click',
+      detectBinary: { text: config?.get?.('dataEditor.detectBinaryText', true) !== false, uuid: config?.get?.('dataEditor.detectBinaryUuid', true) !== false },
+      links: { https: config?.get?.('dataEditor.openHttpsLinks', false) === true, http: config?.get?.('dataEditor.openHttpLinks', false) === true,
+        file: config?.get?.('dataEditor.openFileLinks', false) === true, assumeHttp: config?.get?.('dataEditor.assumeHttp', false) === true },
       inEditorPagingByDefault: config?.get?.('dataEditor.inEditorPagingByDefault', false) === true,
       showQuickActionsPopupToolbar: config?.get?.('dataEditor.showQuickActionsPopupToolbar', true) !== false,
       customizeQuickActionsPopupToolbar: config?.get?.('dataEditor.customizeQuickActionsPopupToolbar', true) !== false,
@@ -457,7 +466,7 @@ class ResultsView {
     const nonce = crypto.randomBytes(18).toString('base64');
     const script = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.js'));
     const style = view.webview.asWebviewUri(v.Uri.joinPath(root, 'results.css'));
-    view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>${surface === 'table' || liveTable ? 'Table Data' : 'Query Results'}</title></head><body data-result-surface="${surface}"${liveTable ? ' data-live-table="true"' : ''} data-tool-window-header="${toolWindowHeader}" data-result-object-definition="${Boolean(this.openObjectDefinition)}" data-data-extractor="${this.dataExtractor()}" data-aggregator="${this.aggregator()}" data-side-place="${this.sidePanel().place}" data-side-off="${this.sidePanel().off.join(' ')}" data-stream-import="${Boolean(this.streamImportAction)}">
+    view.webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${style}"><title>${surface === 'table' || liveTable ? 'Table Data' : 'Query Results'}</title></head><body data-result-surface="${surface}"${liveTable ? ' data-live-table="true"' : ''} data-tool-window-header="${toolWindowHeader}" data-result-object-definition="${Boolean(this.openObjectDefinition)}" data-data-extractor="${this.dataExtractor()}" data-aggregator="${this.aggregator()}" data-skipped-columns="${Object.entries(this.skippedColumns()).filter(([, on]) => on).map(([name]) => name).join(' ')}" data-desktop="${Boolean(this.revealObject)}" data-side-place="${this.sidePanel().place}" data-side-off="${this.sidePanel().off.join(' ')}" data-stream-import="${Boolean(this.streamImportAction)}">
 <div id="database-output-tabs" role="group" aria-label="Database Output tabs"><button id="database-output-show-output" type="button" aria-controls="database-output" aria-pressed="false" aria-keyshortcuts="Alt+8">Output</button><button id="database-output-show-results" type="button" aria-controls="result-content" aria-pressed="true">Result</button><button id="database-output-show-plan" type="button" aria-controls="database-query-plan" aria-pressed="false" disabled>Query Plan</button><span class="spacer"></span><label for="database-output-client">Session client</label><select id="database-output-client" aria-label="Session client"><option value="active">Active editor</option><option value="all">All clients</option></select></div>
 <section id="database-output" aria-label="Database execution output" tabindex="-1" hidden><div id="database-output-controls"><button id="database-output-clear" type="button" disabled>Clear Output</button></div><p id="database-output-empty">Run SQL to see its execution output here.</p><ol id="database-output-log" tabindex="0" aria-label="SQL execution log"></ol></section>
 <section id="database-query-plan" aria-label="Database query plan" tabindex="-1" hidden>
@@ -672,6 +681,15 @@ class ResultsView {
       if (msg.type === 'openDataViewsSettings') {
         // Show Options Menu > Open Data Views Settings… opens Settings at Database > Data Editor and Viewer, as DataGrip does.
         if (ownPage() && liveSurface()) await v.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'data-editor-viewer' });
+        return;
+      }
+      if (msg.type === 'focusNavigationBar') {
+        if (this.revealObject && (liveSurface() || inlineSurface)) await v.commands.executeCommand('rocketbrain.desktop.focusNavigationBar');
+        return;
+      }
+      if (msg.type === 'copyQueryToConsole') {
+        const record = activeRecord();
+        if (ownPage() && liveSurface() && Number.isSafeInteger(msg.id) && record?.id === msg.id && record.state === 'done') await this.copyQueryToConsole(record);
         return;
       }
       if (msg.type === 'countResultRows') {
@@ -925,6 +943,9 @@ class ResultsView {
         const direct = record.result?.edit?.direct === true, { modelId, rowId, column, rowIds, target } = msg;
         const found = await this.relatedAction?.(record.id, direct ? { modelId, column, rowIds, target } : { modelId, rowId });
         if (direct && Array.isArray(found)) await view.webview.postMessage({ type: 'relatedTargets', id: record.id, modelId, column, rowIds, targets: found });
+      } else if (['loadFullCell', 'referencedValues', 'loadCellFile', 'compareCells'].includes(msg.type)) {
+        if (!liveSurface() || activeRecord() !== record) throw Error('Select the current result.');
+        await this.cellWork(record, msg, answer => view.webview.postMessage({ ...answer, id: record.id, modelId: msg.modelId }));
       } else if (msg.type === 'openCellQuickLink') {
         if (!liveSurface() || !v.workspace?.isTrusted || activeRecord() !== record) {
           throw Error('Select a current grid cell in a trusted workspace.');
@@ -1034,6 +1055,17 @@ class ResultsView {
       } else if (msg.type === 'setDataExtractor') {
         if (!listExtractors(formatsOf(v)).has(msg.extractor)) throw Error('Choose a supported data extractor.');
         await this.context.globalState?.update?.('rocketbrain.database.dataExtractor', msg.extractor);
+      } else if (msg.type === 'setSkippedColumns') {
+        if (typeof msg.computed !== 'boolean' || typeof msg.generated !== 'boolean') throw Error('Choose the columns to skip.');
+        await this.context.globalState?.update?.('rocketbrain.database.skippedColumns', { computed: msg.computed, generated: msg.generated });
+      } else if (msg.type === 'readPaste') {
+        // The formats of Settings | Database | CSV Formats are read here, where the files of an import are read as well.
+        const formats = formatsOf(v), format = formats.find(({ id }) => id === msg.format);
+        if (!format || typeof msg.text !== 'string' || msg.text.length > 1024 * 1024) throw Error('Choose a format and at most 1 MiB of text.');
+        const reader = readerOf({ format: format.id, trim: format.trim === true, header: !!format.header, formats }), rows = [...reader.push(msg.text), ...reader.end()], skip = format.rowHeader ? 1 : 0;
+        await view.webview.postMessage({ type: 'pastedRows', id: record.id, modelId: msg.modelId, serial: msg.serial, rows: (format.header ? rows.slice(1) : rows).map(row => skip ? row.slice(1) : row) });
+      } else if (msg.type === 'setDisplayType') {
+        await this.keepDisplayType(record, msg.column, msg.displayType);
       } else if (msg.type === 'configureCsvFormats') {
         // The window shows the first rows of this grid as the chosen format writes them.
         if (!liveSurface() || activeRecord() !== record) throw Error('Select the current result.');
@@ -1461,7 +1493,7 @@ class ResultsView {
       record.pageLimit = maxRows;
       record.sessionState = result.state;
       record.chart = result.columns?.length ? { revision: ++this.resultSequence, numeric: numericColumns(result),
-        integer: integerColumns(result), temporal: temporalColumns(result) } : undefined;
+        integer: integerColumns(result), temporal: temporalColumns(result), binary: binaryColumns(result) } : undefined;
       record.mapColumns = mapColumns(result);
       // Large values ended the reading of a table before its last row: as many rows as fitted are read once more, from its end.
       const from = record.countedRows - result.rowCount;
@@ -1706,7 +1738,7 @@ class ResultsView {
   exportedGrid(record) {
     if (!this.exportable(record)) throw Error('Select completed result rows and apply or discard drafts before exporting.');
     const { result } = record, target = this.statementTarget(record), table = target.table !== 'MY_TABLE' && [result.fields[0].schema, result.fields[0].originalTable].filter(Boolean), read = this.pageFetchers.get(record)?.read;
-    return { name: table ? table.join('_') : 'result', shown: table ? table.join('.') : record.tabName || `Result ${record.id}`, ...target, columns: resultColumns(result), fields: result.fields, rows: result.rows,
+    return { name: table ? table.join('_') : 'result', shown: table ? table.join('.') : record.tabName || `Result ${record.id}`, ...target, columns: resultColumns(result), fields: result.fields, rows: result.rows, ...(record.sql && !record.sqlTruncated && { statement: record.sql }),
       ...(read ? { read } : result.cut && { cut: result.cut }) };
   }
   /** What the Import window has to know of a result for Copy to Database…: what Export Data does, with its statement, its place and whether all of its rows are here. */
@@ -1732,6 +1764,59 @@ class ResultsView {
     const formats = formatsOf(this.vscode);
     return listExtractors(formats).has(chosen) ? chosen : formats[0].id;
   }
+  /** The columns that the statements of an extractor leave out: those the server computes, and those it numbers. */
+  skippedColumns() {
+    const saved = this.context?.globalState?.get?.('rocketbrain.database.skippedColumns');
+    return { computed: saved?.computed !== false, generated: saved?.generated === true };
+  }
+  extractChoices() { const { computed, generated } = this.skippedColumns(); return { computed: !computed, generated: !generated, formats: formatsOf(this.vscode) }; }
+  /** Opens a new query console of the same data source with the statement of a result. */
+  async copyQueryToConsole(record) {
+    if (!record.sql?.trim() || record.sqlTruncated) throw Error('The captured SQL was shortened. Open the source editor to copy the complete query.');
+    const source = this.sourceIdOf?.(record);
+    if (!this.queryConsole || source === undefined) throw Error('The data source of this result has no query console.');
+    await this.queryConsole(source, record.sql.trim() + '\n');
+  }
+  /** What is asked for one cell, or for two: the rest of its value, the values of the table it leads to, a file for it, and the two side by side. */
+  async cellWork(record, msg, answer) {
+    const { result } = record, grid = this.cellGrid?.has?.(record.id) ? this.cellGrid : undefined, column = result?.edit?.columns?.[msg.column];
+    if (msg.type === 'compareCells') {
+      const cells = Array.isArray(msg.cells) && msg.cells.length === 2 ? msg.cells : [], isThere = ([row, at]) => Number.isSafeInteger(row) && Number.isSafeInteger(at) && Array.isArray(result?.rows?.[row]) && at >= 0 && at < result.columns.length;
+      const shown = value => value === null || value === undefined ? '<null>' : typeof value !== 'object' ? String(value) : typeof value.hex === 'string' ? '0x' + value.hex : JSON.stringify(value);
+      if (!cells.length || !cells.every(cell => Array.isArray(cell) && isThere(cell))) throw Error('Choose two cells of the result.');
+      await compareCells(this.vscode, cells.map(([row, at]) => ({ name: `${result.columns[at]}, row ${(result.startRow ?? 1) + row}`, text: shown(result.rows[row][at]) })));
+      this.warnOfCut(record, (row, at) => cells.some(cell => cell[0] === row && cell[1] === at));
+      return;
+    }
+    if (msg.type === 'referencedValues') {
+      // A completion that fails is none. What is wrong shows when the value is submitted.
+      const values = await Promise.resolve(grid?.referenced(record.id, msg)).catch(() => undefined) ?? [];
+      await answer({ type: 'referencedValues', column: msg.column, serial: msg.serial, values });
+      return;
+    }
+    if (!grid || result.edit?.modelId !== msg.modelId || !column) throw Error('The rows changed. Choose the cell again.');
+    if (msg.type === 'loadFullCell') { await grid.loadCell(record.id, msg); return; }
+    const given = await pickCellFile(this.vscode, column);
+    if (given !== undefined && record.result?.edit?.modelId === msg.modelId) await answer({ type: 'cellFile', serial: msg.serial, text: given });
+  }
+  /** What a display type is kept under: the data source and the column with its table. */
+  displayTypeKey(record, index) {
+    const field = record.result?.fields?.[index], isTable = Boolean(record.tableName), name = field?.originalName || record.result?.columns?.[index];
+    return JSON.stringify([this.sourceIdOf?.(record) ?? '', isTable ? record.tableSchema ?? '' : field?.schema ?? '', isTable ? record.tableName : field?.originalTable ?? '', name]);
+  }
+  keptDisplayTypes() { const kept = this.context?.globalState?.get?.('rocketbrain.database.displayTypes'); return Array.isArray(kept) ? kept : []; }
+  async keepDisplayType(record, index, type) {
+    if (!Number.isSafeInteger(index) || index < 0 || index >= (record.result?.columns.length ?? 0) || !['number', 'seconds', 'milliseconds', 'microseconds'].includes(type)) throw Error('Choose a display type of a column.');
+    const key = this.displayTypeKey(record, index), others = this.keptDisplayTypes().filter(item => item?.[0] !== key);
+    await this.context?.globalState?.update?.('rocketbrain.database.displayTypes', [...others, ...(type === 'number' ? [] : [[key, type]])].slice(-500));
+  }
+  /** The display types that were chosen for the columns of a result before, by their places. */
+  displayTypesOf(record) {
+    const kept = new Map(this.keptDisplayTypes());
+    if (!kept.size || !record.result?.columns?.length) return undefined;
+    const found = record.result.columns.flatMap((_, index) => { const type = kept.get(this.displayTypeKey(record, index)); return type ? [[index, type]] : []; });
+    return found.length ? Object.fromEntries(found) : undefined;
+  }
   aggregator() {
     const chosen = this.context?.globalState?.get?.('rocketbrain.database.aggregator', 'SUM');
     return aggregators.has(chosen) ? chosen : 'SUM';
@@ -1750,7 +1835,7 @@ class ResultsView {
     if (!this.exportable(record)) throw Error('Select completed result rows and apply or discard drafts before copying.');
     // Export Table to Clipboard writes the whole captured result with the chosen data extractor.
     if (extractor !== undefined) {
-      await this.vscode.env.clipboard.writeText(createResultExtract(record.result, extractor, { ...this.statementTarget(record), formats: formatsOf(this.vscode) }));
+      await this.vscode.env.clipboard.writeText(createResultExtract(record.result, extractor, { ...this.statementTarget(record), ...this.extractChoices() }));
       this.warnOfCut(record);
       return { resultId: record.id };
     }
@@ -1768,7 +1853,7 @@ class ResultsView {
       const { result } = record, chosen = (list, count) => Array.isArray(list) && list.length && list.length <= count && new Set(list).size === list.length && list.every(index => Number.isSafeInteger(index) && index >= 0 && index < count);
       if (!chosen(rows, result.rows.length) || !chosen(columns, result.columns.length)) throw Error('Choose rows and columns from the captured result.');
       await this.vscode.env.clipboard.writeText(createResultExtract({ columns: columns.map(index => result.columns[index]), rows: rows.map(index => columns.map(at => result.rows[index][at])),
-        fields: result.fields && columns.map(index => result.fields[index]), edit: result.edit }, this.dataExtractor(), { ...this.statementTarget(record), formats: formatsOf(this.vscode) }));
+        fields: result.fields && columns.map(index => result.fields[index]), edit: result.edit }, this.dataExtractor(), { ...this.statementTarget(record), ...this.extractChoices() }));
       const copied = new Set(rows);
       this.warnOfCut(record, (index, at) => copied.has(index) && columns.includes(at));
       return;
@@ -1835,18 +1920,14 @@ class ResultsView {
       throw Error('The selected row changed. Select the cell again.');
     }
     const value = result.rows[index][column];
-    if (typeof value !== 'string' || value.length > 2048) throw Error('This cell is not a supported link.');
-    let url;
-    try { url = new URL(value.trim()); } catch { throw Error('This cell is not a supported link.'); }
-    if (url.username || url.password) throw Error('Links containing credentials cannot be opened here.');
-    const preferences = this.dataEditorPreferences();
+    const preferences = this.dataEditorPreferences(), url = cellLink(value, preferences.links.assumeHttp);
+    if (!url) throw Error(/^\s*[a-z]+:\/\/[^/]*@/iu.test(value) ? 'Links containing credentials cannot be opened here.' : 'This cell is not a supported link.');
     const toolbarAction = trigger === undefined;
-    if (!toolbarAction && trigger !== 'f4') throw Error('Unsupported cell link action.');
-    const isWeb = (url.protocol === 'https:' || url.protocol === 'http:') &&
-      Boolean(url.hostname) && (!toolbarAction || preferences.quickActionOpenUrl);
-    const isLocalFile = url.protocol === 'file:' && !url.hostname &&
-      /^\/[A-Za-z]:\//u.test(url.pathname) && !url.search && !url.hash &&
-      !/%00/iu.test(url.pathname) && (!toolbarAction || preferences.quickActionOpenFile);
+    if (!toolbarAction && !['f4', 'click'].includes(trigger)) throw Error('Unsupported cell link action.');
+    // A click opens only what the settings allow.
+    const isAllowed = trigger !== 'click' || preferences.links[url.kind];
+    const isWeb = url.kind !== 'file' && isAllowed && (!toolbarAction || preferences.quickActionOpenUrl);
+    const isLocalFile = url.kind === 'file' && isAllowed && (!toolbarAction || preferences.quickActionOpenFile);
     if (!['url', 'file'].includes(linkKind) || (toolbarAction && !preferences.showQuickActionsPopupToolbar) ||
         linkKind !== (isWeb ? 'url' : isLocalFile ? 'file' : undefined)) {
       throw Error('This link action is no longer available for the selected cell.');
@@ -2253,7 +2334,7 @@ class ResultsView {
         this.resultClosed?.(replaced.id);
       }
       record.chart = result?.columns?.length ? { revision: ++this.resultSequence, numeric: numericColumns(result),
-        integer: integerColumns(result), temporal: temporalColumns(result) } : undefined;
+        integer: integerColumns(result), temporal: temporalColumns(result), binary: binaryColumns(result) } : undefined;
       record.mapColumns = mapColumns(result);
       if (record.surface !== 'table' && this.databaseOutput.finish(id, result, error, record.sessionState)) {
         const selectCompletedClient = !this.activateOutputOnlyForSelectedFile();
@@ -2290,7 +2371,9 @@ class ResultsView {
       this.objectCatalogs.has(record) && record.result?.edit?.table);
     const pager = (record.live || record.surface !== 'table') && record.state === 'done' && Boolean(record.result?.columns?.length) &&
       this.vscode.workspace?.isTrusted === true ? this.pageFetchers.get(record) : undefined;
-    const canFetchPages = Boolean(pager?.fetch), canCountRows = Boolean(pager?.count);
+    const canFetchPages = Boolean(pager?.fetch), canCountRows = Boolean(pager?.count), displayTypes = this.displayTypesOf(record);
+    const canCopyToConsole = Boolean(this.queryConsole && record.state === 'done' && record.sql?.trim() && !record.sqlTruncated && this.sourceIdOf?.(record) !== undefined);
+    if (displayTypes || canCopyToConsole) record = { ...record, ...(spatial && { result }), ...(displayTypes && { displayTypes }), ...(canCopyToConsole && { canCopyToConsole }) };
     if (spatial || hasQueryEditor || canCancelQuery || canOpenTableDdl || canFetchPages || canCountRows) record = { ...record, ...(spatial && { result }),
       ...(hasQueryEditor && { hasQueryEditor }), ...(canCancelQuery && { canCancelQuery }),
       ...(canOpenTableDdl && { canOpenTableDdl }), ...(canFetchPages && { canFetchPages, canReload: true }), ...(canCountRows && { canCountRows }) };

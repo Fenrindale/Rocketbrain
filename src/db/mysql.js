@@ -2054,8 +2054,8 @@ class MysqlService {
         if (await objectStatement(target, query) !== code) return;
         check();
         const table = `${quoteIdentifier(schema)}.${quoteIdentifier(name)}`;
-        const sql = count ? `SELECT COUNT(*) FROM ${table}` : `SELECT * FROM ${table} LIMIT 10`;
-        const result = await this._stream(session, sql, [], { maxRows: count ? 1 : 10, timeoutMs: 10000, mostBytes: 256 * 1024 },
+        const most = require('./grid-reads').previewRows() || 10, sql = count ? `SELECT COUNT(*) FROM ${table}` : `SELECT * FROM ${table} LIMIT ${most}`;
+        const result = await this._stream(session, sql, [], { maxRows: count ? 1 : most, timeoutMs: 10000, mostBytes: 256 * 1024 },
           false, { category: 'query', operation: 'SELECT' });
         check();
         if (result.truncated || result.more || !result.columns.length || result.rows.some(row => row.length !== result.columns.length) ||

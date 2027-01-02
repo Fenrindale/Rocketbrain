@@ -31,7 +31,7 @@ async function opened(t, { liveTable = false } = {}) {
     history: [{ id, state: 'done', sourceLabel: 'Fixture', hasQueryEditor: true, chart: { revision: 1 }, result: { columns: ['n', 'label'], rows: [[1, 'one'], [2, 'two']], rowCount: 2 }, ...liveTable && { surface: 'table', tableQuery: { where: '', order: '', sort: [] } }, ...more }] });
   await show();
   /** The buttons on show with a drawing, and how far its middle is from theirs. */
-  const drawn = () => page.evaluate(() => [...document.querySelectorAll('button')].filter(button => button.querySelector(':scope > svg') && button.getClientRects().length).map(button => {
+  const drawn = () => page.evaluate(() => [...document.querySelectorAll('button')].filter(button => button.querySelector(':scope > svg:not(.result-text-sign)') && button.getClientRects().length).map(button => {
     const middle = item => { const { left, right, top, bottom } = item.getBoundingClientRect(); return [(left + right) / 2, (top + bottom) / 2]; }, [x, y] = middle(button), [left, top] = middle(button.querySelector('svg'));
     return { id: button.id, across: Math.abs(left - x), down: Math.abs(top - y) };
   }));
@@ -45,6 +45,8 @@ function isCentred(found, wanted) {
 test('the drawings stand in the middle of the buttons of a result, of Output and of the side panel', { skip: runtime.skip, timeout: 60000 }, async t => {
   const { page, errors, drawn } = await opened(t);
   isCentred(await drawn(), ['output-reload', 'output-find', 'result-columns', 'export', 'focus-query-editor', 'database-output-options', 'database-output-hide']);
+  // The tab of a result has its sign before its name.
+  assert.deepEqual(await page.locator('#query-result-1').evaluate(tab => [tab.firstChild.matches('svg.result-text-sign'), tab.textContent]), [true, 'Result 1×']);
   await page.locator('#grid tbody td[data-result-cell]').first().click();
   await page.locator('#output-record').click();
   isCentred(await drawn(), ['side-panel-options', 'side-panel-hide']);

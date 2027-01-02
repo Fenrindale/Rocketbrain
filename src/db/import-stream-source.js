@@ -176,4 +176,27 @@ async function scanSource(input,{onRow,onMetadata,onStart,cancellation}={}){cons
  let headers=null,width=null,count=0,preview=[],formulaCount=0;const digest=crypto.createHash('sha256');for await(const source of rows){check(options);if(width===null){width=source.values.length;if(!width||width>LIMITS.columns)throw fail('The source requires 1 to 200 fields.');if(options.hasHeader){headers=Array.from({length:width},(_,i)=>source.values[i]??'');if(headers.some(v=>!v)||new Set(headers).size!==headers.length)throw fail('Headers must be nonempty and unique.');onMetadata?.({headers,width});continue;}onMetadata?.({headers:null,width});}if(source.values.length>width||format!=='xlsx'&&source.values.length!==width)throw fail('Every source row must match the selected field count.');const values=Array.from({length:width},(_,i)=>source.values[i]??''),nulls=Array.from({length:width},(_,i)=>format==='xlsx'?options.blankPolicy==='null'&&(source.nulls[i]??true):options.nullToken!==undefined&&values[i]===options.nullToken&&!source.quoted[i]);const row={values,nulls,quoted:source.quoted,line:source.line};if(++count>LIMITS.rows)throw fail('Import at most 1 million data rows.');formulaCount+=source.formulas||0;digest.update(JSON.stringify([values,nulls])+'\n');if(preview.length<10)preview.push(values.map((v,i)=>nulls[i]?null:v.slice(0,160)));await onRow?.(row,count);}
  if(!count)throw fail('The selected source has no data rows.');const after=identity(await opened.handle.stat());if(JSON.stringify(after)!==JSON.stringify(opened.identity))throw fail('The source file changed during scanning.');const hashAfter=await fileHash(opened.handle,{cancellation});if(hashAfter!==hashBefore)throw fail('The source bytes changed during scanning.');return{format,fileIdentity:opened.identity,fileHash:hashAfter,dataHash:digest.digest('hex'),headers,width,rowCount:count,preview,formulaCount,sheets:book?.sheets.map(({id,name,state})=>({id,name,state})),dateSystem:book?(book.date1904?'1904':'1900'):undefined,...(book&&{xlsxVariant:book.family.variant}),...(encoding&&{textEncoding:encoding.name,byteOrderMark:Boolean(encoding.bomBytes)})};
  }finally{book?.zip.close();await opened.handle.close();}}
-module.exports={LIMITS,scanSource,csvRows,openSource,fileHash,identity};
+/**
+ * A workbook for the Import window. `each(rows)` is awaited for every part of the chosen sheet, or of the first one, until `most` rows were read.
+ * A row is as wide as its last cell, a cell without a value is null, and of a formula its last result counts: nothing is computed here.
+ * Answers { sheets: [{ id, name }], sheet }.
+ */
+async function readSheet(file, { sheet, most = Infinity, signal } = {}, each) {
+ const cancellation = { get isCancellationRequested() { return signal?.aborted === true; } }, options = { cancellation, formulaPolicy: 'cached', blankPolicy: 'null', hasHeader: true };
+ const opened = await openSource(file);
+ let book;
+ try {
+  book = await xlsxBook(opened.handle, options);
+  const sheets = book.sheets.filter(item => !item.state || item.state === 'visible').map(({ id, name }) => ({ id, name })), chosen = sheets.find(item => item.id === sheet) ?? sheets[0];
+  if (!chosen) throw fail('The workbook shows no worksheet.');
+  let rows = [], count = 0;
+  for await (const row of xlsxRows(book, { ...options, sheetId: chosen.id })) {
+   rows.push(Array.from({ length: row.values.length }, (_, at) => row.nulls[at] ?? true ? null : row.values[at]));
+   if (++count >= most) break;
+   if (rows.length >= 500) { await each(rows); rows = []; }
+  }
+  if (rows.length) await each(rows);
+  return { sheets, sheet: chosen.id };
+ } finally { book?.zip.close(); await opened.handle.close(); }
+}
+module.exports={LIMITS,readSheet,scanSource,csvRows,openSource,fileHash,identity};

@@ -2267,7 +2267,7 @@ test('actual result Webview renders database values as text and routes history/c
     assert.equal(await button('Table Coloring Options').getAttribute('aria-pressed'), 'true');
     await button('Table Coloring Options').click();
     assert.deepEqual(await menuRows(coloring), ['Table Color Mapping', 'Off', 'Sequential ✓', 'Diverging',
-      'Options', 'Each Column Independently ✓', 'Whole Table', '-', 'Color Boolean Columns (disabled)']);
+      'Options', 'Each Column Independently ✓', 'Whole Table', '-', 'Color Boolean Columns ✓']);
     await coloring.getByRole('menuitemradio', { name: 'Off', exact: true }).click();
     assert.equal(await page.locator('#grid tbody td[data-coloring]').count(), 0);
     await button('Table Coloring Options').click();
@@ -3018,8 +3018,8 @@ test('actual result Webview renders database values as text and routes history/c
     assert.deepEqual(await extractors.evaluate(popup => [...popup.children].map(child => child.tagName !== 'BUTTON'
       ? (child.getAttribute('role') === 'separator' ? (child.textContent ? '# ' + child.textContent : '-') : '* ' + child.textContent)
       : `${child.disabled ? '(' : ''}${child.children[0].textContent}${child.children[1].textContent}${child.disabled ? ')' : ''}`)), [
-      '* Data Extractors', '# Built-in', 'SQL Inserts', 'SQL Updates', 'Where Clause', '-', '(✓Skip Computed Columns)',
-      '(Skip Generated Columns)', '# CSV', '✓CSV', 'TSV', 'Pipe-separated', 'Semicolon-separated', 'Configure CSV Formats…',
+      '* Data Extractors', '# Built-in', 'SQL Inserts', 'SQL Updates', 'Where Clause', '-', '✓Skip Computed Columns',
+      'Skip Generated Columns', '# CSV', '✓CSV', 'TSV', 'Pipe-separated', 'Semicolon-separated', 'Configure CSV Formats…',
       '# Scripted', 'CSV', 'HTML (groovy)', '(HTML (js))', 'JSON', 'Markdown', 'One-row', 'Pretty', 'Python-DataFrame',
       'SQL-Insert-Multirow', 'SQL-Insert-Statements', 'XML', '-', '(Go to Scripts Directory)',
       '* Binary extractors (like Excel XLSX) are available in "Export Data" action']);

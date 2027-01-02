@@ -254,6 +254,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The limits of lists or the Git rows of Advanced Settings failed.' }
           node --test --test-concurrency=2 test/debug-step-into.test.js test/java-hot-swap.test.js test/desktop-debug-editor.test.js
           if ($LASTEXITCODE -ne 0) { throw 'Step Into, HotSwap or the marks of breakpoints failed.' }
+          node --test --test-concurrency=2 test/data-editor-settings.test.js test/grid-alias.test.js test/grid-cell-work.test.js test/grid-joins.test.js test/grid-joins-ui.test.js test/grid-small-rows.test.js test/import-workbook.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'The data editor, its joins or the import of workbooks failed.' }
           node --test --test-concurrency=3 test/outline-contents.test.js test/schema-erd.test.js test/row-commands.test.js test/sqlite-profile-tree.test.js test/search-everywhere-popup.test.js test/source-passwords-commands.test.js test/breakpoint-look.test.js
           if ($LASTEXITCODE -ne 0) { throw 'Saved database structure, search or Java breakpoint checks failed.' }
           node --test --test-concurrency=3 test/connection-attempts.test.js test/h2-provider.test.js test/source-password-places.test.js test/postgresql-password-store.test.js test/postgresql-grid.test.js test/postgresql-names.test.js test/mysql-console-changes.test.js test/catalog-refresh.test.js test/catalog-origin.test.js test/chosen-row.test.js test/equal-schemas.test.js test/sql-console-reads-workbench.test.js test/several-sources-window.test.js test/source-contents-two-windows.test.js

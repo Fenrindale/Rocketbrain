@@ -284,8 +284,8 @@ class LiveConsoleService {
   _assertAllowed(session, sql) {
     if (session.readOnly && !holdsReadOnly(this.dialect, session.connection?.state()) && mayWrite(sql, this.dialect)) throw fail('ROCKETBRAIN_READ_ONLY', READ_ONLY);
   }
-  /** `page` says that the statement ran before and only other rows of it are wanted, which a statement that changes something must not be asked for. */
-  async query(sql, { sessionId, expectedConnectionId, maxRows = 500, skipRows = 0, timeoutMs = 0, allowUnboundedDml = false, page = false } = {}) {
+  /** `reads`: what a grid takes of each value and the prefetch (src/db/grid-reads.js). `page` says that the statement ran before and only other rows of it are wanted, which a statement that changes something must not be asked for. */
+  async query(sql, { sessionId, expectedConnectionId, maxRows = 500, skipRows = 0, timeoutMs = 0, allowUnboundedDml = false, page = false, reads } = {}) {
     const session = this._session(sessionId);
     if (page && !runsAgain(sql, this.dialect)) throw fail('ROCKETBRAIN_PAGE_WRITE', 'Only a statement that reads rows can fetch another page.');
     if (session.controller) throw fail('ROCKETBRAIN_SESSION_BUSY', 'This console already has a running query.');
@@ -306,7 +306,7 @@ class LiveConsoleService {
       this._assertPlace(session);
       this._assertAllowed(session, sql);
       if (session.isPart && ['COMMIT', 'END'].includes(words(sql, this.dialect)[0]?.word)) this._assertWhole(session);
-      answer = await connection.run(text, { skipRows, maxRows: most, maxBytes: this._mostBytes, signal: controller.signal });
+      answer = await connection.run(text, { skipRows, maxRows: most, maxBytes: this._mostBytes, ...reads, signal: controller.signal });
       if (connection.state().inTransaction && mayWrite(sql, this.dialect)) session.changed = true;
     } catch (error) {
       const cancelled = controller.signal.aborted && error.code !== 'ROCKETBRAIN_CANCELLED' ? fail('ROCKETBRAIN_CANCELLED', error.message) : error;

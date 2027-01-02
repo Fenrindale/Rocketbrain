@@ -46,6 +46,7 @@ and r.routine_definition is not null and p.prokind in ('f', 'p')`, 2);
   });
 }
 
+const { previewRows } = require('./grid-reads');
 // Preview and count are two separate, explicit actions. No table data goes
 // into the page sent for Ctrl+Q or into the saved outline.
 async function tablePreview(sources, scope, object, count) {
@@ -61,7 +62,7 @@ where n.nspname::text = ${literal(schema)} and c.relname::text = ${literal(name)
       if (Number.isSafeInteger(n) && n >= 0 && result.rows[0][0] != null) return { count: n };
       return;
     }
-    const result = await query(`select * from ${table} limit 10`, 10);
+    const most = previewRows() || 10, result = await query(`select * from ${table} limit ${most}`, most);
     return { columns: result.columns.map(column => column.name), rows: result.rows };
   });
 }

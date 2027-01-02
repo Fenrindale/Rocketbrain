@@ -486,7 +486,7 @@ async function activate(context) {
   let scriptRuns, sqlUsages;
   const treeObjects = desktop && require('./db/tree-objects-vscode').registerTreeObjects(context, vscode, { database, dbConnections, objectSources, virtualObjects, renames: () => schemaRename, memory: context.globalState, scripts: () => scriptRuns, usages: () => sqlUsages?.forRename,
     speakers: uri => { const id = sqlFileDialect(uri), engines = require('./db/attach-data-source-vscode').enginesOfDialect(id) ?? []; return id ? dataGripFiles.dataSources().filter(({ engine }) => engines.includes(engine)).map(source => source.id) : undefined; } });
-  if (desktop) database.attachRowExport(treeObjects.exportGrid, treeObjects.copyGrid);
+  if (desktop) { database.attachRowExport(treeObjects.exportGrid, treeObjects.copyGrid); database.attachQueryConsole?.(treeObjects.openConsole); }
   if (desktop) dbConnections.attachSearchTabs?.({ stored: treeObjects.stored });
   if (desktop) dbConnections.ddlSources?.attachObjects(treeObjects.dumpOf);
   // Full-text Search shows the definitions the sources give, as Database Explorer does.

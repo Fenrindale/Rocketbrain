@@ -8,6 +8,7 @@ const wordOf = value => value === null || value === undefined ? null : typeof va
 
 // The popup may request the first rows or a count. It cannot supply a
 // connection, object name, definition or SQL to the extension host.
+const { previewRows } = require('./grid-reads');
 function createMysqlPreviews(trusted) {
   // Keep a disconnected driver's credentials collectible. The live metadata
   // connection owns the reader; a link alone cannot keep the reader alive.
@@ -18,7 +19,7 @@ function createMysqlPreviews(trusted) {
     tickets.delete(ticket);
   }
   function offer(reader, target, catalog, code, current) {
-    if (!reader?.preview || !reader.current() || !trusted() || !current() || !code ||
+    if (!previewRows() || !reader?.preview || !reader.current() || !trusted() || !current() || !code ||
         !['table', 'view'].includes(target.kind) || target.schema !== catalog.database || !catalog.semanticContextObserved ||
         isRetainedTable(catalog, target.name) || catalog.refresh?.staleObjects?.length) return;
     const { kind, schema, name } = target, ticket = 'mysql:' + randomUUID();

@@ -13,6 +13,8 @@ test('Data Editor settings declare the window scope used by the shared results v
     'paginationPosition', 'inEditorPagingByDefault', 'submitChangesImmediately',
     'showQuickActionsPopupToolbar', 'customizeQuickActionsPopupToolbar',
     'quickActionRelatedRows', 'quickActionOpenUrl', 'quickActionOpenFile', 'customFont', 'fontFamily', 'fontSize', 'lineHeight',
+    'prefetchSize', 'maxBytesPerValue', 'showFirstRows', 'previewRows', 'detectBinaryText', 'detectBinaryUuid', 'immediateCompletion', 'timeZone', 'sortByPrimaryKey', 'primaryKeyOrder',
+    'addColumnsToSorting', 'editJoins', 'joinDmlPreview', 'openHttpsLinks', 'openHttpLinks', 'openFileLinks', 'assumeHttp',
     'alternateRowColors', 'booleanDisplay', 'transposeTables', 'decimalSeparator', 'groupingSeparatorEnabled', 'groupingSeparator', 'infinity', 'nan',
     'numberPatternEnabled', 'numberPattern', ...['dateTimePattern', 'dateTimeZonePattern', 'timePattern', 'timeZonePattern', 'datePattern'].flatMap(name => [name + 'Enabled', name])]) {
     assert.equal(properties[`rocketbrain.database.dataEditor.${key}`].scope, 'window');
@@ -50,7 +52,7 @@ test('Data Editor settings are validated and sent to active results when Apply c
     { customFont: true, fontFamily: 'Cascadia Mono', fontSize: 15, lineHeight: 1.5, alternateRowColors: true, booleanDisplay: 'checkboxes',
       transposeTables: 'oneRow', formats: { number: { least: 1, size: 3, shift: 0, positive: ['', ''], negative: ['-', ''], group: '', decimal: ',', infinity: 'Infinity', nan: 'NaN' } },
       pageSize: 100, filterHistorySize: 2, localFilterByDefault: true, sortViaOrderBy: false,
-      submitChangesImmediately: true,
+      submitChangesImmediately: true, joinDmlPreview: true, immediateCompletion: true, addColumnsByClick: false, detectBinary: { text: true, uuid: true }, links: { https: false, http: false, file: false, assumeHttp: false },
       inEditorPagingByDefault: true,
       showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,
       quickActionRelatedRows: true, quickActionOpenUrl: true, quickActionOpenFile: true,
@@ -76,7 +78,7 @@ test('Data Editor settings are validated and sent to active results when Apply c
   assert.deepEqual(messages.at(-1).dataEditorPreferences,
     { customFont: false, fontFamily: '', fontSize: 13, lineHeight: 1.2, alternateRowColors: false, booleanDisplay: 'text', transposeTables: 'never', formats: undefined,
       pageSize: 500, filterHistorySize: 10, localFilterByDefault: true, sortViaOrderBy: false,
-      submitChangesImmediately: false,
+      submitChangesImmediately: false, joinDmlPreview: true, immediateCompletion: true, addColumnsByClick: false, detectBinary: { text: true, uuid: true }, links: { https: false, http: false, file: false, assumeHttp: false },
       inEditorPagingByDefault: false,
       showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,
       quickActionRelatedRows: true, quickActionOpenUrl: true, quickActionOpenFile: true,

@@ -23,19 +23,19 @@ function serverWords({ errcode, errstr, message }) {
 function database() {
   const { DatabaseSync } = require('node:sqlite');
   const stop = new Int32Array(workerData.stop);
-  let db, manual = false, queryOnly = false, reading, readingColumns;
+  let db, manual = false, queryOnly = false, reading, readingColumns, most = MOST;
   const quote = name => '"' + String(name).replaceAll('"', '""') + '"';
   const all = (sql, ...values) => db.prepare(sql).all(...values);
   const state = () => ({ open: Boolean(db?.isOpen), autocommit: !manual, inTransaction: Boolean(db?.isOpen && db.isTransaction), readOnly: queryOnly, isolation: 'SERIALIZABLE', catalog: null, schema: 'main' });
   const shown = value => {
     if (value === null || value === undefined) return null;
-    if (value instanceof Uint8Array) return '0x' + Buffer.from(value.buffer, value.byteOffset, Math.min(value.byteLength, MOST)).toString('hex');
+    if (value instanceof Uint8Array) return '0x' + Buffer.from(value.buffer, value.byteOffset, Math.min(value.byteLength, most)).toString('hex');
     const text = typeof value === 'number' && Number.isInteger(value) && Math.abs(value) < 1e15 ? value.toFixed(1) : String(value);
-    return text.length > MOST ? text.slice(0, MOST) : text;
+    return typeof value === 'string' && text.length > most ? text.slice(0, most) : text;
   };
   const sizeOf = value => value instanceof Uint8Array ? value.byteLength : typeof value === 'string' ? value.length : 0;
   /** Whether a grid gets only the beginning of the value. */
-  const tooLong = value => sizeOf(value) > MOST;
+  const tooLong = value => sizeOf(value) > most;
   // The whole value for another table or a file. Bytes keep telling that they are bytes, whatever the type of their column.
   const whole = value => value instanceof Uint8Array ? { hex: Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString('hex') } : value === null || value === undefined ? null
     : typeof value === 'number' && Number.isInteger(value) && Math.abs(value) < 1e15 ? value.toFixed(1) : String(value);
@@ -60,8 +60,9 @@ function database() {
       all('SELECT count(*) FROM sqlite_schema');
       return { server: { product: 'SQLite', version, driver: 'SQLite', driverVersion: version, quote: '"', transactions: true } };
     },
-    run({ sql, skipRows, maxRows, maxBytes, single }) {
+    run({ sql, skipRows, maxRows, maxBytes, valueBytes = MOST, single }) {
       const word = firstWord(sql);
+      most = valueBytes;
       // Outside auto-commit the first statement opens the transaction; these keep their own.
       if (manual && !db.isTransaction && !['BEGIN', 'COMMIT', 'END', 'ROLLBACK', 'PRAGMA', 'VACUUM', 'ATTACH', 'DETACH'].includes(word)) db.exec('BEGIN');
       const statement = db.prepare(sql), given = statement.columns();

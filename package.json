@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.597.163",
+  "version": "0.598.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -5074,6 +5074,122 @@
           "default": true,
           "scope": "window",
           "description": "Database | Data Editor and Viewer: use server ORDER BY by default for newly opened table grids. When off, header sorting initially uses the loaded rows."
+        },
+        "rocketbrain.database.dataEditor.prefetchSize": {
+          "type": "integer",
+          "default": 100,
+          "minimum": 1,
+          "maximum": 100000,
+          "scope": "window",
+          "description": "Rows that a JDBC driver fetches at a time."
+        },
+        "rocketbrain.database.dataEditor.maxBytesPerValue": {
+          "type": "integer",
+          "default": 204800,
+          "minimum": 1,
+          "maximum": 16777216,
+          "scope": "window",
+          "description": "How much of one value a grid reads. Of a longer one it shows the beginning."
+        },
+        "rocketbrain.database.dataEditor.showFirstRows": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Offer a preview of the first rows in the Quick Documentation of a table."
+        },
+        "rocketbrain.database.dataEditor.previewRows": {
+          "type": "integer",
+          "default": 10,
+          "minimum": 1,
+          "maximum": 200,
+          "scope": "window",
+          "description": "Rows of that preview."
+        },
+        "rocketbrain.database.dataEditor.detectBinaryText": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Show bytes as text when all values of the column are text."
+        },
+        "rocketbrain.database.dataEditor.detectBinaryUuid": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Show bytes as UUID when all values of the column are UUIDs."
+        },
+        "rocketbrain.database.dataEditor.immediateCompletion": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Offer the values of the column while a cell is typed."
+        },
+        "rocketbrain.database.dataEditor.timeZone": {
+          "type": "string",
+          "default": "",
+          "scope": "window",
+          "description": "Time zone for values that have one, such as Asia/Seoul. Empty shows them as the server gives them."
+        },
+        "rocketbrain.database.dataEditor.sortByPrimaryKey": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Open tables sorted by their primary key when it is made of numbers."
+        },
+        "rocketbrain.database.dataEditor.primaryKeyOrder": {
+          "type": "string",
+          "enum": [
+            "ascending",
+            "descending"
+          ],
+          "default": "ascending",
+          "scope": "window",
+          "description": "Order of that sorting."
+        },
+        "rocketbrain.database.dataEditor.addColumnsToSorting": {
+          "type": "string",
+          "enum": [
+            "altClick",
+            "click"
+          ],
+          "default": "altClick",
+          "scope": "window",
+          "description": "The click on the sign of a column that adds it to the sorting. The other one sorts by this column alone."
+        },
+        "rocketbrain.database.dataEditor.editJoins": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Change the rows of a query with a JOIN when the whole primary key of the table is in the result."
+        },
+        "rocketbrain.database.dataEditor.joinDmlPreview": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Show the statements before the changes of a query with a JOIN are submitted."
+        },
+        "rocketbrain.database.dataEditor.openHttpsLinks": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Open a secure link with a click on its cell."
+        },
+        "rocketbrain.database.dataEditor.openHttpLinks": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Open a link with a click on its cell."
+        },
+        "rocketbrain.database.dataEditor.openFileLinks": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Show the file of a link with a click on its cell."
+        },
+        "rocketbrain.database.dataEditor.assumeHttp": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Take a text without a protocol for a link."
         },
         "rocketbrain.database.dataEditor.submitChangesImmediately": {
           "type": "boolean",

@@ -11,10 +11,28 @@ const MOST_ROWS = 1048576, MOST_COLUMNS = 16384;
 const packageParts = {
   '[Content_Types].xml': `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
   '_rels/.rels': `<Relationships xmlns="${packageNamespace}"><Relationship Id="rId1" Type="${relationshipNamespace}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
-  'xl/workbook.xml': `<workbook xmlns="${workbookNamespace}" xmlns:r="${relationshipNamespace}"><sheets><sheet name="Query Results" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+  'xl/workbook.xml': `<workbook xmlns="${workbookNamespace}" xmlns:r="${relationshipNamespace}"><sheets><sheet name="Result 1" sheetId="1" r:id="rId1"/></sheets></workbook>`,
   'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${packageNamespace}"><Relationship Id="rId1" Type="${relationshipNamespace}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`
 };
-const SHEET = 'xl/worksheets/sheet1.xml', SHEET_START = `<worksheet xmlns="${workbookNamespace}"><sheetData>`, SHEET_END = '</sheetData></worksheet>';
+const SHEET = 'xl/worksheets/sheet1.xml', QUERY_SHEET = 'xl/worksheets/sheet2.xml', SHEET_START = `<worksheet xmlns="${workbookNamespace}"><sheetData>`, SHEET_END = '</sheetData></worksheet>';
+/** The parts of a workbook with a second sheet, which holds the statement. */
+const withQuery = Object.fromEntries(Object.entries(packageParts).map(([name, content]) => [name, content
+  .replace(/<Override PartName="\/xl\/worksheets\/sheet1\.xml"[^>]*\/>/u, part => part + part.replace('sheet1', 'sheet2'))
+  .replace('</sheets>', '<sheet name="Query" sheetId="2" r:id="rId2"/></sheets>')
+  .replace(/<Relationship Id="rId1" Type="[^"]*\/worksheet"[^>]*\/>/u, part => part + part.replace('rId1', 'rId2').replace('sheet1', 'sheet2'))]));
+/** A statement as the texts of cells, one below the other: a cell has room for 32,767 characters and 253 line breaks. */
+function queryCells(query) {
+  const found = [], text = query.replace(/\r\n?/gu, '\n').replace(/[\ud800-\udfff]/gu, '\ufffd');
+  let kept = [], size = 0;
+  const end = () => { if (kept.length) found.push(kept.join('\n')); kept = []; size = 0; };
+  for (const line of text.split('\n')) for (let at = 0; at === 0 || at < line.length; at += 30000) {
+    const part = line.slice(at, at + 30000);
+    if (kept.length >= 250 || size + part.length > 32000) end();
+    kept.push(part); size += part.length + 1;
+  }
+  end();
+  return found;
+}
 function xmlString(value) {
   if (value.length > 32767 || (value.match(/\n/g)?.length || 0) > 253) {
     throw Error('A result value exceeds the Excel text cell limit. Export JSON to preserve the full value.');
@@ -62,15 +80,15 @@ function workbook(columns, rows) {
 
 /**
  * The same workbook in parts, for more rows than are kept in memory. `write(bytes)` is awaited. `push(columns, rows)` takes the rows as they
- * are read, `end()` finishes the file and `stop()` gives it up. Transposed rows are columns, of which a worksheet has far fewer.
+ * are read, `end()` finishes the file and `stop()` gives it up. `query`: the statement, which gets a sheet of its own. Transposed rows are columns, of which a worksheet has far fewer.
  */
-function workbookWriter(write, { transpose = false } = {}) {
+function workbookWriter(write, { transpose = false, query } = {}) {
   const archive = zipWriter(write), kept = [];
   let names, addresses, count = 0;
   async function start(width) {
     if (width > MOST_COLUMNS) throw Error(`An Excel worksheet has ${MOST_COLUMNS.toLocaleString('en-US')} columns at most.`);
     addresses = Array.from({ length: width }, (_, index) => columnAddress(index));
-    for (const [name, content] of Object.entries(packageParts)) { await archive.open(name); await archive.push(content); }
+    for (const [name, content] of Object.entries(query ? withQuery : packageParts)) { await archive.open(name); await archive.push(content); }
     await archive.open(SHEET);
     await archive.push(SHEET_START);
   }
@@ -97,6 +115,7 @@ function workbookWriter(write, { transpose = false } = {}) {
         for (const [at, name] of (names ?? []).entries()) await add([[name, ...kept.map(row => row[at])]]);
       } else if (!names) await start(0);
       await archive.push(SHEET_END);
+      if (query) { await archive.open(QUERY_SHEET); await archive.push(SHEET_START + queryCells(query).map((text, at) => rowXml([text], at + 1, ['A'])).join('') + SHEET_END); }
       await archive.end();
     },
     stop: archive.stop

@@ -16,7 +16,7 @@ if (!oneShot.slice(0, boundary).includes(reader)) throw Error('The JDBC worker o
 module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '        if (REPORT.get() != null) { say(REPORT.get(), "=", tag, fields); return; }\n') + String.raw`
     private static final String LIVE = "RBLIVE1";
     // What a grid takes of one value, as Settings says it: characters of a text, bytes of a binary value. A cell without characters costs memory too.
-    private static final int MOST = 204800, HEX = 2 + 2 * MOST, CELL = 16;
+    private static final int MOST = 204800, CELL = 16;
     private static final int RESULTS = 100;
     private static final Object OUT = new Object();
     private static final ThreadLocal<String> REPORT = new ThreadLocal<>();
@@ -33,6 +33,8 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
     private static final java.util.Set<String> WORK = java.util.Set.of("run", "cursor", "next", "leave", "commit", "rollback", "autocommit", "state");
 
     private static final class Live {
+        // What the settings say for the statement that runs: the most of one value, and how many rows the driver fetches at a time (0: as it likes).
+        int most = MOST, fetch;
         final Connection connection;
         final java.util.concurrent.ExecutorService worker;
         // The name of the database in lower case, and how its driver tells of the transaction, if it does.
@@ -288,8 +290,18 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
 
     private static boolean isBinary(int type) { return switch (type) { case Types.BINARY, Types.VARBINARY, Types.LONGVARBINARY, Types.BLOB -> true; default -> false; }; }
 
+    /** How many characters a grid takes of a value. What is left of a number or a moment would look like another one, so the settings do not count for them. */
+    private static int most(Live live, int type) {
+        return switch (type) {
+            case Types.BINARY, Types.VARBINARY, Types.LONGVARBINARY, Types.BLOB -> 2 * live.most + 2;
+            case Types.BIT, Types.BOOLEAN, Types.TINYINT, Types.SMALLINT, Types.INTEGER, Types.BIGINT, Types.REAL, Types.FLOAT, Types.DOUBLE, Types.NUMERIC, Types.DECIMAL,
+                Types.DATE, Types.TIME, Types.TIMESTAMP, Types.TIME_WITH_TIMEZONE, Types.TIMESTAMP_WITH_TIMEZONE, Types.ROWID -> Math.max(live.most, MOST);
+            default -> live.most;
+        };
+    }
+
     // A little more than a grid takes, so that a value that is longer is told from one that just fits.
-    private static String shown(Live live, ResultSet row, int at, int type, String typeName) throws Exception { return shown(live, row, at, type, typeName, isBinary(type) ? HEX + 2 : MOST + 1); }
+    private static String shown(Live live, ResultSet row, int at, int type, String typeName) throws Exception { return shown(live, row, at, type, typeName, most(live, type) + (isBinary(type) ? 2 : 1)); }
 
     /** The values of a row of a grid. Behind them stand how large those are of which it takes only the beginning, or -1 where the driver does not say it. */
     private record Cells(String[] values, long[] sizes) { }
@@ -299,7 +311,7 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
         long[] sizes = null;
         for (int i = 0; i < values.length; i++) {
             values[i] = shown(live, row, i + 1, types[i], names[i]);
-            int most = isBinary(types[i]) ? HEX : MOST, at = i + 1;
+            int most = most(live, types[i]), at = i + 1;
             if (values[i] == null || values[i].length() <= most && values[i] != UNREAD) continue;
             if (sizes == null) sizes = new long[values.length];
             sizes[i] = -1;
@@ -646,6 +658,8 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
             // Braces and colons belong to the database, not to JDBC.
             maybe(() -> { statement.setEscapeProcessing(false); return true; }, false);
             if (skip >= 0) maybe(() -> { statement.setMaxRows(skip + maxRows + 1); return true; }, false);
+            // The driver of MariaDB would hold the connection for its rows, and the one of MySQL takes no such number.
+            if (live.fetch > 0 && !live.is("mariadb") && !live.is("mysql")) maybe(() -> { statement.setFetchSize(live.fetch); return true; }, false);
             live.running = statement;
             if (live.stopped) throw new SQLException("The statement was cancelled.", "57014");
             if (!own && !live.automatic()) live.dirty = true;
@@ -782,7 +796,7 @@ module.exports = oneShot.slice(0, boundary).replace(reader, () => reader + '    
             case "columns" -> columns(id, connection, present(fields[0]), present(fields[1]), present(fields[2]), Integer.parseInt(fields[3]));
             case "keys" -> keys(id, connection, present(fields[0]), present(fields[1]), present(fields[2]));
             case "links" -> links(id, connection, present(fields[0]), present(fields[1]), fields[2], "1".equals(fields[3]));
-            case "run" -> execute(live, id, fields[0], Integer.parseInt(fields[1]), Integer.parseInt(fields[2]), Long.parseLong(fields[3]));
+            case "run" -> { live.most = Integer.parseInt(fields[4]); live.fetch = Integer.parseInt(fields[5]); execute(live, id, fields[0], Integer.parseInt(fields[1]), Integer.parseInt(fields[2]), Long.parseLong(fields[3])); }
             case "cursor" -> cursor(live, id, fields[0]);
             case "next" -> next(live, id, Integer.parseInt(fields[0]), Long.parseLong(fields[1]));
             case "leave" -> leave(live);

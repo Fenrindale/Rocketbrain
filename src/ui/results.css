@@ -395,6 +395,20 @@ header select, #insert-export input, #result-column-picker input[type=number], #
 #cell-expression-menu button { display: block; width: 100%; padding: 5px 10px; border: 0; text-align: left; }
 .cell-editor-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
 #cell-sql-expression[aria-pressed='true'] { border-color: var(--vscode-focusBorder); color: var(--vscode-focusBorder); }
+.result-text-sign { width: 14px; height: 14px; margin-inline-end: 6px; vertical-align: -2px; opacity: .8; }
+#result-cell-menu > button > span:first-child:not(:has(> .result-text-sign)) { padding-inline-start: 20px; }
+#grid-loading { position: fixed; z-index: 5; width: 28px; height: 28px; margin: -14px 0 0 -14px; border: 3px solid var(--vscode-progressBar-background, var(--vscode-focusBorder)); border-inline-start-color: transparent; border-radius: 50%; pointer-events: none; opacity: 0; animation: grid-loading-turn 1s linear infinite, grid-loading-appear .1s .2s forwards; }
+#grid-loading[hidden] { display: none; }
+@keyframes grid-loading-turn { to { transform: rotate(1turn); } }
+@keyframes grid-loading-appear { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #grid-loading { animation: grid-loading-turn 4s linear infinite, grid-loading-appear .1s .2s forwards; } }
+#refresh-interval { width: 320px; padding: 14px; border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border)); border-radius: 6px; color: var(--vscode-foreground); background: var(--vscode-editorWidget-background); }
+#refresh-interval h2 { margin: 0 0 12px; font-size: 1.1em; }
+#refresh-interval label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#refresh-interval input { width: 110px; }
+.refresh-interval-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.result-column-detected { color: var(--vscode-descriptionForeground); font-weight: normal; }
+#grid td.opens-link:hover { color: var(--vscode-textLink-foreground); text-decoration: underline; cursor: pointer; }
 td.sql-expression::before { content: 'ƒx'; font-size: 10px; margin-inline-end: 5px; color: var(--vscode-textLink-foreground); }
 /* A selection is filled, without a frame; a grid with more than one selected cell does not show which of them has the keyboard. */
 #grid table.result-grid-sized:not(.result-grid-ranged) td.result-cell-selected, #grid td.result-cell-range-selected {

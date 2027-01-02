@@ -8,8 +8,9 @@ const { nameMatcher } = require('./name-match');
 const { sqliteName } = require('./live/sqlite-definition');
 const { sqliteTarget } = require('./kept-outline');
 
-// Show table preview in Quick Documentation reads this many rows, as DataGrip 2026.3 did (docs/desktop-04390-table-documentation.md).
+// Show table preview in Quick Documentation reads this many rows unless the settings say otherwise, as DataGrip 2026.3 did (docs/desktop-04390-table-documentation.md).
 const PREVIEW_ROWS = 10;
+const { previewRows } = require('./grid-reads');
 
 /** Reads the structure of a SQLite file in a process of its own. */
 async function readOutline(file) {
@@ -45,7 +46,7 @@ async function readColumn(file, table, column) {
 async function readPreview(file, name, { count = false } = {}) {
   const connection = await createSqliteSource({ file }).connect({ readOnly: true }), target = `main.${sqliteName(name)}`;
   try {
-    const [result] = (await connection.run(count ? `select count(*) from ${target}` : `select * from ${target} limit ${PREVIEW_ROWS}`, { maxRows: PREVIEW_ROWS })).results;
+    const [result] = (await connection.run(count ? `select count(*) from ${target}` : `select * from ${target} limit ${previewRows() || PREVIEW_ROWS}`, { maxRows: previewRows() || PREVIEW_ROWS })).results;
     return count ? { count: Number(result.rows[0]?.[0] ?? 0) } : { columns: result.columns.map(column => column.name), rows: result.rows };
   } finally { await connection.close(); }
 }
@@ -272,7 +273,7 @@ function createSqliteProfileTree(vscode, { adapter, options, contents, changed, 
       const found = await definitionOf(row, name);
       return { title: found.name ?? name, rows: [['Data Source', row.profile.name], ['Schema', 'main'], [found.kind === 'view' ? 'View' : 'Table', found.name ?? name]],
         contents: [], code: found.text.trimEnd(),
-        preview: { profileId: id, name: found.name ?? name } };
+        ...(previewRows() && { preview: { profileId: id, name: found.name ?? name } }) };
     },
     /** Quick Documentation of a column of a table: where it is and the statement that adds it (docs/desktop-04400-column-documentation.md). */
     async columnDocumentation(id, table, column) {

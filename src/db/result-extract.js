@@ -44,10 +44,12 @@ const plainNumber = (value, column) => isNumber(value, column.kind === 'boolean'
 const found = (name, value, column, dialect) => value == null ? `${name} IS NULL` : ['mysql', 'mariadb', 'sqlite'].includes(dialect) ? `${name} = ${literal(value, column, dialect)}` : conditions(name, value, column, dialect).join(' AND ');
 // These engines refuse a value for a column they number themselves (GENERATED ALWAYS AS IDENTITY) unless the statement says that it is meant.
 const OVERRIDING = new Set(['postgresql', 'h2', 'hsqldb']);
-// A statement must not write a computed column, so these leave it out unless it is all there is.
+// A statement must not write a computed column, so these leave it out unless it is all there is. `generated: false` leaves out the columns that the
+// server numbers as well; an UPDATE still finds its row by them.
 const WRITING = new Set(['insert', 'sql-updates', 'sql-insert-multirow', 'sql-insert-statements']);
-const keptColumns = (extractor, columns, { computed = false } = {}) => {
-  const kept = WRITING.has(extractor) && !computed ? columns.filter(column => !column.generated) : columns;
+const keptColumns = (extractor, columns, { computed = false, generated = true } = {}) => {
+  const isLeftOut = column => column.generated ? !computed : !generated && (column.identity || column.counted) && !(extractor === 'sql-updates' && column.key);
+  const kept = WRITING.has(extractor) ? columns.filter(column => !isLeftOut(column)) : columns;
   return kept.length ? kept : columns;
 };
 
@@ -174,7 +176,7 @@ const resultColumns = result => result.columns.map((name, at) => {
   // XML of Derby is read as a CLOB (live-table.js, selectList) and still written as XML, and so is a type of DuckDB.
   const type = /^(?:xml|timestamp_s)$/iu.test(known?.type ?? '') ? known.type : typeof field?.type === 'string' ? field.type : 'text';
   return { name, kind: fieldKind(field), type, key: known?.primaryKey === true, ...(field?.jdbcType !== undefined && { jdbcType: field.jdbcType }),
-    ...(known?.autoIncrement === true && known.defaultValue == null && { identity: true }), ...(known?.generated === true && { generated: true }) };
+    ...(known?.autoIncrement === true && { [known.defaultValue == null ? 'identity' : 'counted']: true }), ...(known?.generated === true && { generated: true }) };
 });
 
 /** A captured result as text. `exact` keeps the line break at its end, as a file has it. */

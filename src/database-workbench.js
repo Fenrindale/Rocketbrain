@@ -234,7 +234,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     resultClosed: id => { relatedSources.delete(id); tableEditor.forget(id); liveGrid.forget(id); liveTables.closed(id); },
     tablePanelClosed: record => liveTables.has(record.id) ? results.dropTableResult(record.id) : onTablePanelClosed(record)
   });
-  liveGrid = new LiveGrid({ results, withSession, changed: ({ sessionId }) => profileSessions.get(sessionId)?.changed?.({ schema: false }),
+  liveGrid = new LiveGrid({ results, withSession, editsJoins: () => vscode.workspace.getConfiguration('rocketbrain.database').get('dataEditor.editJoins', true) !== false, changed: ({ sessionId }) => profileSessions.get(sessionId)?.changed?.({ schema: false }),
     ask: async () => {
       const title = 'Ignore Unsubmitted Changes', message = 'The changes of this result are not submitted and will be lost. Continue?';
       return desktop ? await vscode.commands.executeCommand('rocketbrain.desktop.question', { title, message }) === true :
@@ -245,10 +245,13 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
   const tableQueries = 'rocketbrain.database.tableQueries';
   // 0 is All: as many as one reading brings.
   const { MOST_ROWS } = require('./db/live/console-service');
+  const editorSetting = (name, usual) => vscode.workspace.getConfiguration('rocketbrain.database').get('dataEditor.' + name, usual);
+  const { gridReads, readPreviewRowsFrom } = require('./db/grid-reads'), reads = () => gridReads(editorSetting);
+  readPreviewRowsFrom(editorSetting);
   const pageSize = () => { const size = vscode.workspace.getConfiguration('rocketbrain.database').get('dataEditor.pageSize', 500); return size === 0 ? MOST_ROWS : Number.isInteger(size) && size >= 1 ? Math.min(size, MOST_ROWS) : 500; };
   context.subscriptions.push(sourceOptions.onDidChange(() => { liveGrid.protectionChanged(); schemaTree.refresh(); }));
   liveTables = new LiveTables({ results, grid: liveGrid, isReadOnly: isReadOnlySource, sessionsChanged: () => sourceSessionEvents.fire(), trusted: () => vscode.workspace.isTrusted && !state.disposed,
-    pageSize,
+    pageSize, reads, sortByKey: () => editorSetting('sortByPrimaryKey', false) === true ? editorSetting('primaryKeyOrder', 'ascending') === 'descending' ? 'desc' : 'asc' : undefined,
     memory: { read: key => context.workspaceState.get(tableQueries, {})[key],
       write(key, value) {
         const { [key]: _, ...others } = context.workspaceState.get(tableQueries, {});
@@ -1884,7 +1887,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     if (!require('./db/sql-lexis').readsRows(text, dialect)) throw Error('Only a query can be written to a file.');
     const sql = await withValues(text, document, consoleDialect(document));
     if (sql === undefined) return;
-    return exportRows({ name: text.trim().replace(/[^\p{L}\p{N}]/gu, '_').slice(0, 40), dialect, table: 'MY_TABLE', read: (signal, each) => {
+    return exportRows({ name: text.trim().replace(/[^\p{L}\p{N}]/gu, '_').slice(0, 40), dialect, table: 'MY_TABLE', statement: sql, read: (signal, each) => {
       if (profileSessions.get(id)?.epoch !== epoch || consoleDatabase(id) !== db) throw Error('The console connection changed. Run the statement again.');
       return withSession(id, (sessionId, database) => database.readRows(sql, { sessionId, signal }, each));
     } });
@@ -2012,7 +2015,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
           return {
             fetchPage: async (skipRows, maxRows) => {
               sameConsole();
-              const page = await withSession(binding.id, (sessionId, database) => database.query(executionSql, { sessionId, ...database.consoleQueryLimits, maxRows, skipRows, page: true, ...direct }));
+              const page = await withSession(binding.id, (sessionId, database) => database.query(executionSql, { sessionId, ...database.consoleQueryLimits, maxRows, skipRows, page: true, ...(live && { reads: reads() }), ...direct }));
               if (gridConsole) await liveGrid.describe(gridConsole, page);
               return page;
             },
@@ -2039,7 +2042,7 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
         if (run?.isCancelled) throw Object.assign(Error('The statement was cancelled.'), { code: 'ROCKETBRAIN_CANCELLED' });
         if (refusal) throw Object.assign(Error(refusal), { code: 'ROCKETBRAIN_SOURCE_READ_ONLY' });
         result = await db.query(executionSql, { sessionId: binding.id, ...consoleLimits, allowUnboundedDml,
-          ...(dedicated && { direct: true }), ...reviewedSchema });
+          ...(live && { reads: reads() }), ...(dedicated && { direct: true }), ...reviewedSchema });
       } finally {
         backgroundQuery?.dispose();
         results.endQueryCancellation(id);
@@ -3251,6 +3254,8 @@ async function registerDatabaseWorkbench(context, vscode, ProjectTree, SchemaTre
     attachWorkspaceDataSource(source) { schemaTree.attachWorkspaceSource(source); },
     attachWorkspaceQueryRunner(runner) { workspaceQueryRunner = runner; },
     attachRowExport(run, copy) { exportRows = run; copyRows = copy; },
+    /** `open(sourceId, text)` opens a new query console with a text, for Copy Query to Console of a grid. */
+    attachQueryConsole(open) { results.queryConsole = open; },
     attachSqlServerSource(source) { schemaTree.attachSqlServerSource(source); },
     attachOracleSource(source) { schemaTree.attachOracleSource(source); },
     attachH2Source(source) { schemaTree.attachH2Source(source); },

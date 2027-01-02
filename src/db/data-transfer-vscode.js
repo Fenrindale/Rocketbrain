@@ -11,6 +11,7 @@ const { kindOf, literal, quoteName } = require('./grid-statements');
 const { createExtractor, fieldKind, isNumber, keptColumns, listExtractors, resultColumns } = require('./result-extract');
 const { formatsOf, isUsual } = require('./csv-formats');
 const { workbookWriter } = require('./result-xlsx');
+const { readSheet } = require('./import-stream-source');
 const { createStatement, detectFormat, familyOf, fileColumns, mysqlFieldType, newType, readerOf, seenType, transferRows } = require('./data-transfer');
 const { runsAgain } = require('./run-again');
 const jdbc = require('./jdbc-transfer');
@@ -21,7 +22,7 @@ const { sqliteFileId } = require('./live/sqlite-source');
 const { selectList } = require('../live-table');
 const { renameOver } = require('../replace-file');
 
-const XLSX = { label: 'Excel (xlsx)', extension: 'xlsx', options: ['transpose', 'separateSheet'] };
+const XLSX = { label: 'Excel (xlsx)', extension: 'xlsx', options: ['transpose', 'separateSheet'], on: { separateSheet: true } };
 const PREVIEW = 100, SAMPLE = 256 * 1024;
 // What the preview shows for a statement that was not run yet.
 const MADE_UP = { columns: [['id', 'integer', 'integer'], ['name', 'varchar(40)', 'text'], ['city', 'varchar(40)', 'text'], ['score', 'decimal(4, 1)', 'decimal']].map(([name, type, kind]) => ({ name, type, kind })),
@@ -123,6 +124,16 @@ function newNames(columns, dialect) {
 }
 const aboutQuery = sql => { const text = sql.replace(/\s+/gu, ' ').trim(); return `query: ${text.length > 30 ? `${text.slice(0, 17)}...${text.slice(-10)}` : text}`; };
 
+const isWorkbook = file => /\.xlsx$/iu.test(file ?? '');
+/** Reads a sheet of a workbook in parts of rows, each as wide as its columns. */
+async function readSheetRows(file, { sheet, header, rowHeader, width }, each, signal) {
+  let first = header;
+  const read = await readSheet(file, { sheet, signal }, async rows => {
+    if (first) { rows = rows.slice(1); first = false; }
+    if (rows.length) await each(rows.map(row => Array.from({ length: width }, (_none, at) => row[at + (rowHeader ? 1 : 0)] ?? null)));
+  });
+  if (sheet !== undefined && read.sheet !== sheet) throw Error('The sheet is not in the workbook any more. Open Import again.');
+}
 /** Reads a text file in parts of rows, each as wide as its columns. */
 async function readFileRows(file, { charset, format, trim, header, rowHeader, width, formats }, each, signal) {
   const decoder = new TextDecoder(charset), reader = readerOf({ format, trim, header, formats });
@@ -190,7 +201,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   }
   function tableItem(source, target) {
     const { names } = source, { schema, name } = target;
-    return { name, shown: [schema, name].filter(Boolean).join('.'), dialect: names.dialect, naming: names.naming, table: names.label(schema ?? '') && schema ? `${names.label(schema)}.${names.label(name)}` : names.label(name), ddl: () => source.script(target),
+    return { name, shown: [schema, name].filter(Boolean).join('.'), dialect: names.dialect, statementOf: columns => selectOf(source, target, columns), naming: names.naming, table: names.label(schema ?? '') && schema ? `${names.label(schema)}.${names.label(name)}` : names.label(name), ddl: () => source.script(target),
       first: () => source.lend(service => inSession(service, { readOnly: true }, async on => { const columns = await columnsOf(source, on, target), read = await on.run(selectOf(source, target, columns), PREVIEW); return { columns: toldOf(columns, read), rows: whole(read) }; })),
       rows: (service, kept, signal, each) => inSession(service, { readOnly: true }, async on => {
         const columns = kept(await columnsOf(source, on, target));
@@ -198,11 +209,11 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
       }) };
   }
   /** A result grid, or without `rows` a statement. `read(signal, each)` runs the statement; without it the rows that were read are all there is, and of the values in `cut` only the beginning. */
-  function gridItem({ name, shown, dialect, table, columns, fields, rows, read, cut }) {
+  function gridItem({ name, shown, dialect, table, columns, fields, rows, read, cut, statement }) {
     const loaded = rows ? { columns, rows: whole({ fields, rows }) } : MADE_UP;
     // The statement gives all of them, and not every extractor writes them all.
     const only = (kept, { columns: all, rows: read_ }) => { const some = kept(all), places = some.map(column => all.indexOf(column)); return some.length === all.length ? { columns: all, rows: read_ } : { columns: some, rows: read_.map(row => places.map(at => row[at])) }; };
-    return { name, shown, dialect, table, cut: cut?.length, first: async () => loaded, rows: async (_service, kept, signal, each) => read
+    return { name, shown, dialect, table, cut: cut?.length, statementOf: () => statement, first: async () => loaded, rows: async (_service, kept, signal, each) => read
       ? read(signal, part => each(only(kept, { columns: columns ?? resultColumns(part), rows: whole(part) }))) : each(only(kept, loaded)) };
   }
   /** What is to be said of rows that cannot be read again, where some of their values are not whole. */
@@ -235,10 +246,10 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   /** Writes one item into a file. An earlier file of that name stays until the new one is complete. */
   async function exportItem(service, item, { file, extractor, options, signal, progress }) {
     const part = `${file}.${randomUUID().slice(0, 8)}.part`, handle = await fs.promises.open(part, 'wx');
-    const book = extractor === 'xlsx' ? workbookWriter(bytes => handle.writeFile(bytes), { transpose: options.transpose === true }) : undefined;
-    let done = 0, writer;
+    let done = 0, writer, book;
     try {
       await item.rows(service, keptOf(extractor, options), signal, async ({ columns, rows }) => {
+        if (extractor === 'xlsx') book ??= workbookWriter(bytes => handle.writeFile(bytes), { transpose: options.transpose === true, query: options.separateSheet === false ? undefined : item.statementOf?.(columns)?.trim() });
         if (book) await book.push(columns.map(({ name }) => name), rows.map(row => row.map((value, at) => sheetValue(value, columns[at] ?? {}))));
         else { writer ??= await writerOf(item, columns, extractor, options); await handle.writeFile(writer.push(rows)); }
         done += rows.length; progress?.(done);
@@ -354,6 +365,14 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
   /** The columns and the first rows of a source: { columns, rows, note, dialect, format, header, trim }. */
   async function readSource(entry, from) {
     if (from.kind === 'query') return readQuery(entry, from);
+    if (from.kind === 'file' && isWorkbook(from.path)) {
+      if (!path.isAbsolute(from.path)) throw Error('Enter the path of a file.');
+      const rows = [], { sheets, sheet } = await readSheet(from.path, { sheet: from.sheet, most: 2000 }, part => { rows.push(...part); }).catch(error => { throw error.code === 'ENOENT' ? Error('There is no such file.') : error; });
+      const names = rows[0] ?? [], isHead = rows.length > 1 && names.length > 0 && names.every(name => name !== null && !/^-?\d/u.test(name)) && new Set(names.map(name => name.toLowerCase())).size === names.length;
+      const header = from.header ?? isHead, rowHeader = from.rowHeader ?? false, columns = fileColumns(rows, { header, rowHeader }), skip = rowHeader ? 1 : 0;
+      if (!rows.length) throw Error(`The sheet ${sheets.find(({ id }) => id === sheet).name} is empty.`);
+      return { columns, format: 'xlsx', header, rowHeader, trim: false, sheets, sheet, rows: rows.slice(header ? 1 : 0, (header ? 1 : 0) + PREVIEW).map(row => columns.map((_column, at) => row[at + skip] ?? null)), note: `file: ${path.basename(from.path)}  sheet: ${sheets.find(({ id }) => id === sheet).name}` };
+    }
     if (from.kind === 'file') {
       const text = await sampleOf(from.path, from.charset), guess = detectFormat(text), formats = formatsOf(vscode), chosen = formats.find(({ id }) => id === from.format), format = chosen?.id ?? guess.format;
       // A format that was changed or added tells of its header and its blanks itself. The four as they are at first are looked up in the text.
@@ -371,7 +390,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
       return { columns, dialect: source.names.dialect, rows: result.rows.map(row => row.map(shown)), note: `table: ${from.name}`, keys: !!info || source.family !== 'jdbc', ...(info && { key: info.key }) };
     }));
   }
-  const keyOf = from => JSON.stringify([from.kind, from.source, from.schema, from.name, from.path, from.charset, from.format, from.header, from.rowHeader, from.trim, from.sql, from.grid === true]);
+  const keyOf = from => JSON.stringify([from.kind, from.source, from.schema, from.name, from.path, from.charset, from.format, from.header, from.rowHeader, from.trim, from.sql, from.grid === true, from.sheet]);
   /** A source is read once for the window, until it is asked to read it again. */
   function described(entry, from, again) {
     const key = keyOf(from);
@@ -751,7 +770,7 @@ function createDataTransfer(vscode, { execute, sources, withProgress, memory }) 
               read: each => eachOfQuery(entry, from, read.columns, signal, async rows => { await createOnce(); await each(rows); }) });
             await createOnce();
           } else moved = await transferRows({ ...about, columns: used.map(column => ({ ...column, at: read.columns.indexOf(column.from) })),
-            read: each => readFileRows(from.path, { charset: from.charset, format: read.format, trim: read.trim, header: read.header, rowHeader: read.rowHeader, width: read.columns.length, formats: from.format && from.format === read.format ? formatsOf(vscode) : undefined }, each, signal) });
+            read: each => read.format === 'xlsx' ? readSheetRows(from.path, { sheet: read.sheet, header: read.header, rowHeader: read.rowHeader, width: read.columns.length }, each, signal) : readFileRows(from.path, { charset: from.charset, format: read.format, trim: read.trim, header: read.header, rowHeader: read.rowHeader, width: read.columns.length, formats: from.format && from.format === read.format ? formatsOf(vscode) : undefined }, each, signal) });
           guard();
           for (const statement of later) { guard(); await run(statement); }
           if (counters.length) await advanceCounters(run, table, counters, target.names);

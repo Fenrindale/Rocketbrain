@@ -41,7 +41,7 @@ test('while the panel is open the gear hides it, and so does Shift+Escape from t
 
 test('the gear of a table puts the row of WHERE and ORDER BY away, and what needs it brings it back', options, async t => {
   const { page, settled, errors, record } = await tablePage(t), { rows, choose } = gearOf(page), bar = page.locator('#table-query-bar'), at = () => page.evaluate(() => document.activeElement.id);
-  assert.deepEqual(await rows(), ['Show Value Editor Shift+Enter gray', 'Show Aggregate View gray', '-', '✓ Sort via ORDER BY', '✓ Show Filter', 'Paste Format gray', '-', 'Reset View gray', '-', ...LAST]);
+  assert.deepEqual(await rows(), ['Show Value Editor Shift+Enter gray', 'Show Aggregate View gray', '-', '✓ Sort via ORDER BY', '✓ Show Filter', 'Paste Format', '-', 'Reset View gray', '-', ...LAST]);
   await page.locator('#table-where').fill('n > 3'); await page.keyboard.press('Enter'); await settled();
   await choose('Show Filter');
   // The condition goes on without its row.

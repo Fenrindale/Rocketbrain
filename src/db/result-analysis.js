@@ -50,6 +50,25 @@ function temporalColumns(result) {
   }));
 }
 
+const UUID = /^0x[\da-f]{12}[1-8][\da-f]{3}[89ab][\da-f]{15}$/iu;
+/** Whether these bytes are words: UTF-8 without signs that nobody writes. */
+function isText(hex) {
+  const bytes = Buffer.from(hex.slice(2), 'hex'), text = bytes.toString('utf8');
+  return Buffer.from(text, 'utf8').equals(bytes) && !/[\0-\x08\x0b\x0c\x0e-\x1f\x7f\ufffd]/u.test(text);
+}
+/** The columns of bytes whose values all are texts or UUIDs, by their places: { 2: 'text', 3: 'uuid' }. What was cut is not guessed at. */
+function binaryColumns(result) {
+  const cut = new Set((result.cut ?? []).map(([, column]) => column));
+  return Object.fromEntries(result.columns.flatMap((_, index) => {
+    const column = result.edit?.columns?.[index], field = result.fields?.[index], type = String(column?.type || (typeof field?.type === 'string' ? field.type : ''));
+    const isBinary = column?.kind === 'binary' || !column?.type && (field?.kind === 'binary' || /^(?:.*blob|bytea|(?:var)?binary|binary varying|raw|long raw|image)\b/iu.test(type) || [-2, -3, -4, 2004].includes(field?.jdbcType));
+    if (!isBinary || cut.has(index) || /^bit\b|uuid|uniqueidentifier/iu.test(type)) return [];
+    const values = result.rows.map(row => row[index]).filter(value => value !== null && value !== undefined);
+    if (!values.some(value => value !== '0x') || !values.every(value => typeof value === 'string' && /^0x(?:[\da-f]{2})*$/iu.test(value))) return [];
+    return values.every(value => UUID.test(value)) ? [[index, 'uuid']] : values.every(isText) ? [[index, 'text']] : [];
+  }));
+}
+
 const pow10 = exponent => 10n ** BigInt(exponent);
 const abs = number => number < 0n ? -number : number;
 
@@ -198,4 +217,4 @@ function summarizeDecimalSamples(values) {
   return { count, omitted: values.length-count, min: parsed[0].value, median, max: parsed.at(-1).value };
 }
 
-module.exports = { analyzeResult, numericColumns, integerColumns, normalizeCapturedNumber, summarizeDecimalSamples, temporalColumns };
+module.exports = { binaryColumns, analyzeResult, numericColumns, integerColumns, normalizeCapturedNumber, summarizeDecimalSamples, temporalColumns };

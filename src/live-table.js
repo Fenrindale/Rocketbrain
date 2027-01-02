@@ -100,14 +100,20 @@ function fieldChoices(dialect, columns) {
  *
  * `memory` keeps the WHERE and ORDER BY of a table: { read(key), write(key, value) }.
  */
+/** The ORDER BY of a table that opens, where the settings ask for its key and that is made of numbers. */
+function keyOrder(columns = [], direction, dialect, naming) {
+  const keys = columns.filter(column => column.primaryKey);
+  if (!direction || !keys.length || !keys.every(column => ['integer', 'decimal', 'float'].includes(column.kind))) return '';
+  return keys.map(column => quoteName(column.name, dialect, naming) + (direction === 'desc' ? ' DESC' : '')).join(', ');
+}
 /** Whether the tab of a table has changes that were not submitted, or are on their way. */
 const hasChanges = record => Boolean(record?.hasDraft || record?.review || record?.bulkDraft || record?.editBusy);
 
 class LiveTables {
   /** The data source of an open table. */
   sourceIdOf(id) { return this.tables.get(id)?.source.id; }
-  constructor({ results, grid, trusted = () => true, pageSize = () => 500, memory = { read: () => undefined, write: () => {} }, sessionsChanged = () => {}, isReadOnly = () => false }) {
-    Object.assign(this, { results, grid, trusted, pageSize, memory, sessionsChanged, isReadOnly });
+  constructor({ results, grid, trusted = () => true, pageSize = () => 500, memory = { read: () => undefined, write: () => {} }, sessionsChanged = () => {}, isReadOnly = () => false, sortByKey = () => undefined, reads = () => undefined }) {
+    Object.assign(this, { results, grid, trusted, pageSize, memory, sessionsChanged, isReadOnly, sortByKey, reads });
     this.tables = new Map(); this.kept = new Map(); this.disposed = false; this.chosen = 0;
     if (grid) grid.virtualChanged = sourceId => { void this.virtualChanged(sourceId).catch(() => {}); };
   }
@@ -168,7 +174,7 @@ class LiveTables {
       return existing.id;
     }
     const kept = this.kept.get(key), before = this.memory.read(key) ?? {};
-    const item = kept?.item ?? { key, server, source, table, schema, kind, dialect, openDefinition, openRelated, changed, where: before.where ?? '', order: before.order ?? '', connected: false };
+    const item = kept?.item ?? { key, server, source, table, schema, kind, dialect, openDefinition, openRelated, changed, where: before.where ?? '', order: before.order ?? '', isNew: true, connected: false };
     item.service ??= createService({ reportSession: () => this._observed(item) });
     this.kept.delete(key);
     if (where !== undefined) item.where = where;
@@ -262,7 +268,7 @@ class LiveTables {
   _read(item, skip, limit) { return this._reading(item, () => this._page(item, skip, limit)); }
   async _page(item, skip, limit) {
     const paged = PAGED.has(item.dialect) && (item.query === undefined || Boolean(item.where || item.order)), sql = this._statement(item, skip, limit);
-    const result = await item.service.query(sql, { sessionId: SESSION, maxRows: limit, skipRows: paged ? 0 : skip });
+    const result = await item.service.query(sql, { sessionId: SESSION, maxRows: limit, skipRows: paged ? 0 : skip, reads: this.reads() });
     // A statement that holds the page is a result of its own, and Output counts its rows from 1.
     if (paged) delete result.startRow;
     delete result.totalRowCount;
@@ -286,7 +292,12 @@ class LiveTables {
       await this._connect(item);
       if (this.tables.get(id) !== item) return;
       checkOpening?.();
-      if (WRITTEN[item.dialect]) item.list = selectList(item.dialect, (await Promise.resolve(item.service.gridTable({ table: item.table, schema: item.schema }, SESSION)).catch(() => undefined))?.columns, item.service.naming);
+      const byKey = item.isNew && !item.order && item.query === undefined ? this.sortByKey() : undefined; item.isNew = false;
+      if (WRITTEN[item.dialect] || byKey) {
+        const columns = (await Promise.resolve(item.service.gridTable({ table: item.table, schema: item.schema }, SESSION)).catch(() => undefined))?.columns;
+        if (WRITTEN[item.dialect]) item.list = selectList(item.dialect, columns, item.service.naming);
+        if (byKey) item.order = item.keyOrder = keyOrder(columns, byKey, item.dialect, item.service.naming);
+      }
       item.virtual = item.known = await this._virtualOf(item);
       if (this.tables.get(id) !== item) return;
       const record = this._record(id); let sql = this._statement(item, 0, item.limit), left;
@@ -312,7 +323,7 @@ class LiveTables {
       this.grid.bind(id, this._console(item));
       this._show(item);
       if (left) this.results.editState(id, { gridError: { message: `The virtual columns of this table are not shown: ${left.message}` } });
-      this.memory.write(item.key, { where: item.where, order: item.order });
+      this._remember(item);
     } catch (error) {
       if (this.tables.get(id) !== item) return;
       checkOpening?.();
@@ -364,6 +375,8 @@ class LiveTables {
   /** Whether the attempt to connect the source of a tab has ended without a connection. What waited for that attempt is no reason for another one: the user cancelled it, or closed the question for the password, or the server refused it. */
   _isUnconnected(item, record) { return !item.connected && record.state === 'error'; }
   /** Puts a query into the fields of a tab without rows, where Load Data takes it from. */
+  /** The order that only the settings gave is not kept: without them the table opens as it comes. */
+  _remember(item) { this.memory.write(item.key, { where: item.where, order: item.order === item.keyOrder ? '' : item.order }); }
   _keep(item, { where = item.where, order = item.order }) { Object.assign(item, { where: where.trim(), order: order.trim() }); this._show(item); }
   async _readWith(item, record, { where = item.where, order = item.order }, isGiven) {
     const previous = { where: item.where, order: item.order, total: item.total };
@@ -382,7 +395,7 @@ class LiveTables {
       this.results.editState(item.id, { tableQuery: this._query(item, typed, record.result.columns) });
       return;
     }
-    this.memory.write(item.key, { where: item.where, order: item.order });
+    this._remember(item);
   }
   async _transaction(item, action) {
     const { id, service } = item, record = this._record(id);

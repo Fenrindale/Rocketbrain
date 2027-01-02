@@ -19,11 +19,28 @@ test('a result of one table can be changed, one of several or with an expression
   assert.deepEqual(gridSource(result(id, label), 'select * from crate;', 'sqlite'), { ...crate, columns: ['id', 'label'] });
   assert.deepEqual(gridSource(result(['name', 'crate', 'label']), 'select distinct label as name from "main"."crate" c where id > 1', 'sqlite'), { ...crate, columns: ['label'] });
   assert.equal(gridSource(result(id, ['x', '']), 'select id, id*2 as x from crate', 'sqlite'), undefined);
-  assert.deepEqual(gridSource(result(id, ['label', 'big']), 'select c.id, b.label from crate c join big b on b.n = c.id', 'sqlite'), { joined: true });
-  assert.deepEqual(gridSource(result(id, label), 'select c.* from crate c, big b', 'sqlite'), { joined: true });
+  const part = (table, ...columns) => ({ table, schema: 'main', catalog: undefined, columns: columns.map(([at, name]) => ({ at, name })) });
+  assert.deepEqual(gridSource(result(id, ['label', 'big']), 'select c.id, b.label from crate c join big b on b.n = c.id', 'sqlite'), { joined: true, parts: [part('crate', [0, 'id']), part('big', [1, 'label'])], others: [] });
+  assert.deepEqual(gridSource(result(id, label), 'select c.* from crate c, big b', 'sqlite'), { joined: true, parts: [part('crate', [0, 'id'], [1, 'label'])], others: [{ table: 'big', schema: undefined, catalog: undefined }] });
   assert.deepEqual(gridSource(result(id), 'select * from crate_view', 'sqlite'), { joined: true });
   assert.equal(gridSource(result(id), 'select id from crate union select n from big', 'sqlite'), undefined);
   assert.equal(gridSource({ columns: [], fields: [] }, 'update crate set id = 1', 'sqlite'), undefined);
+});
+
+test('the other name of a column is not its own, whatever the driver says', () => {
+  // As the drivers of PostgreSQL and Derby say it: the name of the result in both places.
+  const own = (sql, dialect, ...names) => gridSource({ columns: names, fields: names.map(name => ({ name, originalName: name, originalTable: 'book', schema: 'own', jdbcType: 4 })) }, sql, dialect)?.columns;
+  assert.deepEqual(own('select shelf_id as id, title from book', 'postgresql', 'id', 'title'), ['shelf_id', 'title']);
+  assert.deepEqual(own('select Shelf_Id "id", "Title" as title, TITLE t from book', 'postgresql', 'id', 'title', 't'), ['shelf_id', 'Title', 'title']);
+  assert.deepEqual(own('select shelf_id id, "Title" t from book', 'derby', 'ID', 'T'), ['SHELF_ID', 'Title']);
+  assert.deepEqual(own('select title as id, b.*, shelf_id as title from book b', 'postgresql', 'id', 'id', 'title', 'shelf_id', 'title'), ['title', 'id', 'title', 'shelf_id', 'shelf_id']);
+  assert.deepEqual(own('select distinct on (shelf_id, (id)) shelf_id as id, title from book', 'postgresql', 'id', 'title'), ['shelf_id', 'title']);
+  assert.deepEqual(own('select * from book', 'postgresql', 'id', 'title'), ['id', 'title']);
+  assert.deepEqual(own('table book', 'postgresql', 'id', 'title'), ['id', 'title']);
+  // Nobody knows where a column between two stars stands.
+  for (const sql of ['select b.*, shelf_id as id, b.* from book b', 'select id, title, shelf_id from book', 'select id + 1 as id, title from book', 'select b.*, title, shelf_id, id from book b']) assert.equal(own(sql, 'postgresql', 'id', 'title'), undefined, sql);
+  // SQLite, H2 and the protocol of MySQL say both names.
+  assert.deepEqual(gridSource(result(['id', 'crate', 'label']), 'select label as id from crate', 'sqlite').columns, ['label']);
 });
 
 test('where the driver says nothing, the statement tells the table', () => {

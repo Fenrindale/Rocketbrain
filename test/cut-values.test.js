@@ -100,7 +100,7 @@ test('pasting over such a cell and cloning its row change nothing, and Filter by
   const record = { id: 1, tableQuery: { where: '' }, result: { columns: columns.map(({ name }) => name), rows: [['1', 'whole', 'n'], ['2', 'part', 'n']], cut: [[1, 1]], edit: { columns, rowIds: ['a', 'b'] } } };
   const cells = ['a', 'b'].map((rowId, at) => ({ at, row: {}, cells: [{}, { rowId }], place: () => ({ rowId, result: 1, column: 0 }) })), cellPositions = new Map(cells.map(row => [row.cells[1], { rowId: row.cells[1].rowId, result: 1, column: 0 }]));
   const around = { $: () => ({ hidden: false, disabled: false, querySelectorAll: () => cells, querySelector: () => undefined }), draft: () => item, render: () => shown.push(record.gridError.message), changed: () => shown.push('changed'), cellPositions, gridLines: cells,
-    lineAt: () => cells[0], columnOrder: () => [0, 1, 2], resultLayout: () => ({ hidden: new Set() }), validateCellText: text => ({ kind: 'value', text }), focusGridCell() {},
+    lineAt: () => cells[0], columnOrder: () => [0, 1, 2], resultLayout: () => ({ hidden: new Set() }), validateCellText: text => ({ kind: 'value', text }), hasTableRow: () => true, focusGridCell() {},
     stageCells: (_record, values) => { for (const [{ rowId, column }, cell] of values) item.updates = new Map(item.updates).set(rowId, { ...item.updates.get(rowId), [column.name]: cell }); } };
   const paste = fromPage('pasteIntoGrid', '\n  function pasteDraft(', around), clone = fromPage('cloneGridRow', '\n  function copyAggregationResult(', around);
   paste(record, { rowId: 'a', column: 0 }, '7\tseven\n8\teight');

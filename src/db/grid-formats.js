@@ -131,6 +131,24 @@ const separator = value => typeof value === 'string' ? [...value][0] ?? '' : '';
 const TIMES = { datetime: ['dateTimePattern', 'yyyy-MM-dd HH:mm:ss'], datetimeZone: ['dateTimeZonePattern', 'yyyy-MM-dd HH:mm:ss Z'], time: ['timePattern', 'HH:mm:ss'],
   timeZone: ['timeZonePattern', 'HH:mm:ss Z'], date: ['datePattern', 'yyyy-MM-dd'] };
 
+/** The name of a time zone as the settings have it, or nothing when there is none of that name. */
+function knownZone(name) {
+  if (typeof name !== 'string' || !name.trim() || name.length > 100) return undefined;
+  try { return new Intl.DateTimeFormat('en-US', { timeZone: name.trim() }).resolvedOptions().timeZone; } catch { return undefined; }
+}
+const clocks = new Map();
+/** A moment that has an offset, as the clocks of a time zone show it. Everything else stays as it is. The page has the same function (src/ui/results.js). */
+function zonedTime(value, zone) {
+  const parts = /^(\d{4})-(\d\d)-(\d\d)([ T])(\d\d):(\d\d)(?::(\d\d)(\.\d{1,9})?)?( ?)(Z|UTC|([+-])(\d\d)(?::?(\d\d))?)$/u.exec(value);
+  if (!parts) return value;
+  const [, year, month, day, mark, hour, minute, second, rest = '', space, , sign, hours = 0, minutes = 0] = parts;
+  const at = new Date(Date.UTC(2000, 0, 1)); at.setUTCFullYear(Number(year), month - 1, Number(day)); at.setUTCHours(Number(hour), minute - (sign === '-' ? -1 : 1) * (hours * 60 + Number(minutes)), Number(second ?? 0));
+  if (!clocks.has(zone)) clocks.set(zone, new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', era: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'longOffset' }));
+  const field = Object.fromEntries(clocks.get(zone).formatToParts(at).map(part => [part.type, part.value])), offset = /[+-]\d\d:\d\d/u.exec(field.timeZoneName)?.[0] ?? '+00:00';
+  if (field.era !== 'AD') return value;
+  return field.year.padStart(4, '0') + '-' + field.month + '-' + field.day + mark + field.hour + ':' + field.minute + (second === undefined ? '' : ':' + field.second) + rest + space + offset;
+}
+
 /** What the page says, ready for the grid. `get(name, default)` reads a setting. Undefined when the values stay as they come. */
 function gridFormats(get) {
   const formats = {}, decimal = separator(get('decimalSeparator', '.')) || '.';
@@ -148,6 +166,8 @@ function gridFormats(get) {
     if (get(name + 'Enabled', false) !== true) continue;
     try { formats[kind] = { parts: timePattern(word(name, usual)), months: MONTHS, days: DAYS }; } catch { /* It stays as it comes. */ }
   }
+  const zone = knownZone(get('timeZone', ''));
+  if (zone) formats.timeZoneName = zone;
   return Object.keys(formats).length ? formats : undefined;
 }
 
@@ -174,4 +194,4 @@ function formatSample({ kind, pattern, decimal, group } = {}, now = new Date()) 
   } catch (error) { return { problem: error.message }; }
 }
 
-module.exports = { formatSample, formattedNumber, formattedTime, gridFormats, numberPattern, timePattern };
+module.exports = { formatSample, formattedNumber, formattedTime, gridFormats, knownZone, numberPattern, timePattern, zonedTime };

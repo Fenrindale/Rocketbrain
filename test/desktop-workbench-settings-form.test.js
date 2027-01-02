@@ -473,7 +473,7 @@ test('Smart Keys in Java mode adds the IDEA rows: the documentation stub under E
 });
 
 const dataEditorDefaults = () => Object.entries(require('../package.json').contributes.configuration.properties).flatMap(([key, { default: value }]) =>
-  /\.dataEditor\.(?:customFont|font|lineHeight|alternate|boolean|transpose|decimal|grouping|infinity|nan|number|date|time)/u.test(key) ? [[key, value]] : []);
+  /\.dataEditor\.(?:customFont|font|lineHeight|alternate|boolean|transpose|decimal|grouping|infinity|nan|number|date|time|prefetch|maxBytes|showFirst|previewRows|detect|immediate|sortBy|primaryKey|addColumns|editJoins|joinDml|open|assume)/u.test(key) ? [[key, value]] : []);
 test('Data Editor and Viewer has the groups and rows of the original DataGrip page', async () => {
   // orig-dg/settings-data-editor-0230.png and settings-data-editor-p1-0230.png to -p4-0230.png.
   const defaults = new Map([['rocketbrain.database.dataEditor.pageSize', 500],

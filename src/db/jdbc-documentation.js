@@ -83,6 +83,7 @@ function editorTarget(text, offset, model) {
   }
 }
 
+const { previewRows } = require('./grid-reads');
 function createJdbcDocumentation({ live, search, sources, trusted }) {
   const previews = new Map(), reading = new Map(), pending = new Set();
 
@@ -157,7 +158,7 @@ function createJdbcDocumentation({ live, search, sources, trusted }) {
       const code = (view ? jdbcView : jdbcTable)({ name, schema, type, detail, naming, dialect: item.dialect, heading: !view, only: part });
       if (Buffer.byteLength(code) <= 256 * 1024) page.code = code.trimEnd();
     } catch { /* A driver can omit the definition or a generated expression. */ }
-    if (!part && item.engine === 'postgresql' && canPreview(object, catalog.connection)) {
+    if (!part && previewRows() && item.engine === 'postgresql' && canPreview(object, catalog.connection)) {
       // The page carries an opaque handle. A command argument cannot specify
       // a SQL expression or substitute another table for the one displayed.
       const ticket = randomUUID();

@@ -195,7 +195,7 @@ async function startJdbcProcess({ javaHome, profile, dialect, memory, via, signa
     return {
       server, state: () => ({ ...state, open: state.open && !closed }), closed: isClosed,
       onLost: listener => { listeners.add(listener); },
-      run: (sql, { skipRows = 0, maxRows = 500, maxBytes = MAX_BYTES, signal: abort, timeoutMs } = {}) => ask(['run', sql, skipRows, maxRows, maxBytes], { signal: abort, timeoutMs }),
+      run: (sql, { skipRows = 0, maxRows = 500, maxBytes = MAX_BYTES, valueBytes = 204800, prefetch = 0, signal: abort, timeoutMs } = {}) => ask(['run', sql, skipRows, maxRows, maxBytes, valueBytes, prefetch], { signal: abort, timeoutMs }),
       // A statement whose rows are fetched in parts. Each part tells with `truncated` whether there are more.
       cursor: (sql, { signal: abort } = {}) => ask(['cursor', sql], { signal: abort }),
       next: ({ maxRows = 500, maxBytes = PART_BYTES, signal: abort } = {}) => ask(['next', maxRows, maxBytes], { signal: abort }),

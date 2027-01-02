@@ -367,3 +367,43 @@ test('Escape asks before changes of the Import window are lost', { skip: runtime
   await page.locator('.rb-gitd-message').waitFor(); await page.keyboard.press('Escape'); await page.locator('.rb-gitd-message').waitFor({ state: 'detached' }); assert.equal(await dialog.isVisible(), true);
   await button('Cancel').click(); await page.locator('.rb-gitd-message').getByRole('button', { name: 'OK', exact: true }).click(); assert.deepEqual(await done, { state: 'cancelled' });
 });
+
+test('the Import window asks for the sheet of a workbook where a text has its charset and format', { skip: runtime.skip }, async t => {
+  const { transfer, dialog, field, button, until, folder, sql } = await open(t), { workbookWriter } = require('../src/db/result-xlsx'), parts = [];
+  const book = workbookWriter(async bytes => { parts.push(bytes); }, { query: 'select 1' });
+  await book.push(['id', 'name'], [[1, 'one'], [2, 'two']]); await book.end();
+  fs.writeFileSync(path.join(folder, 'pair.xlsx'), Buffer.concat(parts)); fs.writeFileSync(path.join(folder, 'pair.csv'), 'a,b\n1,2\n');
+  const done = transfer.importData({ from: [{ kind: 'file', path: path.join(folder, 'pair.xlsx') }], to: { source: 'shop', schema: 'main' } });
+  const sheet = field('Sheet');
+  await dialog.waitFor(); await dialog.locator('.rb-te-left .rb-gitw-row', { hasText: 'from:' }).first().click();
+  await until(() => sheet.locator('option').allTextContents(), ['Result 1', 'Query']);
+  const shown = async () => [await sheet.isVisible(), await field('Charset').isVisible(), await field('Format').isVisible(), await dialog.getByText('Trim whitespaces').isVisible(), await field('First row is header').isChecked()];
+  await until(shown, [true, false, false, false, true]);
+  await sheet.selectOption({ label: 'Query' });
+  await until(shown, [true, false, false, false, false]);
+  await sheet.selectOption({ label: 'Result 1' });
+  await until(shown, [true, false, false, false, true]);
+  await field('Path').fill(path.join(folder, 'pair.csv'));
+  await until(async () => (await shown()).slice(0, 4), [false, true, true, true]);
+  await field('Path').fill(path.join(folder, 'pair.xlsx'));
+  await until(shown, [true, false, false, false, true]);
+  await until(() => button('OK').isEnabled(), true);
+  await button('OK').click();
+  assert.deepEqual(await done, { state: 'applied', rows: 2, failed: 0 });
+  assert.deepEqual(sql('shop', 'select * from pair'), [[1, 'one'], [2, 'two']]);
+});
+
+test('the preview of an export has colours by its format and the same text', { skip: runtime.skip }, async t => {
+  const { transfer, source, dialog, field, until } = await open(t);
+  void transfer.exportData(source('shop'), [item]).catch(() => {});
+  await dialog.waitFor();
+  const text = dialog.locator('.rb-dt-text'), kinds = () => text.evaluate(element => [...new Set([...element.children].map(child => child.className.replace('rb-dt-', '')))].sort());
+  await field('Extractor').selectOption('insert');
+  await until(async () => (await kinds()).includes('word') && (await text.textContent()).startsWith('INSERT INTO'), true);
+  assert.ok((await kinds()).includes('number'));
+  await field('Extractor').selectOption('json');
+  await until(async () => (await text.textContent()).startsWith('[') && (await kinds()).includes('name'), true);
+  await field('Extractor').selectOption('csv');
+  await until(kinds, []);
+  await dialog.press('Escape');
+});

@@ -38,6 +38,7 @@
     '◫': ['M2.5 3.5h11v9h-11zM8 3.5v9'], '↩': ['M2.5 4h9a2.5 2.5 0 0 1 0 5H6M8 6.5 5.5 9 8 11.5M2.5 12.5h2'], '⎙': ['M4.5 6V2.5h7V6M4.5 11.5h-2V6h11v5.5h-2M4.5 9.5h7v4h-7z'],
     '≡': ['M3 4.5h10M3 8h7M3 11.5h4'], '×': ['M4 4l8 8M12 4l-8 8'], '↗': ['M5 11l6-6M6.5 5H11v4.5'], '⌫': ['M6 3.5h7.5v9H6L2 8zM8.5 6.5l3 3M11.5 6.5l-3 3'],
     // The marks of the choices of a field: a column, and the key of a table.
+    pencil: ['M3 13l.6-2.8 7.2-7.2 2.2 2.2-7.2 7.2L3 13zM9.4 4.4l2.2 2.2'], sum: ['M11.5 4.5v-2h-7L8 8l-3.5 5.5h7v-2'],
     column: ['M4.5 2.5h7v11h-7zM4.5 6h7M4.5 9.5h7'], key: ['M5.5 6a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 8.5h6M12 8.5v2.2M14 8.5v1.6']
   };
   /** The drawing of a sign as an element of `page`, or nothing for a sign that has none. */
@@ -59,6 +60,15 @@
     button.prepend(svg);
     // A button that was made elsewhere gets a new text now and then: the drawing stays.
     new MutationObserver(() => { if (svg.parentNode !== button) button.prepend(svg); }).observe(button, { childList: true });
+  }
+  // The rows of a menu that have the sign of a toolbar button, and the tabs of results. A sign is no part of the text.
+  const menuSigns = { Edit: 'pencil', 'Show Record View': '▣', 'Show Aggregate View': 'sum', 'Revert Selected': '↶', Copy: '⧉', 'Add Row': '+', 'Delete Row': '−', 'Delete Rows': '−',
+    'Full-Text Search…': '⌕', 'Export Table to Clipboard': '⤓', 'Set Local Filter': '▽', 'Load Full Cell': '↻', 'Open URL': '↗', 'Open File URI': '↗' };
+  function signBefore(element, sign) {
+    const svg = sign && drawnSign(document, sign);
+    if (!svg) return;
+    svg.classList.add('result-text-sign');
+    element.prepend(svg);
   }
   // BEGIN table query field. The colours, the brackets and the choices of the WHERE and ORDER BY fields of a table. Nothing of the
   // page is used up to END, so that a test can run it.
@@ -128,6 +138,8 @@
   const exportDataChoices = () => usualExtractors.flatMap(choice => choice[0] === 'csv' ? csvFormats.map(([id, label]) => [id, label, 'csv']) : usualCsvFormats.some(([id]) => id === choice[0]) ? [] : [choice]);
   const extractorName = id => exportDataChoices().find(([known, , extension]) => known === id && extension && id !== 'xlsx')?.[1];
   let dataExtractor = document.body.dataset.dataExtractor || 'csv';
+  const skippedColumns = { computed: (document.body.dataset.skippedColumns ?? 'computed').split(' ').includes('computed'), generated: (document.body.dataset.skippedColumns ?? '').split(' ').includes('generated') };
+  const isDesktop = document.body.dataset.desktop === 'true';
   function takeCsvFormats(formats) {
     const next = (Array.isArray(formats) ? formats : []).filter(item => Array.isArray(item) && typeof item[0] === 'string' && typeof item[1] === 'string' && item[0] && item[1]).map(([id, label]) => [id, label.slice(0, 100)]);
     csvFormats = next.length ? next : usualCsvFormats;
@@ -154,7 +166,7 @@
     showQuickActionsPopupToolbar: true, customizeQuickActionsPopupToolbar: true,
     quickActionRelatedRows: true, quickActionOpenUrl: true, quickActionOpenFile: true,
     customFont: false, fontFamily: '', fontSize: 13, lineHeight: 1.2, alternateRowColors: false, booleanDisplay: 'text',
-    formats: undefined, transposeTables: 'never' };
+    formats: undefined, transposeTables: 'never', joinDmlPreview: true, immediateCompletion: true, addColumnsByClick: false, detectBinary: { text: true, uuid: true }, links: {} };
   // Appearance & Behavior > Data Editor and Viewer: the grid takes its own font when one is chosen, and may shade every second row.
   function applyGridAppearance() {
     const body = document.body, preferences = dataEditorPreferences;
@@ -717,7 +729,7 @@
     return lines.filter(({ row }) => row.id !== undefined).map(line => line.place(columns.at(-1)));
   }
   function deletableRows(record) {
-    if (!directEditing(record) || !gridWritable) return [];
+    if (!directEditing(record) || !gridWritable || record.result.edit.parts) return [];
     const { deletes } = draft(record);
     return selectedGridRows(record).filter(row => !deletes.has(row.rowId));
   }
@@ -1059,6 +1071,19 @@
     $('table-commit').disabled = !idle || !(session?.inTransaction || record.result.edit && count(draft(record)) > 0);
     $('table-rollback').disabled = !idle || session?.inTransaction !== true;
   }
+  /** A turning sign over the middle of the rows while they are read. The rows that are there stay below it. */
+  const loadingSign = document.createElement('div');
+  loadingSign.id = 'grid-loading'; loadingSign.hidden = true; loadingSign.setAttribute('role', 'status'); loadingSign.setAttribute('aria-label', 'Loading');
+  document.body.append(loadingSign);
+  function showLoading(record) {
+    loadingSign.hidden = !record || record.state !== 'running' && !(record.result && loadsRows(record));
+    if (loadingSign.hidden) return;
+    const grid = $('grid').getBoundingClientRect(), place = grid.width && grid.height ? grid : $('result-content').getBoundingClientRect();
+    loadingSign.hidden = !place.width || !place.height;
+    loadingSign.style.left = place.left + place.width / 2 + 'px';
+    loadingSign.style.top = place.top + place.height / 2 + 'px';
+  }
+  new ResizeObserver(() => showLoading(current())).observe($('grid'));
   function syncOutputToolbar() {
     if (!outputToolbar) return;
     syncOutputPaneTools();
@@ -1119,7 +1144,10 @@
     if (!document.getElementById('result-extractor-popup')) extractorButton.setAttribute('aria-expanded', 'false');
     // DataGrip shows its toolbar actions disabled rather than removing them.
     for (const element of outputToolbar.querySelectorAll('[data-moved]')) if (element.hidden) { element.hidden = false; element.disabled = true; }
-    if (!ready || !reloadable) stopAutoRefresh();
+    // While its rows are read a result cannot be reloaded. That is no end of the refresh; a result that failed or is gone is.
+    const refreshed = autoRefresh.seconds && history.find(item => item.id === autoRefresh.id);
+    if (autoRefresh.seconds && (!refreshed || refreshed.state === 'error' || refreshed.closing)) stopAutoRefresh();
+    $('output-auto-refresh').setAttribute('aria-pressed', String(autoRefresh.seconds > 0 && autoRefresh.id === currentId));
     applyTableColoring(record);
     layoutOutputToolbar();
   }
@@ -1297,15 +1325,22 @@
       // The tab of a table has two choices more. Without ORDER BY a head sorts the rows on hand.
       ...record.tableQuery ? [['Sort via ORDER BY', { role: 'menuitemcheckbox', checked: isOrderBy, enabled: Boolean(record.result) && !sortBlocked(record), action: () => { localFilterState(record).sortViaOrderBy = !isOrderBy; render(); } }],
         ['Show Filter', { role: 'menuitemcheckbox', checked: !$('table-query-bar').hidden, action: () => showTableFilter($('table-query-bar').hidden) }]] : [],
-      ['Paste Format', { enabled: false, submenu: true }],
+      ['Paste Format', { enabled: directEditing(record), submenu: true, action: () => openPasteFormats(anchor) }],
       '-',
       ['Reset View', { enabled: canResetView(record), action: () => resetView(record) }],
       '-',
       ['View Query', { enabled: sql && !$('show-result-sql').disabled, action: () => $('show-result-sql').click() }],
-      ['Copy Query to Console', { enabled: false }],
+      ['Copy Query to Console', { enabled: record.canCopyToConsole === true, action: () => vscode.postMessage({ type: 'copyQueryToConsole', id: record.id }) }],
       ['Copy Query to Clipboard', { enabled: sql && !record.sqlTruncated, action: () => vscode.postMessage({ type: 'copyResultSql', id: record.id }) }],
       ['Open Data Views Settings…', { action: () => vscode.postMessage({ type: 'openDataViewsSettings' }) }]
     ]);
+  }
+  // What a text from the clipboard is taken for: cells with tabs between them, as grids and spreadsheets copy them, or a format of the settings.
+  let pasteFormat;
+  function openPasteFormats(anchor) {
+    if (!csvFormats.some(([id]) => id === pasteFormat)) pasteFormat = undefined;
+    const row = (id, label) => [label, { checked: pasteFormat === id, action: () => { pasteFormat = id; } }];
+    openToolbarMenu(anchor, 'Paste Format', [row(undefined, 'As Copied'), '-', ...csvFormats.map(([id, label]) => row(id, label))]);
   }
   const autoRefreshChoices = [[0, 'Disabled'], [5, '5 s'], [10, '10 s'], [30, '30 s'], [60, '1 m'], [300, '5 m']];
   function stopAutoRefresh() {
@@ -1318,32 +1353,50 @@
     if (!seconds) return;
     const id = currentId;
     autoRefresh = { seconds, id, timer: setInterval(() => {
-      const reload = $('reload');
-      // Reload only the same result while nothing is being edited or sent, as DataGrip skips a refresh with pending changes.
-      if (currentId !== id || editingCell || reload.hidden || reload.disabled || $('edit-tools').hidden ||
-          !$('review').disabled) return;
-      reload.click();
+      // Reload only the same result while nothing is being edited or sent, as DataGrip skips a refresh with pending changes. The rows of a query
+      // that cannot be edited are read again as well.
+      if (currentId !== id || editingCell || $('output-reload').disabled || !$('edit-tools').hidden && !$('review').disabled || document.querySelector('dialog[open]')) return;
+      $('reload').click();
     }, seconds * 1000) };
     $('output-auto-refresh').setAttribute('aria-pressed', 'true');
   }
+  /** Custom Update Interval: whole seconds, and 0 turns the refresh off. */
+  function askRefreshInterval(anchor) {
+    const dialog = document.createElement('dialog'), form = document.createElement('form'), title = document.createElement('h2'), label = document.createElement('label'), input = document.createElement('input'), actions = document.createElement('div'), ok = document.createElement('button'), cancel = document.createElement('button');
+    dialog.id = 'refresh-interval'; dialog.setAttribute('aria-labelledby', 'refresh-interval-title');
+    title.id = 'refresh-interval-title'; title.textContent = 'Custom Update Interval';
+    Object.assign(input, { type: 'number', min: '0', max: '86400', step: '1', required: true, value: String(autoRefresh.id === currentId ? autoRefresh.seconds : 0) });
+    label.append('Update interval in seconds', input);
+    actions.className = 'refresh-interval-actions'; ok.type = 'submit'; ok.textContent = 'OK'; cancel.type = 'button'; cancel.textContent = 'Cancel';
+    actions.append(ok, cancel); form.append(title, label, actions); dialog.append(form); document.body.append(dialog);
+    const asked = currentId, close = () => { dialog.close(); dialog.remove(); if (anchor.isConnected) anchor.focus({ preventScroll: true }); };
+    form.onsubmit = event => { event.preventDefault(); const seconds = Number(input.value); close(); if (currentId === asked && Number.isInteger(seconds)) startAutoRefresh(seconds); };
+    cancel.onclick = close;
+    dialog.oncancel = event => { event.preventDefault(); close(); };
+    dialog.showModal(); input.select();
+  }
   function openAutoRefreshMenu(anchor) {
+    const now = autoRefresh.id === currentId ? autoRefresh.seconds : 0, isCustom = !autoRefreshChoices.some(([seconds]) => seconds === now);
     openToolbarMenu(anchor, 'Table Result Auto Refresh', [
-      ...autoRefreshChoices.map(([seconds, label]) => [label, { checked: autoRefresh.seconds === seconds,
+      ...autoRefreshChoices.map(([seconds, label]) => [label, { checked: now === seconds,
         action: () => startAutoRefresh(seconds) }]),
       '-',
-      ['Custom…', { enabled: false }]
+      ['Custom…', { role: 'menuitemradio', checked: isCustom, ...(isCustom && { note: now + ' s' }), action: () => askRefreshInterval(anchor) }]
     ]);
   }
   // Table Coloring Options: Sequential shades numeric cells by value, Diverging shades below and above the middle of
   // the range in two colors. The range is each column's or the whole table's, as chosen under Options.
   const tableColoring = record => {
     const value = resultLayout(record).coloring;
-    return { mode: ['sequential', 'diverging'].includes(value?.mode) ? value.mode : 'off', scope: value?.scope === 'table' ? 'table' : 'column' };
+    return { mode: ['sequential', 'diverging'].includes(value?.mode) ? value.mode : 'off', scope: value?.scope === 'table' ? 'table' : 'column', booleans: value?.booleans !== false };
   };
+  /** Whether the values of a column are true and false, also where the database writes them as 1 and 0. */
+  const holdsBooleans = (record, index) => { const column = record.result.edit?.columns?.[index], field = record.result.fields?.[index]; return column?.kind === 'boolean' || booleanColumnType.test(String(column?.type || (typeof field?.type === 'string' ? field.type : ''))) || field?.length === 1 && [1, 16].includes(field.type); };
+  const truthNumber = value => value === true || /^(?:1|t|true)$/iu.test(String(value)) ? 1 : value === false || /^(?:0|f|false)$/iu.test(String(value)) ? 0 : NaN;
   function openColoringMenu(anchor) {
     const record = current();
     if (!record?.result) return;
-    const { mode, scope } = tableColoring(record), on = mode !== 'off';
+    const { mode, scope, booleans } = tableColoring(record), on = mode !== 'off';
     const set = change => () => updateResultLayout(layout => { layout.coloring = { ...tableColoring(record), ...change }; });
     openToolbarMenu(anchor, 'Table Coloring Options', [
       ['#', 'Table Color Mapping'],
@@ -1354,7 +1407,7 @@
       ['Each Column Independently', { checked: on && scope === 'column', enabled: on, action: set({ scope: 'column' }) }],
       ['Whole Table', { checked: on && scope === 'table', enabled: on, action: set({ scope: 'table' }) }],
       '-',
-      ['Color Boolean Columns', { role: 'menuitemcheckbox', checked: false, enabled: false }]
+      ['Color Boolean Columns', { role: 'menuitemcheckbox', checked: on && booleans, enabled: on, action: set({ booleans: !booleans }) }]
     ]);
   }
   let coloring;
@@ -1368,7 +1421,7 @@
     return row => row.inserted || row.pending || row.wrong ? colorValue(localRowValue(record, row, index)) : read[row.index];
   }
   function applyTableColoring(record) {
-    const { mode, scope } = record?.result ? tableColoring(record) : { mode: 'off' }, before = coloring;
+    const { mode, scope, booleans } = record?.result ? tableColoring(record) : { mode: 'off' }, before = coloring;
     $('output-coloring')?.setAttribute('aria-pressed', String(mode !== 'off'));
     coloring = undefined;
     if (mode !== 'off' && resultLayout(record).mode === 'grid' && gridSheet) {
@@ -1385,7 +1438,10 @@
         }
         ranges.set(place, { min, max });
       }
-      coloring = { numbers, ranges, mode, scope };
+      const truths = new Set(booleans ? gridColumns.filter(index => holdsBooleans(record, index)) : []);
+      for (const index of gridColumns) if (holdsBooleans(record, index)) numbers.delete(index);
+      for (const index of truths) numbers.set(index, row => truthNumber(localRowValue(record, row, index)));
+      coloring = { numbers, ranges, mode, scope, truths };
     }
     if (before || coloring) for (const line of gridSheet?.isWhole ? gridSheet.every : gridSheet?.drawn ?? []) colorLine(line);
   }
@@ -1395,7 +1451,8 @@
       if (cell.dataset.coloring) { cell.style.removeProperty('background-color'); delete cell.dataset.coloring; }
       const numberOf = coloring?.numbers.get(index);
       if (!numberOf) continue;
-      const value = numberOf(row), { min, max } = coloring.ranges.get(coloring.scope === 'table' ? 'table' : index);
+      // False and true are the two ends, whatever the numbers beside them are.
+      const value = numberOf(row), { min, max } = coloring.truths.has(index) ? { min: 0, max: 1 } : coloring.ranges.get(coloring.scope === 'table' ? 'table' : index);
       if (!Number.isFinite(value) || max === min) continue;
       let color, share;
       if (coloring.mode === 'sequential') { color = 'var(--vscode-charts-blue)'; share = (value - min) / (max - min); }
@@ -2309,7 +2366,7 @@
     const record = current(); if (!record) return;
     if (['copy', 'export', 'closeResult', 'openResultInEditor', 'openRelatedRows', 'returnToRelatedSource', 'documentResultCell', 'setResultPin', 'renameResult',
       'openScriptStatement', 'saveFilterPreset', 'removeFilterPreset', 'saveSortPreset', 'removeSortPreset',
-      'setDataExtractor', 'configureCsvFormats', 'copyAggregate', 'searchRows', 'exportData', 'copyDatabase'].includes(type)) {
+      'setDataExtractor', 'setSkippedColumns', 'configureCsvFormats', 'copyAggregate', 'searchRows', 'exportData', 'copyDatabase'].includes(type)) {
       vscode.postMessage({ type, id: record.id, ...payload }); return;
     }
     const item = draft(record);
@@ -2354,12 +2411,27 @@
         current()?.id !== record.id || record.readOnly || record.editBusy || record.review ||
         record.editError || record.sessionState?.outcomeUnknown || record.sessionState?.needsReconnect) return;
     const item = draft(record);
-    if (item.revision !== previousRevision + 1 || item.pendingRequestId || count(item) !== 1 ||
-        item.inserts.length || item.deletes.size || item.updates.size !== 1 || wrongCells(record)) return;
-    const values = [...item.updates.values()][0];
-    if (Object.keys(values).length !== 1) return;
-    send('submitChanges', { changes: changes(item) });
+    if (item.revision !== previousRevision + 1 || item.pendingRequestId ||
+        item.inserts.length || item.deletes.size || !item.updates.size || wrongCells(record)) return;
+    const [[rowId, values]] = item.updates, names = Object.keys(values);
+    if (names.length !== 1 || item.updates.size !== sameTableRows(record, rowId, record.result.edit.columns.findIndex(column => column.name === names[0])).length) return;
+    submitChanges(record);
   }
+  /** The result of a JOIN shows its statements first, unless the settings say otherwise. They run from there. */
+  function submitChanges(record) {
+    const isShown = record.result.edit.parts && dataEditorPreferences.joinDmlPreview !== false;
+    send(isShown ? 'reviewChanges' : 'submitChanges', { changes: changes(draft(record)) });
+  }
+  /** The rows of a joined result that come from the same row of the column's table. In another result every row stands for itself. */
+  function sameTableRows(record, rowId, index) {
+    const { edit } = record.result, keys = edit.parts?.[edit.columns[index]?.part]?.rowKeys, own = keys?.[edit.rowIds.indexOf(rowId)];
+    return own === undefined || own < 0 ? [rowId] : edit.rowIds.filter((_id, at) => keys[at] === own);
+  }
+  /** The open side of an outer join has no row of the table that could be changed. */
+  const hasTableRow = (record, rowIndex, index) => {
+    const { edit } = record.result, part = edit?.parts?.[edit.columns[index]?.part];
+    return !part || part.rowKeys?.[rowIndex] >= 0;
+  };
   const cellLimit = 128 * 1024;
   const lineEndings = { lf: '\n', crlf: '\r\n', cr: '\r' };
   const cellModes = {
@@ -2569,6 +2641,7 @@
   function offerChoices(editing, isAsked) {
     const { inline: field } = editing, wanted = field.value.slice(0, field.selectionEnd);
     editing.choices ??= cellChoices(current(), editing.column, editing.position.column);
+    askReferenced(editing, wanted, isAsked);
     const values = fittingValues(editing.choices, wanted).slice(0, MOST_CHOICES);
     if (!values.length || !isAsked && values.length === 1 && values[0] === field.value) { if (cellHelp?.values) closeCellHelp(); return; }
     const list = optionList('Values', values, wanted), hint = make('div', { className: 'cell-help-hint', textContent: 'Enter inserts the value, Tab replaces the text' });
@@ -2579,6 +2652,53 @@
     showCellHelp({ box: make('div', {}, list, hint), list, values, field, position: editing.position });
     for (const [name, value] of [['role', 'combobox'], ['aria-autocomplete', 'list'], ['aria-expanded', 'true'], ['aria-controls', 'cell-choices']]) field.setAttribute(name, value);
     chooseOption(0);
+  }
+  /** A foreign key offers the values of the table it leads to as well. They come a moment later and stand in the list then. */
+  let referencedSerial = 0;
+  function askReferenced(editing, wanted, isAsked) {
+    const record = current();
+    if (!editing.column.foreignKey || !directEditing(record) || record.result.edit.parts) return;
+    editing.referenced ??= { asked: new Set(), values: new Set() };
+    editing.referenced.isAsked = isAsked;
+    if (editing.referenced.asked.has(wanted)) return;
+    editing.referenced.asked.add(wanted);
+    editing.referenced.serial = ++referencedSerial;
+    vscode.postMessage({ type: 'referencedValues', id: record.id, modelId: record.result.edit.modelId, column: editing.position.column, text: wanted, serial: referencedSerial });
+  }
+  function takeReferenced({ id, modelId, serial, values }) {
+    const editing = editingCell, asked = editing?.referenced, record = current();
+    if (!asked || editing.id !== id || editing.modelId !== modelId || serial > asked.serial || !Array.isArray(values)) return;
+    const before = asked.values.size;
+    for (const value of values) asked.values.add(value);
+    if (asked.values.size === before) return;
+    const own = cellChoices(record, editing.column, editing.position.column), hasNull = own[0] === 'null', collator = new Intl.Collator(undefined, { numeric: true }), isNumber = ['integer', 'decimal', 'float'].includes(editing.column.kind);
+    const all = [...new Set([...own.slice(hasNull ? 1 : 0), ...asked.values])].sort((a, b) => isNumber ? byNumber(a, b, collator) : collator.compare(a, b));
+    editing.choices = hasNull ? ['null', ...all] : all;
+    if (serial === asked.serial && !editing.composing && document.activeElement === editing.inline && (!cellHelp || cellHelp.values && cellHelp.field === editing.inline)) offerChoices(editing, asked.isAsked);
+  }
+  // Load File… waits for the file of this cell, whatever is chosen meanwhile.
+  let awaitedFile;
+  function loadCellFile(record, position) {
+    awaitedFile = { serial: ++referencedSerial, position };
+    vscode.postMessage({ type: 'loadCellFile', id: record.id, modelId: record.result.edit.modelId, column: position.column, serial: referencedSerial });
+  }
+  function takeCellFile({ id, modelId, serial, text: given }) {
+    const record = current(), asked = awaitedFile;
+    if (!asked || asked.serial !== serial || typeof given !== 'string') return;
+    awaitedFile = undefined;
+    const { position } = asked, column = record?.result?.edit?.columns[position.column];
+    if (record?.id !== id || record.result.edit.modelId !== modelId || !column || holdsCells(record) || record.readOnly || draft(record).pendingRequestId) return;
+    const prior = draft(record), previousCount = count(prior), previousRevision = prior.revision;
+    try {
+      stageCell(record, { ...position, column }, { kind: 'value', text: given });
+      changed(record, position);
+      submitCompletedCellImmediately(record, previousCount, previousRevision);
+    } catch (error) { record.editError = error.message; render(position); }
+  }
+  /** The two cells that are chosen, as [row, column] of the rows that were read. */
+  function comparedCells(record) {
+    const { lines, columns, size } = gridChoice();
+    return size === 2 && lines.every(({ row }) => !row.inserted) ? lines.flatMap(({ row }) => columns.map(index => [row.index, index])) : undefined;
   }
   function insertChoice(editing, isWhole) {
     const { inline: field } = editing, value = cellHelp.values[cellHelp.chosen], behind = isWhole ? '' : field.value.slice(field.selectionEnd);
@@ -2615,7 +2735,7 @@
     clearTimeout(editing.offer);
     if (cellHelp?.follow) { cellHelp.follow(); return; }
     if (cellHelp?.values) { offerChoices(editing, false); return; }
-    if (/\p{L}$/u.test(data ?? '')) editing.offer = setTimeout(() => { if (editingCell === editing && !editing.composing && !cellHelp && document.activeElement === editing.inline) offerChoices(editing, false); }, 100);
+    if (dataEditorPreferences.immediateCompletion !== false && /\p{L}$/u.test(data ?? '')) editing.offer = setTimeout(() => { if (editingCell === editing && !editing.composing && !cellHelp && document.activeElement === editing.inline) offerChoices(editing, false); }, 100);
   }
 
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -2954,9 +3074,11 @@
     hint.style.top = (above >= 4 ? above : cell.bottom + 6) + 'px';
   }
   /** Why the cells of a result cannot be changed, in the lines of the hint. */
-  function refusalOf(record, index) {
-    const { edit } = record.result;
+  function refusalOf(record, index, rowIndex) {
+    const { edit } = record.result, part = edit?.parts?.[edit.columns[index]?.part];
     if (edit?.isProtected) return ['The data source is read-only.'];
+    if (edit?.joined && (edit.why || edit.columns[index]?.why)) return [edit.canEdit ? 'This value is read-only.' : 'Result set is read-only.', edit.columns[index]?.why ?? edit.why];
+    if (edit?.canEdit && part && !record.readOnly && !hasTableRow(record, rowIndex, index)) return ['This value is read-only.', `This row has no row of ${part.table}.`];
     if (edit?.canEdit && edit.columns[index]?.virtual) return ['This is a virtual column. Only its expression can be changed, with Modify Virtual Column….'];
     if (edit?.canEdit && edit.columns[index] && !record.readOnly) return [`The database calculates ${edit.columns[index].name} itself.`];
     // Without a type the grid does not know the table of a column.
@@ -3227,15 +3349,29 @@
         const value = event.clipboardData?.getData('text/plain');
         if (typeof value !== 'string') return;
         event.preventDefault();
-        if (directEditing(record)) { pasteIntoGrid(record, cellPositions.get(td), value); return; }
+        if (directEditing(record)) {
+          if (pasteFormat === undefined || !csvFormats.some(([id]) => id === pasteFormat)) pasteIntoGrid(record, cellPositions.get(td), value);
+          else {
+            awaitedPaste = { serial: ++referencedSerial, position: cellPositions.get(td) };
+            vscode.postMessage({ type: 'readPaste', id: record.id, modelId: record.result.edit.modelId, format: pasteFormat, text: value, serial: referencedSerial });
+          }
+          return;
+        }
         send('prepareBulk', { operation: 'paste', modelId: record.result.edit.modelId, text: value, delimiter: '\t',
           anchorRowId: rowId, anchorColumn: column.name, ...pasteDraft(record) });
       };
     }
   }
-  // Cells from the clipboard fill the grid from the focused cell on, as far as it has rows and columns.
-  function pasteIntoGrid(record, position, value) {
-    const lines = value.replace(/\r?\n$/, '').split(/\r?\n/).map(line => line.split('\t'));
+  let awaitedPaste;
+  function takePastedRows({ id, modelId, serial, rows }) {
+    const record = current(), asked = awaitedPaste;
+    if (!asked || asked.serial !== serial || !Array.isArray(rows)) return;
+    awaitedPaste = undefined;
+    if (record?.id === id && record.result?.edit?.modelId === modelId && !record.readOnly && !holdsCells(record) && !draft(record).pendingRequestId && rows.length) pasteIntoGrid(record, asked.position, '', rows);
+  }
+  // Cells from the clipboard fill the grid from the focused cell on, as far as it has rows and columns. `rows`: those that a format gave, with null for an empty one.
+  function pasteIntoGrid(record, position, value, rows) {
+    const lines = rows ?? value.replace(/\r?\n$/, '').split(/\r?\n/).map(line => line.split('\t'));
     const from = lineAt(position)?.at ?? -1;
     const columns = columnOrder(resultLayout(record)).filter(index => !resultLayout(record).hidden.has(index)), first = columns.indexOf(position.column);
     const item = draft(record), { updates, inserts } = item, values = [];
@@ -3246,8 +3382,10 @@
         if (!row || draft(record).deletes.has(row.rowId)) { left++; continue; }
         for (const [right, text] of cells.entries()) {
           const column = record.result.edit.columns[columns[first + right]];
-          if (column?.editable && !row.inserted && isCut(record, record.result.edit.rowIds.indexOf(row.rowId), columns[first + right])) throw Error(cutMessage(column.name));
-          if (column?.editable) values.push([{ ...row, column }, validateCellText(text, column)]);
+          const place = row.inserted ? -1 : record.result.edit.rowIds.indexOf(row.rowId);
+          if (column?.editable && !row.inserted && !hasTableRow(record, place, columns[first + right])) continue;
+          if (column?.editable && !row.inserted && isCut(record, place, columns[first + right])) throw Error(cutMessage(column.name));
+          if (column?.editable) values.push([{ ...row, column }, text === null && column.nullable ? { kind: 'null' } : validateCellText(text ?? '', column)]);
         }
       }
       stageCells(record, values);
@@ -4106,7 +4244,7 @@
           widths: Object.fromEntries(matched.filter(column => column.width !== undefined).map(column => [indices.get(column.name), column.width])),
           mode: viewModes.includes(previous?.mode) ? previous.mode : 'grid', isNew: !previous,
           row: previous?.row || 0, open: previous?.open === true,
-          displayTypes: validDisplayTypes(previous?.signature === signature ? previous.displayTypes : undefined, columns.length) };
+          displayTypes: validDisplayTypes(previous?.signature === signature ? previous.displayTypes : record.displayTypes, columns.length) };
         layouts.set(record.id, layout);
       }
       savedLayouts.delete(record.id);
@@ -4129,7 +4267,7 @@
         displayTypes: validDisplayTypes(saved.displayTypes, columns.length) };
     } else {
       layout = { signature, order: columns.map((_, index) => index), hidden: new Set(), pinned: new Set(),
-        widths: {}, mode: 'grid', row: 0, open: false, isNew: true };
+        widths: {}, mode: 'grid', row: 0, open: false, isNew: true, displayTypes: validDisplayTypes(record.displayTypes, columns.length) };
     }
     savedLayouts.delete(record.id);
     openColumnWidths(record, layout);
@@ -4579,7 +4717,7 @@
   /** A character in the panel draws the one cell and its row again, not the whole grid. */
   function drawChangedCell(record, position) {
     const cell = findDataCell(position), state = localFilterState(record);
-    if (!cell || !directEditing(record) || resultLayout(record).mode !== 'grid' || state.sort.length && !sortThroughOrderBy(record)) { render(); return; }
+    if (!cell || !directEditing(record) || resultLayout(record).mode !== 'grid' || state.sort.length && !sortThroughOrderBy(record) || sameTableRows(record, position.rowId, position.column).length > 1) { render(); return; }
     const enabled = renderTools(record, record.result), row = sideRowOf(record, cell), line = lineOf(cell);
     if (line) line.row = row;
     // The selection is the same one, but what it adds up to is not.
@@ -5298,22 +5436,24 @@
     const storageClass = record.result.sqliteStorageClasses?.[row.number - 1]?.[index];
     if (storageClass) cell.title = 'SQLite ' + storageClass;
     if (pending) cell.classList.add('modified');
+    else if (!wrong && cellPositions.get(cell)?.mode === 'grid' && clickOpens(value)) cell.classList.add('opens-link');
     // A row of the grid is one line high, so a line break is a character of its own there.
     if (!centralTable && !record.multilinePlan && cellPositions.get(cell)?.mode === 'grid' && /[\r\n]/u.test(cell.textContent)) cell.textContent = cell.textContent.replace(/\r\n|\r|\n/gu, '⏎');
     if (isCut(record, row.index, index)) {
       if (cellPositions.get(cell)?.mode === 'grid') cell.prepend(cutLabel(value, cutSizes(record.result).get(row.index + ',' + index)));
       cell.title = 'Only the beginning of this value was read.';
-      if (!row.deleted) shownCellOf(cell, value, () => enabled && column?.editable ? [cutMessage(column.name)] : refusalOf(record, index));
+      if (!row.deleted) shownCellOf(cell, value, () => enabled && column?.editable ? [cutMessage(column.name)] : refusalOf(record, index, row.index));
       return;
     }
+    const takes = hasTableRow(record, row.index, index);
     if ((enabled || canBeginImplicitCell(record)) &&
-        column && !row.deleted && (row.inserted ? column.insertable ?? column.editable : column.editable)) {
+        column && !row.deleted && takes && (row.inserted ? column.insertable ?? column.editable : column.editable)) {
       editableCell(cell, record, row.id, column, value, row.inserted);
       if (cellPositions.get(cell)?.mode === 'grid') {
         const edits = [column.nullable && 'Control+Alt+N', !column.required && !column.autoIncrement && 'Control+Alt+D'].filter(Boolean);
         if (edits.length) cell.setAttribute('aria-keyshortcuts', [cell.getAttribute('aria-keyshortcuts'), ...edits].join(' '));
       }
-    } else if (!row.deleted && !(column?.editable && record.result.edit.canEdit)) shownCellOf(cell, value, () => refusalOf(record, index));
+    } else if (!row.deleted && !(column?.editable && record.result.edit.canEdit && takes)) shownCellOf(cell, value, () => refusalOf(record, index, row.index));
   }
 
   const inBytes = size => { const step = size < 1000 ? 0 : size < 1e6 ? 1 : size < 1e9 ? 2 : 3; return Math.round(size / 1000 ** step * 100) / 100 + ['B', 'kB', 'MB', 'GB'][step]; };
@@ -5397,19 +5537,32 @@
     menu.classList.toggle('opens-up', openAbove);
     menu.style.maxHeight = Math.max(0, openAbove ? above : below) + 'px';
   }
+  /** The link in a cell, as { kind, href }. The function is that of src/cell-link.js, which the host asks again. */
+  function cellLink(value, assumeHttp) {
+    if (typeof value !== 'string' || value.length > 2048) return undefined;
+    const text = value.trim(), isBare = assumeHttp && /^(?:www\.(?:[\p{L}\d-]+\.)+\p{L}{2,}(?=[:/?#]|$)|(?:[\p{L}\d-]+\.)+\p{L}{2,}(?=:\d+(?:[/?#]|$)|[/?]))[^\s@]*$/iu.test(text);
+    try {
+      const url = new URL(isBare ? 'http://' + text : text);
+      if (url.username || url.password) return undefined;
+      if ((url.protocol === 'https:' || url.protocol === 'http:') && url.hostname) return { kind: url.protocol.slice(0, -1), href: url.href };
+      if (url.protocol === 'file:' && !url.hostname && /^\/[A-Za-z]:\//u.test(url.pathname) && !url.search && !url.hash && !/%00/iu.test(url.pathname)) return { kind: 'file', href: url.href };
+    } catch { /* A plain value. */ }
+    return undefined;
+  }
   function selectedCellLinkKind(record, position, forToolbar = true) {
     if (!workspaceTrusted || record.hasDraft || record.review || record.editBusy || position.inserted) return;
-    const result = record.result, value = result.rows[position.number - rowNumber(result, 0)]?.[position.column];
-    if (typeof value !== 'string' || value.length > 2048) return;
-    try {
-      const url = new URL(value.trim());
-      if (url.username || url.password) return;
-      if ((!forToolbar || dataEditorPreferences.quickActionOpenUrl) &&
-          ['http:', 'https:'].includes(url.protocol) && url.hostname) return 'url';
-      if ((!forToolbar || dataEditorPreferences.quickActionOpenFile) && url.protocol === 'file:' && !url.hostname &&
-          /^\/[A-Za-z]:\//u.test(url.pathname) && !url.search && !url.hash && !/%00/iu.test(url.pathname)) return 'file';
-    } catch { /* A plain value is not an actionable link. */ }
+    const result = record.result, link = cellLink(result.rows[position.number - rowNumber(result, 0)]?.[position.column], dataEditorPreferences.links.assumeHttp);
+    if (link?.kind === 'file') return !forToolbar || dataEditorPreferences.quickActionOpenFile ? 'file' : undefined;
+    return link && (!forToolbar || dataEditorPreferences.quickActionOpenUrl) ? 'url' : undefined;
   }
+  /** Whether a click on a value opens it: the settings name the kinds of links for which it does. */
+  const clickOpens = value => { const { links } = dataEditorPreferences; return typeof value === 'string' && (links.https || links.http || links.file) && Boolean(links[cellLink(value, links.assumeHttp)?.kind]); };
+  $('grid').addEventListener('click', event => {
+    const cell = event.target.closest?.('td.opens-link'), record = current(), position = cell && cellPositions.get(cell);
+    if (!position || editingCell || event.detail > 1 || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey || position.result !== record?.id || gridSelections.has(record.id) && gridChoice().size > 1) return;
+    const linkKind = selectedCellLinkKind(record, position, false);
+    if (linkKind) openCellQuickLink(record, position, linkKind, 'click');
+  });
   function openCellQuickLink(record, position, linkKind, trigger) {
     closeCellQuickToolbar();
     vscode.postMessage({ type: 'openCellQuickLink', id: record.id, revision: record.chart.revision,
@@ -5527,11 +5680,20 @@
       const pending = item.updates.get(position.rowId);
       if (wholeRow) {
         const deleted = item.deletes.delete(position.rowId);
+        if (record.result.edit.parts) {
+          for (const own of Object.keys(pending ?? {})) removeGridDraftChange(item, record, { ...position, column: record.result.edit.columns.findIndex(column => column.name === own) }, false);
+          return Boolean(pending) || wrong;
+        }
         if (!item.updates.delete(position.rowId) && !deleted) return wrong;
       } else {
         if (item.deletes.has(position.rowId) || !pending || !Object.hasOwn(pending, name)) return false;
-        delete pending[name];
-        if (!Object.keys(pending).length) item.updates.delete(position.rowId);
+        // The other rows of a join that show the same value go back with it.
+        for (const rowId of sameTableRows(record, position.rowId, position.column)) {
+          const values = item.updates.get(rowId);
+          if (!values) continue;
+          delete values[name];
+          if (!Object.keys(values).length) item.updates.delete(rowId);
+        }
       }
     }
     return true;
@@ -5556,8 +5718,18 @@
 
   const stageCell = (record, place, cell) => stageCells(record, [[place, cell]]);
   /** Puts values into cells, all of them or none. */
-  function stageCells(record, values) {
-    const item = draft(record);
+  function stageCells(record, given) {
+    const item = draft(record), columnAt = name => record.result.edit.columns.findIndex(column => column.name === name);
+    let values = given;
+    if (record.result.edit.parts) {
+      const same = new Map();
+      values = given.flatMap(([place, cell]) => sameTableRows(record, place.rowId, columnAt(place.column.name)).map(rowId => [{ ...place, rowId }, cell])).filter(([{ rowId, column }, cell]) => {
+        const key = JSON.stringify([rowId, column.name]), text = JSON.stringify(cell), before = same.get(key);
+        if (before !== undefined && before !== text) throw Error(`Two of these cells are the same value of ${record.result.edit.parts[column.part].table}, and they cannot be different.`);
+        same.set(key, text);
+        return before === undefined;
+      });
+    }
     const candidate = { ...item, updates: new Map(item.updates), inserts: item.inserts.map(row => ({ ...row, values: { ...row.values } })) };
     for (const [{ inserted, rowId, column }, cell] of values) {
       if (inserted) {
@@ -5573,7 +5745,7 @@
       throw Error('This change would exceed the table tab recovery limit. Submit a smaller batch first.');
     }
     item.updates = candidate.updates; item.inserts = candidate.inserts;
-    if (wrongCells(record)) for (const [{ inserted, rowId, column }] of values) dropWrongValues(record, rowId, inserted, record.result.edit.columns.findIndex(item => item.name === column.name));
+    if (wrongCells(record)) for (const [{ inserted, rowId, column }] of values) dropWrongValues(record, rowId, inserted, columnAt(column.name));
   }
 
   function stageGridValue(record, cell, position, kind) {
@@ -5783,12 +5955,37 @@
     }
     return result;
   }
+  const clocks = new Map();
+  /** A moment that has an offset, as the clocks of a time zone show it. Everything else stays as it is. The function is that of src/db/grid-formats.js. */
+  function zonedTime(value, zone) {
+    const parts = /^(\d{4})-(\d\d)-(\d\d)([ T])(\d\d):(\d\d)(?::(\d\d)(\.\d{1,9})?)?( ?)(Z|UTC|([+-])(\d\d)(?::?(\d\d))?)$/u.exec(value);
+    if (!parts) return value;
+    const [, year, month, day, mark, hour, minute, second, rest = '', space, , sign, hours = 0, minutes = 0] = parts;
+    const at = new Date(Date.UTC(2000, 0, 1)); at.setUTCFullYear(Number(year), month - 1, Number(day)); at.setUTCHours(Number(hour), minute - (sign === '-' ? -1 : 1) * (hours * 60 + Number(minutes)), Number(second ?? 0));
+    if (!clocks.has(zone)) clocks.set(zone, new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', era: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'longOffset' }));
+    const field = Object.fromEntries(clocks.get(zone).formatToParts(at).map(part => [part.type, part.value])), offset = /[+-]\d\d:\d\d/u.exec(field.timeZoneName)?.[0] ?? '+00:00';
+    if (field.era !== 'AD') return value;
+    return field.year.padStart(4, '0') + '-' + field.month + '-' + field.day + mark + field.hour + ':' + field.minute + (second === undefined ? '' : ':' + field.second) + rest + space + offset;
+  }
+  /** Whether the bytes of a column are shown as texts or UUIDs, because all of them are. */
+  const detectedBinary = (record, index) => { const kind = record.chart?.binary?.[index]; return kind && dataEditorPreferences.detectBinary[kind] ? kind : undefined; };
+  function bytesAsWords(kind, value) {
+    if (typeof value !== 'string' || !/^0x(?:[\da-f]{2})*$/iu.test(value)) return undefined;
+    const hex = value.slice(2).toLowerCase();
+    if (kind === 'uuid') return hex.length === 32 ? hex.replace(/^(.{8})(.{4})(.{4})(.{4})/u, '$1-$2-$3-$4-') : undefined;
+    try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(hex.match(/../gu) ?? [], pair => parseInt(pair, 16))); } catch { return undefined; }
+  }
   /** A value as Data Editor and Viewer asks for it; undefined where it stays as it comes. What is edited, copied and exported is always the value itself. */
   function formattedText(record, index, value) {
-    const { formats } = dataEditorPreferences, chart = record.chart;
+    const { formats } = dataEditorPreferences, chart = record.chart, bytes = detectedBinary(record, index);
+    if (bytes) return bytesAsWords(bytes, value);
     if (!formats || !chart || typeof value !== 'number' && typeof value !== 'string') return undefined;
     if (chart.numeric?.includes(index) || typeof value === 'number') return formats.number && formattedNumber(formats.number, value);
     const kind = chart.temporal?.[index];
+    if (kind === 'datetimeZone' && formats.timeZoneName && typeof value === 'string') {
+      const local = zonedTime(value, formats.timeZoneName);
+      return formats.datetimeZone && formattedTime(formats.datetimeZone, local) || local;
+    }
     // A DATE of Oracle has a time.
     const format = kind === 'date' && value.length > 11 ? formats.datetime : formats[kind];
     return kind && format && typeof value === 'string' ? formattedTime(format, value) : undefined;
@@ -5916,6 +6113,7 @@
               layout.displayTypes = { ...layout.displayTypes, [index]: type };
               if (type === 'number') delete layout.displayTypes[index];
             });
+            vscode.postMessage({ type: 'setDisplayType', id: record.id, column: index, displayType: type });
             openHeaderMenu(record, index, ...at);
             $('result-header-menu').scrollTop = scrolled;
             $('result-header-menu').querySelector('[aria-haspopup="menu"]')?.click();
@@ -6537,7 +6735,7 @@
   }
   const isEditablePlace = (record, row, index) => {
     const column = record.result.edit?.columns[index];
-    return Boolean(column && !row.deleted && gridSheet?.isEnabled && (row.inserted ? column.insertable ?? column.editable : column.editable) && !isCut(record, row.index, index));
+    return Boolean(column && !row.deleted && gridSheet?.isEnabled && (row.inserted ? column.insertable ?? column.editable : column.editable) && hasTableRow(record, row.index, index) && !isCut(record, row.index, index));
   };
 
   function gridExpressionTarget(cell, position = cellPositions.get(cell)) {
@@ -6680,6 +6878,7 @@
       button.disabled = !enabled;
       const text = document.createElement('span');
       text.textContent = label;
+      signBefore(text, menuSigns[label]);
       button.append(text);
       if (shortcut) {
         const keys = document.createElement('span');
@@ -6741,7 +6940,8 @@
     if (expressionTarget?.pending?.kind === 'expression') {
       add('Convert to Literal', true, run(() => convertSqlExpressionToLiteral(cell)));
     }
-    add('Load File…', false, () => {});
+    if (!position.inserted && isCut(record, sourceRowIndex(cell), position.column)) add('Load Full Cell', directEditing(record), run(() => vscode.postMessage({ type: 'loadFullCell', id: record.id, modelId: record.result.edit.modelId, rowId: position.rowId, column: position.column })));
+    add('Load File…', directEditing(record) && ['binary', 'text', 'json'].includes(expressionTarget?.column.kind), run(() => loadCellFile(record, position)));
     separator();
     add('Copy', !$('copy-cell').disabled, run(() => copyCell(cell, true)), 'Ctrl+C');
     add(`Change Data Extractor (${extractorName(dataExtractor) || 'CSV'})`, true, () => {
@@ -6760,7 +6960,7 @@
     submenu('Go To', true, parent => {
       const linkKind = selectedCellLinkKind(record, position, false);
       const related = row?.querySelector('button[aria-label^="Open related rows "]');
-      add('Navigation Bar', false, () => {}, 'Alt+Home', parent);
+      add('Navigation Bar', isDesktop, run(() => vscode.postMessage({ type: 'focusNavigationBar' })), 'Alt+Home', parent);
       add('Database Explorer', true, run(() => vscode.postMessage({ type: 'revealResultObject', id: record.id,
         revision: record.chart?.revision, column: position.column })), 'Alt+Shift+B', parent);
       add('DDL', canOpenObjectDefinition, run(() => vscode.postMessage({ type: 'openResultObjectDefinition', id: record.id,
@@ -6775,6 +6975,8 @@
     if (record.tableQuery || !$('browse-tools').hidden) {
       submenu('Filter by', record.tableQuery ? !position.inserted && !tableQueryBlocked(record) : Boolean(tableCellFilter(cell, 'isNull')), parent => filterByItems(record, cell, parent, add, separator));
     }
+    const compared = comparedCells(record);
+    if (compared) add('Compare Cells', true, run(() => vscode.postMessage({ type: 'compareCells', id: record.id, cells: compared })));
     add('Full-Text Search…', true, run(() => send('searchRows')), 'Ctrl+Alt+Shift+F');
     add('Export Table to Clipboard', record.chart?.revision !== undefined && !record.hasDraft,
       run(() => send('copy', { extractor: dataExtractor })));
@@ -7063,8 +7265,9 @@
     group('Built-in');
     item('SQL Inserts', 'insert'); item('SQL Updates', 'sql-updates'); item('Where Clause', 'where-clause');
     rule();
-    item('Skip Computed Columns', undefined, { checked: true, role: 'menuitemcheckbox' });
-    item('Skip Generated Columns', undefined, { checked: false, role: 'menuitemcheckbox' });
+    const skip = name => ({ checked: skippedColumns[name], role: 'menuitemcheckbox', enabled: true, run: () => { skippedColumns[name] = !skippedColumns[name]; send('setSkippedColumns', { ...skippedColumns }); } });
+    item('Skip Computed Columns', undefined, skip('computed'));
+    item('Skip Generated Columns', undefined, skip('generated'));
     group('CSV');
     for (const [id, label] of csvFormats) item(label, id);
     item('Configure CSV Formats…', 'configure', { role: 'menuitem', checked: false, run: () => send('configureCsvFormats') });
@@ -7080,7 +7283,7 @@
     extractorCell = cell;
     popup.style.left = Math.max(4, Math.min(left, innerWidth - popup.offsetWidth - 4)) + 'px';
     popup.style.top = Math.max(4, Math.min(top, innerHeight - popup.offsetHeight - 4)) + 'px';
-    (popup.querySelector('button[aria-checked="true"]:not(:disabled)') || popup.querySelector('button:not(:disabled)'))
+    (popup.querySelector('button[role="menuitemradio"][aria-checked="true"]:not(:disabled)') || popup.querySelector('button:not(:disabled)'))
       ?.focus({ preventScroll: true });
   }
 
@@ -7906,6 +8109,8 @@
     for (const index of columns) {
       const th = document.createElement('th');
       th.textContent = result.columns[index];
+      const words = detectedBinary(active, index);
+      if (words) { const mark = document.createElement('span'); mark.className = 'result-column-detected'; mark.textContent = words === 'uuid' ? ' (UUID)' : ' (Text)'; th.append(mark); }
       th.scope = 'col';
       th.dataset.resultColumn = String(index);
       const info = result.edit?.columns[index];
@@ -7922,11 +8127,12 @@
         // The order of the columns matters only when several are sorted.
         button.dataset.level = position < 0 || applied.length < 2 ? '' : String(position + 1);
         button.setAttribute('aria-label', `Sort ${name}`);
-        button.setAttribute('aria-description', 'Click to cycle sorting. Alt+click keeps other sort columns.');
-        button.title = position < 0 ? 'Sort ascending · Alt+click to add to sorting'
+        const adds = dataEditorPreferences.addColumnsByClick;
+        button.setAttribute('aria-description', adds ? 'Click to cycle sorting and keep the other sort columns. Alt+click sorts by this column alone.' : 'Click to cycle sorting. Alt+click keeps other sort columns.');
+        button.title = position < 0 ? adds ? 'Click to add to sorting · Alt+click to sort by this column alone' : 'Sort ascending · Alt+click to add to sorting'
           : `${applied[position].direction === 'asc' ? 'Ascending' : 'Descending'} · sort level ${position + 1}`;
         button.disabled = sortBlocked(active);
-        button.onclick = event => sortTableColumn(active, index, event.altKey);
+        button.onclick = event => sortTableColumn(active, index, event.altKey !== dataEditorPreferences.addColumnsByClick);
         th.append(button);
       }
       const localFilter = localFilterState(active);
@@ -8037,6 +8243,7 @@
       const selected = record.id === currentId;
       button.id = 'query-result-' + record.id;
       button.textContent = label + (record.state === 'running' ? ' …' : record.state === 'error' ? ' !' : '');
+      if (outputSurface) signBefore(button, '▦');
       button.className = selected ? 'active' : '';
       button.title = record.sql;
       button.setAttribute('role', 'tab');
@@ -8213,6 +8420,7 @@
     // An update for the same result keeps a popup from a toolbar, paging or Output pane button open, as IntelliJ does.
     if (!(toolbarMenu && toolbarMenuRecordId === active?.id && toolbarMenuAnchor?.closest?.('#output-toolbar, #browse-pagination, #database-output, #result-side-panel, #table-query-bar'))) closeToolbarMenu();
     if (outputToolbar) queueMicrotask(syncOutputToolbar);
+    queueMicrotask(() => showLoading(current()));
     const grid = $('grid'), windowId = active?.result?.browse?.window?.id;
     if (shownCell && (requestedFocus || active?.id !== shownCell.position.result || !active.result || resultLayout(active).mode !== 'grid')) closeShownCell();
     const inlineFocused = editingCell?.inline && document.activeElement === editingCell.inline, shownFocused = shownCell && document.activeElement === shownCell.field;
@@ -8397,6 +8605,9 @@
   }
   window.addEventListener('message', event => {
     if (event.data?.type === 'relatedTargets') { chooseRelatedTarget(event.data); return; }
+    if (event.data?.type === 'referencedValues') { takeReferenced(event.data); return; }
+    if (event.data?.type === 'cellFile') { takeCellFile(event.data); return; }
+    if (event.data?.type === 'pastedRows') { takePastedRows(event.data); return; }
     if (event.data?.type === 'pageSize') {
       const record = current(), { id, size } = event.data;
       if (outputPaging && record?.id === id && isDefaultPageSize(size)) choosePageSize(record, size);
@@ -8543,6 +8754,11 @@
         sortViaOrderBy: requestedPreferences.sortViaOrderBy !== false,
         pageSize: isDefaultPageSize(requestedPreferences.pageSize) ? requestedPreferences.pageSize : 500,
         submitChangesImmediately: requestedPreferences.submitChangesImmediately === true,
+        joinDmlPreview: requestedPreferences.joinDmlPreview !== false,
+        immediateCompletion: requestedPreferences.immediateCompletion !== false,
+        addColumnsByClick: requestedPreferences.addColumnsByClick === true,
+        detectBinary: { text: requestedPreferences.detectBinary?.text !== false, uuid: requestedPreferences.detectBinary?.uuid !== false },
+        links: Object.fromEntries(['https', 'http', 'file', 'assumeHttp'].map(name => [name, requestedPreferences.links?.[name] === true])),
         inEditorPagingByDefault: requestedPreferences.inEditorPagingByDefault === true,
         showQuickActionsPopupToolbar: requestedPreferences.showQuickActionsPopupToolbar !== false,
         customizeQuickActionsPopupToolbar: requestedPreferences.customizeQuickActionsPopupToolbar !== false,
@@ -8817,7 +9033,7 @@
     render();
     $('close-review').focus({ preventScroll: true });
   };
-  $('submit-changes').onclick = () => send('submitChanges', { changes: changes(draft(current())) });
+  $('submit-changes').onclick = () => submitChanges(current());
   $('apply').onclick = () => { const record = current(); send('applyChanges', { reviewId: record?.review?.reviewId, ...(directEditing(record) && { changes: changes(draft(record)) }) }); };
   $('grid-error-close').onclick = () => closeGridError();
   $('grid-error-focus').onclick = () => focusFailedGridRow();

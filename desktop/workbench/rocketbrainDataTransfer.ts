@@ -8,18 +8,39 @@ import type { TableEditorWorkbench } from './rocketbrainTableEditor.js';
 // The Export Data and the Import window of Database Explorer, laid out as DataGrip 2026.3 shows them (_local/qa-0315/observed.md).
 // They ask the extension for previews, tables and statements, and it does the work after they close (src/db/data-transfer-vscode.js).
 
-export interface TransferFrom { kind: 'table' | 'file' | 'query'; sql?: string; grid?: boolean; cached?: boolean; source?: string; schema?: string; name?: string; place?: string; dataOnly?: boolean; view?: boolean; path?: string; charset?: string; format?: string; header?: boolean; rowHeader?: boolean; trim?: boolean }
+export interface TransferFrom { kind: 'table' | 'file' | 'query'; sql?: string; grid?: boolean; cached?: boolean; source?: string; schema?: string; name?: string; place?: string; dataOnly?: boolean; view?: boolean; path?: string; charset?: string; format?: string; header?: boolean; rowHeader?: boolean; trim?: boolean; sheet?: string }
 export interface TransferTo { source: string; schema: string; table: string; existing: boolean; columns: { name: string; type: string; from: string | null }[]; errors?: string; asNull: boolean; edits?: StructureEdit[] }
 export interface ImportRequest { from: TransferFrom[]; to?: { source: string; schema: string; table?: string }; temporary: string; charsets: readonly string[]; formats?: readonly (readonly [string, string])[] }
 export interface ExportRequest { sources: readonly string[]; names: readonly string[]; ddl?: boolean; directory: string; extractors: readonly { id: string; label: string; extension?: string; options?: readonly string[]; off?: boolean; on?: Record<string, boolean> }[]; extractor: string }
 interface SourceColumn { name: string; type: string; kind?: string }
-interface SourceRead { columns: SourceColumn[]; rows: (string | null)[][]; note: string; dialect?: string; format?: string; header?: boolean; trim?: boolean; rowHeader?: boolean; detected?: string; keys?: boolean; cached?: boolean }
+interface SourceRead { columns: SourceColumn[]; rows: (string | null)[][]; note: string; dialect?: string; format?: string; header?: boolean; trim?: boolean; rowHeader?: boolean; detected?: string; keys?: boolean; cached?: boolean; sheets?: { id: string; name: string }[]; sheet?: string }
 interface TargetRead { tables: string[]; table: string; existing: boolean; columns: { name: string; type: string; generated?: boolean; counts?: boolean; from?: string }[] }
 export interface TransferAsk { <T = Record<string, unknown>>(action: string, request?: Record<string, unknown>): Promise<T & { error?: string }> }
 
 const optionNames: Record<string, string> = { transpose: 'Transpose', columnHeader: 'Add column header', rowHeader: 'Add row header', separateSheet: 'Output query to separate sheet' };
 const formatNames: readonly [string, string][] = [['csv', 'CSV'], ['tsv', 'TSV'], ['pipe', 'Pipe-separated'], ['semicolon', 'Semicolon-separated']];
 const joined = (folder: string, name: string) => `${folder.replace(/[\\/]+$/u, '')}${folder.includes('/') && !folder.includes('\\') ? '/' : '\\'}${name}`;
+// What the export preview shows in colours. Every kind of text has one pattern: a comment, a text, a number, a word of the language, a name.
+const SQL_WORDS = 'insert|into|values|update|set|where|and|or|is|not|null|create|table|primary|key|foreign|references|constraint|unique|check|default|generated|always|by|as|identity|stored|virtual|on|delete|cascade|overriding|system|value|like|true|false|from|select|date|time|timestamp|cast|index|if|exists';
+const previewPatterns: Record<string, RegExp> = {
+	sql: new RegExp(`(?<comment>--[^\\n]*|/\\*[^]*?\\*/)|(?<string>'(?:[^'\\\\]|''|\\\\[^])*')|(?<name>"(?:[^"]|"")*"|\`[^\`]*\`)|(?<number>\\b\\d+(?:\\.\\d+)?(?:e[+-]?\\d+)?\\b)|(?<word>\\b(?:${SQL_WORDS})\\b)`, 'giu'),
+	json: /(?<name>"(?:\\.|[^"\\])*"(?=:))|(?<string>"(?:\\.|[^"\\])*")|(?<number>-?\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b)|(?<word>\b(?:true|false|null)\b)/giu,
+	xml: /(?<comment><!--[^]*?-->|<[?!][^>]*>)|(?<name><\/?[\p{L}_][\p{L}\p{N}_.:-]*|\/?>)|(?<string>(?<==)"[^"]*")/gu,
+	py: /(?<string>'(?:\\.|[^'\\])*')|(?<number>-?\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b)|(?<word>\b(?:import|as|None|True|False)\b)/giu
+};
+previewPatterns.html = previewPatterns.xml;
+export function colouredText(document: Document, text: string, extension = ''): Node[] {
+	const pattern = Object.hasOwn(previewPatterns, extension) ? previewPatterns[extension] : undefined, parts: Node[] = [];
+	if (!pattern || text.length > 200000) return [document.createTextNode(text)];
+	let at = 0;
+	for (const match of text.matchAll(pattern)) {
+		if (match.index > at) parts.push(document.createTextNode(text.slice(at, match.index)));
+		const kind = Object.entries(match.groups ?? {}).find(([, found]) => found !== undefined)![0];
+		parts.push(gitPart(document, 'span', `rb-dt-${kind}`, match[0])); at = match.index + match[0].length;
+	}
+	if (at < text.length) parts.push(document.createTextNode(text.slice(at)));
+	return parts;
+}
 const fileName = (name: string) => name.replace(/[<>:"/\\|?*\u0000-\u001f]/gu, '_');
 const stem = (file: string) => (file.split(/[\\/]/u).at(-1) ?? '').replace(/\.[^.]+$/u, '');
 const option = (document: Document, value: string, text: string, off = false) => { const item = gitPart(document, 'option', '', text); item.value = value; item.disabled = off; return item; };
@@ -51,12 +72,12 @@ export function showExportData(host: GitDialogHost, request: ExportRequest, ask:
 		const show = async () => {
 			const now = ++asked, answer = await ask<{ text?: string; note?: string }>('exportPreview', { extractor: extractor.value, options: { ...chosen } });
 			if (now !== asked) return;
-			const made = answer.text ?? ''; text.textContent = made; lines.textContent = made ? Array.from({ length: made.split('\n').length }, (_none, at) => at + 1).join('\n') : ''; note.textContent = answer.note ?? ''; preview.scrollTop = 0;
+			const made = answer.text ?? ''; text.replaceChildren(...colouredText(document, made, about().extension)); lines.textContent = made ? Array.from({ length: made.split('\n').length }, (_none, at) => at + 1).join('\n') : ''; note.textContent = answer.note ?? ''; preview.scrollTop = 0;
 			frame.say(answer.error);
 		};
 		const tick = (name: string, label: string, off = false) => { const choice = gitChoice(document, 'checkbox', label, (chosen[name] ?? about().on?.[name]) === true); choice.input.disabled = off; choice.input.addEventListener('change', () => { chosen[name] = choice.input.checked; void show(); }); return choice.row; };
 		const turn = () => {
-			const rows: HTMLElement[] = (about().options ?? []).map(name => tick(name, optionNames[name] ?? name, name === 'separateSheet'));
+			const rows: HTMLElement[] = (about().options ?? []).map(name => tick(name, optionNames[name] ?? name));
 			if (extractor.value === 'insert') { const columns = gitPart(document, 'div', 'rb-dt-columns', 'Add columns:'); columns.append(tick('computed', 'Computed'), tick('generated', 'Generated')); rows.push(columns, tick('ddl', 'Add table definition (DDL)', request.ddl === false)); }
 			options.replaceChildren(...rows); copy.disabled = extractor.value === 'xlsx'; follow(); void show();
 		};
@@ -128,7 +149,7 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 		const parts = new Map<string, StructureRow>();
 		let pencil: HTMLButtonElement | undefined;
 		let number = 0, chosen = '', follow = true, shown = '', history: string[] = [], at = -1, lower: 'data' | 'ddl' = 'data', names = new Map<string, string>();
-		const spec = (from: From): TransferFrom => ({ kind: from.kind, source: from.source, schema: from.schema, name: from.name, dataOnly: from.dataOnly, path: from.path, charset: from.charset, format: from.format, header: from.header, rowHeader: from.rowHeader, trim: from.trim, ...(from.kind === 'query' && { sql: from.sql, grid: from.grid, cached: from.cached }) });
+		const spec = (from: From): TransferFrom => ({ kind: from.kind, source: from.source, schema: from.schema, name: from.name, dataOnly: from.dataOnly, path: from.path, charset: from.charset, format: from.format, header: from.header, rowHeader: from.rowHeader, trim: from.trim, ...(from.sheet !== undefined && { sheet: from.sheet }), ...(from.kind === 'query' && { sql: from.sql, grid: from.grid, cached: from.cached }) });
 		const complete = (from: From) => from.kind === 'query' ? from.grid === true || !!from.source && !!from.schema && !!from.sql?.trim() : from.kind === 'table' ? !!from.name : !!from.path?.trim(), nameOf = (from: From) => !complete(from) ? '<incomplete>' : from.kind !== 'file' ? from.name! : stem(from.path!) || from.path!;
 		const iconOf = (from: From) => from.kind === 'query' ? 'search' : from.kind;
 		const callOf = (from: From) => from.kind === 'file' && complete(from) ? from.path!.split(/[\\/]/u).at(-1) || from.path! : nameOf(from);
@@ -365,19 +386,25 @@ export function showImportData(host: GitDialogHost, request: ImportRequest, ask:
 		const filePage = (from: From, grid: HTMLElement) => {
 			const path = gitInput(document, from.path ?? '', 'Path'), charset = gitPart(document, 'select', 'rb-dialog-input'), format = gitPart(document, 'select', 'rb-dialog-input'), holder = gitPart(document, 'span', 'rb-dt-path'), edit = gitButton(document, 'edit', 'Edit Format', () => undefined), types = typesOf(from);
 			let timer: ReturnType<typeof setTimeout> | undefined;
-			path.addEventListener('input', () => { from.path = path.value.trim(); from.header = from.trim = undefined; turn(from.id); loading.add(from.id); clearTimeout(timer); draw(); timer = setTimeout(() => void readFrom(from), 250); });
+			path.addEventListener('input', () => { from.path = path.value.trim(); from.header = from.trim = from.sheet = undefined; turn(from.id); loading.add(from.id); clearTimeout(timer); draw(); timer = setTimeout(() => void readFrom(from), 250); });
 			const browse = browsing(document, path, 'Browse… (Shift+Enter)', async where => (await ask<{ path?: string }>('browse', { what: 'open', title: 'Import Data from File', at: where })).path);
 			charset.append(...request.charsets.map(name => option(document, name, name))); charset.value = from.charset ?? 'UTF-8'; charset.addEventListener('change', () => { from.charset = charset.value; void readFrom(from); });
 			format.append(option(document, '', '<Detect>'), ...(request.formats ?? formatNames).map(([id, name]) => option(document, id, name))); format.value = from.format ?? ''; format.setAttribute('aria-label', 'Format'); charset.setAttribute('aria-label', 'Charset');
 			format.addEventListener('change', () => { from.format = format.value || undefined; from.header = from.trim = from.rowHeader = undefined; void readFrom(from); }); edit.disabled = true; holder.append(format, edit);
 			const tick = (caption: string, name: 'header' | 'rowHeader' | 'trim') => { const choice = gitChoice(document, 'checkbox', caption, false); choice.input.addEventListener('change', () => { from[name] = choice.input.checked; void readFrom(from); }); return { row: choice.row, write: () => { choice.input.checked = (from[name] ?? (name === 'trim' ? from.read?.trim ?? true : from.read?.[name])) === true; } }; };
 			const ticks = [tick('First row is header', 'header'), tick('First column is header', 'rowHeader'), tick('Trim whitespaces', 'trim')];
+			// A workbook has sheets where a text has a charset and a format.
+			const caption = gitPart(document, 'span', 'rb-te-label', 'Charset'), formatCaption = gitPart(document, 'span', 'rb-te-label', 'Format'), sheet = gitPart(document, 'select', 'rb-dialog-input'); sheet.setAttribute('aria-label', 'Sheet');
+			sheet.addEventListener('change', () => { from.sheet = sheet.value; from.header = undefined; void readFrom(from); });
 			filePart = () => {
+				const isBook = /\.xlsx$/iu.test(from.path ?? ''), sheets = from.read?.sheets ?? [];
+				caption.textContent = isBook ? 'Sheet' : 'Charset';
+				for (const [item, shown] of [[charset, !isBook], [formatCaption, !isBook], [holder, !isBook], [sheet, isBook], [ticks[2].row, !isBook]] as const) item.style.display = shown ? '' : 'none';
+				sheet.replaceChildren(...sheets.map(({ id, name }) => option(document, id, name))); sheet.value = from.sheet ?? from.read?.sheet ?? ''; sheet.disabled = sheets.length < 2;
 				for (const item of ticks) item.write();
 				types.write();
 			};
-			const kinds = gitPart(document, 'div', 'rb-dt-kinds'), marks = gitPart(document, 'div', 'rb-te-ticks'); kinds.append(charset, gitPart(document, 'span', 'rb-te-label', 'Format'), holder); marks.append(...ticks.map(item => item.row));
-			const caption = gitPart(document, 'span', 'rb-te-label', 'Charset');
+			const kinds = gitPart(document, 'div', 'rb-dt-kinds'), marks = gitPart(document, 'div', 'rb-te-ticks'); kinds.append(charset, formatCaption, holder, sheet); marks.append(...ticks.map(item => item.row));
 			filePart(); grid.append(line('Path', browse.box), caption, kinds, wide(marks), wide(types.box));
 		};
 		const targetPage = (to: To, grid: HTMLElement) => {
