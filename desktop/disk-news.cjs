@@ -82,6 +82,10 @@ const files = [
     edits: [
       ['\t\t\tconst focus = focusedElements[0];\n\t\t\twidget.expand(focus).then(didExpand => {\n\t\t\t\tif (focus && !didExpand) {\n\t\t\t\t\tconst child = widget.getFirstElementChild(focus);\n',
         '\t\t\tconst row = widget.getNode(focusedElements[0]);\n\t\t\twidget.expand(focusedElements[0]).then(didExpand => {\n\t\t\t\tconst focus = row.element;\n\t\t\t\tif (focus && !didExpand && widget.hasNode(focus)) {\n\t\t\t\t\tconst child = widget.getFirstElementChild(focus);\n'],
+      // Cyclic scrolling in lists and trees: one step past an end goes to the other end (rocketbrainAdvancedSettings.ts).
+      ...[['N', 'focusNext'], ['P', 'focusPrevious']].map(([key, step]) => [
+        `\t\tsecondary: [KeyMod.WinCtrl | KeyCode.Key${key}]\n\t},\n\thandler: (accessor, arg2) => {\n\t\tnavigate(accessor.get(IListService).lastFocusedList, async widget => {\n\t\t\tconst fakeKeyboardEvent = new KeyboardEvent('keydown');\n\t\t\tawait widget.${step}(typeof arg2 === 'number' ? arg2 : 1, false, fakeKeyboardEvent);\n`,
+        `\t\tsecondary: [KeyMod.WinCtrl | KeyCode.Key${key}]\n\t},\n\thandler: (accessor, arg2) => {\n\t\tconst isCyclic = typeof arg2 !== 'number' && accessor.get(IConfigurationService).getValue('rocketbrain.workbench.cyclicLists') === true;\n\t\tnavigate(accessor.get(IListService).lastFocusedList, async widget => {\n\t\t\tconst fakeKeyboardEvent = new KeyboardEvent('keydown');\n\t\t\tawait widget.${step}(typeof arg2 === 'number' ? arg2 : 1, isCyclic, fakeKeyboardEvent);\n`]),
     ],
   },
 ];

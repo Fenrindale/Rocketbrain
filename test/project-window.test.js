@@ -1443,3 +1443,16 @@ test('Enable Preview Tab is the setting of the Editor Tabs page: one click opens
   const state = await h.commands.get(COMMANDS.applyOption)({ group: 'behavior', id: 'previewTab', expectedViewMode: 'project', expectedChecked: false });
   assert.deepEqual([updates, state.groups.behavior.map(row => [row.id, row.checked, row.enabled]).slice(0, 2)], [[['enablePreview', true, true]], [['previewTab', true, true], ['openSingleClick', true, false]]]);
 });
+
+test('Advanced Settings: Enter keeps the focus in Project when it is told to, and Scratches and Consoles leave with their option', async t => {
+  const settings = { enterFocusesEditor: true, showScratchesAndConsoles: true }, heard = new Set(), h = await host(t, {}, { vscode: vscode => {
+    vscode.workspace.getConfiguration = section => ({ get: key => section === 'rocketbrain.project' ? settings[key] : undefined });
+    vscode.workspace.onDidChangeConfiguration = listener => { heard.add(listener); return { dispose: () => heard.delete(listener) }; };
+  } });
+  const row = await h.project.findFile(uri(h.file)), focus = async asked => { h.projectView.activeItem = row; h.projectView.selection = [row]; await h.commands.get(COMMANDS.open)(asked); return h.opened.at(-1).options.preserveFocus; };
+  assert.equal(await focus({ key: 'enter' }), false); settings.enterFocusesEditor = false; assert.equal(await focus({ key: 'enter' }), true); assert.equal(await focus(), false, 'other ways to open go to the editor');
+  const has = async () => (await h.commands.get(COMMANDS.optionState)()).groups.appearance.some(item => item.id === 'scratchesAndConsoles');
+  assert.equal(await has(), true); settings.showScratchesAndConsoles = false; for (const listener of heard) listener({ affectsConfiguration: key => key === 'rocketbrain.project.showScratchesAndConsoles' });
+  assert.equal(await has(), false); assert.equal(h.project.scratchesOff, true); assert.equal(h.project.options.scratchesAndConsoles, true, 'the choice of the menu stays'); assert.equal(h.project.specialFilesShown(), false);
+  settings.showScratchesAndConsoles = true; for (const listener of heard) listener({ affectsConfiguration: key => key === 'rocketbrain.project.showScratchesAndConsoles' }); assert.equal(await has(), true); assert.deepEqual(h.errors, []);
+});

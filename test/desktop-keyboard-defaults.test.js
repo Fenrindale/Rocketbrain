@@ -1394,17 +1394,21 @@ test('a focused terminal hands the IDE the keys the original terminals hand it, 
     // IntelliJ IDEA and DataGrip 2026.3 on 2026-12-12: Escape, Ctrl+E, Ctrl+Shift+E and Alt+2 go to the shell in both, and in
     // DataGrip so do Alt+1, Alt+8 and Ctrl+N. Shift Shift is in both keymaps a double press of the modifier, not a shortcut.
     assert.deepEqual(keys('intellij'), ['alt+0', 'alt+1', 'alt+3', 'alt+4', 'alt+5', 'alt+6', 'alt+7', 'alt+8', 'alt+9',
-      'ctrl+alt+s', 'ctrl+n', 'ctrl+shift+a', 'ctrl+shift+f', 'ctrl+shift+n', 'shift shift', 'shift+escape']);
+      'ctrl+alt+s', 'ctrl+n', 'ctrl+shift+a', 'ctrl+shift+f', 'ctrl+shift+n', 'shift shift', 'shift+enter', 'shift+escape']);
     assert.deepEqual(keys('datagrip'), ['alt+0', 'alt+3', 'alt+4', 'alt+5', 'alt+6', 'alt+7', 'alt+9',
-      'ctrl+alt+s', 'ctrl+shift+a', 'ctrl+shift+f', 'ctrl+shift+n', 'shift shift', 'shift+escape']);
+      'ctrl+alt+s', 'ctrl+shift+a', 'ctrl+shift+f', 'ctrl+shift+n', 'shift shift', 'shift+enter', 'shift+escape']);
     const command = (key, mode) => terminal.find(row => row[0] === key && (!row[2].includes('rocketbrain.workspaceMode == ') ||
       row[2].includes('rocketbrain.workspaceMode == ' + mode)))?.[1];
     assert.equal(command('alt+6', 'intellij'), 'workbench.actions.view.problems');
     assert.equal(command('alt+1', 'intellij'), 'rocketbrain.desktop.focusProjectToolWindow');
     assert.equal(command('alt+4', 'datagrip'), 'rocketbrain.desktop.focusFilesTool');
     assert.equal(command('shift+escape', 'intellij'), 'workbench.action.closePanel');
+    // Escape and Enter for programs that take them as another line; PowerShell has the key itself, and Advanced Settings turn it off.
+    const enter = terminal.find(row => row[0] === 'shift+enter');
+    assert.deepEqual([enter[1], JSON.parse(enter[3])], ['workbench.action.terminal.sendSequence', { text: '\u001b\r' }]);
+    assert.match(enter[2], /config\.rocketbrain\.terminal\.shiftEnterSendsEscape/u); assert.match(enter[2], /terminalShellType != '?pwsh'?/u);
     assert.ok(terminal.every(row => terminalIdeCommands.includes(row[1]) || ['rocketbrain.desktop.switchEditorOrTool',
-      'workbench.action.terminal.kill', 'rocketbrain.desktop.quickSwitchScheme'].includes(row[1])),
+      'workbench.action.terminal.kill', 'workbench.action.terminal.sendSequence', 'rocketbrain.desktop.quickSwitchScheme'].includes(row[1])),
       'every twin command is in terminal.integrated.commandsToSkipShell, so xterm lets the workbench have the key');
   }
 });

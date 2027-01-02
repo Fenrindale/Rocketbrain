@@ -377,7 +377,12 @@ class ProjectTree {
   // Scratch files and consoles show under Project (when its option is on) and as the Scratches and Consoles view.
   specialFilesShown() {
     return !this.disposed && Boolean(this.specialFilesProvider) &&
-      (this.viewMode === 'scratches' || (this.viewMode === 'project' && this.options.scratchesAndConsoles));
+      (this.viewMode === 'scratches' || (this.viewMode === 'project' && this.options.scratchesAndConsoles && !this.scratchesOff));
+  }
+  /** Enable Scratches and Consoles in the Project view (Advanced Settings): without it Project neither lists them nor has the option. */
+  allowScratches(allowed) {
+    if (this.scratchesOff === !allowed) return;
+    this.scratchesOff = !allowed; this.refresh();
   }
   relativeTo(folder, uri) { return path.relative(folder.uri.fsPath, uri.fsPath).split(path.sep).join('/'); }
   // Production, Tests, Markdown, Open Files and named scopes show the project roots with only the files of the view and the folders
@@ -996,8 +1001,7 @@ class ProjectTree {
         libraries.contextValue = 'rocketbrain.project.externalLibraries';
         roots.push(libraries);
       }
-      if (this.viewMode === 'project' && roots.length && this.options.scratchesAndConsoles &&
-          this.specialFilesProvider) roots.push(this.specialFilesNode());
+      if (this.viewMode === 'project' && roots.length && this.specialFilesShown()) roots.push(this.specialFilesNode());
       return roots;
     }
     try {

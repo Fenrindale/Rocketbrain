@@ -111,4 +111,11 @@ function patchTreeRowMenus(source) {
     .replace(rowMenus[1], 'const actions = this.getActions(rocketbrainTreeInline, elements);').replace(rowMenus[2], 'return this.menuService.getMenuContexts(rocketbrainTreeInline);');
 }
 
-module.exports = { rowMenus, patchTreeRowMenus, patchTreePlace, anchor, marks, selecting, groups, overlay, patchListMarks, patchTreeKeys, patchTreeMenuSelection };
+// "When collapsing a node, also collapse all expanded nodes under it" of Advanced Settings, for Project.
+const collapsing = '\t\t\tif (e.node.collapsed) {\n\t\t\t\tthis._onDidCollapseItem.fire(element);\n';
+function patchTreeCollapse(source) {
+  if (source.split(collapsing).length !== 2) throw Error('The pinned tree collapse insertion point was not unique.');
+  return source.replace(collapsing, () => `${collapsing}\t\t\t\tif (!e.deep && this.id === 'rocketbrain.project' && this.configurationService.getValue('rocketbrain.project.collapseNestedRows') !== false) {\n\t\t\t\t\tthis.tree?.collapse(element, true);\n\t\t\t\t}\n`);
+}
+
+module.exports = { collapsing, patchTreeCollapse, rowMenus, patchTreeRowMenus, patchTreePlace, anchor, marks, selecting, groups, overlay, patchListMarks, patchTreeKeys, patchTreeMenuSelection };

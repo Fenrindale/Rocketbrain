@@ -50,7 +50,10 @@ const editorsHere = [], transient = new Map(), hearing = [];
 services.set(ICodeEditorService, loose({ listCodeEditors: () => editorsHere, listDiffEditors: () => diffs, getFocusedCodeEditor: () => editorsHere.find(item => item.hasWidgetFocus()) ?? null,
   setTransientModelProperty: (model, key, value) => { transient.set(model.uri + key, value); for (const listener of hearing) listener(model); }, getTransientModelProperty: (model, key) => transient.get(model.uri + key), onDidChangeTransientModelProperty: listener => { hearing.push(listener); return { dispose() {} }; } }));
 services.set(ITelemetryService, loose());
-services.set(ICommandService, loose({ onDidExecuteCommand: hear('command') }));
+let hearCommand = () => undefined;
+services.set(ICommandService, loose({ onDidExecuteCommand: hear('command'), executeCommand: async (...asked) => hearCommand(asked) }));
+/** Tells of each command an editor runs in the window. */
+export const commands = listener => { hearCommand = listener; };
 services.set(IEditorService, loose({ onDidCloseEditor: hear('close') }));
 services.set(IEditorGroupsService, loose({ getGroup: id => ({ element: document.getElementById(id) }) }));
 const diffs = [];

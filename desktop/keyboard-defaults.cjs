@@ -152,13 +152,14 @@ const newBindings = [
   // The desktop resolver retains Code OSS list input commands but filters
   // extension-owned keybindings. Re-register Project's native row actions at
   // a higher weight so Enter opens a selected file instead of list.select.
-  ['enter', 'rocketbrain.project.openSelected', javaProjectTree + ' && rocketbrain.project.fileSelected'],
+  // The commands know the key: Advanced Settings say whether it moves the focus to the editor.
+  ['enter', 'rocketbrain.project.openSelected', javaProjectTree + ' && rocketbrain.project.fileSelected', { key: 'enter' }],
   // Reformat Code and Optimize Imports of the chosen Project rows.
   ['ctrl+alt+l', 'rocketbrain.project.reformatCode', javaProjectTree + ' && isWorkspaceTrusted && (rocketbrain.project.fileSelected || rocketbrain.project.directorySelected)'],
   ['ctrl+alt+o', 'rocketbrain.project.optimizeImports', javaProjectTree + ' && isWorkspaceTrusted && (rocketbrain.project.fileSelected || rocketbrain.project.directorySelected)'],
   ['shift+enter', 'rocketbrain.project.openInRightSplit', javaProjectTree + ' && rocketbrain.project.fileSelected'],
   ['space', 'rocketbrain.project.preview', javaProjectTree + ' && rocketbrain.project.fileSelected'],
-  ['enter', 'rocketbrain.project.openSpecial', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted'],
+  ['enter', 'rocketbrain.project.openSpecial', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted', { key: 'enter' }],
   ['shift+enter', 'rocketbrain.project.openSpecialRight', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted'],
   ['space', 'rocketbrain.project.previewSpecial', javaProjectTree + ' && rocketbrain.project.specialFileSelected && isWorkspaceTrusted'],
   ['alt+down', 'rocketbrain.desktop.showProjectViewList', javaProjectTree],
@@ -881,6 +882,8 @@ for (const binding of [...newBindings]) {
     (modes.length === 1 && !when.includes('rocketbrain.workspaceMode == ') ? ' && rocketbrain.workspaceMode == ' + modes[0] : '');
   terminalIdeBindings.push([key, command, terminal, ...rest]);
 }
+// Send Esc+CR on Shift+Enter (Advanced Settings). PowerShell has the key itself, for a line below without running anything.
+terminalIdeBindings.push(['shift+enter', 'workbench.action.terminal.sendSequence', '!inQuickOpen && terminalFocus && config.rocketbrain.terminal.shiftEnterSendsEscape && terminalShellType != pwsh', { text: '\u001b\r' }]);
 // Shift+Escape hides the terminal as it hides other bottom tool windows.
 terminalIdeBindings.push(['shift+escape', 'workbench.action.closePanel', '!inQuickOpen && terminalFocus']);
 newBindings.push(...terminalIdeBindings);

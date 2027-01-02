@@ -6,6 +6,7 @@
 const assert = require('node:assert/strict');
 const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
+const { configurationOf } = require('./helpers/advanced-settings');
 const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
 const dataGripSections = ['Appearance', 'Bookmarks', 'Code Completion', 'Code Review Tools',
@@ -17,12 +18,7 @@ const dataGripSections = ['Appearance', 'Bookmarks', 'Code Completion', 'Code Re
 const open = async (product, user = new Map()) => {
   const key = 'rocketbrain.workbench.findPreviewMaxResults';
   const workbench = createWorkbench(product, false, 1, [], {
-    configurationService: {
-      keys: () => ({ default: [key] }),
-      inspect: selected => selected === key ? { defaultValue: 100, userValue: user.get(key) } : {},
-      getValue: selected => selected === key ? user.get(key) ?? 100 : undefined,
-      async updateValue(selected, value) { user.set(selected, value); },
-    },
+    configurationService: configurationOf(user, { [key]: 100 }),
   });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
@@ -56,7 +52,7 @@ test('DataGrip Advanced Settings lists every recorded row with its value, disabl
   const restart = all().find(element => element.className === 'rb-settings-field-description' &&
     element.textContent === 'Takes effect after a restart');
   assert.equal(restart.hidden, false, 'the explanation stays under the row');
-  // The two rows with Rocketbrain behavior.
+  // Rows with a behavior.
   const doubleClick = field("Perform 'Hide All Tool Windows' / 'Restore Windows' with double-click on editor tab");
   assert.equal(doubleClick.checked, true, 'on by default, as in the originals');
   assert.equal(doubleClick.disabled, false);

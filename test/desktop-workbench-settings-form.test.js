@@ -170,7 +170,7 @@ test('System Settings has the rows and groups of the original page in both modes
   // orig-idea/settings-system-0222.png and orig-dg/settings-system-0222.png show the same page.
   const defaults = new Map([['window.confirmBeforeClose', 'keyboardOnly'], ['window.restoreWindows', 'all'],
     ['rocketbrain.java.openProjectIn', 'ask'], ['rocketbrain.java.newProject.defaultParent', ''], ['files.enableTrash', true],
-    ['files.autoSave', 'onWindowChange']]);
+    ['files.autoSave', 'onWindowChange'], ['rocketbrain.workbench.saveWhenIdle', false], ['rocketbrain.workbench.saveWhenIdleSeconds', 15]]);
   const { all, control, button, writes, row } = await open('system-settings-java', new Map(), new Map(), defaults);
   const name = element => element.children.find(child => child.className?.startsWith('rb-settings-field-name'))?.textContent;
   const rows = all().filter(element => element.className?.split(' ').includes('rb-settings-field')).map(name);
@@ -194,6 +194,10 @@ test('System Settings has the rows and groups of the original page in both modes
   assert.equal(control('Confirm before exiting the IDE').checked, true);
   assert.equal(control('Save files when switching to a different application or a built-in terminal').checked, true);
   assert.deepEqual([control('Idle time in seconds').value, control('Idle time in seconds').disabled], ['15', true]);
+  control('Save files if the IDE is idle for').checked = true; control('Save files if the IDE is idle for').listeners.get('change')();
+  assert.equal(control('Idle time in seconds').disabled, false, 'the seconds go with the box');
+  control('Save files if the IDE is idle for').checked = false; control('Save files if the IDE is idle for').listeners.get('change')();
+  assert.equal(control('Idle time in seconds').disabled, true);
   assert.deepEqual(all().filter(element => element.className === 'rb-settings-line').map(line => line.children.map(name)),
     [['Save files if the IDE is idle for', 'Idle time in seconds']]);
   assert.equal(description(row('Default project directory')).textContent,

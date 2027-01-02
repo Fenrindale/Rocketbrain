@@ -165,11 +165,13 @@ import './rocketbrainTreeUndo.js';
 import './rocketbrainCodeFolds.js';
 import './rocketbrainFonts.js';
 import './rocketbrainEditorSettings.js';
+import './rocketbrainAdvancedSettings.js';
 import { connectIntentions } from './rocketbrainIntentionPopup.js';
 import { connectImportHint, createExcludedNames, excludedNamesKey, importPopupsKey, type ImportHintEditor } from './rocketbrainImportHint.js';
 import { createInspectionsPage } from './rocketbrainInspectionsPage.js';
 import { createIntentionsPage } from './rocketbrainIntentionsPage.js';
-import { createEditorBanner, setEditorInset, editorBannerHeight, gitConflictBanner, gitConflictBannerApplies, gitConflictFilesKey, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, runSqlDialectBanner, showSdkPopup, showSqlDialectsDialog, sqlDialectBanner, sqlDialectBannerApplies, sqlDialectBannerKey, sqlSchemaBanner, validSqlDialects } from './rocketbrainEditorBanner.js';
+import { longLinesBannerShows, hideLongLinesBanner, editorExtraKeys } from './rocketbrainEditorExtras.js';
+import { createEditorBanner, longLinesBanner, setEditorInset, editorBannerHeight, gitConflictBanner, gitConflictBannerApplies, gitConflictFilesKey, javaSdkBannerApplies, javaSdkBannerKey, javaSdkBannerSpec, runSqlDialectBanner, showSdkPopup, showSqlDialectsDialog, sqlDialectBanner, sqlDialectBannerApplies, sqlDialectBannerKey, sqlSchemaBanner, validSqlDialects } from './rocketbrainEditorBanner.js';
 import type { EditorBannerSpec, SdkPopupJdk, SqlDialectsRequest } from './rocketbrainEditorBanner.js';
 import { showDownloadJdkDialog } from './rocketbrainDownloadJdk.js';
 import { openStructureDialog, showBuildArtifacts } from './rocketbrainProjectStructure.js';
@@ -178,7 +180,7 @@ import { editTerminalVariables, openRunConfigurationsDialog } from './rocketbrai
 import { terminalVariablesPage, terminalProject, validTerminalVariables } from './rocketbrainTerminalEnvironment.js';
 import type { RunConfigurationsOptions } from './rocketbrainRunConfigurations.js';
 import { advancedSettingsMatch, advancedSettingsQueryStems, createSettingsPages, defaultFileColors, readFileColors, quickListsSetting,
-  quickListCommandPrefix, quickListActionNumber, readQuickLists, orderSettingsPages, terminalFontStack } from './rocketbrainSettingsCatalog.js';
+  quickListCommandPrefix, quickListActionNumber, readQuickLists, orderSettingsPages, terminalFontStack, toggledSettingValue } from './rocketbrainSettingsCatalog.js';
 import type { FileColorsState, RocketbrainQuickList, SettingField } from './rocketbrainSettingsCatalog.js';
 import { IFileService } from '../../platform/files/common/files.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../common/contributions.js';
@@ -6966,6 +6968,7 @@ class RocketbrainWorkbench {
 			else if (spec && javaSdkBannerApplies(path, mode)) wanted.set(editor, spec);
 			else if (sqlDialectBannerApplies(path, undialected, mode, this.cancelledDialectBanners)) wanted.set(editor, sqlDialectBanner);
 			else if (this.sqlConsoleToolbarController?.isUnread(editor.getModel()?.uri)) wanted.set(editor, sqlSchemaBanner);
+			else if (longLinesBannerShows(editor.getModel(), this.configuration.getValue(editorExtraKeys.longBanner), this.configuration.getValue(editorExtraKeys.longLines))) wanted.set(editor, longLinesBanner);
 		}
 		for (const [editor, banner] of [...this.editorBanners]) {
 			if (wanted.get(editor)?.state === banner.state) continue;
@@ -7112,6 +7115,7 @@ class RocketbrainWorkbench {
 				gone: () => this.disposed, run: (command, argument) => this.commands.executeCommand(command, argument) });
 			// The read may take long, and the focus stays where the user goes meanwhile.
 			else if (spec.state === 'schema') { isAway = true; editor.focus(); await this.sqlConsoleToolbarController?.introspect(); }
+			else if (spec.state === 'long') { hideLongLinesBanner(editor.getModel()); if (index) await this.configuration.updateValue(editorExtraKeys.longBanner, false); this.updateEditorBanners(); }
 			else await this.runEditorBannerChoice(spec, link, banner);
 		}
 		finally { if (!this.disposed && !isAway) editor.focus(); }
@@ -10954,6 +10958,8 @@ class RocketbrainWorkbench {
 		event.preventDefault();
 		event.stopImmediatePropagation();
 		if (this.hideToolWindowsOnEditorTabDoubleClick) void this.toggleToolWindows();
+		// Without the row above, Code OSS hears the double-click itself.
+		if (!emptyTabRow && this.editorGroups.count > 1 && this.configuration.getValue('workbench.editor.doubleClickTabToToggleEditorGroupSizes') === 'maximize') void this.commands.executeCommand('workbench.action.toggleMaximizeEditorGroup');
 	}
 
 	private restoreToolWindows(restoreMaximized: boolean): void {
@@ -16632,7 +16638,7 @@ class RocketbrainWorkbench {
 				if (field.bare) label.classList.add('rb-settings-bare-name');
 				const help = field.help && !field.variables ? this.element('span', 'rb-settings-help codicon codicon-question') : undefined;
 				if (help) { help.title = field.help!; help.setAttribute('role', 'img'); help.setAttribute('aria-label', field.help!); }
-				if (page.id === 'system-settings-java' && field.key === 'rocketbrain.java.newProject.defaultParent') {
+				if (page.id.startsWith('system-settings-') && field.key.endsWith('.newProject.defaultParent')) {
 					const browse = this.element('button', 'rb-clone-button'); browse.type = 'button';
 					browse.textContent = 'Browse…'; browse.setAttribute('aria-label', 'Browse default project directory');
 					browse.disabled = control.disabled;
@@ -16714,7 +16720,7 @@ class RocketbrainWorkbench {
 			const wrongFormat = await formatProblem(drafts.values(), this.commands, stagedValue);
 			if (wrongFormat) { message = wrongFormat; updateFooter(); return false; }
 			for (const draft of drafts.values()) {
-				if (draft.field.key === 'rocketbrain.java.newProject.defaultParent') {
+				if (draft.field.key.endsWith('.newProject.defaultParent')) {
 					const parent = String(draft.value).trim();
 					const absolute = isWindows ? /^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/]+)/u.test(parent)
 						: parent.startsWith('/');
@@ -16788,7 +16794,7 @@ class RocketbrainWorkbench {
 						: draft.field.editable ? JSON.parse(String(draft.value)) as string[]
 						: draft.field.unsetWhenChecked && draft.value === true ||
 						draft.field.unsetWhenUnchecked && draft.value === false ? undefined : draft.field.toggleValues
-						? (draft.value ? draft.field.toggleValues.enabled : draft.field.toggleValues.disabled)
+						? toggledSettingValue(draft.field, Boolean(draft.value))
 						: (draft.field.kind === 'number' || draft.field.valueType === 'number') && draft.value !== 'tabSize' ? Number(draft.value)
 						: draft.field.valueType === 'boolean' ? draft.value === 'true'
 						: draft.field.unsetWhenEmpty && draft.value === '' ? undefined : draft.value;

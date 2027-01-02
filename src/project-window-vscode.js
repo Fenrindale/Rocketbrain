@@ -144,6 +144,11 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   const opensByClick = () => project.options.openSingleClick || project.options.previewTab;
   const change = async (name, value) => { if (name === 'previewTab') await tabSettings()?.update?.('enablePreview', value, true); project.setOption(name, value); };
   readPreviewTab();
+  // Advanced Settings > Project View. The workbench has these settings; without it they have the values of the original.
+  const advanced = name => vscode.workspace.getConfiguration?.('rocketbrain.project')?.get?.(name) !== false;
+  const readScratches = () => project.allowScratches(advanced('showScratchesAndConsoles'));
+  if (!advanced('showScratchesAndConsoles')) readScratches();
+  const pressed = openRow => (item, options) => item?.key === 'enter' ? openRow(undefined, { preserveFocus: !advanced('enterFocusesEditor') }) : openRow(item, options);
   const persist = () => context.workspaceState?.update(STORAGE_KEY,
     legacyScopes.length ? { ...project.getState(), scopes: legacyScopes } : project.getState());
   // TreeView.selection is the public API. A row click may update selection
@@ -242,7 +247,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     const allowed = group && group !== 'sortBy' ? OPTION_GROUPS[group] : undefined;
     const choices = OPTION_CHOICES.filter(([name]) => !allowed || allowed.includes(name))
       .filter(([name]) => name !== 'excludedFiles' || project.viewMode === 'project')
-      .filter(([name]) => name !== 'scratchesAndConsoles' || project.viewMode === 'project')
+      .filter(([name]) => name !== 'scratchesAndConsoles' || project.viewMode === 'project' && advanced('showScratchesAndConsoles'))
       .filter(([name]) => name !== 'openSingleClick' || !project.options.previewTab)
       .filter(([name]) => !['modules', 'compactMiddlePackages', 'flattenPackages'].includes(name) ||
         project.viewMode === 'packages')
@@ -275,6 +280,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
     if (disposed) return null;
     const visible = ([name]) =>
       (!['excludedFiles', 'scratchesAndConsoles'].includes(name) || project.viewMode === 'project') &&
+      (name !== 'scratchesAndConsoles' || advanced('showScratchesAndConsoles')) &&
       (!['modules', 'compactMiddlePackages', 'flattenPackages'].includes(name) ||
         project.viewMode === 'packages') &&
       (!['abbreviateQualifiedNames', 'libraryContents'].includes(name) ||
@@ -636,9 +642,9 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   command(COMMANDS.preview, preview);
   command(COMMANDS.previewOpen, previewOpen);
   command(COMMANDS.previewDismissed, previewDismissed);
-  command(COMMANDS.open, open);
+  command(COMMANDS.open, pressed(open));
   command(COMMANDS.openRight, item => open(item, { right: true }));
-  command(COMMANDS.openSpecial, openSpecial);
+  command(COMMANDS.openSpecial, pressed(openSpecial));
   command(COMMANDS.previewSpecial, previewSpecial);
   command(COMMANDS.openSpecialRight, item => openSpecial(item, { right: true }));
   command(COMMANDS.activateSpecial, activateSpecial);
@@ -692,7 +698,7 @@ function registerProjectWindow(context, vscode, { project, projectView, getJavaW
   command(COMMANDS.fileTypesState, async () => ({ entries: fileTypes.entries(),
     languages: await vscode.languages.getLanguages() }));
   command(COMMANDS.fileTypesReplace, request => fileTypes.replaceAll(request));
-  if (vscode.workspace.onDidChangeConfiguration) subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('workbench.editor.enablePreview')) { readPreviewTab(); publishClick(); } }));
+  if (vscode.workspace.onDidChangeConfiguration) subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('workbench.editor.enablePreview')) { readPreviewTab(); publishClick(); } if (event.affectsConfiguration('rocketbrain.project.showScratchesAndConsoles')) readScratches(); }));
   if (projectView.onDidChangeActiveItem) subscriptions.push(projectView.onDidChangeActiveItem(publishSelection));
   if (projectView.onDidChangeSelection) subscriptions.push(projectView.onDidChangeSelection(publishSelection));
   if (projectView.onDidChangeVisibility) subscriptions.push(projectView.onDidChangeVisibility(publishSelection));

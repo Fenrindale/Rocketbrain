@@ -82,6 +82,7 @@ export interface SettingField {
 	min?: number; max?: number;
 	source?: 'layout' | 'application'; valueType?: 'boolean' | 'number'; disabled?: boolean;
 	section?: string;
+	// With valueType boolean the two are "true" and "false": a row that is on while the setting is off.
 	toggleValues?: { enabled: string; disabled: string };
 	// A select shown as radio buttons; a parent places the row under one choice of another radio row.
 	radio?: boolean; parent?: { key: string; value: string };
@@ -354,7 +355,9 @@ export function orderSettingsPages<T extends { path: string[] }>(pages: readonly
 // recorded order; a row only one original lists names its product. A row with a key acts; the others keep the
 // recorded value and are disabled. A section the original lists without rows (Container Environments) is a heading only.
 type AdvancedRow = [section: string, label: string, value: boolean | string, extra?: {
-	kind?: 'number' | 'text' | 'select'; note?: string; suffix?: string; mode?: 'java' | 'database'; key?: string }];
+	kind?: 'number' | 'text' | 'select'; note?: string; suffix?: string; mode?: 'java' | 'database'; key?: string;
+	min?: number; max?: number; options?: readonly (readonly [value: string, label: string])[]; toggles?: { enabled: string; disabled: string } }];
+const advancedOpposite = { enabled: 'false', disabled: 'true' };
 const advancedSettingsRows = (hideToolWindowsKey: string): AdvancedRow[] => {
 	const java = { mode: 'java' as const }, database = { mode: 'database' as const };
 	const num = (extra: AdvancedRow[3] = {}) => ({ kind: 'number' as const, ...extra });
@@ -398,24 +401,24 @@ const advancedSettingsRows = (hideToolWindowsKey: string): AdvancedRow[] => {
 		['Documentation Components', 'Add background to inline and multiline code blocks', true],
 		['Documentation Components', 'Show QuickDoc automatically during code completion in modal dialogs', false],
 		['Editor', 'Use undo transparent caret movement', false],
-		['Editor', 'Don\'t copy/cut the current line when invoking the Copy or Cut action with no selection', false],
+		['Editor', 'Don\'t copy/cut the current line when invoking the Copy or Cut action with no selection', false, { key: 'editor.emptySelectionClipboard', toggles: advancedOpposite }],
 		['Editor', 'Don\'t select the copied line after invoking the Copy action with no selection', false],
-		['Editor', 'When pasting a line copied with no selection', 'Paste above the caret line', pick()],
-		['Editor', 'Render special characters, such as control codes, using their Unicode name abbreviations', true],
-		['Editor', 'Show zoom indicator', true],
-		['Editor', 'Tab character rendering', 'Horizontal line', pick()],
+		['Editor', 'When pasting a line copied with no selection', 'Paste above the caret line', pick({ key: 'rocketbrain.editor.pasteCopiedLine', options: [['above', 'Paste above the caret line'], ['caret', 'Paste at the caret position'], ['trim', 'Trim if pasted middle line']] })],
+		['Editor', 'Render special characters, such as control codes, using their Unicode name abbreviations', true, { key: 'editor.renderControlCharacters' }],
+		['Editor', 'Show zoom indicator', true, { key: 'rocketbrain.editor.showZoomIndicator' }],
+		['Editor', 'Tab character rendering', 'Horizontal line', pick({ key: 'rocketbrain.editor.tabCharacter', options: [['arrow', 'Long arrow'], ['chevron', '> symbol'], ['line', 'Horizontal line']] })],
 		['Editor', 'Left margin in distraction free mode', '-1', num({ suffix: 'pixels', note: '-1 works the margin out by itself and keeps the editor in the middle' })],
-		['Editor', 'Line number\'s font delta', '-1', num({ suffix: 'points', note: 'How much larger or smaller the line numbers are drawn than the text of the editor, in points' })],
-		['Editor', 'Force soft wrap in documents with lines longer than', '100000', num({ suffix: 'characters', note: 'A higher limit makes the editor slower on such files' })],
-		['Editor', 'Select whitespace characters with \'Extend Selection\'', true],
-		['Editor', 'Move caret down after Comment with Line Comment action', true],
+		['Editor', 'Line number\'s font delta', '-1', num({ key: 'rocketbrain.editor.lineNumberFontDelta', min: -20, max: 20, suffix: 'points', note: 'How much larger or smaller the line numbers are drawn than the text of the editor, in points' })],
+		['Editor', 'Force soft wrap in documents with lines longer than', '100000', num({ key: 'rocketbrain.editor.softWrapLinesLongerThan', max: 100000000, suffix: 'characters', note: 'A higher limit makes the editor slower on such files' })],
+		['Editor', 'Select whitespace characters with \'Extend Selection\'', true, { key: 'editor.smartSelect.selectLeadingAndTrailingWhitespace' }],
+		['Editor', 'Move caret down after Comment with Line Comment action', true, { key: 'rocketbrain.editor.moveCaretAfterLineComment' }],
 		['Editor', 'Hide floating toolbar for code editing', false],
-		['Editor Tabs', 'When navigating to a file, prefer selecting existing tab in inactive split pane', true],
-		['Editor Tabs', 'Open declaration source in the same tab', false, { note: 'Going to a declaration of a method, class or variable opens its file in the current tab when that tab has no unsaved changes' }],
-		['Editor Tabs', 'Open declaration source called from a detached window in the main IDE window', false, { note: 'Going to a declaration from a tab of a detached window opens the new tab in the main window instead. This wins over Open declaration source in the same tab.' }],
+		['Editor Tabs', 'When navigating to a file, prefer selecting existing tab in inactive split pane', true, { key: 'workbench.editor.revealIfOpen' }],
+		['Editor Tabs', 'Open declaration source in the same tab', false, { key: 'rocketbrain.editor.openDeclarationInSameTab', note: 'Going to a declaration of a method, class or variable opens its file in the current tab when that tab has no unsaved changes' }],
+		['Editor Tabs', 'Open declaration source called from a detached window in the main IDE window', false, { key: 'rocketbrain.editor.openDeclarationInMainWindow', note: 'Going to a declaration from a tab of a detached window opens the new tab in the main window instead. This wins over Open declaration source in the same tab.' }],
 		['Editor Tabs', 'Perform \'Hide All Tool Windows\' / \'Restore Windows\' with double-click on editor tab', true, { key: hideToolWindowsKey }],
-		['Editor Tabs', 'Perform \'Maximize Editor\' / \'Normalize Splits\' with double-click on editor tab', false],
-		['Editor Tabs', 'Equalize proportions in nested splits', false, { note: 'Keeps the space shared evenly between splitters after a split or unsplit.' }],
+		['Editor Tabs', 'Perform \'Maximize Editor\' / \'Normalize Splits\' with double-click on editor tab', false, { key: 'workbench.editor.doubleClickTabToToggleEditorGroupSizes', toggles: { enabled: 'maximize', disabled: 'off' } }],
+		['Editor Tabs', 'Equalize proportions in nested splits', false, { key: 'workbench.editor.splitSizing', toggles: { enabled: 'distribute', disabled: 'split' }, note: 'Keeps the space shared evenly between splitters after a split or unsplit.' }],
 		['Editor Tabs', 'Keep pinned tabs on the left', true],
 		['Find/Replace', 'Enable similar usages clustering in Find Usages view', true],
 		['Find/Replace', 'Maximum number of results to show in Find in Files/Show Usages preview', '100', num({ key: 'rocketbrain.workbench.findPreviewMaxResults', note: 'A higher limit can make the IDE use much more memory' })],
@@ -451,10 +454,10 @@ const advancedSettingsRows = (hideToolWindowsKey: string): AdvancedRow[] => {
 		['Mermaid', 'Additional code fence info string regex pattern', '', text()],
 		['Other', 'Maximum amount of requests in HTTP Client requests log', '50', num(java)],
 		['Project View', 'Increase font size in Project view', false, { note: 'Takes effect after the IDE restarts' }],
-		['Project View', 'Move focus to editor when Enter is pressed', true],
-		['Project View', 'When collapsing a node, also collapse all expanded nodes under it', true],
+		['Project View', 'Move focus to editor when Enter is pressed', true, { key: 'rocketbrain.project.enterFocusesEditor' }],
+		['Project View', 'When collapsing a node, also collapse all expanded nodes under it', true, { key: 'rocketbrain.project.collapseNestedRows' }],
 		['Project View', 'When navigating to a library class, do not select it in the project tree', false, java],
-		['Project View', 'Enable Scratches and Consoles in the Project view', true],
+		['Project View', 'Enable Scratches and Consoles in the Project view', true, { key: 'rocketbrain.project.showScratchesAndConsoles' }],
 		['Run/Debug', 'Temporary configurations limit', '5', num()],
 		['Run/Debug', 'Confirm rerun with process termination', true],
 		['Run/Debug', 'Make configurations pinned by default', false],
@@ -472,24 +475,24 @@ const advancedSettingsRows = (hideToolWindowsKey: string): AdvancedRow[] => {
 		['Search Everywhere', 'Sort results in the Classes tab based on machine learning', true],
 		['Search Everywhere', 'Enable typo-tolerant search in the Search Everywhere Action tab', true, { key: 'rocketbrain.workbench.searchEverywhere.typoTolerantActions' }],
 		['Search Scopes in Find, Replace, Rename', 'Keep last selected search scope', false],
-		['Startup', 'Open README.md file if there are no open files on the first project startup', true],
+		['Startup', 'Open README.md file if there are no open files on the first project startup', true, { key: 'rocketbrain.workbench.openReadmeOnFirstStart' }],
 		['Suggested refactoring', 'Show a hint for suggested refactoring in the editor', false],
-		['Terminal', 'Terminal scrollback buffer size', '5000', num({ suffix: 'lines' })],
-		['Terminal', 'Typeahead', true],
-		['Terminal', 'Typeahead latency threshold', '100', num({ suffix: 'ms' })],
+		['Terminal', 'Terminal scrollback buffer size', '5000', num({ key: 'terminal.integrated.scrollback', min: 0, max: 1000000, suffix: 'lines' })],
+		['Terminal', 'Typeahead', true, { key: 'terminal.integrated.localEchoEnabled', toggles: { enabled: 'on', disabled: 'off' } }],
+		['Terminal', 'Typeahead latency threshold', '100', num({ key: 'terminal.integrated.localEchoLatencyThreshold', min: 0, max: 10000, suffix: 'ms' })],
 		['Terminal', 'Use 1.0 line spacing for alternative screen buffer (mc, vim, nano, etc.)', true],
 		['Terminal', 'Fill character background including line spacing', false],
 		['Terminal', 'Terminal character encoding', 'UTF-8', text()],
 		['Terminal', 'New terminal output capacity', '1024', num({ suffix: 'KB' })],
-		['Terminal', 'Send Esc+CR on Shift+Enter', true, { note: 'Sends Esc and a carriage return for Shift+Enter so command-line programs can tell it from Enter. This is for the JediTerm emulator; the Ghostty emulator sends its own xterm sequence.' }],
-		['Tool Windows', 'Always show tool window header icons', false, { note: 'When cleared, the icons of a tool window header show only while the pointer is over it or the tool window has focus' }],
+		['Terminal', 'Send Esc+CR on Shift+Enter', true, { key: 'rocketbrain.terminal.shiftEnterSendsEscape', note: 'Sends Esc and a carriage return for Shift+Enter so command-line programs can tell it from Enter. This is for the JediTerm emulator; the Ghostty emulator sends its own xterm sequence.' }],
+		['Tool Windows', 'Always show tool window header icons', false, { key: 'rocketbrain.workbench.alwaysShowHeaderIcons', note: 'When cleared, the icons of a tool window header show only while the pointer is over it or the tool window has focus' }],
 		['Tool Windows', 'Allow dragging tool windows by header to move to another location', true],
-		['User Interface', 'Use native file chooser dialog on Windows/macOS', true, { note: 'Uses the file chooser of the operating system to open files and folders instead of the IDE\'s own chooser.' }],
+		['User Interface', 'Use native file chooser dialog on Windows/macOS', true, { key: 'files.simpleDialog.enable', toggles: advancedOpposite, note: 'Uses the file chooser of the operating system to open files and folders instead of the IDE\'s own chooser.' }],
 		['User Interface', 'Merge main menu with window title', true, { note: 'Takes effect after a restart' }],
 		['User Interface', 'Show file type icon in IDE frame header', false, { note: 'On macOS you can drag the file from the icon to another application' }],
 		['User Interface', 'Use words instead of symbols for macOS keyboard shortcuts', false, { note: 'Writes Esc, Backspace, Option and the like instead of key symbols' }],
 		['User Interface', 'Activate menu items on right mouse button release', true, { note: 'On macOS and Linux' }],
-		['User Interface', 'Cyclic scrolling in lists and trees', true, { note: 'Up on the first item goes to the last one, and Down on the last to the first' }],
+		['User Interface', 'Cyclic scrolling in lists and trees', true, { key: 'rocketbrain.workbench.cyclicLists', note: 'Up on the first item goes to the last one, and Down on the last to the first' }],
 		['User Interface', 'Position mouse cursor on default button in dialogs', false],
 		['User Interface', 'Disable double modifier key shortcuts', false, { key: 'rocketbrain.workbench.disableDoubleModifiers', note: 'Shift twice opens Search Everywhere, Ctrl twice Run Anything' }],
 		['User Interface', 'Show settings in a non-modal dialog', true, { note: 'The Settings dialog stays open beside the editor and other actions keep working.' }],
@@ -526,7 +529,9 @@ const advancedSettingsFields = (hideToolWindowsKey: string): SettingField[] =>
 		if (!label) return { ...common, key: `fixed:advanced.${slug(section)}`, kind: 'caption', fixed: true };
 		const kind = extra.kind ?? 'checkbox';
 		if (extra.key === hideToolWindowsKey) return { ...common, key: hideToolWindowsKey, kind, source: 'layout' };
-		if (extra.key) return { ...common, key: extra.key, kind, source: 'application', min: 1, max: 10000 };
+		if (extra.key) return { ...common, key: extra.key, kind, source: 'application', min: extra.min ?? 1, max: extra.max ?? 10000,
+			...(extra.options ? { options: extra.options.map(([value, name]) => ({ value, label: name })) } : {}),
+			...(extra.toggles ? { toggleValues: extra.toggles, ...(extra.toggles === advancedOpposite ? { valueType: 'boolean' as const } : {}) } : {}) };
 		return { ...common, key: `fixed:advanced.${slug(section)}.${slug(label)}${extra.mode ? `.${extra.mode}` : ''}`, kind,
 			fixed: value, ...(kind === 'select' ? { options: [] } : {}) };
 	});
@@ -535,6 +540,10 @@ const advancedStopWords = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'i
 // Advanced Settings search as observed in the originals: every word of the query, cut to its stem (terminal finds
 // termination, windows finds window), is part of the row's name, or every word is part of its section's name, which
 // shows the whole section.
+/** What a check box with toggleValues writes. */
+export function toggledSettingValue(field: Pick<SettingField, 'toggleValues' | 'valueType'>, on: boolean): string | boolean {
+	const value = on ? field.toggleValues!.enabled : field.toggleValues!.disabled; return field.valueType === 'boolean' ? value === 'true' : value;
+}
 export function advancedSettingsQueryStems(query: string): string[] {
 	const suffixes = ['ations', 'ation', 'ments', 'ment', 'ings', 'ing', 'ers', 'er', 'als', 'al', 'ies', 'es', 's', 'ed', 'e'];
 	return query.toLowerCase().split(/[^a-z0-9]+/).filter(word => word && !advancedStopWords.has(word)).map(word => {
@@ -1096,15 +1105,14 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		mode === 'java'
 			? { key: 'rocketbrain.java.newProject.defaultParent', label: 'Default project directory', kind: 'text',
 				section: 'Project', source: 'application', description: directory, showDescription: true }
-			// DataGrip projects are not created in a default directory by Rocketbrain.
-			: { key: 'fixed:system.defaultProjectDirectory', label: 'Default project directory', kind: 'text', section: 'Project',
-				fixed: '', description: directory, showDescription: true },
+			: { key: 'rocketbrain.datagrip.newProject.defaultParent', label: 'Default project directory', kind: 'text',
+				section: 'Project', source: 'application', description: directory, showDescription: true },
 		{ key: 'files.enableTrash', label: 'Move files to the bin instead of deleting permanently', kind: 'checkbox',
 			section: 'Files', source: 'application' },
-		{ key: 'fixed:system.saveWhenIdle', label: 'Save files if the IDE is idle for', kind: 'checkbox', section: 'Files',
-			fixed: false },
-		{ key: 'fixed:system.idleSeconds', label: 'Idle time in seconds', kind: 'number', section: 'Files', fixed: '15',
-			inline: true, bare: true, suffix: 'seconds' },
+		{ key: 'rocketbrain.workbench.saveWhenIdle', label: 'Save files if the IDE is idle for', kind: 'checkbox', section: 'Files',
+			source: 'application' },
+		{ key: 'rocketbrain.workbench.saveWhenIdleSeconds', label: 'Idle time in seconds', kind: 'number', section: 'Files', source: 'application',
+			min: 1, max: 86400, requires: 'rocketbrain.workbench.saveWhenIdle', inline: true, bare: true, suffix: 'seconds' },
 		{ key: 'files.autoSave', label: 'Save files when switching to a different application or a built-in terminal',
 			kind: 'checkbox', section: 'Files', source: 'application', toggleValues: { enabled: 'onWindowChange', disabled: 'off' } },
 		{ key: 'fixed:system.backup', label: 'Back up files before saving', kind: 'checkbox', section: 'Files', fixed: true },

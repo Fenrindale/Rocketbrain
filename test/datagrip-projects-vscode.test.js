@@ -11,7 +11,7 @@ const attached = path.join(root, 'attached');
 
 function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = true,
   trusted = true, openFolderResult, onOpenFolder, gitAvailable = true, gitInitFailure,
-  withDefaultProject = false, detachAnswer = 'Detach', trustResults = [], openProjectIn = 'ask' } = {}) {
+  withDefaultProject = false, detachAnswer = 'Detach', trustResults = [], openProjectIn = 'ask', usualDirectory } = {}) {
   let currentDataGripMode = dataGrip;
   const files = new Set([root, project, attached, path.join(attached, '.git')]);
   const state = new Map(), workspaceState = new Map(), commandsRegistered = new Map();
@@ -38,7 +38,7 @@ function host({ folders = [], picks = [], dialogs = [], inputs = [], dataGrip = 
     workspace: {
       isTrusted: trusted,
       getConfiguration(section) { return { get(key, fallback) {
-        return section === 'rocketbrain.datagrip' && key === 'openProjectIn' ? openProjectIn : fallback;
+        return section !== 'rocketbrain.datagrip' ? fallback : key === 'openProjectIn' ? openProjectIn : key === 'newProject.defaultParent' ? usualDirectory ?? fallback : fallback;
       } }; },
       workspaceFolders: folders.map(value => ({ uri: uri(value), name: path.basename(value) })),
       updateWorkspaceFolders(start, remove, entry) {
@@ -152,6 +152,11 @@ test('Open offers This Window and New Window with real vscode.openFolder placeme
   const separate = host({ folders: [root], dialogs: [[{ scheme: 'file', fsPath: project, toString: () => project }]], picks: ['newWindow'] });
   assert.equal((await separate.api.openProject()).state, 'new-window');
   assert.equal(separate.calls.opened[0].args[1].forceNewWindow, true);
+});
+
+test('Open and New Project start in the default project directory of System Settings while it is there', async () => {
+  const start = async directory => { const ui = host({ folders: [root], dialogs: [], usualDirectory: directory }); await ui.api.openProject(); return ui.calls.dialogOptions[0].defaultUri?.fsPath; };
+  assert.equal(await start(__dirname), __dirname); assert.equal(await start(''), undefined); assert.equal(await start(__dirname + '-gone'), undefined); assert.equal(await start('queries'), undefined);
 });
 
 test('Open and Recent review trust before opening; Safe Mode opens and Do not Open leaves state untouched', async () => {

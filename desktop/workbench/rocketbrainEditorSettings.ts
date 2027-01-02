@@ -3,6 +3,7 @@ import { EditorContributionInstantiation, registerEditorContribution } from '../
 import { stripeMarks } from '../../editor/browser/viewParts/overviewRuler/decorationsOverviewRuler.js';
 import { caretScrolling } from '../../editor/browser/viewParts/viewLines/viewLines.js';
 import { EditorOption } from '../../editor/common/config/editorOptions.js';
+import { EditorZoom } from '../../editor/common/config/editorZoom.js';
 import { Position } from '../../editor/common/core/position.js';
 import { Range } from '../../editor/common/core/range.js';
 import type { IEditorDecorationsCollection } from '../../editor/common/editorCommon.js';
@@ -15,6 +16,7 @@ import { Registry } from '../../platform/registry/common/platform.js';
 import { softWraps } from '../contrib/codeEditor/browser/toggleWordWrap.js';
 import { IEditorGroupsService } from '../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
+import { afterLineComment, applyEditorExtras, editorExtraKeys, hasLongLines, showZoomBox, sizeLineNumbers } from './rocketbrainEditorExtras.js';
 import { caretLinesKey, caretTextOf, caretWordsKey, connectCaretStops } from './rocketbrainCaretStops.js';
 import type { CaretText } from './rocketbrainCaretStops.js';
 
@@ -103,6 +105,7 @@ interface EditorSettingsHost {
 	/** Whether the lines of a language wrap although nobody asked for it. */
 	wrapsByLanguage(model: ITextModel): boolean;
 	fontSize(model: ITextModel): number;
+	settings(page: string): void;
 }
 const editorNumber = (value: unknown, usual: number) => typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : usual;
 
@@ -122,7 +125,7 @@ export class EditorSettingsPart {
 		this.host = editor.invokeWithinContext((accessor: ServicesAccessor) => connectEditorSettings(accessor));
 		this.signs = editor.createDecorationsCollection(); this.scope = editor.createDecorationsCollection();
 		if (editor.isSimpleWidget) return;
-		editorParts.set(editor, this);
+		editorParts.set(editor, this); sizeLineNumbers(editor, this.host.read(editorExtraKeys.numbers));
 		const later = () => this.later(), isAll = () => this.host.read(editorSettingKeys.wrapSigns) === false;
 		this.drops.push(
 			editor.onDidChangeModel(() => { this.zoom(); this.later(); }), editor.onDidChangeCursorPosition(later), editor.onDidChangeModelContent(later), editor.onDidChangeModelTokens(later), editor.onDidLayoutChange(later), editor.onDidChangeHiddenAreas(later),
@@ -143,6 +146,8 @@ export class EditorSettingsPart {
 		if (affects(editorSettingKeys.wrapIndent) && this.isWrapping()) { const now = this.editor.getRawOptions().wrappingIndent ?? 'same'; this.editor.updateOptions({ wrappingIndent: now === 'none' ? 'same' : 'none' }); this.editor.updateOptions({ wrappingIndent: now }); }
 		if (affects(editorSettingKeys.stripe)) { const now = this.editor.getRawOptions().overviewRulerBorder ?? true; this.editor.updateOptions({ overviewRulerBorder: !now }); this.editor.updateOptions({ overviewRulerBorder: now }); }
 		if (affects(editorSettingKeys.zoom) && this.host.read(editorSettingKeys.zoom) === 'all') this.resetZoom(true);
+		if (affects(editorExtraKeys.tabs)) { const now = this.editor.getRawOptions().renderWhitespace ?? 'selection'; this.editor.updateOptions({ renderWhitespace: now === 'none' ? 'all' : 'none' }); this.editor.updateOptions({ renderWhitespace: now }); }
+		if (affects(editorExtraKeys.numbers)) sizeLineNumbers(this.editor, this.host.read(editorExtraKeys.numbers));
 		this.later();
 	}
 
@@ -158,6 +163,7 @@ export class EditorSettingsPart {
 		const model = this.editor.getModel(); if (!model || !this.isTab()) return undefined;
 		const turned = this.turned.get(model.uri.toString()); if (turned) return { wordWrapOverride: turned };
 		if (this.host.read(editorSettingKeys.wraps) !== false && isWrappedFile(this.host.read(editorSettingKeys.wrapPatterns), model.uri.path.split('/').at(-1) ?? '')) return { wordWrapOverride: 'on' };
+		if (hasLongLines(model, this.host.read(editorExtraKeys.longLines))) return { wordWrapOverride: 'on' };
 		return this.host.wrapsByLanguage(model) ? { wordWrapOverride: 'off' } : null;
 	}
 	private wrap(): void { const state = this.wraps(); if (state !== undefined) this.editor.updateOptions({ wordWrapOverride2: state?.wordWrapOverride ?? 'inherit' }); }
@@ -180,7 +186,12 @@ export class EditorSettingsPart {
 		if (Math.abs(this.wheel) < 50) return;
 		// A fast wheel tells several of its steps at once.
 		const by = -Math.sign(this.wheel) * Math.max(1, Math.round(Math.abs(this.wheel) / 100)), usual = this.host.fontSize(model), now = usual + (this.zoomed.get(address) ?? 0); this.wheel = 0;
-		this.zoomed.set(address, Math.min(Math.max(usual, 40), Math.max(Math.min(usual, 6 /* the least of Code OSS */), now + by)) - usual); this.hasZoomed = true; this.zoom();
+		this.zoomed.set(address, Math.min(Math.max(usual, 40), Math.max(Math.min(usual, 6 /* the least of Code OSS */), now + by)) - usual); this.hasZoomed = true; this.zoom(); this.tellZoom();
+	}
+	/** Says the font size of this editor for a moment. */
+	tellZoom(): void {
+		const model = this.editor.getModel(); if (!model || this.host.read(editorExtraKeys.zoomBox) === false) return;
+		showZoomBox(this.editor, this.editor.getOption(EditorOption.fontInfo).fontSize, this.host.fontSize(model), { reset: () => { this.resetZoom(); EditorZoom.setZoomLevel(0); }, settings: () => this.host.settings('Editor > General') });
 	}
 	private zoom(): void {
 		const model = this.editor.getModel(); if (!model || !this.hasZoomed || this.isZooming) return;
@@ -244,10 +255,11 @@ export function connectEditorSettings(accessor: ServicesAccessor): EditorSetting
 		Object.assign(caretScrolling, { isOn: true, jump: editorNumber(read(editorSettingKeys.jump), 0), columns: editorNumber(read(editorSettingKeys.columns), 3), columnJump: editorNumber(read(editorSettingKeys.columnJump), 0), keepsPlace: read(editorSettingKeys.caret) !== 'move' });
 		Object.assign(wrapIndents, { isOn: true, additional: Math.round(editorNumber(read(editorSettingKeys.wrapIndent), 0)) });
 		stripeMarks.height = Math.max(1, editorNumber(read(editorSettingKeys.stripe), 2));
+		applyEditorExtras(read);
 	};
 	apply(); connectCaretStops(read);
 	configuration.onDidChangeConfiguration(event => {
-		const affects = (key: string) => event.affectsConfiguration(key); if (!Object.values(editorSettingKeys).some(affects) && !affects('editor.wordWrap')) return;
+		const affects = (key: string) => event.affectsConfiguration(key); if (![...Object.values(editorSettingKeys), ...Object.values(editorExtraKeys)].some(affects) && !affects('editor.wordWrap')) return;
 		apply(); for (const part of [...editorParts.values()]) part.changed(affects);
 	});
 	softWraps.toggle = editor => editorParts.get(editor)?.turnWraps() ?? false; softWraps.stateOf = editor => editorParts.get(editor)?.wraps();
@@ -255,7 +267,12 @@ export function connectEditorSettings(accessor: ServicesAccessor): EditorSetting
 		const address = editor.resource?.toString(), group = groups.getGroup(groupId) as unknown as { element?: HTMLElement } | undefined; if (!address) return;
 		for (const [shown, part] of editorParts) if (!group?.element || group.element.contains(shown.getContainerDomNode())) part.forget(address);
 	});
-	commands.onDidExecuteCommand(({ commandId }) => { if (commandId === 'editor.action.fontZoomReset') for (const [editor, part] of editorParts) if (editor.hasWidgetFocus()) part.resetZoom(); });
+	commands.onDidExecuteCommand(({ commandId }) => {
+		const isReset = commandId === 'editor.action.fontZoomReset', isZoom = isReset || commandId === 'editor.action.fontZoomIn' || commandId === 'editor.action.fontZoomOut';
+		if (isZoom || commandId === 'editor.action.commentLine' && read(editorExtraKeys.comment) !== false) for (const [editor, part] of [...editorParts]) if (editor.hasWidgetFocus()) {
+			if (isReset) part.resetZoom(); if (isZoom) part.tellZoom(); else if (editor.hasTextFocus()) afterLineComment(editor);
+		}
+	});
 	return editorSettingsHost = {
 		read,
 		wrapsByLanguage: model => {
@@ -263,6 +280,7 @@ export function connectEditorSettings(accessor: ServicesAccessor): EditorSetting
 			const { userValue, workspaceValue, workspaceFolderValue } = configuration.inspect('editor.wordWrap', at); return (userValue ?? workspaceValue ?? workspaceFolderValue) === undefined;
 		},
 		fontSize: model => Number(configuration.getValue('editor.fontSize', { overrideIdentifier: model.getLanguageId(), resource: model.uri })) || 13,
+		settings: page => void commands.executeCommand('rocketbrain.desktop.settingsDialog', { page }),
 	};
 }
 

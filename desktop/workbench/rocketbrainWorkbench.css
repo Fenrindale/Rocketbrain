@@ -6004,12 +6004,13 @@
 
 /* A left or right tool window shows its header buttons only while it is the active one (rocketbrain.desktop marks it
    rb-tool-window-active) or under the mouse, as in IntelliJ IDEA and DataGrip. A tool window split below another has its own
-   header; the part header belongs to the top one. Bottom tool windows always show theirs. */
-.monaco-workbench.rb-workbench .part:is(.sidebar, .auxiliarybar):not(.rb-tool-window-active):not(:has(> .composite.title:hover)):not(:has(.monaco-pane-view .split-view-container > .split-view-view:first-child:hover)) > .composite.title > :is(.title-actions, .global-actions, .rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide, .rb-database-header-action, .rb-left-top-actions, .rb-files-header-actions, .rb-files-action) {
+   header; the part header belongs to the top one. Bottom tool windows always show theirs. With "Always show tool window header icons" of
+   Advanced Settings the window has rb-header-icons. */
+.monaco-workbench.rb-workbench:not(.rb-header-icons) .part:is(.sidebar, .auxiliarybar):not(.rb-tool-window-active):not(:has(> .composite.title:hover)):not(:has(.monaco-pane-view .split-view-container > .split-view-view:first-child:hover)) > .composite.title > :is(.title-actions, .global-actions, .rb-tool-header-options, .rb-tool-header-view-options, .rb-tool-header-hide, .rb-database-header-action, .rb-left-top-actions, .rb-files-header-actions, .rb-files-action) {
 	visibility: hidden;
 }
 
-.monaco-workbench.rb-workbench .part:is(.sidebar, .auxiliarybar) .monaco-pane-view .pane:not(.rb-tool-window-active):not(:hover) > .pane-header.rb-left-bottom-header > :is(.actions, .rb-left-bottom-view-options, .rb-left-bottom-options, .rb-left-bottom-hide, .rb-svc-aim) {
+.monaco-workbench.rb-workbench:not(.rb-header-icons) .part:is(.sidebar, .auxiliarybar) .monaco-pane-view .pane:not(.rb-tool-window-active):not(:hover) > .pane-header.rb-left-bottom-header > :is(.actions, .rb-left-bottom-view-options, .rb-left-bottom-options, .rb-left-bottom-hide, .rb-svc-aim) {
 	visibility: hidden;
 }
 
@@ -11709,6 +11710,23 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-editor .margin-view-overlays .rb-current-scope { box-sizing: border-box; border-right: 1px solid #64676f; }
 .vs .monaco-editor .lines-content .rb-wrap-on::after, .vs .monaco-editor .lines-content .rb-wrap-from::before { background: #818594; }
 .vs .monaco-editor .margin-view-overlays .rb-current-scope { border-right-color: #a8adbd; }
+
+/* Advanced Settings > Editor (rocketbrainEditorExtras.ts): the line numbers beside the text, the names of signs that cannot be seen, and the box
+   with the font size. */
+.monaco-workbench.rb-workbench .monaco-editor .margin-view-overlays .line-numbers, .monaco-workbench.rb-workbench .monaco-editor .sticky-line-number-inner { font-size: calc(1em + var(--rb-line-number-delta, -1px)); }
+.monaco-workbench.rb-workbench .monaco-editor .view-line .mtkcontrol { margin: 0 1px; padding: 0 2px; border-radius: 3px; box-shadow: inset 0 0 0 1px #6f737a; background: none !important; color: inherit !important; font-size: .8em; }
+.monaco-workbench.rb-workbench.vs .monaco-editor .view-line .mtkcontrol { box-shadow: inset 0 0 0 1px #a8adbd; }
+.rb-zoom-box { position: absolute; left: 50%; bottom: 24px; z-index: 40; display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 8px 0 12px; box-sizing: border-box; transform: translateX(-50%); border: 1px solid #43454a; border-radius: 8px; background: #2b2d30; color: #dfe1e5; font: 13px/16px var(--vscode-font-family, "Segoe UI", sans-serif); white-space: nowrap; box-shadow: 0 2px 8px rgb(0 0 0 / 36%); }
+.rb-zoom-box > button { border: 0; background: none; color: #6b9bfa; font: inherit; cursor: pointer; }
+.rb-zoom-box > .rb-zoom-reset { padding: 0; }
+.rb-zoom-box > .rb-zoom-reset:hover { text-decoration: underline; }
+.rb-zoom-box > .rb-zoom-settings.codicon { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 6px; color: #ced0d6; font: normal 16px/1 codicon; }
+.rb-zoom-box > .rb-zoom-settings.codicon:hover { background: rgb(255 255 255 / 9%); }
+.rb-zoom-box > button:focus-visible { outline: 1px solid var(--vscode-focusBorder, #3574f0); outline-offset: 1px; }
+.vs .rb-zoom-box { border-color: #ebecf0; background: #fff; color: #000; }
+.vs .rb-zoom-box > button { color: #315fbd; }
+.vs .rb-zoom-box > .rb-zoom-settings.codicon { color: #6c707e; }
+.vs .rb-zoom-box > .rb-zoom-settings.codicon:hover { background: rgb(0 0 0 / 6%); }
 .monaco-workbench.rb-workbench .rb-reader-popup-title { padding: 10px 12px 0; font-weight: 600; }
 .monaco-workbench.rb-workbench .rb-reader-popup-text { padding: 4px 12px 10px; color: var(--vscode-descriptionForeground); }
 /* Adjust Appearance… of a drawn comment: the slider with a field and a link below it. */

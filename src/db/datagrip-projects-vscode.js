@@ -6,6 +6,7 @@ const { createHash } = require('node:crypto');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { gitProgram } = require('../vcs/git-program');
+const { existingProjectDirectoryUri } = require('../java/project-directory-default');
 const run = promisify(execFile);
 
 const recentKey = 'rocketbrain.datagripRecentProjects.v1';
@@ -81,6 +82,9 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
     await context.globalState.update(recentKey, [uri.fsPath, ...current.filter(value =>
       (process.platform === 'win32' ? value.toLocaleLowerCase() : value) !== key)].slice(0, 30));
   }
+
+  /** Default project directory of System Settings, while it is there. */
+  const usualDirectory = () => existingProjectDirectoryUri(vscode, vscode.workspace.getConfiguration?.('rocketbrain.datagrip')?.get('newProject.defaultParent', ''));
 
   async function chooseDirectory(title, defaultUri) {
     const chosen = await vscode.window.showOpenDialog({ title, canSelectFolders: true, canSelectFiles: false,
@@ -165,7 +169,7 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
 
   async function newProject() {
     ready();
-    const parent = await chooseDirectory('New Project · Parent Directory');
+    const parent = await chooseDirectory('New Project · Parent Directory', usualDirectory());
     if (!parent) return;
     const name = await vscode.window.showInputBox({ title: 'New Project', prompt: 'Project name',
       value: 'Untitled', validateInput: value => validProjectName(value) ? undefined : 'Enter a valid project folder name.' });
@@ -198,7 +202,7 @@ function registerDataGripProjects(context, vscode, { fileSystem = fs, defaultPro
 
   async function openProject() {
     ready();
-    const chosen = await chooseDirectory('Open Project');
+    const chosen = await chooseDirectory('Open Project', usualDirectory());
     return chosen && openProjectUri(chosen);
   }
 

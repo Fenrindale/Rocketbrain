@@ -94,4 +94,45 @@ module.exports = { files: [{
     ['\t\tconst minDecorationHeight = (Constants.MIN_DECORATION_HEIGHT * this._settings.pixelRatio) | 0;\n', '\t\tconst minDecorationHeight = Math.max(1, ((stripeMarks.height ?? Constants.MIN_DECORATION_HEIGHT) * this._settings.pixelRatio) | 0);\n'],
     ['\t\t\t\t\ty2 = yCenter + halfMinDecorationHeight;\n', '\t\t\t\t\ty2 = y1 + minDecorationHeight;\n'],
   ],
+}, {
+  // The mark of a tab (rocketbrainEditorExtras.ts).
+  sourcePath: 'src/vs/editor/browser/viewParts/whitespace/whitespace.ts',
+  sourceSha256: '9dcce4d4502014a2f85cf0ed559ddd6346c8f40be516d20e9f017f51b7b576c7',
+  edits: [
+    ['class WhitespaceOptions {\n',
+      '/** Rocketbrain: how a tab is drawn. Without a path the arrow below is. */\n' +
+      'export const tabMarks: { draw?(lineHeight: number, spaceWidth: number, left: number, width: number): string } = {};\n\nclass WhitespaceOptions {\n'],
+    ['\t\t\t\t\tresult += this._renderArrow(lineHeight, spaceWidth, visibleRange.left);\n',
+      '\t\t\t\t\tconst tabWidth = tabMarks.draw ? Math.max(spaceWidth, (ctx.visibleRangeForPosition(new Position(lineNumber, charIndex + 2))?.left ?? 0) - visibleRange.left) : spaceWidth;\n' +
+      '\t\t\t\t\tmaxLeft = Math.max(maxLeft, visibleRange.left + tabWidth - spaceWidth);\n' +
+      '\t\t\t\t\tresult += tabMarks.draw?.(lineHeight, spaceWidth, visibleRange.left, tabWidth) ?? this._renderArrow(lineHeight, spaceWidth, visibleRange.left);\n'],
+  ],
+}, {
+  // The names of signs that cannot be seen.
+  sourcePath: 'src/vs/editor/common/viewLayout/viewLineRenderer.ts',
+  sourceSha256: '6ddd86b1e0f2181dabcd3d2d139e07d6f4b60a93092e048ce4dc17aa38dbc4fc',
+  edits: [
+    ['function isControlCharacter(charCode: number): boolean {\n',
+      '/** Rocketbrain: the short name that is drawn for a sign that cannot be seen. */\n' +
+      'export const signNames: { of?(charCode: number): string | undefined } = {};\n\n' +
+      'function isControlCharacter(charCode: number): boolean {\n\tif (signNames.of) {\n\t\treturn signNames.of(charCode) !== undefined;\n\t}\n'],
+    ['\t\t} else {\n\n\t\t\tsb.appendASCIICharCode(CharCode.GreaterThan);\n',
+      '\t\t} else {\n\t\t\tconst hasNames = renderControlCharacters && signNames.of !== undefined && partType.indexOf(\'mtkcontrol\') >= 0;\n\n\t\t\tsb.appendASCIICharCode(CharCode.GreaterThan);\n'],
+    ['\t\t\t\tlet producedCharacters = 1;\n\t\t\t\tlet charWidth = 1;\n\n\t\t\t\tswitch (charCode) {\n',
+      '\t\t\t\tlet producedCharacters = 1;\n\t\t\t\tlet charWidth = 1;\n\n\t\t\t\tconst signName = hasNames ? signNames.of!(charCode) : undefined;\n' +
+      '\t\t\t\tif (signName) {\n\t\t\t\t\tsb.appendString(signName);\n\t\t\t\t\tproducedCharacters = charWidth = signName.length;\n\t\t\t\t} else switch (charCode) {\n'],
+  ],
+}, {
+  // Where a line goes that was copied without a selection.
+  sourcePath: 'src/vs/editor/common/cursor/cursorTypeEditOperations.ts',
+  sourceSha256: 'b6911a6b0d560efe6a90fe24bd487b296d08259db003164eca0b9793d5dca30c',
+  edits: [
+    ['export class PasteOperation {\n',
+      '/** Rocketbrain: a line copied without a selection goes above the line of the caret, to the caret, or without its spaces into the line. */\n' +
+      'export const linePastes: { mode: \'above\' | \'caret\' | \'trim\' } = { mode: \'above\' };\n\nexport class PasteOperation {\n'],
+    ['\t\t\tif (pasteOnNewLine) {\n\t\t\t\t// Paste entire line at the beginning of line\n',
+      '\t\t\tif (pasteOnNewLine && (linePastes.mode === \'caret\' || linePastes.mode === \'trim\' && /\\S/.test(model.getLineContent(position.lineNumber).substring(0, position.column - 1)))) {\n' +
+      '\t\t\t\tcommands[i] = new ReplaceCommand(selection, linePastes.mode === \'trim\' ? text.trim() : text);\n' +
+      '\t\t\t} else if (pasteOnNewLine) {\n\t\t\t\t// Paste entire line at the beginning of line\n'],
+  ],
 }] };

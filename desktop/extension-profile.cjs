@@ -225,6 +225,14 @@ function applyDesktopExtensionProfile(manifest) {
     'workbench.editor.limit.value': 10,
     'workbench.editor.limit.perEditorGroup': true,
     'workbench.editor.limit.excludeDirty': false,
+    // Advanced Settings: a file that is open in another split pane is shown there, a split halves the pane it was made from, a double-click
+    // on a tab leaves the panes alone, and the terminal keeps 5000 lines and shows what is typed at once where the shell answers slowly.
+    'workbench.editor.revealIfOpen': true,
+    'workbench.editor.splitSizing': 'split',
+    'workbench.editor.doubleClickTabToToggleEditorGroupSizes': 'off',
+    'terminal.integrated.scrollback': 5000,
+    'terminal.integrated.localEchoEnabled': 'on',
+    'terminal.integrated.localEchoLatencyThreshold': 100,
     // Settings > Appearance defaults of the originals: no indent guides in trees, smooth scrolling on.
     'workbench.tree.renderIndentGuides': 'none',
     'workbench.list.smoothScrolling': true,

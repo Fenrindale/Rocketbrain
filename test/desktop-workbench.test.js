@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { setImmediate: flush } = require('node:timers/promises');
 const test = require('node:test');
+const { configurationOf } = require('./helpers/advanced-settings');
 const { createWorkbench, layoutDialog, exclusiveNativeCommands } = require('./support/desktop-workbench-harness.js');
 const { glyphClass: javaGutterRunClass } = require('../desktop/java-gutter-breakpoints.cjs');
 const { createDataSourceDialogSession } = require('../src/db/data-source-dialog-session');
@@ -58,12 +59,7 @@ test('Advanced Settings Find / Replace limit stages changes', async () => {
   const label = 'Maximum number of results to show in Find in Files/Show Usages preview';
   const user = new Map();
   const workbench = createWorkbench('intellij', false, 1, [], {
-    configurationService: {
-      keys: () => ({default: [key]}),
-      inspect: selected => selected === key ? {defaultValue: 100, userValue: user.get(key)} : {},
-      getValue: selected => selected === key ? user.get(key) ?? 100 : undefined,
-      async updateValue(selected, value) {user.set(selected, value);},
-    },
+    configurationService: configurationOf(user, { [key]: 100 }),
     workspaceFolders: [{uri: {scheme: 'file', path: '/project'}}],
   });
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
@@ -1027,8 +1023,8 @@ test('Java System Settings saves the project window policy from its expected tre
 test('Java System Settings project directory stages Browse, validates, saves, and reopens at application scope', async () => {
   const key = 'rocketbrain.java.newProject.defaultParent', stored = new Map(), writes = [], picks = [];
   const configurationService = {
-    keys: () => ({ default: [key, 'rocketbrain.java.openProjectIn', 'window.restoreWindows'] }),
-    inspect: selected => ({ defaultValue: selected === key ? '' : selected === 'window.restoreWindows' ? 'all' : 'ask',
+    keys: () => ({ default: [key, 'rocketbrain.datagrip.newProject.defaultParent', 'rocketbrain.java.openProjectIn', 'window.restoreWindows'] }),
+    inspect: selected => ({ defaultValue: selected.endsWith('.defaultParent') ? '' : selected === 'window.restoreWindows' ? 'all' : 'ask',
       userValue: stored.get(selected), workspaceValue: undefined }),
     getValue: selected => stored.get(selected),
     async updateValue(selected, value, target) { writes.push([selected, value, target]); stored.set(selected, value); },
@@ -1068,7 +1064,12 @@ test('Java System Settings project directory stages Browse, validates, saves, an
   await database.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page: 'system-settings-datagrip' });
   const dir = descendants(database.root.querySelector('.rb-settings-backdrop')?.children[0])
     .find(item => item.attributes.get('aria-label') === 'Default project directory');
-  assert.deepEqual([dir.value, dir.disabled], ['', true], 'the Java default stays out of DataGrip');
+  assert.deepEqual([dir.value, dir.disabled], ['', false], 'the Java default stays out of DataGrip');
+  // DataGrip has its own, with the same check.
+  const inDatabase = label => descendants(database.root.querySelector('.rb-settings-backdrop').children[0]).find(item => item.tag === 'button' && item.textContent === label);
+  assert.ok(inDatabase('Browse…')); dir.value = 'queries'; dir.listeners.get('input')(); inDatabase('Apply').click(); await flush(); assert.equal(writes.length, 1);
+  dir.value = 'C:\\Queries'; dir.listeners.get('input')(); inDatabase('Apply').click(); await flush();
+  assert.deepEqual(writes.slice(1), [['rocketbrain.datagrip.newProject.defaultParent', 'C:\\Queries', 2]]);
 });
 
 test('System Settings stages one app-wide startup restore setting across Java and DataGrip', async () => {

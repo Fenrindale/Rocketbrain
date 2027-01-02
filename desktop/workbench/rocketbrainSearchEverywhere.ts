@@ -6,6 +6,7 @@ import { IInstantiationService } from '../../platform/instantiation/common/insta
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
 import { datagripMainMenuSpec, intellijMainMenuSpec, mainMenuAction, mainMenuSpecUnavailablePrefix, type MainMenuSpecRow } from './rocketbrainTitlebarMenu.js';
 import { previewServices } from './rocketbrainPreviewServices.js';
+import { toggledSettingValue } from './rocketbrainSettingsCatalog.js';
 import type { SettingField, SettingsPage } from './rocketbrainSettingsCatalog.js';
 import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 import { searchCalculation, searchEverywhereChoices, searchGitKinds, searchGitParts, searchWithSlips } from './rocketbrainSearchSources.js';
@@ -241,7 +242,7 @@ export function searchOptionOn(field: SettingField | undefined, get: (key: strin
 export function searchOptionValue(field: SettingField, on: boolean): unknown {
 	const own = field as SettingField & { unsetWhenChecked?: boolean; unsetWhenUnchecked?: boolean };
 	if (own.unsetWhenChecked && on || own.unsetWhenUnchecked && !on) return undefined;
-	return field.toggleValues ? on ? field.toggleValues.enabled : field.toggleValues.disabled : on;
+	return field.toggleValues ? toggledSettingValue(field, on) : on;
 }
 
 // The names the editor opens as SQL (src/inspections/sql-files.js). The extension may say it better: files.associations and Override File Type come before a name.

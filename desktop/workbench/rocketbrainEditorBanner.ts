@@ -17,7 +17,7 @@ export interface EditorBannerHost {
 	element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K];
 }
 // more: the links after the first one; gear: the button with the options at the right end.
-export interface EditorBannerSpec { readonly state: 'jdk' | 'conflict' | 'dialect' | 'schema'; readonly text: string; readonly link: string; readonly more?: readonly string[]; readonly gear?: boolean }
+export interface EditorBannerSpec { readonly state: 'jdk' | 'conflict' | 'dialect' | 'schema' | 'long'; readonly text: string; readonly link: string; readonly more?: readonly string[]; readonly gear?: boolean }
 export interface SdkPopupJdk { readonly label: string; readonly path: string }
 export type SdkPopupChoice = { readonly kind: 'jdk'; readonly path: string } | { readonly kind: 'download' } | { readonly kind: 'disk' };
 
@@ -50,6 +50,8 @@ export function sqlDialectBannerApplies(path: unknown, files: unknown, mode: str
 // Above a query console, or a file with a data source, that stands in a schema nobody read. The toolbar knows when, and puts itself under it
 // (rocketbrainSqlConsoleToolbar.ts).
 export const sqlSchemaBanner: EditorBannerSpec = { state: 'schema', text: 'Current schema is not introspected.', link: 'Introspect schema' };
+// Above a file that opened with wrapped lines because one of them is very long (rocketbrainEditorExtras.ts).
+export const longLinesBanner: EditorBannerSpec = { state: 'long', text: 'This file has a very long line. Its lines are wrapped so that the editor stays fast.', link: 'Hide notification', more: ['Don\'t show again'] };
 // The rows behind the gear, as DataGrip 2026.3 listed them for its inspection about the dialect. act: what a row does; one without it is off.
 // A comment above a statement does nothing to this inspection, in the original either, since it is about the whole file.
 export interface BannerOption { readonly label: string; readonly icon?: string; readonly act?: 'settings' | 'run' | 'quiet' | 'disable' | 'suppress' }
