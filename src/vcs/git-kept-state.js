@@ -1,7 +1,7 @@
 'use strict';
 
-// What the Git menu, the branch widget and the banner of an editor follow in a repository: its newest stash, whether a merge or a
-// cherry-pick runs, the branch a rebase works on, and the files left unmerged. Each question starts a program, and the Git extension
+// What the Git menu, the branch widget and the banner of an editor follow in a repository: its newest stash, whether a merge, a
+// cherry-pick or a revert runs, the branch a rebase works on, and the files left unmerged. Each question starts a program, and the Git extension
 // tells of every saved file, which changes none of the answers. So Git is asked again only when the files it keeps an answer in are others.
 
 const fs = require('node:fs/promises');
@@ -25,7 +25,7 @@ async function markOf(file) {
   return [file, ...found ? [found.ino, found.size, found.mtimeNs, found.ctimeNs] : []].join('|');
 }
 
-/** Answers `read(root)`: { stash, isMerging, isPicking, rebasing, unmerged } of a repository as it is now. `actions`: the ones of the Git window. */
+/** Answers `read(root)`: { stash, isMerging, isPicking, isReverting, rebasing, unmerged } of a repository as it is now. `actions`: the ones of the Git window. */
 function keepGitState({ git, rebaseBranch }) {
   const kept = new Map();
   // Git ends with 1 where there is no such commit; every other end is no answer.
@@ -35,6 +35,7 @@ function keepGitState({ git, rebaseBranch }) {
     isMerging: { files: ({ own }) => ['MERGE_HEAD', TABLES].map(name => path.join(own, name)), ask: async root => !!await commit(root, 'MERGE_HEAD'), none: false },
     rebasing: { files: ({ own }) => ['rebase-merge', 'rebase-apply'].flatMap(name => [path.join(own, name), path.join(own, name, 'head-name')]), ask: rebaseBranch, none: null },
     isPicking: { files: ({ own }) => ['CHERRY_PICK_HEAD', TABLES].map(name => path.join(own, name)), ask: async root => !!await commit(root, 'CHERRY_PICK_HEAD'), none: false },
+    isReverting: { files: ({ own }) => ['REVERT_HEAD', TABLES].map(name => path.join(own, name)), ask: async root => !!await commit(root, 'REVERT_HEAD'), none: false },
     unmerged: { files: ({ own }) => [path.join(own, 'index')], none: [], async ask(root) {
       const { out } = await git(root, ['ls-files', '-u', '-z'], { quiet: true });
       return [...new Set(out.split('\0').filter(entry => entry.includes('\t')).map(entry => entry.slice(entry.indexOf('\t') + 1)))];

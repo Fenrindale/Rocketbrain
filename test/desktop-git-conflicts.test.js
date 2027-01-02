@@ -220,7 +220,7 @@ test('Conflicts lists the files of the merge, takes sides, resolves simple confl
   await until(() => ![...document.querySelectorAll('.rb-gitc-page .rb-gitw-row .rb-gitw-text')].some(node => node.textContent === 'Merge Conflicts'));
   if (!await page.$eval('.rb-gitc-page .rb-gitw-row[data-key="changes"] .rb-gitw-check', node => node.checked)) await page.click('.rb-gitc-page .rb-gitw-row[data-key="changes"] .rb-gitw-check');
   await page.click('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary');
-  await until(() => window.notes.some(note => note.kind === 'info' && /committed: Merge branch 'long'/.test(note.title)));
+  await until(() => window.notes.some(note => note.kind === 'info' && /committed$/.test(note.title) && note.text === "Merge branch 'long'"));
   assert.equal(repo.git('log', '-1', '--format=%P').trim().split(' ').length, 2);
   assert.equal(repo.git('log', '-1', '--format=%s').trim(), "Merge branch 'long'");
   assert.equal(repo.git('status', '--porcelain'), '');

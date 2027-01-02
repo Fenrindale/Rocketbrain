@@ -60,12 +60,12 @@ async function mergedName(git, root) {
 
 // The Commit tool window while a merge runs: the unmerged files, and the message Git keeps for the merge.
 async function mergeState(git, root) {
-  // The four readings run together: the Commit window reads them each time the changes are read.
-  const [unmerged, merging, pick, rebase] = await Promise.all([read(git, root, ['ls-files', '-u', '-z']), read(git, root, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).catch(() => ''), picked(git, root), rebasing(git, root)]);
+  // The five readings run together: the Commit window reads them each time the changes are read.
+  const [unmerged, merging, pick, undone, rebase] = await Promise.all([read(git, root, ['ls-files', '-u', '-z']), read(git, root, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).catch(() => ''), picked(git, root), reverted(git, root), rebasing(git, root)]);
   const files = [...new Set(unmergedOf(unmerged).map(entry => entry.path))], head = merging.trim();
-  // A rebase or a cherry-pick stopped at a conflict leaves the message of the commit it was applying, with the files of the conflict,
+  // A rebase, a cherry-pick or a revert stopped at a conflict leaves the message of the commit it was applying, with the files of the conflict,
   // in MERGE_MSG too.
-  if (!head && !pick && !rebase) return { conflicts: files, message: null };
+  if (!head && !pick && !undone && !rebase) return { conflicts: files, message: null };
   const file = (await read(git, root, ['rev-parse', '--git-path', 'MERGE_MSG'])).trim();
   const message = (await fs.readFile(path.resolve(root, file), 'utf8').catch(() => '')).replace(/\r\n/g, '\n').replace(/\s+$/, '');
   return { conflicts: files, message: message || null };
@@ -73,10 +73,13 @@ async function mergeState(git, root) {
 
 // One Git call for both folders: the sides of every file ask it.
 const picked = async (git, root) => (await read(git, root, ['rev-parse', '-q', '--verify', 'CHERRY_PICK_HEAD^{commit}']).catch(() => '')).trim() || null;
+// The commit that a stopped revert takes back.
+const reverted = async (git, root) => (await read(git, root, ['rev-parse', '-q', '--verify', 'REVERT_HEAD^{commit}']).catch(() => '')).trim() || null;
 
 // The commit a stopped cherry-pick was applying (docs/desktop-03890-git-cherry-pick-state.md).
-async function cherryPickInfo(git, root) {
-  const id = await picked(git, root);
+const cherryPickInfo = async (git, root) => commitInfo(git, root, await picked(git, root));
+const revertInfo = async (git, root) => commitInfo(git, root, await reverted(git, root));
+async function commitInfo(git, root, id) {
   if (!id) return null;
   const [author, subject] = (await read(git, root, ['show', '-s', '--format=%an%x00%s', id])).replace(/\n$/, '').split('\0');
   return { id, author, subject };
@@ -231,4 +234,4 @@ async function finishConflicts(git, root, { paths }) {
   return { paths: chosen };
 }
 
-module.exports = { unmergedOf, conflictFiles, mergedName, mergeState, rebaseBranch, rebaseInfo, cherryPickInfo, mergeVersions, mergeFiles, mergeCommits, acceptSide, writeMerge, finishConflicts };
+module.exports = { unmergedOf, conflictFiles, mergedName, mergeState, rebaseBranch, rebaseInfo, cherryPickInfo, revertInfo, mergeVersions, mergeFiles, mergeCommits, acceptSide, writeMerge, finishConflicts };

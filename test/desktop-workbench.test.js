@@ -3393,7 +3393,7 @@ test('The tab and editor menus of a Git project have the Git rows of the origina
     // Commit File… opens the Commit tool window (docs/desktop-03740-git-commit-window.md, docs/desktop-03750-git-stash-tab.md).
     const commitFile = 'Commit File…';
     assert.deepEqual(rows({ resource: untracked }).slice(0, 9), [commitFile, 'Add', 'Add to .gitignore', '-', 'Show Diff (off)', 'Compare with Revision… (off)',
-      'Compare with Branch or Tag… (off)', 'Show History (off)', 'Show Current Revision (off)']);
+      'Compare with Branch or Tag…', 'Show History (off)', 'Show Current Revision (off)']);
     // A file added but not committed: Add stays on, and neither Add to .gitignore nor Annotate shows (IntelliJ IDEA 2026.3 after Add).
     assert.deepEqual(rows({ resource: untracked, 'rocketbrain.git.untrackedFiles': [], 'rocketbrain.git.addedFiles': [untracked] }).slice(0, 4), [commitFile, 'Add', '-', 'Show Diff (off)']);
     assert.equal(rows({ resource: tracked, 'rocketbrain.git.remotes': false }).includes('Fetch (off)'), true);
@@ -3453,8 +3453,8 @@ test('The Project and Files tool windows of a Git project have the Git rows of t
     assert.deepEqual(items.slice(items.indexOf('Local History'), items.indexOf('Local History') + 2), ['Local History', 'Git']);
     const commitFile = 'Commit File…';
     focus(draft);
-    assert.deepEqual(gitRows('file').slice(0, 10), [commitFile, 'Add', 'Add to .gitignore', '-', 'Show Diff (off)', 'Compare with Revision… (off)', 'Compare with Branch or Tag… (off)',
-      'Show History (off)', 'Show Current Revision (off)', 'Rollback… (off)']);
+    assert.deepEqual(gitRows('file').slice(0, 10), [commitFile, 'Add', 'Add to .gitignore', '-', 'Show Diff (off)', 'Compare with Revision… (off)', 'Compare with Branch or Tag…',
+      'Show History (off)', 'Show Current Revision (off)', 'Rollback…']);
     focus(added);
     assert.deepEqual(gitRows('file').slice(0, 4), [commitFile, 'Add', '-', 'Show Diff (off)']);
     assert.deepEqual(gitRows('file').filter(row => /^(Show Current|Rollback)/.test(row)), ['Show Current Revision (off)', 'Rollback…']);
@@ -5404,7 +5404,7 @@ test('the header keeps project and branch first while the Java rail separates up
     'rb-workbench-actions', 'rb-workbench-actions', 'rb-workbench-modes', 'rb-workbench-utilities',
   ]);
   // IntelliJ IDEA 2026.3 puts Commit above Project in a Git project (_local/qa-0351/observed.md).
-  assert.deepEqual(javaTools.children.map(item => item.attributes.get('aria-label')), ['Commit', 'Changes', 'Project', 'Structure', 'Bookmarks']);
+  assert.deepEqual(javaTools.children.map(item => item.attributes.get('aria-label')), ['Commit', 'Changes', 'Repositories', 'Project', 'Structure', 'Bookmarks']);
   const labels = items => items.map(item => item.attributes.get('aria-label'));
   // The IntelliJ IDEA bar order. TODO and Run to Find join the bar once opened; Commit needs a Git repository.
   assert.deepEqual(labels(javaBottomTools.children),
@@ -8202,7 +8202,7 @@ test('A Git project shows the Git menu recorded in IntelliJ IDEA and DataGrip, w
     const hosting = mode === 'intellij' ? ['GitLab >', 'GitHub >'] : [];
     assert.deepEqual(rows('RocketbrainGitMenu'), ['Commit…', 'Push…', 'Update Project...', 'Pull…', 'Fetch (off)', '-', 'Merge…', 'Abort Merge', 'Rebase…', 'Rebase >', 'Resolve Conflicts…', '-',
       'Branches…', 'New Branch…', 'New Tag…', 'Reset HEAD…', '-', 'New Worktree…', 'Worktrees…', '-',
-      'Show Git Log', 'Patch >', 'Uncommitted Changes >', 'Current File >', '-', ...hosting, 'Manage Remotes…', 'Clone…', '-', 'VCS Operations Popup…', '-', 'Abort Cherry-Pick']);
+      'Show Git Log', 'Patch >', 'Uncommitted Changes >', 'Current File >', '-', ...hosting, 'Manage Remotes…', 'Clone…', '-', 'VCS Operations Popup…', '-', 'Abort Cherry-Pick', 'Abort Revert']);
     const items = registry.getMenuItems('RocketbrainGitMenu'), row = text => items.find(item => title(item) === text);
     const sub = text => rows(row(text).submenu);
     // While a merge runs, Abort Merge stands in place of Merge…, Rebase… is off, and Resolve Conflicts… follows unmerged files (docs/desktop-03820-git-conflicts.md).
@@ -10277,8 +10277,8 @@ test('Java Home divider stays in the observed position across window sizes and r
     assert.equal(homeRight.hidden, false, 'default Home keeps the notification rail on the right');
     assert.deepEqual(homeRight.children.map(button => button.attributes.get('aria-label')), ['Notifications']);
     assert.equal(home.javaRightTools.hidden, true, 'project-only tools stay off the Home rail');
-    assert.deepEqual(home.javaTools.children.map(button => button.attributes.get('aria-label')).slice(0, 5),
-      ['Commit', 'Changes', 'Project', 'Structure', 'Bookmarks']);
+    assert.deepEqual(home.javaTools.children.map(button => button.attributes.get('aria-label')).slice(0, 6),
+      ['Commit', 'Changes', 'Repositories', 'Project', 'Structure', 'Bookmarks']);
     assert.ok(home.javaBottomTools.children.some(button => button.attributes.get('aria-label') === 'Terminal'));
     assert.equal(home.partSizes.get('workbench.parts.sidebar').width, 625,
       `Home pane width at ${workbenchWidth}px`);
@@ -11630,8 +11630,8 @@ test('VCS Operations of a Git project follows the file of the editor: tracked, u
   const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
   const file = path => ({ scheme: 'file', fsPath: path, path: '/' + path.replace(/\\/g, '/'), toString: () => 'file:///' + path.replace(/\\/g, '/') });
   for (const mode of ['intellij', 'datagrip']) for (const [where, tracked, expected] of [
-    ['C:\\work\\src\\App.java', true, ['4 Show History', '5 Annotate with Git Blame', '6 Show Diff Ctrl+D', 'Copy Branch Name (off)']],
-    ['C:\\work\\Notes.sql', false, ['4 Show History (off)', '5 Annotate (off)', '6 Show Diff Ctrl+D (off)', 'Add to VCS Ctrl+Alt+A (off)', 'Copy Branch Name (off)']],
+    ['C:\\work\\src\\App.java', true, ['4 Show History', '5 Annotate with Git Blame', '6 Show Diff Ctrl+D', 'Copy Branch Name']],
+    ['C:\\work\\Notes.sql', false, ['4 Show History (off)', '5 Annotate (off)', '6 Show Diff Ctrl+D (off)', 'Add to VCS Ctrl+Alt+A (off)', 'Copy Branch Name']],
     ['C:\\consoles\\console.sql', true, ['4 Show History (off)', '5 Annotate (off)', '6 Show Diff Ctrl+D (off)']]]) {
     const workbench = createWorkbench(mode, false, 1, [], { activeEditor: { resource: file(where) }, workspaceFolders: [{ uri: file('C:\\work'), name: 'work', index: 0 }],
       externalCommands: { 'rocketbrain.desktop.git': () => undefined, 'rocketbrain.desktop.annotate': () => undefined } });
@@ -11652,7 +11652,7 @@ test('VCS Operations of a Git project follows the file of the editor: tracked, u
   diff.updateContext('gitOpenRepositoryCount', 1); diff.updateContext('rocketbrain.git.fileTracked', true);
   await diff.commands.executeCommand('rocketbrain.desktop.vcsOperationsPopup');
   const shown = descendants(descendants(diff.root).find(item => item.attributes.get('aria-label') === 'VCS Operations')).filter(item => item.tag === 'button' && item.attributes.get('role') === 'menuitem');
-  assert.deepEqual(shown.filter(item => /Show History|Copy Branch/.test(item.attributes.get('aria-label') ?? '')).map(item => [item.attributes.get('aria-label'), item.disabled]), [['Show History', false], ['Copy Branch Name', true]]);
+  assert.deepEqual(shown.filter(item => /Show History|Copy Branch/.test(item.attributes.get('aria-label') ?? '')).map(item => [item.attributes.get('aria-label'), item.disabled]), [['Show History', false], ['Copy Branch Name', false]]);
   // Add to VCS adds a file Git does not track yet, or one it has added (docs/desktop-03720-git-add-ignore.md).
   for (const state of ['rocketbrain.git.fileUntracked', 'rocketbrain.git.fileAdded']) {
     const added = createWorkbench('datagrip', false, 1, [], { activeEditor: { resource: file('C:\\work\\Notes.sql') }, workspaceFolders: [{ uri: file('C:\\work'), name: 'work', index: 0 }],

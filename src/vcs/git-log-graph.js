@@ -135,11 +135,25 @@ function connectFiltered(commits, shown) {
   }
   return commits.filter(commit => shown.has(commit.id)).map(commit => {
     const parents = [], gaps = [];
-    for (const id of commit.parents) {
-      for (const next of behind(id)) if (!parents.includes(next)) { parents.push(next); gaps.push(next !== id); }
-    }
+    commit.parents.forEach((id, index) => {
+      for (const next of behind(id)) if (!parents.includes(next)) { parents.push(next); gaps.push(next !== id || !!commit.gaps?.[index]); }
+    });
     return { ...commit, parents, gaps };
   });
 }
 
-module.exports = { LONG_EDGE, createGraph, connectFiltered };
+/**
+ * Collapse Linear Branches: of a straight part of the history only its two ends stay, with a gap between them. A commit inside such a part has one parent
+ * and one child, and so have the lines to both: the child has no other parent, and the parent no other child. isKept: commits that stay, as those that a branch or a tag points to.
+ */
+function collapseLinear(commits, isKept = () => false) {
+  const rowOf = new Map(commits.map((commit, row) => [commit.id, row])), count = new Uint32Array(commits.length), child = new Uint32Array(commits.length);
+  const isStraight = commits.map(({ parents }, row) => {
+    for (const id of new Set(parents)) { const at = rowOf.get(id); if (at !== undefined) { count[at]++; child[at] = row; } }
+    return parents.length === 1 && rowOf.has(parents[0]);
+  });
+  const shown = new Set(commits.filter(({ id }, row) => !(isStraight[row] && count[row] === 1 && isStraight[child[row]] && count[rowOf.get(commits[row].parents[0])] === 1) || isKept(id)).map(({ id }) => id));
+  return shown.size === commits.length ? commits : connectFiltered(commits, shown);
+}
+
+module.exports = { LONG_EDGE, createGraph, connectFiltered, collapseLinear };

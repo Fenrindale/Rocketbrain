@@ -52,21 +52,22 @@ test('Create Patch from Local Changes writes the chosen changes; Apply Patch put
   // Back to HEAD, then Apply Patch with all files but Keep.txt, which was left out of the patch.
   assert.deepEqual(await patch.localPatch(git, { files, file }), { file });
   repo.git('reset', '-q', '--hard'); await fs.rm(path.join(repo.root, 'New.txt'), { force: true });
-  assert.deepEqual(await patch.applyPatch(git, { file }), { count: 4 });
-  assert.deepEqual(status(repo), ['? New.txt', 'w D Old.txt', 'w M Plan.txt', 'w M bin/blob.dat']);
+  assert.deepEqual(await patch.applyPatch(git, { root: repo.root, file }), { count: 4, conflicts: [] });
+  assert.deepEqual(status(repo), ['i A New.txt', 'w D Old.txt', 'w M Plan.txt', 'w M bin/blob.dat']);
   assert.deepEqual([...await fs.readFile(path.join(repo.root, 'bin/blob.dat'))], [0, 1, 2, 254, 7]);
 
   // Only the chosen file; then a file changed since the patch was made is merged.
   repo.git('reset', '-q', '--hard'); await fs.rm(path.join(repo.root, 'New.txt'), { force: true });
-  assert.deepEqual(await patch.applyPatch(git, { file, paths: ['Plan.txt'] }), { count: 1 });
+  assert.deepEqual(await patch.applyPatch(git, { root: repo.root, file, paths: ['Plan.txt'] }), { count: 1, conflicts: [] });
   assert.deepEqual(status(repo), ['w M Plan.txt']);
   repo.git('reset', '-q', '--hard'); await repo.commit('Earlier lines', { 'Plan.txt': 'zero\none\ntwo\nthree\nfour\nfive\nsix\n' });
-  await patch.applyPatch(git, { file, paths: ['Plan.txt'] });
+  await patch.applyPatch(git, { root: repo.root, file, paths: ['Plan.txt'] });
   assert.equal(await repo.read('Plan.txt'), 'zero\none\ntwo\nthree\nfour\nfive\nsix\nseven\n');
   assert.deepEqual(status(repo), ['w M Plan.txt']);
-  // A change that conflicts is refused, and Show Difference gives the file with the patch of that file.
+  // A change that conflicts stays marked until it is solved or taken back, and Show Difference gives the file with the patch of that file.
   repo.git('reset', '-q', '--hard'); await repo.commit('Other end', { 'Plan.txt': 'zero\none\ntwo\nthree\nfour\nfive\nsix\nSEVEN\n' });
-  await assert.rejects(patch.applyPatch(git, { file, paths: ['Plan.txt'] }), /could not be applied without conflicts/);
+  const stopped = await patch.applyPatch(git, { root: repo.root, file, paths: ['Plan.txt'] }); assert.deepEqual(stopped.conflicts, ['Plan.txt']); assert.match(await repo.read('Plan.txt'), /^<<<<<<< /m);
+  await patch.putBack(git, repo.root, stopped.kept); assert.deepEqual(status(repo), []);
   repo.git('reset', '-q', '--hard'); repo.git('checkout', '-q', 'HEAD~2', '--', '.');
   const shown = await patch.patchedText(actions.git, { root: repo.root, file, path: 'Plan.txt' });
   // The line ends stay those of the working file.
@@ -102,8 +103,8 @@ test('Import to Shelf makes a shelf of a patch without touching the working tree
   // Create Patch… of the shelf: the same changes, and turned around for Reverse patch.
   await shelf.shelfPatch(git, repo.root, { id: one.id, file: again });
   repo.git('checkout', '-q', '--', 'Plan.txt');
-  assert.deepEqual(await patch.applyPatch(git, { file: again }), { count: 4 });
-  assert.deepEqual(status(repo), ['? New.txt', 'w D Old.txt', 'w M Plan.txt', 'w M bin/blob.dat']);
+  assert.deepEqual(await patch.applyPatch(git, { root: repo.root, file: again }), { count: 4, conflicts: [] });
+  assert.deepEqual(status(repo), ['i A New.txt', 'w D Old.txt', 'w M Plan.txt', 'w M bin/blob.dat']);
   const reverse = (await shelf.shelfPatch(git, repo.root, { id: one.id, paths: ['Plan.txt'], reverse: true })).text;
   assert.match(reverse, /^-three$/m); assert.doesNotMatch(reverse, /New\.txt/);
   // A patch that does not fit HEAD is refused.

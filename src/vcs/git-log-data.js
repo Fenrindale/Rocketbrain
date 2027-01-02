@@ -5,7 +5,7 @@
 
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
-const { createGraph, connectFiltered } = require('./git-log-graph');
+const { createGraph, connectFiltered, collapseLinear } = require('./git-log-graph');
 const { gitProgram, missingGit, notStarted } = require('./git-program');
 const { DEFAULTS, protectedRemotes } = require('./git-settings');
 
@@ -246,4 +246,4 @@ async function branchesWith(root, id) {
   return { names, head };
 }
 
-module.exports = { MAX_COMMITS, FIELDS, git, readRefs, readLog, headRank, reachable, missing, rewritable, mine, recentBranches, readDetails, readLine, branchesWith, parseCommits, parseFiles, revisions, createGraph };
+module.exports = { MAX_COMMITS, FIELDS, git, readRefs, readLog, headRank, reachable, missing, rewritable, mine, recentBranches, readDetails, readLine, branchesWith, parseCommits, parseFiles, revisions, createGraph, collapseLinear };

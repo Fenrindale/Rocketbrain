@@ -20,7 +20,7 @@ module.exports = Object.assign(Object.create(any('code')), { MenuRegistry: known
 let bundle;
 const script = async () => bundle ??= (await esbuild.build({ stdin: { contents: `export { RocketbrainWorkbench } from './rocketbrainTitlebar'; export { gitDialog, keepDialogFocus } from './rocketbrainGitDialogs'; export { keepFocusAfterPopups, showRecordedMenu } from './rocketbrainToolWindowLayouts'; export { showNewListPopup } from './rocketbrainNewElement'; export { showDebugPointPopup, showSqlQuickEvaluate } from './rocketbrainDebugDialogs'; export { createDebugger } from ${JSON.stringify(path.join(__dirname, 'helpers', 'debug-window-debugger.js').replaceAll('\\', '/'))}; export { Parts, ViewContainerLocation } from '../code.js';`, resolveDir: workbench, loader: 'ts' },
   bundle: true, write: false, format: 'iife', globalName: 'made', platform: 'browser', logLevel: 'silent', tsconfigRaw: { compilerOptions: { experimentalDecorators: true, useDefineForClassFields: false, target: 'ES2022' } }, plugins: [{ name: 'code-oss', setup(build) {
-    build.onResolve({ filter: /^\.\.\// }, args => ({ path: args.path, namespace: 'code-oss' })); build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents: codeOss, loader: 'js' }));
+    build.onResolve({ filter: /^(?:\.\.\/|\.\/(?:editor|parts\/.*)\.js$)/ }, args => ({ path: args.path, namespace: 'code-oss' })); build.onLoad({ filter: /.*/, namespace: 'code-oss' }, () => ({ contents: codeOss, loader: 'js' }));
     build.onLoad({ filter: /rocketbrainTitlebar\.ts$/ }, args => ({ contents: `${fs.readFileSync(args.path, 'utf8')}\nexport { RocketbrainWorkbench };`, loader: 'ts' }));
   } }] })).outputFiles[0].text;
 

@@ -1,4 +1,4 @@
-import { createGitTree, gitBrowse, gitButton, gitChoice, gitCount, gitDialog, gitFileRows, gitInput, gitPart, gitRollbackCount, gitThrough, showGitPatch } from './rocketbrainGitDialogs.js';
+import { createGitTree, gitBrowse, gitButton, gitChoice, gitCount, gitDialog, gitFileRows, gitGroupBy, gitInput, gitPart, gitRollbackCount, gitThrough, showGitPatch } from './rocketbrainGitDialogs.js';
 import { gitChangelistFields } from './rocketbrainGitChangelists.js';
 import type { GitChangelist, GitChangelistChoice } from './rocketbrainGitChangelists.js';
 import type { GitFile, GitTreeRow } from './rocketbrainGitDialogs.js';
@@ -19,15 +19,20 @@ const shelfName = (file: string) => file.split('/').at(-1)!;
 const shelfStatus: Record<string, string> = { M: 'Modified', T: 'Modified', A: 'Added', C: 'Added', D: 'Deleted', R: 'Renamed' };
 const shelfAll = (row: GitTreeRow): GitTreeRow[] => [row, ...(row.rows ?? []).flatMap(shelfAll)];
 // The rows of Unshelve Changes and Apply Patch: the files with what happens to them.
-const shelfFileRows = (files: GitFile[], module?: string) => gitFileRows(files, { module, directory: true }).map(function mark(row): GitTreeRow { return row.rows ? { ...row, rows: row.rows.map(mark) } : { ...row, detail: row.detail ?? shelfStatus[(row.data as GitFile).status] }; });
+// more: what else a file says, with a link, and a key that stays when its path changes.
+const shelfFileRows = (files: readonly GitFile[], shape: { directory: boolean; module?: string }, more?: (file: GitFile) => { key: string; note?: string; link?: GitTreeRow['link'] }) => gitFileRows(files, shape).map(function mark(row): GitTreeRow {
+	if (row.rows) return { ...row, rows: row.rows.map(mark) };
+	const file = row.data as GitFile, { note, ...own } = more?.(file) ?? {}, isRenamed = row.detail?.startsWith('- renamed');
+	return { ...row, ...own, detail: [row.detail, isRenamed ? undefined : shelfStatus[file.status], note].filter(Boolean).join('  ') };
+});
 // The name a patch file gets from a message, as the original makes Probe_shelf.patch of "Probe shelf".
 export const gitPatchName = (text: string) => `${text.replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'changes'}.patch`;
 
 // A tree with boxes: the row the user turned decides for the rows below it, and a row with rows below it is checked when all of them are.
-function shelfChecks(document: Document, label: string, open: (file: GitFile) => void, changed: () => void) {
+function shelfChecks(document: Document, label: string, open: (file: GitFile) => void, changed: () => void, key?: (event: KeyboardEvent) => boolean) {
 	let rows: GitTreeRow[] = [], before = new Set<string>();
 	const leaves = (row: GitTreeRow) => shelfAll(row).filter(item => !item.rows), every = () => rows.flatMap(shelfAll);
-	const tree = createGitTree(document, { label, checks: true, many: true, open: row => { if (row.data) open(row.data as GitFile); }, check: () => {
+	const tree = createGitTree(document, { label, checks: true, many: true, key, open: row => { if (row.data) open(row.data as GitFile); }, check: () => {
 		const now = tree.checked, list = every();
 		for (const row of list) if (now.has(row.key) !== before.has(row.key)) for (const item of shelfAll(row)) if (now.has(row.key)) now.add(item.key); else now.delete(item.key);
 		settle(); tree.show(rows); changed();
@@ -48,6 +53,8 @@ function shelfChecks(document: Document, label: string, open: (file: GitFile) =>
 		files: () => every().filter(row => row.data && tree.checked.has(row.key)).map(row => row.data as GitFile),
 		all: () => every().filter(row => row.data).map(row => row.data as GitFile),
 		picked: () => tree.picked().filter(row => row.data).map(row => row.data as GitFile),
+		// The files of the chosen rows and of those below them.
+		below: () => [...new Set(tree.picked().flatMap(shelfAll))].filter(row => row.data).map(row => row.data as GitFile),
 	};
 }
 
@@ -87,7 +94,7 @@ function shelfDiffPart(host: GitWindowHost, ask: GitShelfAsk, files: () => GitFi
 // The window shows the changes of one changelist, the first one of the given files or the active one; its comment is the message.
 export interface GitShelveChanges { files: GitFile[]; lists: GitChangelist[] }
 export function showGitShelve(host: GitWindowHost, ask: GitShelfAsk, request: { changes: GitShelveChanges; only?: readonly string[]; module?: string; messages: readonly string[];
-	refresh(): Promise<GitShelveChanges>; diff(file: GitFile): void; patch?: boolean }): Promise<{ files: GitFile[]; message: string } | undefined> {
+	refresh(): Promise<GitShelveChanges>; diff(file: GitFile): void; option?(name: string, value?: unknown): unknown; rollback?(files: readonly GitFile[]): Promise<unknown>; patch?: boolean }): Promise<{ files: GitFile[]; message: string } | undefined> {
 	const document = host.root.ownerDocument, patch = request.patch === true;
 	const only = request.only ? new Set(request.only) : undefined, wanted = (file: GitFile) => !only || only.has(file.path) || !!file.previous && only.has(file.previous);
 	let changes = request.changes, part: ReturnType<typeof shelfDiffPart> | undefined;
@@ -96,17 +103,20 @@ export function showGitShelve(host: GitWindowHost, ask: GitShelfAsk, request: { 
 	return gitDialog<{ files: GitFile[]; message: string }>(host, { title: patch ? 'Create Patch' : 'Shelve Changes', width: 1124, height: 700, ok: patch ? 'Create Patch…' : 'Shelve Changes', help: true }, (body, frame) => {
 		const message = gitPart(document, 'textarea', 'rb-gitd-shelve-message'), count = gitPart(document, 'div', 'rb-gitd-shelve-count');
 		const ready = () => { const chosen = checks.files(); count.textContent = gitRollbackCount(chosen); frame.accept.disabled = !chosen.length || !patch && !message.value.trim(); };
-		const checks = shelfChecks(document, 'Changes', file => request.diff(file), () => { ready(); part?.show(); });
-		const draw = (checked: (file: GitFile) => boolean) => checks.show(gitFileRows(files, { module: request.module, directory: true }), checked);
-		const tools = gitPart(document, 'div', 'rb-gitd-tools'), group = gitButton(document, 'eye', 'Group By', () => {}), rollback = gitButton(document, 'discard', 'Rollback…', () => {});
-		group.disabled = rollback.disabled = true;
+		const group = gitGroupBy(host, request.module, request.option, () => { const kept = new Set(checks.files()); draw(file => kept.has(file)); ready(); });
+		const checks = shelfChecks(document, 'Changes', file => request.diff(file), () => { ready(); part?.show(); }, event => group.key(event));
+		const draw = (checked: (file: GitFile) => boolean) => checks.show(gitFileRows(files, group.shape()), checked);
+		const again = () => request.refresh().then(found => { const kept = new Set(checks.files().map(file => file.path)); changes = found; shown = changes.lists.find(item => item.id === shown.id) ?? changes.lists[0]; files = inside(shown); names(); draw(file => kept.has(file.path)); ready(); part?.show(); });
+		// Rollback… of the chosen rows, in its own window over this one.
+		const tools = gitPart(document, 'div', 'rb-gitd-tools'), rollback = gitButton(document, 'discard', 'Rollback…', () => { const chosen = checks.below(); void request.rollback?.(chosen.length ? chosen : files).then(again); });
+		rollback.disabled = !request.rollback;
 		const list = gitPart(document, 'select', 'rb-dialog-input rb-gitd-shelve-list') as HTMLSelectElement, listLabel = gitPart(document, 'label', 'rb-gitd-shelve-list-label', 'Changelist:');
 		const names = () => { list.replaceChildren(...changes.lists.map(item => Object.assign(gitPart(document, 'option'), { value: item.id, textContent: item.name }))); list.value = shown.id; list.disabled = changes.lists.length < 2; };
 		list.id = 'rb-gitd-shelve-list'; listLabel.htmlFor = list.id;
 		list.addEventListener('change', () => { shown = changes.lists.find(item => item.id === list.value) ?? shown; files = inside(shown); message.value = shown.comment; draw(() => true); ready(); part?.show(); });
 		tools.append(gitButton(document, 'diff', 'Show Diff', () => { const [file] = checks.picked().length ? checks.picked() : checks.all(); if (file) request.diff(file); }), rollback,
-			gitButton(document, 'refresh', 'Refresh', () => void request.refresh().then(found => { const kept = new Set(checks.files().map(file => file.path)); changes = found; shown = changes.lists.find(item => item.id === shown.id) ?? changes.lists[0]; files = inside(shown); names(); draw(file => kept.has(file.path)); ready(); part?.show(); })),
-			group, gitPart(document, 'span', 'rb-gitw-fill'), gitButton(document, 'expand-all', 'Expand All', () => checks.tree.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => checks.tree.setAll(false)), listLabel, list);
+			gitButton(document, 'refresh', 'Refresh', () => void again()),
+			group.button, gitPart(document, 'span', 'rb-gitw-fill'), gitButton(document, 'expand-all', 'Expand All', () => checks.tree.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => checks.tree.setAll(false)), listLabel, list);
 		const box = gitPart(document, 'div', 'rb-gitd-shelve-tree'); box.append(tools, checks.tree.node);
 		// Commit Message History: the messages of the commits made in the Commit tool window, the newest first.
 		const title = gitPart(document, 'div', 'rb-gitd-shelve-title'), history = gitButton(document, 'history', 'Commit Message History', button => {
@@ -127,22 +137,23 @@ export function showGitShelve(host: GitWindowHost, ask: GitShelfAsk, request: { 
 
 // Unshelve Changes: the files of the shelf with boxes, the changelist they go to, which may be a new one with the message of the shelf
 // for its comment, and whether the files brought back leave the shelf.
-export function showGitUnshelve(host: GitWindowHost, shelf: GitShelf, request: { module?: string; lists: readonly GitChangelist[]; picked: readonly string[]; remove: boolean; diff(file: GitFile): void }): Promise<{ paths: string[]; remove: boolean; list: GitChangelistChoice } | undefined> {
+export function showGitUnshelve(host: GitWindowHost, shelf: GitShelf, request: { module?: string; lists: readonly GitChangelist[]; picked: readonly string[]; remove: boolean; option?(name: string, value?: unknown): unknown; diff(file: GitFile): void }): Promise<{ paths: string[]; remove: boolean; list: GitChangelistChoice } | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog<{ paths: string[]; remove: boolean; list: GitChangelistChoice }>(host, { title: 'Unshelve Changes', width: 1180, height: 622, ok: 'Unshelve Changes', help: true }, (body, frame) => {
 		let named = true;
 		const ready = () => { frame.accept.disabled = !named || !checks.files().length; };
-		const checks = shelfChecks(document, 'Changes', file => request.diff(file), ready);
-		const tools = gitPart(document, 'div', 'rb-gitd-tools'), paths = gitButton(document, 'folder-opened', 'Change Directory Paths', () => {}), group = gitButton(document, 'eye', 'Group By', () => {});
-		paths.disabled = group.disabled = true;
-		tools.append(gitButton(document, 'diff', 'Show Difference', () => { const [file] = checks.picked().length ? checks.picked() : checks.all(); if (file) request.diff(file); }), paths, group,
+		const group = gitGroupBy(host, request.module, request.option, () => { const kept = new Set(checks.files()); draw(file => kept.has(file)); ready(); });
+		const checks = shelfChecks(document, 'Changes', file => request.diff(file), ready, event => group.key(event)), draw = (checked: (file: GitFile) => boolean) => checks.show(shelfFileRows(shelf.files, group.shape()), checked);
+		// The files of a shelf go back to where they were; Apply Patch has Change Directory Paths.
+		const tools = gitPart(document, 'div', 'rb-gitd-tools'), paths = gitButton(document, 'folder-opened', 'Change Directory Paths', () => {}); paths.disabled = true;
+		tools.append(gitButton(document, 'diff', 'Show Difference', () => { const [file] = checks.picked().length ? checks.picked() : checks.all(); if (file) request.diff(file); }), paths, group.button,
 			gitPart(document, 'span', 'rb-gitw-fill'), gitButton(document, 'expand-all', 'Expand All', () => checks.tree.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => checks.tree.setAll(false)));
 		const box = gitPart(document, 'div', 'rb-gitd-shelve-tree rb-gitd-unshelve-tree'); box.append(tools, checks.tree.node);
 		const fields = shelfListFields(host, request.lists, shelf.message, ok => { named = ok; ready(); });
 		const remove = gitChoice(document, 'checkbox', 'Remove successfully applied files from the shelf', request.remove);
 		remove.row.classList.add('rb-gitd-unshelve-remove'); frame.footer.insertBefore(remove.row, frame.accept);
 		body.classList.add('rb-gitd-unshelve'); body.append(box, ...fields.nodes);
-		const picked = new Set(request.picked); checks.show(shelfFileRows(shelf.files, request.module), file => !picked.size || picked.has(file.path)); ready();
+		const picked = new Set(request.picked); draw(file => !picked.size || picked.has(file.path)); ready();
 		return { focus: checks.tree.node, read: () => { const chosen = checks.files(); return chosen.length ? { paths: chosen.map(file => file.path), remove: remove.input.checked, list: fields.read() } : undefined; } };
 	});
 }
@@ -160,33 +171,67 @@ export const gitListTarget = ({ name, comment, active, fresh }: GitChangelistCho
 // them, named by the comment (docs/desktop-03810-git-patch.md). A patch of the clipboard (pasted) has no file to name, and a project
 // without Git (plain) neither changelists nor a shelf.
 export interface GitPatchRead { file: string; files: GitFile[]; comment: string }
-export interface GitPatchChosen { how: 'apply' | 'shelf'; file: string; paths: string[]; comment: string; list: GitChangelistChoice }
+/** Where a file of a patch goes: strip folders less at the front of its name, below the folder base of the project (placeOf of src/vcs/git-patch.js). */
+export interface GitPatchPlace { strip: number; base: string }
+export interface GitPatchChosen { how: 'apply' | 'shelf'; file: string; paths: string[]; comment: string; list: GitChangelistChoice; places?: (GitPatchPlace & { path: string })[] }
+export const gitPlaceOf = (name: string, { strip, base }: GitPatchPlace) => { const rest = name.split('/').slice(strip).join('/'); return base && rest ? `${base}/${rest}` : rest; };
 export function showGitApplyPatch(host: GitWindowHost, first: GitPatchRead, request: { module?: string; pasted?: boolean; plain?: boolean; lists: readonly GitChangelist[]; read(file: string): Promise<GitPatchRead>; pick(file: string): Promise<string | undefined>;
-	diff(file: GitFile, patch: string): void }): Promise<GitPatchChosen | undefined> {
+	root?: string; option?(name: string, value?: unknown): unknown; have?(names: string[]): Promise<boolean[]>; diff(file: GitFile, patch: string, place?: GitPatchPlace): void }): Promise<GitPatchChosen | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog<GitPatchChosen>(host, { title: 'Apply Patch', width: 704, height: 732, help: true }, (body, frame) => {
-		let shown = first, turn = 0, named = true;
+		let shown = first, turn = 0, named = true, looking = 0;
+		// Change Directory Paths: where files go whose place is another one, and the files that are not there.
+		type Placed = GitFile & { from: GitFile };
+		const places = new Map<string, GitPatchPlace>(), missing = new Set<string>(), here: GitPatchPlace = { strip: 0, base: '' }, from = (file: GitFile) => (file as Placed).from, placeOf = (file: GitFile) => places.get(from(file).path) ?? here;
 		const toShelf = gitPart(document, 'button', 'rb-dialog-button rb-gitd-apply-shelf', 'Import to Shelf');
 		const ready = () => { const none = !checks.files().length; toShelf.disabled = none || request.plain === true; frame.accept.disabled = none || !named; };
-		const checks = shelfChecks(document, 'Changes', file => request.diff(file, shown.file), ready);
+		const compare = (file: GitFile) => request.diff(from(file), shown.file, places.get(from(file).path));
+		const group = gitGroupBy(host, request.module, request.option, () => keep()), checks = shelfChecks(document, 'Changes', compare, ready, event => group.key(event));
+		const show = (checked: (file: GitFile) => boolean) => {
+			const files = shown.files.map((file): Placed => { const place = places.get(file.path) ?? here; return { ...file, from: file, path: gitPlaceOf(file.path, place), ...file.previous ? { previous: gitPlaceOf(file.previous, place) } : {} }; });
+			checks.show(shelfFileRows(files, group.shape(), file => { const { strip } = placeOf(file); return { key: `file:${from(file).path}`, note: strip ? `stripped ${strip}` : undefined, link: missing.has(from(file).path) && request.root ? { text: 'Choose base path…', run: () => void base([file]) } : undefined }; }), checked); ready();
+		};
+		const keep = () => { const kept = new Set(checks.files().map(file => from(file).path)); show(file => kept.has(from(file).path)); };
+		// A file that the patch changes and that is not there has no box checked, and one that is there again has.
+		const look = async () => {
+			const mine = ++looking, old = checks.all().filter(file => file.status !== 'A'), have = old.length ? await request.have?.(old.map(file => file.previous ?? file.path)).catch(() => undefined) : []; if (mine !== looking || !have) return;
+			const was = new Set(missing), kept = new Set(checks.files().map(file => from(file).path)); missing.clear(); old.forEach((file, index) => { if (!have[index]) missing.add(from(file).path); });
+			show(file => { const { path } = from(file); return !missing.has(path) && (kept.has(path) || was.has(path)); });
+		};
+		const move = (files: readonly GitFile[], to: (file: GitFile, now: GitPatchPlace) => GitPatchPlace) => {
+			for (const file of files) { const { path } = from(file), next = to(file, placeOf(file)); if (next.strip || next.base) places.set(path, next); else places.delete(path); }
+			keep(); if (files.length && !checks.below().some(file => files.some(item => from(item) === from(file)))) checks.tree.select(`file:${from(files[0]).path}`); void look();
+		};
+		// Map Base Directory…: the folder of the project that the names count from.
+		const base = async (files: readonly GitFile[]) => {
+			const root = (request.root ?? '').replace(/\\/g, '/').replace(/\/+$/, ''), folder = (await host.pickFolder(request.root ?? ''))?.replace(/\\/g, '/').replace(/\/+$/, ''); if (!folder) return;
+			if (`${folder}/`.toLowerCase().startsWith(`${root}/`.toLowerCase())) { frame.say(); move(files, (_file, now) => ({ ...now, base: folder.slice(root.length + 1) })); } else frame.say('Choose a folder of the project.');
+		};
 		const file = gitInput(document, first.file, 'Patch file name:'), fields = shelfListFields(host, request.lists, first.comment, ok => { named = ok; ready(); }), { comment } = fields;
-		const draw = (read: GitPatchRead) => { shown = read; checks.show(shelfFileRows(read.files, request.module), () => true); comment.value = read.comment; ready(); };
+		const draw = (read: GitPatchRead) => { if (read.file !== shown.file) places.clear(); missing.clear(); shown = read; show(() => true); comment.value = read.comment; void look(); };
 		const load = async () => {
 			const mine = ++turn, name = file.value.trim(); frame.say();
 			try { const read = await request.read(name); if (mine === turn) draw(read); }
-			catch (failure) { if (mine !== turn) return; frame.say((failure as Error).message); shown = { file: name, files: [], comment: '' }; checks.show([], () => true); ready(); }
+			catch (failure) { if (mine !== turn) return; frame.say((failure as Error).message); shown = { file: name, files: [], comment: '' }; show(() => true); }
 		};
 		file.addEventListener('change', () => void load());
 		file.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); void load(); } });
 		const place = gitPart(document, 'div', 'rb-gitd-apply-file'), label = gitPart(document, 'label', 'rb-gitd-apply-label', 'Patch file name:');
 		file.id = 'rb-gitd-apply-file'; label.htmlFor = file.id; place.append(label, gitBrowse(document, file, value => request.pick(value), () => void load()));
-		const tools = gitPart(document, 'div', 'rb-gitd-tools'), paths = gitButton(document, 'folder-opened', 'Change Directory Paths', () => {}), group = gitButton(document, 'eye', 'Group By', () => {});
-		paths.disabled = group.disabled = true;
-		tools.append(gitButton(document, 'diff', 'Show Difference', () => { const [one] = checks.picked().length ? checks.picked() : checks.all(); if (one) request.diff(one, shown.file); }), paths,
-			gitButton(document, 'refresh', 'Refresh', () => void load()), group,
+		// How many folders can go: the name of the file itself stays.
+		const most = (file: GitFile) => Math.min(...[from(file).path, from(file).previous ?? from(file).path].map(name => name.split('/').length - 1));
+		const tools = gitPart(document, 'div', 'rb-gitd-tools'), paths = gitButton(document, 'folder-opened', 'Change Directory Paths', button => {
+			const at = button.getBoundingClientRect(), files = checks.below(), row = (title: string, isOn: boolean, run: () => void) => ({ title, ...isOn ? { run } : {} });
+			const strip = (title: string, to: (now: number, all: number) => number) => row(title, files.some(file => to(placeOf(file).strip, most(file)) !== placeOf(file).strip), () => move(files, (file, now) => ({ ...now, strip: to(now.strip, most(file)) })));
+			host.menu({ x: at.left, y: at.bottom + 2 }, 'Change Directory Paths', [row('Map Base Directory…', files.length > 0 && !!request.root, () => void base(files)), '-',
+				strip('Remove Leading Directory', (now, all) => Math.min(now + 1, all)), strip('Remove All Leading Directories', (_now, all) => all),
+				strip('Restore Leading Directory', now => Math.max(now - 1, 0)), strip('Restore All Leading Directories', () => 0)]);
+		});
+		tools.append(gitButton(document, 'diff', 'Show Difference', () => { const [one] = checks.picked().length ? checks.picked() : checks.all(); if (one) compare(one); }), paths,
+			gitButton(document, 'refresh', 'Refresh', () => void load()), group.button,
 			gitPart(document, 'span', 'rb-gitw-fill'), gitButton(document, 'expand-all', 'Expand All', () => checks.tree.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => checks.tree.setAll(false)));
 		const box = gitPart(document, 'div', 'rb-gitd-shelve-tree rb-gitd-unshelve-tree'); box.append(tools, checks.tree.node);
-		const chosen = (how: GitPatchChosen['how']): GitPatchChosen | undefined => { const list = checks.files(); return list.length ? { how, file: shown.file, paths: list.map(item => item.path), comment: comment.value.trim(), list: fields.read() } : undefined; };
+		const chosen = (how: GitPatchChosen['how']): GitPatchChosen | undefined => { const list = checks.files().map(file => from(file).path), moved = list.filter(path => places.has(path)).map(path => ({ path, ...places.get(path)! })); return list.length ? { how, file: shown.file, paths: list, comment: comment.value.trim(), list: fields.read(), ...moved.length ? { places: moved } : {} } : undefined; };
 		toShelf.type = 'button'; toShelf.addEventListener('click', () => { const value = chosen('shelf'); if (value && !toShelf.disabled) frame.finish(value); });
 		frame.accept.after(toShelf);
 		body.classList.add('rb-gitd-unshelve', 'rb-gitd-apply'); body.append(...request.pasted ? [] : [place], box, ...request.plain ? [] : fields.nodes);
@@ -271,7 +316,7 @@ export function createGitShelfPane(host: GitWindowHost, request: GitShelfAsk, se
 	const unshelve = async (silently: boolean) => {
 		const found = target(); if (!found) return;
 		const remove = await settings.remove().catch(() => false);
-		const choice = silently ? { paths: found.files.map(file => file.path), remove, list: undefined } : await showGitUnshelve(host, found.shelf, { lists: settings.lists(), module: settings.module(), picked: found.files.length === found.shelf.files.length ? [] : found.files.map(file => file.path), remove,
+		const choice = silently ? { paths: found.files.map(file => file.path), remove, list: undefined } : await showGitUnshelve(host, found.shelf, { lists: settings.lists(), module: host.mode() === 'java' ? settings.module() : undefined, option: settings.option, picked: found.files.length === found.shelf.files.length ? [] : found.files.map(file => file.path), remove,
 			diff: file => void ask('shelfDiff', { id: found.shelf.id, path: file.path }).catch(fail('The file could not be compared')) });
 		if (!choice) return;
 		if (!silently && choice.remove !== remove) await settings.remove(choice.remove).catch(() => undefined);
@@ -284,10 +329,10 @@ export function createGitShelfPane(host: GitWindowHost, request: GitShelfAsk, se
 		const found = target(); if (!found) return;
 		const root = settings.root().replace(/\//g, '\\'), choice = await showGitPatch(host, { file: `${root}\\${gitPatchName(found.shelf.message)}`, base: root });
 		if (!choice) return;
-		const details = { id: found.shelf.id, paths: found.files.length === found.shelf.files.length ? undefined : found.files.map(file => file.path), reverse: choice.reverse };
+		const { clipboard, file, ...how } = choice, details = { id: found.shelf.id, paths: found.files.length === found.shelf.files.length ? undefined : found.files.map(item => item.path), ...how };
 		try {
-			if (choice.clipboard) { host.copy(await ask<string>('shelfPatchFile', details)); host.notify('info', 'The patch is in the clipboard'); return; }
-			await ask('shelfPatchFile', { ...details, file: choice.file }); await gitPatchMade(host, settings.repo(), choice.file);
+			if (clipboard) { host.copy(await ask<string>('shelfPatchFile', details)); host.notify('info', 'The patch is in the clipboard'); return; }
+			await ask('shelfPatchFile', { ...details, file }); await gitPatchMade(host, settings.repo(), file);
 		} catch (failure) { fail('The patch could not be created')(failure); }
 	};
 	// Import Patches…: a patch file becomes a shelf named by the file.

@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { LocalHistoryStore, OUTSIDE } = require('./local-history-store');
 const { linesBefore, split, unifiedPatch } = require('./line-diff');
+const { encodePatch } = require('./vcs/patch-encoding');
 
 // SAVE: a save is reported some seconds behind the disk when the PC is busy; one that never is failed.
 const SETTLE = 400, START = 4000, SAVE = 10_000;
@@ -185,18 +186,24 @@ function registerLocalHistory(vscode, { context, limits, settle = SETTLE, start 
     } finally { found.doing = undefined; }
     return { count: changes.length };
   }
-  async function patch(entry, { ids, next, reverse, file, clipboard }) {
+  // base: the folder that the names of the patch count from, the one of the history when it is not given.
+  async function patch(entry, { ids, next, reverse, file, clipboard, base: from, encoding }) {
     const { found } = entry, changes = await found.history.changes(entry.file, ids, { next }), parts = [];
     if (!changes.length) throw Error('There are no changes for a patch.');
+    if (from && !path.isAbsolute(from)) throw Error('Enter the whole path of the base path.');
+    const named = name => {
+      if (!from) return name; const below = path.relative(path.resolve(from), entry.found.history.absolute(name));
+      if (!below || below === '..' || below.startsWith('..' + path.sep) || path.isAbsolute(below)) throw Error(`${name} is not below the base path.`); return below.split(path.sep).join('/');
+    };
     for (const change of changes) {
       const left = await contentOf(entry, change.before, change.was ?? change.file), right = next ? await contentOf(entry, change.after, change.file) : await currentOf(entry, change.file);
       if ([left, right].some(({ state }) => state === 'lost' || state === 'binary')) { parts.push({ left: change.file }); continue; }
       const [before, after] = reverse ? [right, left] : [left, right], [was, now] = reverse ? [change.file, change.was ?? change.file] : [change.was ?? change.file, change.file];
-      parts.push({ text: unifiedPatch({ file: now, was, before: before.text, after: after.text }) });
+      parts.push({ text: unifiedPatch({ file: named(now), was: named(was), before: before.text, after: after.text }) });
     }
     const text = parts.map(part => part.text ?? '').join('');
     if (!text) throw Error('These changes cannot be written as a patch.');
-    if (clipboard) await vscode.env.clipboard.writeText(text); else await fs.promises.writeFile(file, text);
+    if (clipboard) await vscode.env.clipboard.writeText(text); else await fs.promises.writeFile(file, await encodePatch(vscode, text, encoding));
     return { files: parts.filter(part => part.text).length, left: parts.filter(part => part.left).length };
   }
   const actions = {

@@ -9389,7 +9389,12 @@
 .monaco-workbench.rb-workbench .rb-gitw-title { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .monaco-workbench.rb-workbench .rb-gitw-subject > .rb-gitw-title:first-child { margin-right: auto; padding-right: 8px; }
 .monaco-workbench.rb-workbench .rb-gitw-subject > .rb-gitw-refs:first-child:not(:empty) { margin-right: 6px; }
-.monaco-workbench.rb-workbench .rb-gitw-title > mark { background: var(--vscode-editor-findMatchHighlightBackground); color: inherit; }
+/* The links in the titles, the signatures and the lock of a worktree (docs/desktop-05990-git-details.md). */
+.monaco-workbench.rb-workbench .rb-gitw-title-link { color: var(--vscode-textLink-foreground); text-decoration: underline; cursor: pointer; }
+.monaco-workbench.rb-workbench .rb-gitw-table:focus [aria-selected="true"] .rb-gitw-title-link { color: inherit; }
+.monaco-workbench.rb-workbench .rb-gitw-signed { flex: 0 0 22px; display: flex; align-items: center; justify-content: center; }
+.monaco-workbench.rb-workbench .rb-gitw-lock { margin-left: 6px; font-size: 13px; vertical-align: -1px; color: var(--vscode-descriptionForeground); }
+.monaco-workbench.rb-workbench .rb-gitw-title mark { background: var(--vscode-editor-findMatchHighlightBackground); color: inherit; }
 .monaco-workbench.rb-workbench :is(.rb-gitw-merge, .rb-gitw-merge .rb-gitw-ref-name) { color: var(--vscode-disabledForeground); }
 .monaco-workbench.rb-workbench .rb-gitw-mine > * { font-weight: 600; }
 .monaco-workbench.rb-workbench .rb-gitw-refs { flex: 0 0 auto; display: flex; align-items: center; max-width: 60%; font-weight: normal !important; }
@@ -9417,6 +9422,12 @@
 .monaco-workbench.rb-workbench .rb-gitw-files { position: relative; flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; }
 /* The Changes tool window (docs/desktop-03780-git-changes-window.md): the files fill it, a message alone is in the usual font. */
 .monaco-workbench.rb-workbench .rb-gitch > .rb-gitw-right { flex: 1 1 auto; }
+/* Show Details of a History tab: the details alone below the list. */
+.monaco-workbench.rb-workbench .rb-gitw-about > :is(.rb-gitw-tools, .rb-gitw-files, .rb-gitw-sash) { display: none; }
+.monaco-workbench.rb-workbench .rb-gitw-about > .rb-gitw-details { flex: 1 1 0; height: auto !important; max-height: none; }
+/* Compare Branches in a tab of the editor. */
+.monaco-workbench.rb-workbench .rb-gitw.rb-gitw-editor { position: relative; inset: auto; }
+.monaco-workbench.rb-workbench .rb-gitw-editor > * { flex: 1 1 0; min-width: 0; }
 .monaco-workbench.rb-workbench .rb-gitw-changes .rb-gitw-message { font: inherit; line-height: 18px; }
 .monaco-workbench.rb-workbench .rb-gitw-details { position: relative; flex: none; box-sizing: border-box; max-height: 50%; overflow: auto; padding: 14px; outline: none; user-select: text; }
 .monaco-workbench.rb-workbench .rb-gitw-detail-commit + .rb-gitw-detail-commit { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--vscode-panel-border, var(--rb-border)); }
@@ -9549,7 +9560,9 @@
 .monaco-workbench.rb-workbench .rb-gitb { position: fixed; z-index: 2600; display: flex; flex-direction: column; box-sizing: border-box; width: 375px; padding-bottom: 10px; border: 1px solid var(--vscode-menu-border, var(--rb-border)); border-radius: 8px; background: var(--vscode-menu-background, var(--vscode-editorWidget-background)); color: var(--vscode-foreground); box-shadow: 0 8px 26px rgba(0, 0, 0, .45); font-size: 13px; -webkit-app-region: no-drag; }
 .monaco-workbench.rb-workbench .rb-gitb-head { flex: none; display: flex; align-items: center; padding: 14px 8px 9px 12px; }
 .monaco-workbench.rb-workbench .rb-gitb-head > .rb-gitw-searching { flex: 1 1 0; margin: 0 8px 0 0; }
-.monaco-workbench.rb-workbench .rb-gitb > .rb-gitw-tree { flex: 0 1 auto; padding: 0 11px; }
+.monaco-workbench.rb-workbench .rb-gitb > .rb-gitw-tree { flex: 1 1 auto; padding: 0 11px; }
+.monaco-workbench.rb-workbench .rb-gitb-corner { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none; }
+.monaco-workbench.rb-workbench .rb-gitb-corner::after { content: ''; position: absolute; right: 3px; bottom: 3px; width: 6px; height: 6px; border-right: 1px solid var(--vscode-descriptionForeground); border-bottom: 1px solid var(--vscode-descriptionForeground); border-bottom-right-radius: 4px; }
 .monaco-workbench.rb-workbench .rb-gitb .rb-gitw-row { min-width: 0; }
 .monaco-workbench.rb-workbench .rb-gitb .rb-gitw-row:hover { background: var(--vscode-list-hoverBackground); }
 .monaco-workbench.rb-workbench .rb-gitb .rb-gitw-row > .rb-gitw-twisty { margin-left: 4px; }
@@ -9710,6 +9723,11 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-gitd-head > span + span { border-left: 1px solid var(--vscode-panel-border, var(--rb-border)); }
 .monaco-workbench.rb-workbench :is(.rb-gitd-row, .rb-gitd-push-list > [data-id], .rb-gitd-rebase-row)[aria-selected="true"] { background: var(--vscode-list-inactiveSelectionBackground); }
 .monaco-workbench.rb-workbench :is(.rb-gitd-table:focus > .rb-gitd-row, .rb-gitd-push-list:focus > [data-id], .rb-gitd-rebase-list:focus > .rb-gitd-rebase-row)[aria-selected="true"] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+/* Validate of Reset HEAD: the files of the commit, and its message below them. */
+.monaco-workbench.rb-workbench .rb-gitd-paths-of { display: flex; flex-direction: column; gap: 8px; }
+.monaco-workbench.rb-workbench .rb-gitd-paths-of > .rb-gitw-tree { flex: 1 1 0; min-height: 0; border: 1px solid var(--vscode-panel-border, var(--rb-border)); }
+.monaco-workbench.rb-workbench .rb-gitd textarea.rb-gitd-paths-message { flex: none; height: 84px; resize: none; }
+.monaco-workbench.rb-workbench .rb-gitd-encoding { max-width: 240px; }
 .monaco-workbench.rb-workbench .rb-gitd-paths { border: 1px solid var(--vscode-panel-border, var(--rb-border)); padding: 4px 6px; }
 /* Rollback Changes (396x571): the tree with its tool bar in a frame, the count of the changes, then the check box (docs/desktop-03730-git-revision-rollback.md). */
 .monaco-workbench.rb-workbench .rb-gitd-rollback-tree { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--vscode-panel-border, var(--rb-border)); }
@@ -9745,6 +9763,7 @@ body > iframe.rb-print-frame { position: fixed; left: 0; top: 0; width: 1px; hei
 .monaco-workbench.rb-workbench .rb-gitc-error { display: flex; align-items: center; gap: 5px; color: var(--vscode-errorForeground); }
 .monaco-workbench.rb-workbench .rb-gitc-error.rb-gitc-warning { align-items: flex-start; color: inherit; white-space: pre-line; overflow-wrap: anywhere; }
 .monaco-workbench.rb-workbench .rb-gitc-error.rb-gitc-warning .codicon { flex: none; color: var(--vscode-editorWarning-foreground); }
+.monaco-workbench.rb-workbench .rb-gitc-others { margin-left: -4px; }
 .monaco-workbench.rb-workbench .rb-gitc-buttons { display: flex; align-items: center; gap: 6px; }
 /* The Stash tab: the stashes above, the files of the selected one below its own toolbar, then Apply and Pop. */
 .monaco-workbench.rb-workbench .rb-gitc-stash > :is(.rb-gitc-stash-list, .rb-gitc-stash-files) { flex: 1 1 0; min-height: 60px; display: flex; }

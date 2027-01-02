@@ -175,7 +175,7 @@ test('filters change the log, the name of its tab, and can be reset together', {
 test('menus offer what the selection allows, and their actions change the repository', { skip: runtime.skip, timeout: 420000 }, async t => {
   const item = await project(t), { git } = item, { page, texts, commits, until, menu, entry, branch, commitRow, choose, noted, notes } = await open(t, item);
   await commitRow('Three').click({ button: 'right' });
-  assert.deepEqual(await menu(), ['Copy Revision Number', '-Add to Agent Context', 'Create Patch…', '-Cherry-Pick', 'Checkout Revision', '-Show Repository at Revision', 'Compare with Local', 'Reset Current Branch to Here…', 'Revert Commit', 'Undo Commit…',
+  assert.deepEqual(await menu(), ['Copy Revision Number', '-Add to Agent Context', 'Create Patch…', '-Cherry-Pick', 'Checkout Revision', 'Show Repository at Revision', 'Compare with Local', 'Reset Current Branch to Here…', 'Revert Commit', 'Undo Commit…',
     'Edit Commit Message…', 'Fixup…', 'Squash Into…', 'Drop Commit', 'Interactively Rebase from Here…', 'Push All up to Here…', "Branch 'main'", 'New Branch…', 'New Tag…', '-Go to Child Commit', 'Go to Parent Commit']);
   await aside(page);
   await commitRow('First files').click({ button: 'right' });
@@ -205,7 +205,9 @@ test('menus offer what the selection allows, and their actions change the reposi
   // A merge that stops at a conflict, and Abort.
   git('checkout', '-q', '-B', 'other', 'main~3'); await item.commit('Other One', { 'src/One.java': 'class Other {}\n' }); git('checkout', '-q', 'main');
   await page.evaluate('window.shown.reload()'); await until(() => [...document.querySelectorAll('.rb-gitw-branches .rb-gitw-text')].some(node => node.textContent === 'other'));
-  await branch(/^other$/).click({ button: 'right' }); await entry("Merge 'other' into 'main'").click(); await noted('Merge stopped');
+  await branch(/^other$/).click({ button: 'right' }); await entry("Merge 'other' into 'main'").click();
+  // Conflicts opens by itself (test/desktop-git-conflicts.test.js); closed with a file left, it says what to do next.
+  const conflicts = page.getByRole('dialog', { name: 'Conflicts', exact: true }); await conflicts.getByRole('button', { name: 'Close', exact: true }).click(); await noted('Merge stopped');
   const stopped = (await notes()).at(-1);
   assert.deepEqual([stopped.text, stopped.links], ['Conflicts in src/One.java', ['Resolve…', 'Continue', 'Abort']]);
   await page.evaluate('window.noteLinks[2].run()'); await noted('Aborted the merge');
@@ -342,9 +344,9 @@ test('Rebase… of the Git menu adds fields for another branch and --onto, and r
   await popup();
   assert.deepEqual(await page.$$eval('.rb-gitd-popup-row', list => list.map(node => node.dataset.flag)), ['branch', '--onto', '--rebase-merges', '--keep-empty', '--root', '--interactive', '--update-refs', '--autosquash', '--no-autosquash']);
   // --root needs no base; --autosquash turns --no-autosquash off; the other branch is a field, not a tag.
-  await option('--root').click(); assert.deepEqual(await state(), { width: 495, fields: [['branch or hash (off)'], []], tags: ['--root'], off: ['--interactive'], ok: true });
+  await option('--root').click(); assert.deepEqual(await state(), { width: 495, fields: [['branch or hash (off)'], []], tags: ['--root'], off: [], ok: true });
   await option('--root').click(); await option('--autosquash').click(); await option('branch').click();
-  assert.deepEqual(await state(), { width: 565, fields: [['branch or hash', 'source branch'], []], tags: ['--autosquash'], off: ['--interactive', '--no-autosquash'], ok: false });
+  assert.deepEqual(await state(), { width: 565, fields: [['branch or hash', 'source branch'], []], tags: ['--autosquash'], off: ['--no-autosquash'], ok: false });
   await option('--onto').click();
   assert.deepEqual((await state()).fields, [['new base (branch or hash)'], ['old base (branch or hash)', 'source branch']]);
   assert.equal((await state()).width, 630);
@@ -382,7 +384,7 @@ test('a History tab has Show All Affected Files, View Options and Show in Git Lo
   assert.deepEqual(await page.$$eval('.rb-gitw-main > .rb-gitw-tools > button[aria-label]', list => list.map(node => node.getAttribute('aria-label'))), ['Refresh', 'Show Diff', 'Show All Affected Files', 'View Options', 'Show in Git Log']);
   await page.click('.rb-gitw-main [aria-label="View Options"]');
   assert.deepEqual([await texts('.rb-tool-window-context-menu .rb-tool-window-context-caption'), await menu(), await marks()],
-    [['Show', 'Columns', 'Layout'], ['Commit Timestamp', 'Author', 'Hash', 'Date', '-GPG Signature', '-Show Details', '-Show Diff Preview', 'Diff Preview Location'], ['false', 'true', 'false', 'true', 'false', 'false', 'false', 'false', 'false']]);
+    [['Show', 'Columns', 'Layout'], ['Commit Timestamp', 'Author', 'Hash', 'Date', 'GPG Signature', 'Show Details', '-Show Diff Preview', 'Diff Preview Location'], ['false', 'true', 'false', 'true', 'false', 'false', 'false', 'false', 'false']]);
   await entry('Hash').click(); await page.keyboard.press('Escape');
   await page.click('.rb-gitw-main [aria-label="View Options"]'); await entry('Author').click(); await page.keyboard.press('Escape');
   await until(() => !document.querySelector('.rb-gitw-main .rb-gitw-commit .rb-gitw-author'));
@@ -417,7 +419,7 @@ test('a History tab has Show All Affected Files, View Options and Show in Git Lo
   await page.keyboard.press('Escape');
   await page.click('.rb-gitch .rb-gitw-row[aria-selected=true]', { button: 'right' });
   assert.deepEqual(await menu(), ['Show Diff', 'Show Diff in a New Tab', 'Compare with Local', '-Compare Before with Local', 'Edit Source', 'Open Repository Version', 'Revert Selected Changes', 'Cherry-Pick Selected Changes',
-    '-Create Patch…', 'Get from Revision', 'History Up to Here', 'Copy Revision Number']);
+    'Create Patch…', 'Get from Revision', 'History Up to Here', 'Copy Revision Number']);
   await entry('History Up to Here').click();
   for (let tries = 0; tries < 40 && !calls.some(call => call[0] === 'reveal'); tries++) await page.waitForTimeout(100);
   assert.deepEqual(calls.filter(call => call[0] === 'reveal'), [['reveal']]);
@@ -465,7 +467,7 @@ test('a History tab shows the chosen commit beside its parent in a diff preview 
   assert.deepEqual(calls.filter(call => call[0] === 'showTextDocument').map(call => [call[1].endsWith('App.java'), call[2]]), [[true, 2]]);
   // View Options: the preview goes off and on, and to the bottom.
   await page.click('.rb-gitw-main [aria-label="View Options"]');
-  assert.deepEqual((await menu()).slice(-3), ['-Show Details', 'Show Diff Preview', 'Diff Preview Location']);
+  assert.deepEqual((await menu()).slice(-3), ['Show Details', 'Show Diff Preview', 'Diff Preview Location']);
   await entry('Show Diff Preview').click(); await page.keyboard.press('Escape');
   assert.equal(await page.isVisible('.rb-gitw-preview'), false);
   await page.click('.rb-gitw-main [aria-label="View Options"]'); await entry('Show Diff Preview').click(); await page.keyboard.press('Escape');
@@ -498,7 +500,7 @@ test('Compare with Revision… and Compare with Branch or Tag… compare the fil
   assert.equal(await page.$eval('[aria-label="Select Branch to Compare"] .rb-gitw-row[aria-selected=true]', node => node.dataset.key), 'recent|local:feature/login');
   assert.deepEqual((await page.$eval('[aria-label="Select Branch to Compare"]', node => [node.offsetWidth, node.offsetHeight])), [350, 400]);
   assert.equal(await page.$eval('[aria-label="Select Branch to Compare"] .rb-gitw-search', node => node.placeholder), 'Search for branches and tags');
-  assert.equal(await page.$eval('[aria-label="Select Branch to Compare"] [aria-label=Settings]', node => node.disabled), true);
+  assert.equal(await page.$eval('[aria-label="Select Branch to Compare"] [aria-label=Settings]', node => node.disabled), false);
   await page.keyboard.press('Escape');
   assert.equal(await page.$$eval('[aria-label="Select Branch to Compare"]', list => list.length), 0);
   await page.evaluate("window.compareBranch('src/App.java')");
@@ -616,7 +618,7 @@ test('the Commit tool window commits the checked files, says what is missing, an
   await page.waitForFunction(() => window.notes.some(note => /committed/.test(note.title)));
   assert.deepEqual([item.git('log', '-1', '--format=%s'), item.git('show', '--name-only', '--format=', 'HEAD').split('\n').sort(), item.git('status', '--porcelain', '--untracked-files=all')],
     ['Change the app', ['src/App.java', 'src/New.java'], 'D web/index.html\n?? notes/todo.txt']);
-  assert.equal((await page.evaluate(() => window.notes.at(-1))).title, '2 files committed: Change the app');
+  assert.deepEqual(await page.evaluate(() => { const { title, text, links } = window.notes.at(-1); return [title, text, links]; }), ['2 files committed', 'Change the app', ['Edit Commit Message…']]);
   await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitc-page .rb-gitw-row .rb-gitw-text')].map(node => node.textContent).join() === 'Changes,index.html,Unversioned Files,todo.txt');
   // The message stays for the next commit; Clear initial commit message empties the box (docs/desktop-05810-git-settings.md).
   assert.deepEqual([await checked(), await page.$eval('.rb-gitc-message', node => node.value)], [[], 'Change the app']);
@@ -637,7 +639,7 @@ test('the Commit tool window commits the checked files, says what is missing, an
   await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitc-page .rb-gitw-row .rb-gitw-text')].every(node => node.textContent !== 'index.html'));
   await page.click('#rb-gitc-amend'); await page.fill('.rb-gitc-message', 'Take the old page away');
   await page.click('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary');
-  await page.waitForFunction(() => window.notes.some(note => note.title === 'Commit amended: Take the old page away'));
+  await page.waitForFunction(() => window.notes.some(note => note.title === 'Commit amended' && note.text === 'Take the old page away'));
   assert.deepEqual([item.git('log', '-1', '--format=%s'), item.git('rev-parse', 'HEAD~1')], ['Take the old page away', parent]);
 });
 
@@ -792,7 +794,7 @@ test('the Stash tab of the Commit tool window is there while the repository has 
     [['Second thoughts', 'Keep for later'], ['main', 'main'], ['work', 'web', 'index.html']]);
   assert.match((await texts('.rb-gitc-stash-list .rb-gitw-detail'))[0], /^\d{4}-\d\d-\d\d \d{1,2}:\d\d [AP]M$/);
   assert.deepEqual([await page.$$eval('.rb-gitc-stash-tools button', list => list.map(button => button.getAttribute('aria-label') + (button.disabled ? ' (off)' : ''))), await texts('.rb-gitc-stash-buttons .rb-dialog-button')],
-    [['Show Diff', 'Group By (off)', 'Expand All', 'Collapse All'], ['Apply', 'Pop']]);
+    [['Show Diff', 'Group By', 'Expand All', 'Collapse All'], ['Apply', 'Pop']]);
   // The older stash took the file Git did not know along; those files are closed under a row of their own.
   await page.click('.rb-gitc-stash-list .rb-gitw-row:last-child');
   await page.waitForFunction(() => [...document.querySelectorAll('.rb-gitc-stash-files .rb-gitw-text')].map(node => node.textContent).join() === 'work,src,App.java,Untracked files on main');
@@ -838,7 +840,7 @@ test('Shelve Changes… puts changes on a shelf of the Commit tool window, and U
     await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), await page.$$eval(`${dialog} .rb-gitw-check`, list => list.every(box => box.checked))],
   [['Shelve Changes'], ['work', 'src', 'App.java', 'web', 'index.html'], ['2 modified'], ['Shelve Changes', true], 'Commit Message', true]);
   assert.deepEqual(await page.$$eval('.rb-gitd-shelve-tree .rb-gitd-tools button', list => list.map(button => button.getAttribute('aria-label') + (button.disabled ? ' (off)' : ''))),
-    ['Show Diff', 'Rollback… (off)', 'Refresh', 'Group By (off)', 'Expand All', 'Collapse All']);
+    ['Show Diff', 'Rollback…', 'Refresh', 'Group By', 'Expand All', 'Collapse All']);
   await page.click(`${dialog} .rb-gitw-row[data-key$="file:web/index.html"] .rb-gitw-check`);
   await page.fill('.rb-gitd-shelve-message', 'Later work');
   assert.deepEqual([await texts('.rb-gitd-shelve-count'), await primary()], [['1 modified'], ['Shelve Changes', false]]);
@@ -1012,7 +1014,7 @@ test('Git > Patch: Create Patch from Local Changes writes the chosen changes, an
   assert.deepEqual([await texts('.rb-gitd .rb-dialog-title'), await page.$eval('#rb-gitd-apply-file', node => node.value), await texts('.rb-gitd-apply .rb-gitw-text'), (await texts('.rb-gitd-apply .rb-gitw-detail')).at(-1),
     await page.$$eval('.rb-gitd-apply .rb-gitd-tools button', list => list.map(button => button.getAttribute('aria-label') + (button.disabled ? ' (off)' : ''))),
     await page.$$eval('.rb-gitd .rb-dialog-actions button', list => list.map(button => button.textContent))],
-  [['Apply Patch'], file, ['work', 'src', 'App.java'], 'Modified', ['Show Difference', 'Change Directory Paths (off)', 'Refresh', 'Group By (off)', 'Expand All', 'Collapse All'], ['?', 'OK', 'Import to Shelf', 'Cancel']]);
+  [['Apply Patch'], file, ['work', 'src', 'App.java'], 'Modified', ['Show Difference', 'Change Directory Paths', 'Refresh', 'Group By', 'Expand All', 'Collapse All'], ['?', 'OK', 'Import to Shelf', 'Cancel']]);
   await page.click('.rb-gitd-apply [aria-label="Show Difference"]');
   for (let wait = 0; wait < 50 && !calls.some(call => call[0] === 'vscode.diff'); wait++) await new Promise(done => setTimeout(done, 100));
   const shown = calls.find(call => call[0] === 'vscode.diff');
@@ -1092,7 +1094,7 @@ test('the Branches popup of the title bar lists actions and branches and opens t
   await entry('Checkout').click(); await noted('Checked out feature/login');
   assert.deepEqual([git('branch', '--show-current'), await page.$$eval('.rb-gitb', list => list.length)], ['feature/login', 0]);
   await show(); await page.click('.rb-gitb [aria-label="Settings"]');
-  assert.deepEqual(await menu(), ['Show Actions in Search Results', 'Group by Directory', 'Show Recent Branches', 'Show Tags', '-Restore Popup Size']);
+  assert.deepEqual(await menu(), ['Show Actions in Search Results', 'Group by Directory', 'Show Recent Branches', 'Show Tags', 'Restore Popup Size']);
   await entry('Show Tags').click();
   assert.deepEqual([(await rows()).includes('Tags'), JSON.parse(await page.evaluate('window.stored')).popupTags], [false, false]);
   await page.click('.rb-gitb [aria-label="Search for branches and actions"]'); await page.keyboard.press('Escape');

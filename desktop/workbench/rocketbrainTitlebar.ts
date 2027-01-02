@@ -166,6 +166,7 @@ import './rocketbrainCodeFolds.js';
 import './rocketbrainFonts.js';
 import './rocketbrainEditorSettings.js';
 import './rocketbrainAdvancedSettings.js';
+import './rocketbrainGitEditors.js';
 import { connectIntentions } from './rocketbrainIntentionPopup.js';
 import { connectImportHint, createExcludedNames, excludedNamesKey, importPopupsKey, type ImportHintEditor } from './rocketbrainImportHint.js';
 import { createInspectionsPage } from './rocketbrainInspectionsPage.js';
@@ -253,6 +254,8 @@ const navigationBarMemberKinds = new Set([5, 6, 7, 8, 11]);
 const mainMenuPlacementStorageKey = 'rocketbrain.workbench.mainMenuPlacement.v1';
 // The Git Branch widget of the status bar is off until it is chosen, as in IntelliJ IDEA 2026.3. The key remembers that it was put away once.
 const gitBranchEntryId = 'rocketbrain.gitBranch', gitBranchWidgetStorageKey = 'rocketbrain.workbench.statusWidgets.gitBranch';
+// The widgets that are off, for each mode: IntelliJ IDEA and DataGrip each keep their own choice, and Code OSS has one for both.
+const modeWidgetsStorageKey = 'rocketbrain.workbench.statusWidgets.off.v1';
 const navigationBarPlacementStorageKey = 'rocketbrain.workbench.navigationBarPlacement.v1';
 const navigationBarShowMembersStorageKey = 'rocketbrain.workbench.navigationBarShowMembers.v1';
 const keepPopupsOpenForToggleItemsStorageKey = 'rocketbrain.workbench.keepPopupsOpenForToggleItems.v1';
@@ -620,7 +623,7 @@ const hierarchyContainer = 'workbench.view.extension.rocketbrain-hierarchy';
 const hierarchyView = 'rocketbrain.java.hierarchy';
 const gitCommitContainer = 'workbench.view.extension.rocketbrain-git-commit';
 // Show All Affected Files opens the Changes tool window (docs/desktop-03780-git-changes-window.md).
-const gitChangesContainer = 'workbench.view.extension.rocketbrain-git-changes';
+const gitChangesContainer = 'workbench.view.extension.rocketbrain-git-changes', gitRepositoriesContainer = 'workbench.view.extension.rocketbrain-git-repositories';
 const infrastructureContainer = 'workbench.view.extension.rocketbrain-infrastructure';
 const filesContainer = 'workbench.view.extension.rocketbrain-database-files';
 const nativeFilesContainer = 'workbench.view.explorer';
@@ -668,12 +671,12 @@ const toolWindowLocations = {
 };
 const notificationsContainer = 'workbench.view.extension.rocketbrain-db-notifications';
 const layoutContainerIds = [projectContainer, databaseContainer, javaToolsContainer, mavenContainer, gradleContainer, hierarchyContainer, jsonPathContainer, moduleContainer, coverageContainer, endpointsContainer, databaseChangesContainer, messagesContainer, dependencyContainer, javaRunContainer,
-	javaDebugContainer, javaCoverContainer, documentationContainer, dbDocumentationContainer, todoContainer, gitLogContainer, gitCommitContainer, gitChangesContainer, infrastructureContainer,
+	javaDebugContainer, javaCoverContainer, documentationContainer, dbDocumentationContainer, todoContainer, gitLogContainer, gitCommitContainer, gitChangesContainer, gitRepositoriesContainer, infrastructureContainer,
 	filesContainer, debugContainer, resultsContainer, sourceControlContainer];
 const layoutViewIds = ['outline', databaseFilesView, 'rocketbrain.bookmarks.view', 'workbench.panel.output',
 	'rocketbrain.java.runTool', 'rocketbrain.java.debugTool', 'rocketbrain.java.coverTool',
 	'rocketbrain.java.documentation', 'rocketbrain.db.documentation', 'rocketbrain.todo.view',
-	'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.gitChanges', 'rocketbrain.java.findResults', buildView, 'workbench.panel.markers.view',
+	'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.gitChanges', 'rocketbrain.gitRepositories', 'rocketbrain.java.findResults', buildView, 'workbench.panel.markers.view',
 	servicesView, 'rocketbrain.dbServices',
 	'terminal'];
 // Annotate with Git Blame in the gutter menu is checked while the column is shown.
@@ -703,8 +706,8 @@ const modeStateKeys = new Set([modeKey]);
 const editorBannerStateKeys = new Set([modeKey, javaSdkBannerKey, gitConflictFilesKey, sqlDialectBannerKey, syncChangesKey]);
 // While a merge runs the branch widget says so and two buttons stand after it (docs/desktop-03830-git-merge-state.md).
 // A rebase stopped on its way does the same with its own two buttons (docs/desktop-03850-git-rebase-state.md).
-const gitMergingKey = 'rocketbrain.git.merging', gitRebasingKey = 'rocketbrain.git.rebasing', gitRebasingBranchKey = 'rocketbrain.git.rebasingBranch', gitCherryPickingKey = 'rocketbrain.git.cherryPicking';
-const gitMergeStateKeys = new Set([gitMergingKey, gitRebasingKey, gitRebasingBranchKey, gitCherryPickingKey]);
+const gitMergingKey = 'rocketbrain.git.merging', gitRebasingKey = 'rocketbrain.git.rebasing', gitRebasingBranchKey = 'rocketbrain.git.rebasingBranch', gitCherryPickingKey = 'rocketbrain.git.cherryPicking', gitRevertingKey = 'rocketbrain.git.reverting', gitConflictsKey = 'rocketbrain.git.conflicts';
+const gitMergeStateKeys = new Set([gitMergingKey, gitRebasingKey, gitRebasingBranchKey, gitCherryPickingKey, gitRevertingKey, gitConflictsKey]);
 // What the headers show: the TODO tool window's chosen tab (src/db/todo-vscode.js), and what Files can do with the file in front.
 const headerStateKeys = new Set(['rocketbrain.todo.tab', 'rocketbrain.todo.changes', 'rocketbrain.dbFiles.canSelectOpenedFile', 'isWorkspaceTrusted']), boldSourceKeys = new Set(['rocketbrain.databaseBoldSources']), powerSaveKeys = new Set(['rocketbrain.powerSave']);
 const projectWindowStateKeys = new Set([modeKey, 'workspaceFolderCount']);
@@ -776,24 +779,26 @@ const mainMenuSpec = createMainMenuSpec<MenuId, MenuWhen>({
 // tracked files with changes (docs/desktop-03730-git-revision-rollback.md); the row
 // the tree moves its focus to before it builds its menu is tracked when it lies in a root and is among neither. A Git row then gets
 // the tree's handle, which stands for the file of that row. The tab and editor menus read the two lists themselves.
-const treeGitRows: { roots: string[]; untracked: Set<string>; added: Set<string>; changed: Set<string>; focus: Map<string, URI | undefined>; last?: URI; trees: Set<ITreeView>;
-	tracked?: IContextKey<boolean>; untrackedRow?: IContextKey<boolean>; addedRow?: IContextKey<boolean>; changedRow?: IContextKey<boolean>; belowRow?: IContextKey<boolean>;
+const treeGitRows: { roots: string[]; untracked: Set<string>; added: Set<string>; changed: Set<string>; ignored: Set<string>; focus: Map<string, URI | undefined>; last?: URI; trees: Set<ITreeView>;
+	tracked?: IContextKey<boolean>; untrackedRow?: IContextKey<boolean>; addedRow?: IContextKey<boolean>; changedRow?: IContextKey<boolean>; belowRow?: IContextKey<boolean>; ignoredRow?: IContextKey<boolean>;
 	untrackedFiles?: IContextKey<string[]>; addedFiles?: IContextKey<string[]>; changedFiles?: IContextKey<string[]> } =
-	{ roots: [], untracked: new Set(), added: new Set(), changed: new Set(), focus: new Map(), trees: new Set() };
+	{ roots: [], untracked: new Set(), added: new Set(), changed: new Set(), ignored: new Set(), focus: new Map(), trees: new Set() };
 const gitRowKey = (uri: string): string => isWindows ? uri.toLowerCase() : uri;
 const markGitRow = (): void => {
 	const key = treeGitRows.last && gitRowKey(treeGitRows.last.toString());
 	const inside = !!key && treeGitRows.roots.some(root => key === root || key.startsWith(root.endsWith('/') ? root : `${root}/`)), untracked = inside && treeGitRows.untracked.has(key!);
 	const added = inside && !untracked && treeGitRows.added.has(key!);
-	treeGitRows.tracked?.set(inside && !untracked && !added); treeGitRows.untrackedRow?.set(untracked); treeGitRows.addedRow?.set(added);
-	treeGitRows.changedRow?.set(inside && !untracked && !added && treeGitRows.changed.has(key!));
+	// Git names a folder that it ignores as a whole, which stands for all that is in it.
+	let ignored = false; for (let at = inside && !untracked && !added ? key! : ''; at && !ignored; at = at.slice(0, Math.max(0, at.lastIndexOf('/')))) ignored = treeGitRows.ignored.has(at);
+	treeGitRows.ignoredRow?.set(ignored); treeGitRows.tracked?.set(inside && !untracked && !added && !ignored); treeGitRows.untrackedRow?.set(untracked); treeGitRows.addedRow?.set(added);
+	treeGitRows.changedRow?.set(inside && !untracked && !added && !ignored && treeGitRows.changed.has(key!));
 	// Add to .gitignore of a folder that holds files Git does not know.
 	const folder = inside && !treeGitRows.roots.includes(key!) ? `${key}/` : undefined; treeGitRows.belowRow?.set(!!folder && [...treeGitRows.untracked].some(file => file.startsWith(folder)));
 };
 const watchGitRows = (contextKeys: IContextKeyService): void => {
 	treeGitRows.tracked ??= contextKeys.createKey('rocketbrain.git.rowTracked', false); treeGitRows.untrackedRow ??= contextKeys.createKey('rocketbrain.git.rowUntracked', false);
 	treeGitRows.addedRow ??= contextKeys.createKey('rocketbrain.git.rowAdded', false); treeGitRows.changedRow ??= contextKeys.createKey('rocketbrain.git.rowChanged', false);
-	treeGitRows.changedFiles ??= contextKeys.createKey<string[]>('rocketbrain.git.changedFiles', []); treeGitRows.belowRow ??= contextKeys.createKey('rocketbrain.git.rowUntrackedBelow', false);
+	treeGitRows.changedFiles ??= contextKeys.createKey<string[]>('rocketbrain.git.changedFiles', []); treeGitRows.belowRow ??= contextKeys.createKey('rocketbrain.git.rowUntrackedBelow', false); treeGitRows.ignoredRow ??= contextKeys.createKey('rocketbrain.git.rowIgnored', false);
 	treeGitRows.untrackedFiles ??= contextKeys.createKey<string[]>('rocketbrain.git.untrackedFiles', []); treeGitRows.addedFiles ??= contextKeys.createKey<string[]>('rocketbrain.git.addedFiles', []);
 	for (const id of ['rocketbrain.project', 'rocketbrain.dbFiles']) {
 		const tree = (Registry.as<IViewsRegistry>('workbench.registry.view').getView(id) as ITreeViewDescriptor | null)?.treeView;
@@ -809,12 +814,12 @@ const gitRowTarget = (value: unknown): unknown => {
 	const id = (value as { $treeViewId?: unknown } | undefined)?.$treeViewId;
 	return typeof id === 'string' && treeGitRows.focus.has(id) ? treeGitRows.focus.get(id) : value;
 };
-CommandsRegistry.registerCommand('rocketbrain.desktop.gitFiles', (accessor, value?: { roots?: unknown; untracked?: unknown; added?: unknown; changed?: unknown }) => {
+CommandsRegistry.registerCommand('rocketbrain.desktop.gitFiles', (accessor, value?: { roots?: unknown; untracked?: unknown; added?: unknown; changed?: unknown; ignored?: unknown }) => {
 	const strings = (list: unknown, limit: number): string[] => (Array.isArray(list) ? list : [])
 		.filter((item): item is string => typeof item === 'string' && item.length <= 4096).slice(0, limit);
 	const untracked = strings(value?.untracked, 20000), added = strings(value?.added, 20000), changed = strings(value?.changed, 20000);
 	treeGitRows.roots = strings(value?.roots, 64).map(gitRowKey); treeGitRows.untracked = new Set(untracked.map(gitRowKey)); treeGitRows.added = new Set(added.map(gitRowKey));
-	treeGitRows.changed = new Set(changed.map(gitRowKey));
+	treeGitRows.changed = new Set(changed.map(gitRowKey)); treeGitRows.ignored = new Set(strings(value?.ignored, 20000).map(gitRowKey));
 	watchGitRows(accessor.get(IContextKeyService));
 	treeGitRows.untrackedFiles?.set(untracked); treeGitRows.addedFiles?.set(added); treeGitRows.changedFiles?.set(changed);
 	return true;
@@ -1850,7 +1855,7 @@ class RocketbrainWorkbench {
 	private runnableTestsContext: IContextKey<boolean> | undefined;
 	// DataGrip opens the Run tool window for a Database Script; the Run view stays available in the Database mode from then on.
 	private databaseRunWindowContext: IContextKey<boolean> | undefined;
-	private gitChangesContext: IContextKey<boolean> | undefined;
+	private gitChangesContext: IContextKey<boolean> | undefined; private gitRepositoriesContext: IContextKey<boolean> | undefined;
 	private headerRefresh = 0;
 	private readonly inlineResultSlots = new Map<number | 'legacy', {
 		webview: IOverlayWebview; targetWindow: CodeWindow; token: string;
@@ -1891,7 +1896,7 @@ class RocketbrainWorkbench {
 		@ISecretStorageService private readonly secretStorage: ISecretStorageService,
 	) {
 		this.root = layout.mainContainer;
-		const collectWidgets = () => this.statusBarWidgetMenuItems();
+		const window = this.root.ownerDocument.defaultView!, collectWidgets = () => this.statusBarWidgetMenuItems();
 		collectStatusBarWidgetMenuItems = collectWidgets;
 		this.disposables.add({ dispose: () => {
 			if (collectStatusBarWidgetMenuItems === collectWidgets) collectStatusBarWidgetMenuItems = undefined;
@@ -1899,8 +1904,9 @@ class RocketbrainWorkbench {
 			this.statusBarWidgetCommands.clear();
 		} });
 		this.disposables.add(this.statusbar.onDidChangeEntryVisibility(({ id, visible }) => {
-			this.statusBarWidgetCommands.get(id)?.visible.set(visible);
+			this.statusBarWidgetCommands.get(id)?.visible.set(visible); this.keepModeWidgets();
 		}));
+		const takeWidgets = () => this.showModeWidgets(); window.addEventListener?.('focus', takeWidgets); this.disposables.add({ dispose: () => window.removeEventListener?.('focus', takeWidgets) });
 		this.quickLists = readQuickLists(this.configuration.getValue?.(quickListsSetting));
 		this.syncQuickListCommands();
 		this.disposables.add({ dispose: () => {
@@ -1908,7 +1914,6 @@ class RocketbrainWorkbench {
 			this.quickListCommands.clear();
 		} });
 		this.zenModeActive = this.context.getContextKeyValue('inZenMode') === true;
-		const window = this.root.ownerDocument.defaultView!;
 		try {
 			if (window.BroadcastChannel) {
 				this.projectModeChannel = new window.BroadcastChannel('rocketbrain.project-window-mode.v1');
@@ -2073,7 +2078,7 @@ class RocketbrainWorkbench {
 		this.runnableTestsContext = this.context.createKey('rocketbrain.runnableTests', false);
 		this.usedToolsContext = this.context.createKey('rocketbrain.usedTools', '');
 		this.databaseRunWindowContext = this.context.createKey('rocketbrain.databaseRunWindow', false);
-		this.gitChangesContext = this.context.createKey('rocketbrain.gitChanges.open', false);
+		this.gitChangesContext = this.context.createKey('rocketbrain.gitChanges.open', false); this.gitRepositoriesContext = this.context.createKey('rocketbrain.gitRepositories.open', false);
 		this.navigationBarShowMembersContext = this.context.createKey('rocketbrain.navigationBarShowMembers', this.navigationBarShowMembers);
 		this.projectGroupTabsContext = this.context.createKey('rocketbrain.project.groupTabs', this.projectGroupTabs);
 		// Code OSS draws a webview over its part, not in the part's element, so panelFocus is false while the Database
@@ -2206,7 +2211,8 @@ class RocketbrainWorkbench {
 			this.button({ label: 'Abort Merge', icon: 'close', compact: true, run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'abortMerge') }),
 			this.button({ label: 'Continue Rebase', icon: 'chevron-right', compact: true, run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'continueRebase') }),
 			this.button({ label: 'Abort Rebase', icon: 'close', compact: true, run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'abortRebase') }),
-			this.button({ label: 'Abort Cherry-Pick', icon: 'close', compact: true, run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'abortCherryPick') })];
+			this.button({ label: 'Abort Cherry-Pick', icon: 'close', compact: true, run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'abortCherryPick') }),
+			this.button({ label: 'Abort Revert', icon: 'close', compact: true, run: () => this.commands.executeCommand('rocketbrain.desktop.git', 'abortRevert') })];
 		this.mergeButtons.forEach((button, index) => button.classList.add('rb-header-merge', index % 2 || index === 4 ? 'rb-header-merge-abort' : 'rb-header-merge-resolve'));
 		for (const button of this.mergeButtons) button.hidden = true;
 		branchGroup.append(this.branchWidget, ...this.mergeButtons);
@@ -2328,8 +2334,10 @@ class RocketbrainWorkbench {
 		const javaTool = (label: string) => this.javaToolActions.find(action => action.label === label)!, structureTool = javaTool('Structure'), gitTool = javaTool('Version Control');
 		// IntelliJ IDEA puts the Changes button below Commit while the window has a tab; DataGrip shows the window without a button.
 		const changesTool = this.toolWindow('Changes', 'diff', gitChangesContainer, Parts.SIDEBAR_PART, 'container');
+		// Show Repository at Revision: below Commit too, while it has a tab.
+		const repositoriesTool = this.toolWindow('Repositories', 'folder-library', gitRepositoriesContainer, Parts.SIDEBAR_PART, 'container');
 		this.javaSupplementaryActions = [
-			changesTool,
+			changesTool, repositoriesTool,
 			notificationsTool,
 			endpointsTool,
 			hierarchyTool,
@@ -2372,7 +2380,7 @@ class RocketbrainWorkbench {
 			...this.databaseSupplementaryActions.filter(action => action !== infrastructure && action !== bookmarksTool &&
 				action !== structureTool && action !== gitTool && action !== hierarchyTool && action !== coverageTool)];
 		this.javaTools = this.group('Java tool windows', 'rb-workbench-tool-group');
-		this.javaTools.append(...[javaTool('Commit'), changesTool, javaTool('Project')].map(action => this.button(action)));
+		this.javaTools.append(...[javaTool('Commit'), changesTool, repositoriesTool, javaTool('Project')].map(action => this.button(action)));
 		const second = (place: ToolPlaceName, className = 'rb-tool-second') => this.group(`Java tool windows: ${place}`, `rb-workbench-tool-group ${className}`);
 		this.javaSecondTools = { 'Left Bottom': second('Left Bottom'), 'Right Bottom': second('Right Bottom'), 'Bottom Right': second('Bottom Right', 'rb-tool-lower') };
 		this.javaSecondTools['Left Bottom'].append(...[structureTool, bookmarksTool].map(action => this.button(action)));
@@ -3162,6 +3170,11 @@ class RocketbrainWorkbench {
 			read: (key: string) => this.layoutStorage?.getItem(key) ?? null, write: (key: string, value: string) => { try { this.layoutStorage?.setItem(key, value); } catch { /* Keep the choice of this window. */ } }, copy: (text: string) => void this.nativeHost.writeClipboardText(text) };
 		const panes = () => Object.assign(this.fileActionsHost(), { focusBack: (previous: HTMLElement | null) => this.focusBack(previous) });
 		this.disposables.add(connectExternalDiff(this.externalDiffHost()));
+		// DataGrip has no button for them: the window opens in the left part, where Database Explorer is.
+		const gitSide = (label: string, container: string, view: string, key: () => IContextKey<boolean> | undefined) => ({ pane: () => viewIn(container, view),
+			show: async () => { if (this.currentMode() === 'java') await showSideTool(label); else { await this.views.openViewContainer(container, true); this.updateToolWindowHeaders(); } },
+			hide: () => { if (this.currentMode() === 'java') hideSideTool(label); else if (this.views.isViewContainerVisible(container)) this.hideToolWindow(container, 'container'); },
+			opened: (open: boolean) => { key()?.set(open); this.updateToolButtons(); } });
 		this.git = connectGit({ ...shared, dialogs: this.fileActionsHost(),
 			mode: () => this.currentMode(), project: () => this.workspace.getWorkspace().folders[0]?.name ?? '', widget: () => this.branchWidget, refreshWidget: () => void this.refreshHeaderWidgets(),
 			file: () => { const resource = this.editorFile(); return resource?.scheme === 'file' ? resource.fsPath : undefined; },
@@ -3169,10 +3182,7 @@ class RocketbrainWorkbench {
 			lines: () => { const control = this.editors.activeTextEditorControl as ICodeEditor | undefined, model = typeof control?.getModel === 'function' ? control.getModel() : undefined, at = control?.getSelection?.(); if (!at || !model || typeof model.getValue !== 'function') return undefined; const end = at.endLineNumber > at.startLineNumber && at.endColumn === 1 ? at.endLineNumber - 1 : at.endLineNumber; return { start: at.startLineNumber - 1, end, text: model.getValue() }; },
 			pane: () => viewIn(gitLogContainer, 'rocketbrain.gitLog'),
 			commitPane: () => (this.views.getActiveViewPaneContainerWithId?.(gitCommitContainer)?.getView?.('rocketbrain.gitCommit') as unknown as { element?: HTMLElement } | undefined)?.element,
-			changesPane: () => viewIn(gitChangesContainer, 'rocketbrain.gitChanges'),
-			showChanges: async () => { if (this.currentMode() === 'java') await showSideTool('Changes'); else { await this.views.openViewContainer(gitChangesContainer, true); this.updateToolWindowHeaders(); } },
-			hideChanges: () => { if (this.currentMode() === 'java') hideSideTool('Changes'); else if (this.views.isViewContainerVisible(gitChangesContainer)) this.hideToolWindow(gitChangesContainer, 'container'); },
-			changesOpen: open => { this.gitChangesContext?.set(open); this.updateToolButtons(); } });
+			changes: gitSide('Changes', gitChangesContainer, 'rocketbrain.gitChanges', () => this.gitChangesContext), repositories: gitSide('Repositories', gitRepositoriesContainer, 'rocketbrain.gitRepositories', () => this.gitRepositoriesContext) });
 		this.disposables.add(this.git);
 		this.finding = connectFind({ ...shared, setting: key => this.configuration.getValue?.(key), dialogs: this.fileActionsHost(), changed: () => this.updateToolWindowHeaders(), hide: () => this.hideToolWindow(findContainer, 'container'), button: () => this.javaToolActions.find(action => action.label === 'Find')?.button,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element });
@@ -9122,7 +9132,7 @@ class RocketbrainWorkbench {
 			database ? 'Database Project' : 'Home'));
 		this.branchWidget.hidden = !database && !hasProject;
 		if (this.branchWidget.hidden) for (const button of this.mergeButtons) button.hidden = true;
-		this.showGitBranchStatus();
+		this.showGitBranchStatus(); if (this.widgetsMode !== this.currentMode()) this.showModeWidgets();
 		this.javaMode.setAttribute('aria-pressed', String(!database));
 		this.databaseMode.setAttribute('aria-pressed', String(database));
 		this.runConfigurationGroup.hidden = database || !hasProject;
@@ -9246,12 +9256,14 @@ class RocketbrainWorkbench {
 			// IntelliJ IDEA 2026.3 while a cherry-pick is stopped: "Cherry-picking in main", the arrows kept, then Resolve Conflicts… and
 			// Abort Cherry-Pick (docs/desktop-03890-git-cherry-pick-state.md).
 			const picking = !rebasing && !merging && this.context.getContextKeyValue(gitCherryPickingKey) === true && branch?.available !== false && !!branch?.label;
+			// "Reverting in main" with Resolve Conflicts… while there are conflicts, and Abort Revert (docs/desktop-05990-git-details.md).
+			const reverting = !rebasing && !merging && !picking && this.context.getContextKeyValue(gitRevertingKey) === true && branch?.available !== false && !!branch?.label, isStopped = merging || rebasing || picking || reverting;
 			this.setHeaderLabel(this.branchWidget, rebasing ? `Rebasing ${String(this.context.getContextKeyValue(gitRebasingBranchKey) || 'HEAD')}`
-				: merging ? `Merging ${branch!.label}` : picking ? `Cherry-picking in ${branch!.label}` : branch?.label || 'Version Control');
-			this.branchWidget.firstElementChild!.className = `codicon codicon-${merging || rebasing || picking ? 'warning' : 'source-control'}`;
-			this.branchWidget.classList.toggle('rb-header-merging', merging || rebasing || picking);
+				: merging ? `Merging ${branch!.label}` : picking ? `Cherry-picking in ${branch!.label}` : reverting ? `Reverting in ${branch!.label}` : branch?.label || 'Version Control');
+			this.branchWidget.firstElementChild!.className = `codicon codicon-${isStopped ? 'warning' : 'source-control'}`;
+			this.branchWidget.classList.toggle('rb-header-merging', isStopped);
 			this.branchWidget.disabled = branch?.available === false && !rebasing;
-			const shown = [merging || picking, merging, rebasing, rebasing, picking];
+			const shown = [merging || picking || reverting && this.context.getContextKeyValue(gitConflictsKey) === true, merging, rebasing, rebasing, picking, reverting];
 			this.mergeButtons.forEach((button, index) => button.hidden = !shown[index] || this.branchWidget.hidden);
 			// Commits the branch has and its remote branch has not, and the other way round, as arrows after the name; the tooltip
 			// counts them (docs/desktop-03860-git-branch-arrows.md).
@@ -9261,7 +9273,7 @@ class RocketbrainWorkbench {
 				const part = this.element('span', `rb-header-branch-${kind}`); part.textContent = arrow as string; return part;
 			}));
 			if (!this.branchArrows.children.length) this.branchArrows.remove(); else if (this.branchArrows.parentElement !== this.branchWidget) this.branchWidget.append(this.branchArrows);
-			if (!merging && !rebasing && !picking && branch?.available !== false && branch?.label) this.branchWidget.title = [`Git Branch: ${branch.label}`,
+			if (!isStopped && branch?.available !== false && branch?.label) this.branchWidget.title = [`Git Branch: ${branch.label}`,
 				...behind ? [plural(behind, 'incoming')] : [], ...ahead ? [plural(ahead, 'outgoing')] : []].join('\n');
 			// The status bar's widget names what the toolbar's button names, without the arrows; without a repository it is away.
 			const label = this.branchWidget.querySelector('.rb-workbench-label')?.textContent ?? '';
@@ -10589,6 +10601,23 @@ class RocketbrainWorkbench {
 		});
 	}
 
+	// The choice of the widgets of one mode. Another window can be in the other mode, and Code OSS tells it of every change here, so only the window
+	// with the focus keeps what it is told, and a window that gets the focus shows the widgets of its mode again.
+	private widgetsMode: WorkspaceMode | undefined;
+	private widgetsTaken = false;
+	private modeWidgets(): Partial<Record<WorkspaceMode, string[]>> { try { const value = JSON.parse(this.layoutStorage?.getItem(modeWidgetsStorageKey) ?? '{}'); return value && typeof value === 'object' ? value : {}; } catch { return {}; } }
+	private keepModeWidgets(): void {
+		const mode = this.widgetsMode; if (!mode || this.widgetsTaken || this.root.ownerDocument.hasFocus?.() === false) return;
+		const off = Object.values(statusBarWidgetEntries).filter(id => !this.statusbar.isEntryVisible(id));
+		try { this.layoutStorage?.setItem(modeWidgetsStorageKey, JSON.stringify({ ...this.modeWidgets(), [mode]: off })); } catch { /* The choice of this window stays. */ }
+	}
+	private showModeWidgets(): void {
+		const mode = this.currentMode(), known = this.modeWidgets()[mode]; this.widgetsMode = mode;
+		if (!Array.isArray(known)) { this.keepModeWidgets(); return; }
+		this.widgetsTaken = true;
+		try { for (const id of Object.values(statusBarWidgetEntries)) if (this.statusbar.isEntryVisible(id) === known.includes(id)) this.statusbar.updateEntryVisibility(id, !known.includes(id)); } finally { this.widgetsTaken = false; }
+	}
+
 	// The toggle command of a status bar entry. Code OSS keeps the choice by entry id, also while the entry is away.
 	private statusBarWidget(entry: string | undefined) {
 		if (!entry) return undefined;
@@ -11372,7 +11401,7 @@ class RocketbrainWorkbench {
 		this.moveContainer(gradleContainer, ViewContainerLocation.AuxiliaryBar);
 		for (const container of [hierarchyContainer, jsonPathContainer, moduleContainer, coverageContainer, endpointsContainer, documentationContainer, dbDocumentationContainer]) this.moveContainer(container, ViewContainerLocation.AuxiliaryBar);
 		this.moveContainer(gitCommitContainer, ViewContainerLocation.Sidebar);
-		this.moveContainer(gitChangesContainer, ViewContainerLocation.Sidebar);
+		this.moveContainer(gitChangesContainer, ViewContainerLocation.Sidebar); this.moveContainer(gitRepositoriesContainer, ViewContainerLocation.Sidebar);
 		for (const container of [...Object.values(runContainers), messagesContainer, dependencyContainer, databaseChangesContainer]) this.moveContainer(container, ViewContainerLocation.Panel);
 		this.moveContainer(gitLogContainer, ViewContainerLocation.Panel);
 		this.moveContainer(debugContainer, ViewContainerLocation.Panel);
@@ -13652,7 +13681,7 @@ class RocketbrainWorkbench {
 		const projectFile = !!file && this.workspace.getWorkspace().folders.some(folder => { const root = folder.uri.fsPath.replace(/[\\/]+$/, '').toLowerCase(); return file.startsWith(root + '\\') || file.startsWith(root + '/'); });
 		const tracked = projectFile && this.context.getContextKeyValue('rocketbrain.git.fileTracked') === true;
 		// Add to VCS adds a file Git does not track yet, or one it has added (docs/desktop-03720-git-add-ignore.md).
-		const addable = projectFile && ['rocketbrain.git.fileUntracked', 'rocketbrain.git.fileAdded'].some(key => this.context.getContextKeyValue(key) === true);
+		const isIgnored = projectFile && this.context.getContextKeyValue('rocketbrain.git.fileIgnored') === true, addable = projectFile && ['rocketbrain.git.fileUntracked', 'rocketbrain.git.fileAdded'].some(key => this.context.getContextKeyValue(key) === true);
 		// Rollback… rolls back the file of the editor when it has changes, otherwise every change of the project (a Rocketbrain decision;
 		// docs/desktop-03730-git-revision-rollback.md).
 		const fileChanges = projectFile && ['rocketbrain.git.fileChanged', 'rocketbrain.git.fileAdded'].some(key => this.context.getContextKeyValue(key) === true);
@@ -13666,7 +13695,7 @@ class RocketbrainWorkbench {
 			{ label: 'Stash Changes…', ...git('stash') }, { label: 'Unstash Changes…', ...this.context.getContextKeyValue('rocketbrain.git.hasStashes') === true ? git('unstash') : {} },
 		], [
 			{ label: 'Worktrees…', icon: 'repo-forked', ...git('worktrees') },
-			...projectFile ? [...tracked ? [] : [{ label: 'Add to VCS', key: 'Ctrl+Alt+A', ...addable ? git('addFile') : {} }], { label: 'Copy Branch Name', icon: 'copy' }] : [],
+			...projectFile ? [...tracked ? [] : [{ label: 'Add to VCS', key: 'Ctrl+Alt+A', ...addable || isIgnored ? git('addFile') : {} }], { label: 'Copy Branch Name', icon: 'copy', ...git('copyBranch') }] : [],
 		], [
 			{ label: 'Show Local History…', command: 'rocketbrain.localHistory.show' },
 		]];
@@ -17552,7 +17581,7 @@ class RocketbrainWorkbench {
 			(id, ...args) => this.commands.executeCommand(id, ...args), this.context.getContextKeyValue('rocketbrain.todo.changes'));
 		updateDatabaseHeader(button, this.currentMode() === 'database' && target?.id === databaseContainer, { tree: () => (this.descriptors.getViewDescriptorById('rocketbrain.databases') as ITreeViewDescriptor | null)?.treeView,
 			run: id => this.commands.executeCommand(id), error: e => this.notifications.error(e as Error) });
-		this.git?.update(button, target?.id === gitLogContainer); this.git?.updateCommit(button, target?.id === gitCommitContainer); this.git?.updateChanges(button, target?.id === gitChangesContainer);
+		this.git?.update(button, target?.id === gitLogContainer); this.git?.updateCommit(button, target?.id === gitCommitContainer); this.git?.updateChanges(button, target?.id === gitChangesContainer); this.git?.updateRepositories(button, target?.id === gitRepositoriesContainer);
 		this.finding?.update(button, part === Parts.PANEL_PART && target?.label === 'Find');
 		this.building?.update(button, part === Parts.PANEL_PART && target?.label === 'Build');
 		this.services?.update(button, target?.id === servicesView); this.dbServices?.update(button, target?.id === 'rocketbrain.dbServices');

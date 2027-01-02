@@ -14,6 +14,7 @@ const { foldersOf, keepGitState } = require('./git-kept-state');
 const selection = require('./git-selection-history');
 const shelf = require('./git-shelf');
 const patches = require('./git-patch');
+const { encodePatch } = require('./patch-encoding');
 const changelists = require('./git-changelists');
 const { createCommitChecks } = require('./commit-checks-vscode');
 const { createGitChecks } = require('./commit-git-checks');
@@ -33,8 +34,8 @@ const PREVIEW_LIMIT = 5 * 1024 * 1024;
 const CHANGES = ['mergeChanges', 'indexChanges', 'workingTreeChanges', 'untrackedChanges'];
 const isSameChanges = (lists, before) => lists.every((list, at) => list.length === before[at].length && list.every(({ uri, status }, index) => status === before[at][index].status && uri?.path === before[at][index].uri?.path));
 // What changes the files on the disk or takes them as they are there.
-const TAKES_FILES = { ops: new Set(['commitBefore', 'shelve', 'unshelve', 'createPatch', 'applyPatch', 'patchShelf', 'files']), actions: new Set(['checkout', 'newBranch', 'merge', 'rebase', 'checkoutRebase', 'pull', 'pullWith', 'mergeWith', 'rebaseWith', 'stash', 'unstash', 'add', 'rollback',
-  'commitFiles', 'update', 'updateProject', 'cherryPick', 'revert', 'reset', 'undoCommit', 'reword', 'drop', 'squash', 'rebaseFrom', 'moveBack', 'abort', 'proceed', 'skip', 'finishConflicts']) };
+const TAKES_FILES = { ops: new Set(['commitBefore', 'shelve', 'unshelve', 'createPatch', 'applyPatch', 'patchBack', 'patchShelf', 'files']), actions: new Set(['checkout', 'newBranch', 'merge', 'rebase', 'checkoutRebase', 'pull', 'pullWith', 'mergeWith', 'rebaseWith', 'stash', 'unstash', 'add', 'rollback',
+  'commitFiles', 'update', 'updateProject', 'cherryPick', 'revert', 'reset', 'undoCommit', 'reword', 'drop', 'squash', 'rebaseFrom', 'extractChanges', 'dropChanges', 'moveBack', 'abort', 'proceed', 'skip', 'finishConflicts']) };
 const pad = (value, size = 2) => String(value).padStart(size, '0');
 const stamp = date => `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 
@@ -73,6 +74,11 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     return (extension.isActive ? extension.exports : await extension.activate())?.getAPI?.(1) ?? null;
   });
 
+  // Whether there are changes that Git knows, from what the Git extension read last. Without it nobody knows.
+  async function hasChanges(root) {
+    const git = await api().catch(() => null), place = path.resolve(root).toLowerCase(), repo = git?.repositories?.find(item => item.rootUri?.fsPath && path.resolve(item.rootUri.fsPath).toLowerCase() === place);
+    return repo?.state ? { hasChanges: ['mergeChanges', 'indexChanges', 'workingTreeChanges'].some(name => (repo.state[name] ?? []).some(change => change?.status !== 7)) } : {};
+  }
   async function refreshRepositories() {
     repositories = trusted() ? await model.workspaceRepositories(vscode.workspace.workspaceFolders || [],
       getMode() === 'intellij' ? getMappedGitRoots() : null) : [];
@@ -106,13 +112,30 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     return found;
   }
   // Where a patch goes: the repository, or the first folder of a project that has none.
-  const pasted = new Set(), outside = root => ({ GIT_CEILING_DIRECTORIES: path.dirname(root) });
+  const pasted = new Set(), held = new Map(), outside = root => ({ GIT_CEILING_DIRECTORIES: path.dirname(root) });
   async function patchPlace(key) {
     if (key) return repository(key);
     if (!trusted()) throw Error('Trust the project to apply a patch.');
     const folder = vscode.workspace.workspaceFolders?.find(item => item.uri.scheme === 'file');
     if (!folder) throw Error('Open a project to apply a patch.');
     return { root: folder.uri.fsPath, plain: true };
+  }
+  // What was there before a patch that left conflicts.
+  function patchHeld(back, name) {
+    const found = held.get(back); if (!found) throw Error('The files from before the patch are not there any more.');
+    if (name !== undefined && !found.kept.files.some(item => item.name === name)) throw Error('The patch has no such file.'); return found;
+  }
+  // The base path of whole commits: all of their files have to be below it, or the patch would be without some of them.
+  async function commitsBase(root, base, { ids, files }) {
+    if (typeof base !== 'string' || !base.trim()) return [];
+    return patches.basePath(root, base, files ?? (await data.readDetails(root, ids, { toParents: false })).flatMap(item => patches.namesOf(item.files)));
+  }
+  // make: writes the patch to a file, or gives its text without one. A patch that cannot be written in the encoding leaves no file.
+  async function writePatch({ file, encoding }, make) {
+    if (file === undefined || file === null) return make(undefined);
+    if (typeof file !== 'string' || !path.isAbsolute(file)) throw Error('Enter the file of the patch.');
+    const place = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-patch-')), made = path.join(place, 'made.patch');
+    try { await make(made); const bytes = await encodePatch(vscode, await fs.readFile(made), encoding); await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, bytes); return file; } finally { await fs.rm(place, { recursive: true, force: true }); }
   }
   const savedFavorites = () => context.workspaceState?.get(FAVORITES) ?? {};
   // main and master, and the ones of the remotes, are favorites until their star is taken away.
@@ -188,32 +211,32 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       const value = name => new RegExp(`^user\\.${name} (.*)$`, 'm').exec(user.out)?.[1]?.trim() ?? '';
       const names = await data.recentBranches(repo.root, refs);
       return { repositories: repositories.map(item => ({ key: item.key, name: path.basename(item.root), root: item.root })), key: repo.key, name: path.basename(repo.root),
-        root: repo.root, ...names, refs, favorites: favorites(repo.root, refs), user: { name: value('name'), email: value('email') }, during: await actions.state(repo.root), settings: settings() };
+        root: repo.root, ...names, refs, favorites: favorites(repo.root, refs), user: { name: value('name'), email: value('email') }, during: await actions.state(repo.root), ...await hasChanges(repo.root), settings: settings() };
     },
-    // Reads the commits of a Log tab with its filters. The rows follow one by one.
+    // Reads the commits of a Log tab with its filters. The rows follow one by one. options.linear: Collapse Linear Branches.
     async log({ tab, key, filters = {}, options = {} }) {
       const repo = await repository(key), refs = await data.readRefs(repo.root);
       // Settings > Version Control > Confirmation: Limit history to, for the History of a file or a folder.
-      const own = settings(), { history = false, ...how } = options; if (history === true && own.limitHistory) how.limit = own.historyRows;
-      const [{ commits, truncated }, inHead, missing, open] = await Promise.all([data.readLog(repo.root, refs, filters, how), data.reachable(repo.root, refs),
+      const own = settings(), { history = false, linear = false, ...how } = options; if (history === true && own.limitHistory) how.limit = own.historyRows;
+      const [{ commits: whole, truncated }, inHead, missing, open] = await Promise.all([data.readLog(repo.root, refs, filters, how), data.reachable(repo.root, refs),
         options.cherry ? data.missing(repo.root, refs, options.cherry) : null, data.rewritable(repo.root, refs, own.protectedBranches)]);
-      const graph = data.createGraph(commits, { headRank: data.headRank(refs) });
       const marks = new Map(), mark = (id, value) => marks.set(id, [...(marks.get(id) ?? []), value]);
       if (refs.head && !refs.branch) mark(refs.head, { kind: 'head', name: 'HEAD' });
       for (const item of refs.local) mark(item.commit, { kind: 'local', name: item.name, current: item.current, upstream: item.upstream });
       for (const item of refs.remote) mark(item.commit, { kind: 'remote', name: item.name });
       for (const item of refs.tags) mark(item.commit, { kind: 'tag', name: item.name });
-      tabs.set(tab, { key, refs, commits, graph, inHead, missing, marks, open });
+      const commits = linear === true ? data.collapseLinear(whole, id => marks.has(id) || id === refs.head) : whole, graph = data.createGraph(commits, { headRank: data.headRank(refs) });
+      tabs.set(tab, { key, refs, commits, graph, inHead, missing, marks, open, rules: issueRules(), ...commits === whole ? {} : { whole } });
       return { count: commits.length, truncated, usual: graph.usualWidth(), head: graph.rowOf(refs.head) ?? -1 };
     },
     rows({ tab, from, to, longEdges }) {
       const state = tabs.get(tab);
       if (!state) return [];
       return state.graph.rows(from, Math.min(to, from + 400), { longEdges }).map(row => {
-        const commit = state.commits[row.row];
+        const commit = state.commits[row.row], links = state.rules.length ? issueSegments(commit.subject, state.rules) : [];
         return { ...row, id: commit.id, parents: commit.parents.length, subject: commit.subject, author: commit.author, email: commit.email,
           committer: commit.committer, date: commit.authored, committed: commit.committed, refs: state.marks.get(commit.id) ?? [],
-          head: commit.id === state.refs.head, current: state.inHead.has(commit.id), open: state.open.has(commit.id), faded: !!state.missing && !state.missing.has(commit.id) };
+          head: commit.id === state.refs.head, current: state.inHead.has(commit.id), open: state.open.has(commit.id), faded: !!state.missing && !state.missing.has(commit.id), ...links.some(part => part.url) ? { links } : {} };
       });
     },
     // The row of a branch, a tag, HEAD or the beginning of a hash.
@@ -222,7 +245,17 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       if (!state || !text) return { row: -1 };
       const named = [...state.refs.local, ...state.refs.remote, ...state.refs.tags].find(item => item.name === text)?.commit ?? (text === 'HEAD' ? state.refs.head : null);
       const row = named ? state.graph.rowOf(named) ?? -1 : /^[0-9a-f]{4,64}$/i.test(text) ? state.commits.findIndex(commit => commit.id.startsWith(text.toLowerCase())) : -1;
-      return { row, id: row >= 0 ? state.commits[row].id : named ?? null };
+      // Collapse Linear Branches left it out.
+      const isHidden = row < 0 && !named && /^[0-9a-f]{4,64}$/i.test(text) && !!state.whole?.some(commit => commit.id.startsWith(text.toLowerCase()));
+      return { row, id: row >= 0 ? state.commits[row].id : named ?? null, ...isHidden ? { isHidden } : {} };
+    },
+    // The commit that a fixup!, squash! or amend! is for: an earlier one with the title, the hash or the beginning of the title behind the word.
+    async foldTarget({ key, id }) {
+      const { root } = await repository(key), commit = await actions.commitOf(root, id);
+      const [[, subject], ...before] = (await data.git(root, ['log', '--max-count=5000', '--no-show-signature', '--format=%H%x00%s', commit, '--'])).split(/\r?\n/u).filter(Boolean).map(line => line.split('\0'));
+      const name = subject.replace(/^(?:(?:fixup|squash|amend)! )+/u, '').trim(); if (!name || name === subject) return { id: null };
+      const found = before.find(([, text]) => text === name) ?? (/^[0-9a-f]{4,64}$/u.test(name) ? before.find(([one]) => one.startsWith(name)) : undefined) ?? before.find(([, text]) => text.startsWith(name));
+      return { id: found?.[0] ?? null };
     },
     step({ tab, row, to }) {
       const state = tabs.get(tab);
@@ -361,11 +394,11 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     commitFound({ id, show }) { return show ? checks.show(id) : checks.drop(id); },
     // The changelists of the Commit tool window (docs/desktop-04570-commit-changelists.md). Files Git does not know are added before they go to
     // a list. A comment kept while the message is typed asks for no new reading of the changes.
-    async changelist({ key, how, add = [], quiet = false, ...request }) {
+    async changelist({ key, how, add = [], force = false, quiet = false, ...request }) {
       const repo = await repository(key);
       if (!['create', 'edit', 'activate', 'remove', 'move'].includes(how)) throw Error('Rocketbrain does not know this change of the changelists.');
       if (how === 'move') for (const file of [...Array.isArray(request.paths) ? request.paths : [], ...add]) absolute(repo.root, file);
-      try { if (how === 'move' && add.length) await actions.add(repo.root, { paths: add }); return await changelists[how](runner(repo.root), repo.root, request); }
+      try { if (how === 'move' && add.length) await actions.add(repo.root, { paths: add, force }); return await changelists[how](runner(repo.root), repo.root, request); }
       finally { if (quiet !== true) notify('changes', { key }); }
     },
     // The Stash tab of the Commit tool window, newest first. A stash made with a message says "On <branch>: <message>"; one
@@ -432,16 +465,18 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     },
     // Git > Patch (docs/desktop-03810-git-patch.md). Create Patch from Local Changes and Create Patch… of the Shelf tab write the
     // patch to a file, or give its text for To clipboard.
-    async createPatch({ key, files, file, reverse }) {
-      const repo = await repository(key), to = typeof file === 'string' ? file : undefined;
+    // base: the folder that the names count from. left and right: two commits to compare in place of the local changes; right is null for the working tree.
+    async createPatch({ key, files, file, reverse, base, encoding, left, right }) {
+      const repo = await repository(key);
       if (!Array.isArray(files)) throw Error('Select the changes to put in the patch.');
       for (const item of files) { absolute(repo.root, item.path); if (item.previous) absolute(repo.root, item.previous); }
-      const made = await patches.localPatch((args, options) => actions.git(repo.root, args, options), { files: files.map(({ status, path: name, previous }) => ({ status, path: name, ...previous ? { previous } : {} })), file: to, reverse: reverse === true });
-      return made.file ?? made.text;
+      const own = files.map(({ status, path: name, previous }) => ({ status, path: name, ...previous ? { previous } : {} })), flags = patches.basePath(repo.root, base, patches.namesOf(own));
+      const between = left ? [await actions.commitOf(repo.root, left), right ? await actions.commitOf(repo.root, right) : null] : undefined;
+      return writePatch({ file, encoding }, async to => { const made = await patches.localPatch(runner(repo.root), { files: own, file: to, reverse: reverse === true, flags, between }); return made.file ?? made.text; });
     },
-    async shelfPatchFile({ key, id, paths, file, reverse }) {
-      const repo = await repository(key), made = await shelf.shelfPatch((args, options) => actions.git(repo.root, args, options), repo.root, { id, paths, file: typeof file === 'string' ? file : undefined, reverse: reverse === true });
-      return made.file ?? made.text;
+    async shelfPatchFile({ key, id, paths, file, reverse, base, encoding }) {
+      const repo = await repository(key);
+      return writePatch({ file, encoding }, async to => { const made = await shelf.shelfPatch(runner(repo.root), repo.root, { id, paths, file: to, reverse: reverse === true, flags: names => patches.basePath(repo.root, base, names) }); return made.file ?? made.text; });
     },
     // Apply Patch: the files of a patch file, then those chosen put on the working tree, or on a new shelf (Import to Shelf).
     // A project without Git takes a patch too (VCS > Apply Patch…); it has no key, and its first folder stands for the repository.
@@ -453,17 +488,30 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       await fs.writeFile(file, text); return patches.readPatch(file);
     },
     async clipboardPatchDone({ file }) { if (pasted.delete(file)) await fs.rm(path.dirname(file), { recursive: true, force: true }); return true; },
-    async applyPatch({ key, file, paths, list }) {
-      const repo = await patchPlace(key);
-      if (repo.plain) return patches.applyPatch((args, options) => actions.git(repo.root, args, { ...options, extra: outside(repo.root) }), { file, paths: Array.isArray(paths) ? paths : undefined, plain: true });
+    // places: the files of Change Directory Paths that go elsewhere (placeOf of git-patch.js). The answer names the files in conflict, and back takes the
+    // whole patch out again (patchBack), which is possible until patchDone.
+    async applyPatch({ key, file, paths, list, places }) {
+      const repo = await patchPlace(key), chosen = { root: repo.root, file, paths: Array.isArray(paths) ? paths : undefined, places };
+      if (repo.plain) return patches.applyPatch((args, options) => actions.git(repo.root, args, { ...options, extra: outside(repo.root) }), { ...chosen, plain: true });
       try {
-        const { files } = list ? await patches.readPatch(file) : { files: [] };
-        const done = await patches.applyPatch(runner(repo.root), { file, paths: Array.isArray(paths) ? paths : undefined });
-        await listed(repo.root, files.filter(item => !Array.isArray(paths) || paths.includes(item.path)).map(item => item.path), list);
-        return done;
+        const { files } = list ? await patches.readPatch(file) : { files: [] }, place = name => patches.placeOf(name, (places ?? []).find(item => item.path === name));
+        const { kept, ...done } = await patches.applyPatch(runner(repo.root), chosen);
+        await listed(repo.root, files.filter(item => !Array.isArray(paths) || paths.includes(item.path)).map(item => place(item.path)), list);
+        if (!kept) return done;
+        const back = path.basename(kept.folder); held.set(back, { root: repo.root, kept }); return { ...done, back };
       }
       finally { notify('changes', { key }); notify('repository', { key }); }
     },
+    // path: one file only, as Skip wants it.
+    async patchBack({ key, back, path: name }) {
+      const found = patchHeld(back, name); if (!name) held.delete(back);
+      try { await patches.putBack(runner(found.root), found.root, found.kept, name); return true; } finally { notify('changes', { key }); notify('repository', { key }); }
+    },
+    // The conflicts of this file are solved.
+    async patchSolved({ key, back, path: name }) { const found = patchHeld(back, name); await patches.settleFile(runner(found.root), found.kept, name); notify('changes', { key }); return true; },
+    async patchDone({ back }) { const found = held.get(back); held.delete(back); if (found) await patches.dropKept(found.kept); return true; },
+    // Which of these files are in the working tree, for the files of Apply Patch that are not there.
+    async haveFiles({ key, names }) { const { root } = await patchPlace(key); return Promise.all(names.slice(0, UNVERSIONED_LIMIT).map(async name => { try { return (await fs.stat(absolute(root, name))).isFile(); } catch { return false; } })); },
     async patchShelf({ key, file, paths, message }) {
       const repo = await repository(key), { files } = await patches.readPatch(file);
       const chosen = Array.isArray(paths) ? patches.namesOf(files.filter(item => paths.includes(item.path))) : undefined;
@@ -471,8 +519,8 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       return shelf.importPatch((args, options) => actions.git(repo.root, args, options), repo.root, { file, paths: chosen, message });
     },
     // Show Difference of Apply Patch: the file as it is beside the file with the patch.
-    async patchDiff({ key, file, path: name }) {
-      const repo = await patchPlace(key), shown = await patches.patchedText(actions.git, { root: repo.root, file, path: name }), title = String(name).split('/').at(-1);
+    async patchDiff({ key, file, path: name, place }) {
+      const repo = await patchPlace(key), shown = await patches.patchedText(actions.git, { root: repo.root, file, path: name, place }), title = String(name).split('/').at(-1);
       const token = `${Date.now().toString(36)}${(patched.size).toString(36)}`; patched.set(token, shown.text ?? '');
       while (patched.size > 20) patched.delete(patched.keys().next().value);
       const left = shown.before ? vscode.Uri.file(shown.before) : vscode.Uri.from({ scheme: NONE, path: '/' + name });
@@ -487,7 +535,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       return settings.get('removeApplied') === true;
     },
     async shelfPatch({ key, id, paths }) { const repo = await repository(key); return shelf.patchOf((args, options) => actions.git(repo.root, args, options), repo.root, { id, paths }); },
-    async patchText({ key, ids, reverse }) { return actions.patch((await repository(key)).root, { ids, reverse }); },
+    async patchText({ key, ids, reverse, files, base }) { const { root } = await repository(key); return actions.patch(root, { ids, reverse, files, flags: await commitsBase(root, base, { ids, files }) }); },
     // What Push would send: the commits that the remote does not have and the files they change. upTo stops before the newer ones.
     async pushInfo({ key, branch, upTo, remote, target }) {
       const repo = await repository(key), info = await actions.pushInfo(repo.root, { name: branch, remote, target, upTo });
@@ -504,17 +552,33 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       const repo = await repository(key);
       return data.readLine(repo.root, await actions.commitOf(repo.root, id));
     },
-    // Opens the Commit window with a message: Undo Commit, Fixup and Squash Into.
-    async commitMessage({ key, text }) {
+    // Opens the Commit window with a message: Undo Commit, Fixup and Squash Into. rebase: the commit that the message is for, where Commit and Rebase… begins.
+    async commitMessage({ key, text, rebase }) {
       await repository(key);
-      await vscode.commands.executeCommand('rocketbrain.vcs.commit.show', { message: text });
+      await vscode.commands.executeCommand('rocketbrain.vcs.commit.show', { message: text, ...typeof rebase === 'string' ? { rebase } : {} });
       return true;
     },
-    async savePatch({ key, ids, file, reverse }) {
-      const repo = await repository(key), text = await actions.patch(repo.root, { ids, reverse });
-      if (typeof file !== 'string' || !path.isAbsolute(file)) throw Error('Enter the file of the patch.');
-      await fs.writeFile(file, text);
+    async savePatch({ key, ids, file, reverse, files, base, encoding }) {
+      const { root } = await repository(key); if (typeof file !== 'string') throw Error('Enter the file of the patch.');
+      const flags = await commitsBase(root, base, { ids, files }); await writePatch({ file, encoding }, to => actions.patch(root, { ids, reverse, files, flags, file: to }));
       return { file };
+    },
+    // Validate of Reset Head: the commit that a text names, with its message and its files.
+    async commitNamed({ key, revision }) {
+      const repo = await repository(key), id = await actions.commitOf(repo.root, revision), [{ message, files, parentFiles }] = await data.readDetails(repo.root, [id], { toParents: false });
+      return { id, message, files: files.length ? files : parentFiles?.[0]?.files ?? [] };
+    },
+    // The GPG Signature column: who signed each commit, and what Git says of it. Git starts GnuPG for every signed commit, so only the rows that show ask.
+    async signatures({ key, ids }) {
+      const { root } = await repository(key); if (!Array.isArray(ids) || ids.length > SELECTION_LIMIT || ids.some(id => !/^[0-9a-f]{40,64}$/u.test(id))) throw Error('Select commits of the log.');
+      const text = ids.length ? await data.git(root, ['log', '--no-walk=unsorted', '--no-show-signature', '--format=%H%x00%G?%x00%GS%x00%GK%x1e', ...ids, '--']) : '';
+      return Object.fromEntries(text.split('\x1e').map(record => record.trim().split('\0')).filter(([id, state]) => id && state && state !== 'N').map(([id, state, signer, key]) => [id, { state, signer, key }]));
+    },
+    // Show Repository at Revision: what is in a folder of a commit, the folders first.
+    async revisionTree({ key, id, path: folder = '' }) {
+      const repo = await repository(key), commit = await actions.commitOf(repo.root, id), name = folder ? relative(repo.root, absolute(repo.root, folder)) + '/' : '';
+      const entries = (await data.git(repo.root, ['ls-tree', '-z', commit, '--', ...name ? [name] : []])).split('\0').filter(Boolean).map(entry => ({ path: entry.slice(entry.indexOf('\t') + 1), kind: entry.split(' ', 2)[1] }));
+      return entries.map(({ path: file, kind }) => ({ path: file, name: file.split('/').at(-1), folder: kind === 'tree', module: kind === 'commit' })).sort((a, b) => b.folder - a.folder || a.name.localeCompare(b.name));
     },
     // Brings the files of a commit back (Get from Revision), or takes their change back (Revert Selected Changes).
     async files({ key, id, files, take }) {
@@ -540,7 +604,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
       if (!Object.hasOwn(actions, name) || ['git', 'unmerged', 'currentBranch', 'commitOf'].includes(name)) throw Error(`Unknown action ${name}`);
       if (TAKES_FILES.actions.has(name)) await save(repo.root, name === 'commitFiles' && Array.isArray(args.paths) ? args.paths.filter(file => typeof file === 'string') : [], args.how === 'force' || args.how === 'reset' || /^(?:rollback|reset|abort)$/.test(name));
       try { return await actions[name](repo.root, args) ?? {}; }
-      finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision|worktrees|conflicts|mergeVersions|mergeFiles|mergeCommits)$/.test(name)) notify('repository', { key }); if (/^(?:add|ignore|rollback|commitFiles|stash|unstash|dropStash|clearStashes|acceptConflict|writeMerge|finishConflicts|abort)$/.test(name)) notify('changes', { key }); }
+      finally { if (!/^(?:pushInfo|remotes|state|patch|currentRevision|worktrees|conflicts|mergeVersions|mergeFiles|mergeCommits|rebaseLine)$/.test(name)) notify('repository', { key }); if (/^(?:add|ignore|rollback|commitFiles|stash|unstash|dropStash|clearStashes|acceptConflict|writeMerge|finishConflicts|abort)$/.test(name)) notify('changes', { key }); }
     },
   };
 
@@ -583,7 +647,7 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
     // Unstash Changes… and the Stash tab of the Commit tool window are there while a repository has stashes. Abort Merge and
     // Resolve Conflicts… of the Git menu are there while a merge runs or files are left unmerged (docs/desktop-03820-git-conflicts.md).
     // The Rebase submenu and the Rebasing branch widget are there while a rebase runs (docs/desktop-03850-git-rebase-state.md).
-    let checking = false, again = false, anyStash, anyMerge, anyConflict, conflictFiles = '', anyRebase, rebaseName, anyPick;
+    let checking = false, again = false, anyStash, anyMerge, anyConflict, conflictFiles = '', anyRebase, rebaseName, anyPick, anyRevert;
     const during = new Map();
     const stashCheck = async () => {
       if (checking) { again = true; return; } checking = true;
@@ -605,6 +669,8 @@ function registerGitWindow(context, vscode, { getMode = () => 'intellij', getMap
         if (!!rebased !== anyRebase && !disposed) { anyRebase = !!rebased; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.rebasing', !!rebased); }
         const picking = known.some(repo => repo.isPicking);
         if (picking !== anyPick && !disposed) { anyPick = picking; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.cherryPicking', picking); }
+        const reverting = known.some(repo => repo.isReverting);
+        if (reverting !== anyRevert && !disposed) { anyRevert = reverting; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.reverting', reverting); }
         if (conflicted !== anyConflict && !disposed) { anyConflict = conflicted; await vscode.commands.executeCommand('setContext', 'rocketbrain.git.conflicts', conflicted); }
         if (JSON.stringify(files) !== conflictFiles && !disposed) { conflictFiles = JSON.stringify(files); await vscode.commands.executeCommand('setContext', 'rocketbrain.git.conflictFiles', files); }
       } finally { checking = false; if (again && !disposed) { again = false; void stashCheck(); } }

@@ -40,7 +40,7 @@ function controlCommands() {
 }
 
 function controlWindows() {
-  const variables = new Map([...titlebar.matchAll(/const (\w+) = '([^']+)';/gu)].map(match => [match[1], match[2]]));
+  const variables = new Map([...titlebar.matchAll(/(?:^const|,) (\w+) = '([^']+)'(?=[;,])/gmu)].map(match => [match[1], match[2]]));
   return [...titlebar.matchAll(/this\.toolWindow\('([^']+)',\s*'[^']+',\s*(?:'([^']+)'|(\w+)),\s*Parts\.\w+(?:,\s*'(container)')?/gu)]
     .map(match => ({ label: match[1], target: match[2] || variables.get(match[3]), container: match[4] === 'container' }));
 }

@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { setTimeout: delay } = require('node:timers/promises');
-const { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey, tabsKey, filesCommandId, untrackedKey, addedKey, changedKey, changesKey } = require('../src/desktop-git-widget');
+const { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey, tabsKey, filesCommandId, untrackedKey, addedKey, changedKey, changesKey, ignoredKey, ignoredTabsKey } = require('../src/desktop-git-widget');
 
 function event() {
   const listeners = new Set();
@@ -14,7 +14,7 @@ function event() {
 }
 
 function host({ active = true, activationFails = false, getRepositoryThrows = false,
-  roots = [], folders = [], editor, tabs, above, trusted = false } = {}) {
+  roots = [], folders = [], editor, tabs, above, ignoredIn, trusted = false } = {}) {
   const commands = new Map();
   const notifications = [];
   // What the widget tells the menus, apart from the refreshes it asks for.
@@ -61,7 +61,7 @@ function host({ active = true, activationFails = false, getRepositoryThrows = fa
         return api;
       } }
     } : undefined },
-    Uri: { file: fsPath => ({ scheme: 'file', fsPath }) },
+    Uri: { file: fsPath => ({ scheme: 'file', fsPath, toString: () => 'file:///' + fsPath.replace(/\\/g, '/') }) },
     workspace: { isTrusted: trusted, workspaceFolders: folders.map(path => ({ uri: { scheme: 'file', fsPath: path } })),
       onDidChangeWorkspaceFolders: foldersChanged.on },
     window: { activeTextEditor: editor && { document: { uri: { scheme: 'file', fsPath: editor } } },
@@ -73,7 +73,7 @@ function host({ active = true, activationFails = false, getRepositoryThrows = fa
       return { dispose: () => commands.delete(id) };
     }, async executeCommand(id, ...args) { if (id === 'setContext') { contexts.push(args); return undefined; } if (id === filesCommandId) { files.push(args[0]); return true; } notifications.push(id); return commands.get(id)?.(); } }
   };
-  const registration = registerDesktopGitWidget(vscode, above && { above });
+  const registration = registerDesktopGitWidget(vscode, { ...above ? { above } : {}, ignoredIn: ignoredIn ?? (async () => []) });
   return { vscode, api, registration, repositories, commands, notifications, contexts, files,
     open(path, branch) { const repo = createRepository(path, branch); repositories.push(repo); opened.fire(repo); return repo; },
     close(repo) { repositories.splice(repositories.indexOf(repo), 1); closed.fire(repo); },
@@ -107,6 +107,23 @@ test('a project folder inside a repository opens it once, in a trusted project o
   await closed.read(); await delay(5);
   assert.deepEqual(closed.api.askedToOpen, []);
   closed.registration.dispose();
+});
+
+// Git names a folder that it ignores as a whole, with a slash at its end (docs/desktop-05990-git-details.md).
+test('files that Git ignores are told apart from tracked ones, in the editor, in the tabs and for the trees', { skip: process.platform !== 'win32' }, async () => {
+  let asked = 0, list = ['build/', 'run.log'];
+  const root = 'C:\\work\\repo', fixture = host({ roots: [[root, 'main']], folders: [root], editor: root + '\\build\\deep\\App.class', tabs: [root + '\\run.log', root + '\\src\\App.java'], trusted: true, above: async () => undefined, ignoredIn: async where => { asked++; assert.equal(where, root); return list; } });
+  const context = key => fixture.contexts.findLast(([name]) => name === key)?.[1];
+  await fixture.read(); await delay(10); await fixture.read();
+  assert.deepEqual([context(ignoredKey), context(trackedKey), context(ignoredTabsKey), context(tabsKey)], [true, false, ['file:///C:/work/repo/run.log'], ['file:///C:/work/repo/src/App.java']]);
+  assert.deepEqual(fixture.files.at(-1).ignored, ['file:///C:/work/repo/build', 'file:///C:/work/repo/run.log']);
+  fixture.setEditor(root + '\\builder\\App.java'); await fixture.read(); assert.deepEqual([context(ignoredKey), context(trackedKey)], [false, true]);
+  // Git is asked again only when it found something else, and not at once.
+  await fixture.read(); assert.equal(asked, 1);
+  list = []; fixture.repositories[0].state.workingTreeChanges = [{ uri: { scheme: 'file', fsPath: root + '\\.gitignore', toString: () => 'file:///C:/work/repo/.gitignore' }, status: 5 }];
+  await fixture.read(); await delay(10); assert.equal(asked, 1);
+  fixture.registration.dispose();
+  const closed = host({ roots: [[root, 'main']], folders: [root], ignoredIn: () => assert.fail('an untrusted project runs no Git') }); await closed.read(); await delay(5); closed.registration.dispose();
 });
 
 test('single workspace repository is used without an active editor', async () => {

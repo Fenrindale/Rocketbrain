@@ -5,7 +5,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
 const desktop = path.join(__dirname, '../desktop'), folder = path.join(desktop, 'workbench');
 
 test('the build reaches every module of the workbench from Code OSS', () => {
-  const files = fs.readdirSync(folder).filter(name => name.endsWith('.ts')), uses = (name, typesToo) => [...fs.readFileSync(path.join(folder, name), 'utf8').matchAll(/^(?:import|export)\s+(type\s+)?(?:[^;']*?\bfrom\s+)?'\.\/(\w+)\.js'/gmu)].filter(([, type]) => typesToo || !type).map(([, , to]) => `${to}.ts`);
+  const files = fs.readdirSync(folder).filter(name => name.endsWith('.ts')), uses = (name, typesToo) => [...fs.readFileSync(path.join(folder, name), 'utf8').matchAll(/^(?:import|export)\s+(type\s+)?(?:[^;']*?\bfrom\s+)?'\.\/(\w+)\.js'/gmu)].filter(([, type]) => typesToo || !type).map(([, , to]) => `${to}.ts`).filter(other => files.includes(other));
   // The patches of Code OSS import the first ones.
   const patches = fs.readdirSync(desktop).filter(name => name.endsWith('.cjs')).map(name => fs.readFileSync(path.join(desktop, name), 'utf8')).join('\n');
   const reached = new Set(files.filter(name => patches.includes(`/${name.slice(0, -3)}.js`))); assert.ok(reached.has('rocketbrainTitlebar.ts'));

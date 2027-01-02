@@ -63,7 +63,7 @@ test('File Status Colors lists the originals\' twenty statuses with their colors
     const view = await open(mode);
     assert.deepEqual(view.rows().map(item => item.children[1].textContent), page.fileStatusRows.map(row => row[0]));
     assert.deepEqual(view.rows().map(item => item.children[0].textContent).filter(Boolean), []);
-    assert.deepEqual(view.state(), { selected: 'Added', checked: true, box: 'off', color: '73BD79', swatch: 'on', restore: 'off' });
+    assert.deepEqual(view.state(), { selected: 'Added', checked: true, box: 'on', color: '73BD79', swatch: 'on', restore: 'off' });
     view.row('Hijacked').listeners.get('mousedown')();
     assert.deepEqual(view.state(), { selected: 'Hijacked', checked: false, box: 'off', color: '', swatch: 'off', restore: 'off' });
     view.row('Merged').listeners.get('mousedown')();
@@ -77,7 +77,7 @@ test('a picked color is staged in the color customizations, keeps the others and
   view.row('Modified').listeners.get('mousedown')();
   await view.pick('#112233');
   assert.equal(view.row('Modified').children[0].textContent, '*');
-  assert.deepEqual(view.state(), { selected: 'Modified', checked: true, box: 'off', color: '112233', swatch: 'on', restore: 'on' });
+  assert.deepEqual(view.state(), { selected: 'Modified', checked: true, box: 'on', color: '112233', swatch: 'on', restore: 'on' });
   assert.equal(view.writes.length, 0, 'the color is staged');
   await view.apply();
   assert.deepEqual(view.writes.map(([key, value]) => [key, value]),
@@ -89,10 +89,21 @@ test('a picked color is staged in the color customizations, keeps the others and
   assert.deepEqual(view.writes.at(-1).slice(0, 2), ['workbench.colorCustomizations', { 'editor.background': '#101010' }]);
 });
 
+test('without File Status Color a status has the color of other text, and the box brings back what it had', async () => {
+  const view = await open('intellij', { 'editor.background': '#101010' }), turn = isOn => { const box = view.find('rb-fsc-check').children[0]; box.checked = isOn; box.listeners.get('change')(); };
+  view.row('Modified').listeners.get('mousedown')(); await view.pick('#112233');
+  turn(false); assert.deepEqual(view.state(), { selected: 'Modified', checked: false, box: 'on', color: '', swatch: 'off', restore: 'on' }); assert.equal(view.row('Modified').children[0].textContent, '*');
+  await view.apply(); const [[, value]] = view.writes; assert.equal(value['editor.background'], '#101010'); assert.match(value['gitDecoration.modifiedResourceForeground'], /^#[0-9a-f]{6}fe$/u);
+  turn(true); assert.deepEqual(view.state(), { selected: 'Modified', checked: true, box: 'on', color: '112233', swatch: 'on', restore: 'on' });
+  // Opened anew nothing is known of a color from before: the box gives the color of the theme.
+  const later = await open('intellij', { 'gitDecoration.deletedResourceForeground': '#ccccccfe' }); later.row('Deleted').listeners.get('mousedown')(); assert.equal(later.state().checked, false);
+  const box = later.find('rb-fsc-check').children[0]; box.checked = true; box.listeners.get('change')(); await later.apply(); assert.deepEqual(later.writes.map(([key, value]) => [key, value]), [['workbench.colorCustomizations', undefined]]);
+});
+
 test('Restore Default on the only customized color removes the setting, and on an unsaved pick leaves nothing pending', async () => {
   const saved = await open('datagrip', { 'gitDecoration.untrackedResourceForeground': '#FF0000' });
   saved.row('Unknown').listeners.get('mousedown')();
-  assert.deepEqual(saved.state(), { selected: 'Unknown', checked: true, box: 'off', color: 'FF0000', swatch: 'on', restore: 'on' });
+  assert.deepEqual(saved.state(), { selected: 'Unknown', checked: true, box: 'on', color: 'FF0000', swatch: 'on', restore: 'on' });
   assert.equal(saved.row('Unknown').children[0].textContent, '*');
   saved.button('Restore Default').click();
   await saved.apply();

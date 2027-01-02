@@ -211,7 +211,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 				'Split Down', '-', 'Select Next Tab', 'Select Previous Tab'],
 			options: [['Terminal Engine', ['Reworked', 'Classic']], 'Settings', '-', 'Close All', ...shared, '-', 'Hide'],
 		},
-		'Version Control': versionControl, Commit: commitMenus, Changes: changesMenus,
+		'Version Control': versionControl, Commit: commitMenus, Changes: changesMenus, Repositories: changesMenus,
 		Run: runMenus, Debug: debugMenus, Cover: runMenus,
 		Services: servicesMenus,
 		Notifications: notificationsMenus,
@@ -237,7 +237,7 @@ const toolWindowMenus: Record<'java' | 'database', Record<string, RecordedMenus>
 		'Version Control': versionControl, Commit: commitMenus,
 		Debug: debugMenus, Services: servicesMenus,
 		// The header of Database Output has no menu; its Options button ends with Hide and Help.
-		Changes: changesMenus,
+		Changes: changesMenus, Repositories: changesMenus,
 		'Database Output': { header: [], options: ['Close All', 'Group Tabs', ...shared, '-', 'Hide', '-', 'Help'] },
 		// Its Options button had Speed Search and the shared rows, without Help (orig-dg/pages-0398, dc5).
 		'Database Changes': recorded(['Speed Search', '-']),
@@ -281,7 +281,7 @@ const toolWindowMenuCommands: Record<string, Record<string, string>> = {
 		'Show List of Tabs': 'rocketbrain.desktop.gitTab.list' },
 	Services: { 'Navigate with Single Click': `${servicesOptionPrefix}single`, 'Always Select Opened Element': `${servicesOptionPrefix}opened`, 'Always Select Active Service': `${servicesOptionPrefix}active`,
 		'Show Services Tree': `${servicesOptionPrefix}tree`, 'Configure Services Tool Window': `${servicesOptionPrefix}configure`, 'Double Click to Run Configuration': `${servicesOptionPrefix}twice` },
-	Run: runTabCommands('run'), Debug: runTabCommands('debug'), Cover: runTabCommands('cover'), Coverage: { 'Close All': 'rocketbrain.desktop.coverage.close' }, Hierarchy: { 'Close All': 'rocketbrain.desktop.hierarchy.closeAll' }, Changes: { 'Close All': 'rocketbrain.desktop.gitChanges.closeAll' },
+	Run: runTabCommands('run'), Debug: runTabCommands('debug'), Cover: runTabCommands('cover'), Coverage: { 'Close All': 'rocketbrain.desktop.coverage.close' }, Hierarchy: { 'Close All': 'rocketbrain.desktop.hierarchy.closeAll' }, Changes: { 'Close All': 'rocketbrain.desktop.gitChanges.closeAll' }, Repositories: { 'Close All': 'rocketbrain.desktop.gitRepositories.closeAll' },
 	'Evaluate JSONPath': { 'Close All': 'rocketbrain.desktop.jsonPath.closeAll' }, Messages: { 'Close All': 'rocketbrain.desktop.messages.closeAll' },
 	'Dependency Viewer': { 'Close All': 'rocketbrain.desktop.dependencies.closeAll' }, 'Module Dependencies': { 'Close All': 'rocketbrain.desktop.dependencies.closeModules' },
 	'Database Output': { 'Close All': 'rocketbrain.results.closeAllTabs', 'Group Tabs': 'rocketbrain.results.toggleGroupTabs' },
@@ -874,7 +874,7 @@ export function showDocumentationPopup(root: HTMLElement, anchor: { left: number
 // the left bar below Structure once opened, and TODO the top of the lower left group (orig-idea/todo-toolwindow-hidden-0281.png).
 export const toolWindowsShownOnUse: readonly string[] = ['Run', 'Debug', 'Build', 'Find', 'Documentation', 'Bookmarks', 'TODO', 'Hierarchy', 'Cover', 'Coverage', 'Endpoints', 'Evaluate JSONPath', 'Messages', 'Dependency Viewer', 'Module Dependencies'];
 const toolWindowProjectKeys: Readonly<Record<string, string>> = {
-	Commit: 'gitOpenRepositoryCount', Changes: 'rocketbrain.gitChanges.open', Maven: 'rocketbrain.mavenProject', Gradle: 'rocketbrain.gradleProject',
+	Commit: 'gitOpenRepositoryCount', Changes: 'rocketbrain.gitChanges.open', Repositories: 'rocketbrain.gitRepositories.open', Maven: 'rocketbrain.mavenProject', Gradle: 'rocketbrain.gradleProject',
 };
 export const toolWindowBarStateKeys = new Set(Object.values(toolWindowProjectKeys));
 export const usedToolWindowsStorageKey = 'rocketbrain.workbench.usedToolWindows.v1';
@@ -1084,7 +1084,7 @@ export function speedSearchRanges(text: string, typed: string): [number, number]
 // A tool window that is drawn here covers the tree view of its pane, and that tree is hidden. A key, a row of a menu and a button of the
 // bars all end in the focus() of the tree, and a hidden element takes no focus, so the tree hands it to the drawn window.
 const drawnToolViews: readonly string[] = ['rocketbrain.java.findResults', 'rocketbrain.java.runTool', 'rocketbrain.java.debugTool', 'rocketbrain.java.coverTool', 'rocketbrain.java.servicesTool',
-	'rocketbrain.java.buildOutput', 'rocketbrain.java.hierarchy', 'rocketbrain.java.coverage', 'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.gitChanges', 'rocketbrain.endpoints',
+	'rocketbrain.java.buildOutput', 'rocketbrain.java.hierarchy', 'rocketbrain.java.coverage', 'rocketbrain.gitLog', 'rocketbrain.gitCommit', 'rocketbrain.gitChanges', 'rocketbrain.gitRepositories', 'rocketbrain.endpoints',
 	'rocketbrain.databaseChanges', 'rocketbrain.dbServices', 'rocketbrain.messages', 'rocketbrain.jsonPath', 'rocketbrain.dependencies', 'rocketbrain.moduleDependencies'];
 /** Puts the focus into the window drawn in this pane: where the window itself wants it, else into its first list or field, else on the
  *  window, so that an empty one has the focus too. False when nothing is drawn there. */

@@ -35,6 +35,19 @@ test('the Git Branch widget is off at first and names the branch of the toolbar 
   workbench.dispose();
 });
 
+// Each mode keeps its own choice of widgets (docs/desktop-05990-git-details.md), as the two originals do.
+test('a widget that is turned on in one mode stays off in the other', async () => {
+  const hiddenStatusbarEntries = new Set(), workbench = createWorkbench('intellij', false, 1, [], { hiddenStatusbarEntries, externalCommands: { 'rocketbrain.desktop.gitBranch': () => ({ label: 'main', available: true }) } });
+  const turn = async mode => { workbench.updateContext('rocketbrain.workspaceMode', mode); for (let turn = 0; turn < 4; turn++) await flush(); }, off = id => hiddenStatusbarEntries.has(id), eol = 'status.editor.eol';
+  for (let turn = 0; turn < 3; turn++) await flush();
+  await workbench.commands.executeCommand('rocketbrain.desktop.refreshGitHeader'); await flush(); await flush();
+  await turn('datagrip'); assert.deepEqual([off(entryId), off(eol)], [true, false]);
+  workbench.statusbarService.updateEntryVisibility(eol, false); workbench.statusbarService.updateEntryVisibility(entryId, true);
+  await turn('intellij'); assert.deepEqual([off(entryId), off(eol)], [true, false]);
+  await turn('datagrip'); assert.deepEqual([off(entryId), off(eol)], [false, true]);
+  workbench.dispose();
+});
+
 test('DataGrip mode has the Git Branch widget too', async () => {
   const ownStatusbarEntries = new Map(), hiddenStatusbarEntries = new Set();
   const workbench = createWorkbench('datagrip', false, 1, [], { ownStatusbarEntries,

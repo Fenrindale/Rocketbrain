@@ -385,6 +385,23 @@ export function gitFileRows(files: readonly GitFile[], options: { module?: strin
 	return options.module && files.length ? [{ key: `${id}module`, text: options.module, icon: 'root-folder', detail: `${gitCount(files.length, 'file')}  ${options.module}`, rows }] : rows;
 }
 
+/**
+ * Group By of the windows with changes (Rollback Changes, Shelve Changes, Unshelve Changes, Apply Patch and the Stash tab): Directory (Ctrl+Alt+P) and,
+ * in IntelliJ IDEA's mode, Module (Ctrl+Alt+M). Both are on at first. option keeps them, one choice for all of these windows.
+ */
+export function gitGroupBy(host: Pick<GitDialogHost, 'root' | 'menu'>, module: string | undefined | (() => string | undefined), option: ((name: string, value?: unknown) => unknown) | undefined, changed: () => void, icon = 'eye') {
+	type Name = 'groupDirectory' | 'groupModule'; const own = new Map<string, unknown>(), keep = option ?? ((name: string, ...value: unknown[]) => { if (value.length) own.set(name, value[0]); return own.get(name); });
+	const named = () => typeof module === 'function' ? module() : module, isOn = (name: Name) => keep(name) !== false, turn = (name: Name) => { keep(name, !isOn(name)); changed(); }, flag = (title: string, name: Name, key: string) => ({ title, key, checked: isOn(name), stay: true, run: () => turn(name) });
+	return {
+		button: gitButton(host.root.ownerDocument, icon, 'Group By', button => { const box = button.getBoundingClientRect(); host.menu({ x: box.left, y: box.bottom + 2 }, 'Group By', [flag('Directory', 'groupDirectory', 'Ctrl+Alt+P'), ...named() ? [flag('Module', 'groupModule', 'Ctrl+Alt+M')] : []]); }),
+		shape: () => ({ directory: isOn('groupDirectory'), module: isOn('groupModule') ? named() : undefined }),
+		key(event: KeyboardEvent): boolean {
+			if (!event.ctrlKey || !event.altKey || event.shiftKey || event.metaKey || event.code !== 'KeyP' && (event.code !== 'KeyM' || !named())) return false;
+			turn(event.code === 'KeyP' ? 'groupDirectory' : 'groupModule'); return true;
+		},
+	};
+}
+
 interface GitDialogFrame<T> { readonly dialog: HTMLElement; readonly accept: HTMLButtonElement; readonly footer: HTMLElement; finish(value?: T): void; say(text?: string): void }
 // The frame of every dialog: a title, the body, Help at the left when the original has it, then the buttons. Enter presses the
 // main button and Escape closes; a second dialog can stand on top of the first.
@@ -637,6 +654,26 @@ export function showGitLineSeparators(host: GitDialogHost, request: { files: rea
 		return { focus: frame.accept, read: () => read(true) };
 	});
 }
+// Changes Excluded from Merge Commit (IntelliJ IDEA 2026.3): a merge is about to be committed without some of the changed files.
+export function showGitExcluded(host: GitDialogHost, request: { files: readonly GitFile[]; module?: string; option?(name: string, value?: unknown): unknown }): Promise<true | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog<true>(host, { title: 'Changes Excluded from Merge Commit', width: 480, height: 400, ok: 'Commit Anyway' }, body => {
+		const group = gitGroupBy(host, request.module, request.option, () => draw()), tree = createGitTree(document, { label: 'Excluded changes', key: event => group.key(event) }), tools = gitPart(document, 'div', 'rb-gitd-tools'), box = gitPart(document, 'div', 'rb-gitd-rollback-tree');
+		const draw = () => tree.show(gitFileRows(request.files, group.shape()));
+		tools.append(group.button, gitPart(document, 'span', 'rb-gitw-fill'), gitButton(document, 'expand-all', 'Expand All', () => tree.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => tree.setAll(false)));
+		box.append(tools, tree.node); draw(); body.classList.add('rb-gitd-rollback');
+		body.append(gitPart(document, 'p', 'rb-gitd-text', `The merge has changes in ${request.files.length === 1 ? 'a file that is' : 'files that are'} not checked. A merge commit without them leaves the other branch's version behind. Commit the merge without ${request.files.length === 1 ? 'it' : 'them'}?`), box);
+		return { read: () => true };
+	});
+}
+// Abort… of the merge window of a patch: everything goes back, or this file only, or the window stays.
+export function showGitPatchAbort(host: GitDialogHost, file: string): Promise<'back' | 'skip' | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog<'back' | 'skip'>(host, { title: 'Abort Patch', width: 420, mark: 'question', ok: 'Abort and Rollback', cancel: 'Continue Resolve', text: `The conflicts of ${file} are not resolved. Abort and Rollback takes the whole patch back, Skip leaves this file as it was before the patch.` }, (_body, frame) => {
+		const skip = gitPart(document, 'button', 'rb-dialog-button', 'Skip'); skip.type = 'button'; skip.addEventListener('click', () => frame.finish('skip')); frame.accept.after(skip);
+		return { read: () => 'back' };
+	});
+}
 // Push Rejected: the branch of the remote has commits that are not here.
 export function showGitRejected(host: GitDialogHost, branch: string): Promise<{ how: 'merge' | 'rebase'; isLast: boolean } | undefined> {
 	const document = host.root.ownerDocument;
@@ -696,18 +733,25 @@ export function showGitRemotes(host: GitDialogHost, actions: { read(): Promise<G
 }
 export const confirmGitRemove = (host: GitDialogHost, remote: GitRemote) => showGitConfirm(host, { title: 'Remove Remote', text: `Remove the remote ${remote.name} '${remote.url}'?`, ok: 'Yes', cancel: 'No' });
 
-export interface GitPatchChoice { clipboard: boolean; file: string; reverse: boolean }
+// base: the folder that the names in the patch count from, when it is not the one the window came with. encoding: the one of the file, when it is not
+// UTF-8, by the names of Code OSS.
+export interface GitPatchChoice { clipboard: boolean; file: string; reverse: boolean; base?: string; encoding?: string }
+const gitEncodings = [['utf8', 'UTF-8'], ['utf8bom', 'UTF-8 with BOM'], ['utf16le', 'UTF-16LE'], ['utf16be', 'UTF-16BE'], ['big5hkscs', 'Big5-HKSCS'], ['eucjp', 'EUC-JP'], ['euckr', 'EUC-KR'], ['gb18030', 'GB18030'], ['gbk', 'GBK'],
+	['iso88591', 'ISO-8859-1'], ['iso88592', 'ISO-8859-2'], ['iso88595', 'ISO-8859-5'], ['iso88597', 'ISO-8859-7'], ['iso88599', 'ISO-8859-9'], ['iso885915', 'ISO-8859-15'], ['koi8r', 'KOI8-R'], ['shiftjis', 'Shift_JIS'],
+	['windows1250', 'windows-1250'], ['windows1251', 'windows-1251'], ['windows1252', 'windows-1252'], ['windows1254', 'windows-1254']] as const;
 export function showGitPatch(host: GitDialogHost, request: { file: string; base: string }): Promise<GitPatchChoice | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog(host, { title: 'Patch File Settings', width: 508, help: true }, (body, frame) => {
 		const toFile = gitChoice(document, 'radio', 'To file:', true, 'rb-gitd-patch'), toClipboard = gitChoice(document, 'radio', 'To clipboard', false, 'rb-gitd-patch'), reverse = gitChoice(document, 'checkbox', 'Reverse patch', false);
-		const file = gitInput(document, request.file, 'File of the patch'), base = gitInput(document, request.base), encoding = gitPart(document, 'select', 'rb-dialog-input rb-gitd-short');
-		base.disabled = encoding.disabled = true; encoding.append(gitPart(document, 'option', '', 'UTF-8'));
+		const file = gitInput(document, request.file, 'File of the patch'), base = gitInput(document, request.base), encoding = gitPart(document, 'select', 'rb-dialog-input rb-gitd-encoding');
+		encoding.append(...gitEncodings.map(([value, text]) => { const option = gitPart(document, 'option', '', text); option.value = value; return option; }));
 		const first = gitPart(document, 'div', 'rb-gitd-field'), browse = gitBrowse(document, file, value => host.pickFile(value));
-		first.append(toFile.row, browse); body.append(first, toClipboard.row, gitField(document, 'Base path:', base), reverse.row, gitField(document, 'Encoding:', encoding));
-		const check = () => { file.disabled = toClipboard.input.checked; frame.accept.disabled = toFile.input.checked && !file.value.trim(); };
-		for (const input of [toFile.input, toClipboard.input, file]) input.addEventListener('input', check);
-		return { focus: file, read: () => ({ clipboard: toClipboard.input.checked, file: file.value.trim(), reverse: reverse.input.checked }) };
+		first.append(toFile.row, browse); body.append(first, toClipboard.row, gitField(document, 'Base path:', gitBrowse(document, base, value => host.pickFolder(value))), reverse.row, gitField(document, 'Encoding:', encoding));
+		// The clipboard holds text, which has no encoding.
+		const check = () => { file.disabled = encoding.disabled = toClipboard.input.checked; frame.accept.disabled = toFile.input.checked && !file.value.trim() || !base.value.trim(); };
+		for (const input of [toFile.input, toClipboard.input, file, base]) input.addEventListener('input', check);
+		return { focus: file, read: () => ({ clipboard: toClipboard.input.checked, file: file.value.trim(), reverse: reverse.input.checked, ...base.value.trim() === request.base ? {} : { base: base.value.trim() },
+			...toClipboard.input.checked || encoding.value === 'utf8' ? {} : { encoding: encoding.value } }) };
 	});
 }
 export function showGitUpdate(host: GitDialogHost, rebase: boolean): Promise<{ how: 'merge' | 'rebase' | 'reset'; again: boolean } | undefined> {
@@ -841,31 +885,34 @@ export function gitRollbackCount(files: readonly GitFile[]): string {
 }
 // checked: the files that start checked, all of them when it is not given. Rollback… of a folder checks the changes below it.
 // lists: the changes of every changelist, below its name.
-export function showGitRollback(host: GitDialogHost, request: { module?: string; files: readonly GitFile[]; checked?: readonly GitFile[]; lists?: readonly { key: string; name: string; files: readonly GitFile[] }[] }, actions: { diff(file: GitFile): void }): Promise<{ paths: string[]; deleteAdded: boolean } | undefined> {
+export function showGitRollback(host: GitDialogHost, request: { module?: string; files: readonly GitFile[]; checked?: readonly GitFile[]; lists?: readonly { key: string; name: string; files: readonly GitFile[] }[]; option?(name: string, value?: unknown): unknown }, actions: { diff(file: GitFile): void }): Promise<{ paths: string[]; deleteAdded: boolean } | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog<{ paths: string[]; deleteAdded: boolean }>(host, { title: 'Rollback Changes', width: 396, height: 571, ok: 'Rollback', cancel: 'Close' }, (body, frame) => {
-		const tops = (request.lists ?? [{ key: 'changes', name: 'Changes', files: request.files }]).map(({ key, name, files }): GitTreeRow => ({ key, text: name, icon: 'list-tree', detail: gitCount(files.length, 'file'),
-			rows: gitFileRows(files, { module: request.module, directory: true, id: key === 'changes' ? '' : `${key}:` }) }));
+		const group = gitGroupBy(host, request.module, request.option, () => regroup());
+		const make = () => (request.lists ?? [{ key: 'changes', name: 'Changes', files: request.files }]).map(({ key, name, files }): GitTreeRow => ({ key, text: name, icon: 'list-tree', detail: gitCount(files.length, 'file'),
+			rows: gitFileRows(files, { ...group.shape(), id: key === 'changes' ? '' : `${key}:` }) }));
+		let tops = make();
 		const all = (row: GitTreeRow): GitTreeRow[] => [row, ...(row.rows ?? []).flatMap(all)], leaves = (row: GitTreeRow) => all(row).filter(item => !item.rows);
-		const rows = tops.flatMap(all);
-		let before = new Set(rows.map(row => row.key));
+		let rows = tops.flatMap(all), before = new Set(rows.map(row => row.key));
 		const remove = gitChoice(document, 'checkbox', 'Delete local copies of added files', false);
 		const files = () => rows.filter(row => !row.rows && tree.checked.has(row.key)).map(row => row.data as GitFile);
 		// The count under the tree tells the checked changes; IntelliJ IDEA 2026.3 showed none while no change was checked.
 		const ready = () => { const chosen = files(); frame.accept.disabled = !chosen.length; remove.input.disabled = !chosen.some(file => file.status === 'A' || file.status === 'C'); count.textContent = gitRollbackCount(chosen); };
-		const tree = createGitTree(document, { label: 'Changes', checks: true, open: row => { if (row.data) actions.diff(row.data as GitFile); }, check: () => {
+		const tree = createGitTree(document, { label: 'Changes', checks: true, key: event => group.key(event), open: row => { if (row.data) actions.diff(row.data as GitFile); }, check: () => {
 			const now = tree.checked;
 			// The row the user turned decides for the rows below it; a row with rows below it is checked when all of them are.
 			for (const row of rows) if (now.has(row.key) !== before.has(row.key)) for (const item of all(row)) if (now.has(row.key)) now.add(item.key); else now.delete(item.key);
 			for (const row of [...rows].reverse()) if (row.rows) { if (leaves(row).every(item => now.has(item.key))) now.add(row.key); else now.delete(row.key); }
 			before = new Set(now); tree.show(tops); ready();
 		} });
-		const marked = request.checked && new Set(request.checked.map(file => file.path));
-		for (const row of rows) if (!marked || !row.rows && marked.has((row.data as GitFile).path)) tree.checked.add(row.key);
-		if (marked) { for (const row of [...rows].reverse()) if (row.rows && leaves(row).every(item => tree.checked.has(item.key))) tree.checked.add(row.key); before = new Set(tree.checked); }
-		const tools = gitPart(document, 'div', 'rb-gitd-tools'), group = gitButton(document, 'eye', 'Group By', () => {});
-		group.disabled = true;
-		tools.append(gitButton(document, 'diff', 'Show Diff', () => { const row = tree.picked().find(item => item.data) ?? rows.find(item => item.data); if (row) actions.diff(row.data as GitFile); }), group,
+		const check = (marked?: ReadonlySet<string>) => {
+			tree.checked.clear(); for (const row of rows) if (!marked || !row.rows && marked.has((row.data as GitFile).path)) tree.checked.add(row.key);
+			if (marked) for (const row of [...rows].reverse()) if (row.rows?.length && leaves(row).every(item => tree.checked.has(item.key))) tree.checked.add(row.key); before = new Set(tree.checked);
+		};
+		const regroup = () => { const kept = new Set(files().map(file => file.path)); tops = make(); rows = tops.flatMap(all); check(kept); tree.show(tops); ready(); };
+		check(request.checked && new Set(request.checked.map(file => file.path)));
+		const tools = gitPart(document, 'div', 'rb-gitd-tools');
+		tools.append(gitButton(document, 'diff', 'Show Diff', () => { const row = tree.picked().find(item => item.data) ?? rows.find(item => item.data); if (row) actions.diff(row.data as GitFile); }), group.button,
 			gitPart(document, 'span', 'rb-gitw-fill'), gitButton(document, 'expand-all', 'Expand All', () => tree.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => tree.setAll(false)));
 		const count = gitPart(document, 'div', 'rb-gitd-rollback-count', gitRollbackCount(request.files));
 		const box = gitPart(document, 'div', 'rb-gitd-rollback-tree'); box.append(tools, tree.node);
@@ -878,7 +925,8 @@ export function showGitRollback(host: GitDialogHost, request: { module?: string;
 	});
 }
 
-export interface GitRebaseRow { id: string; subject: string; author: string; message: string }
+// mark and text: what a row starts with, as the commits of --autosquash.
+export interface GitRebaseRow { id: string; subject: string; author: string; message: string; mark?: GitRebaseMark; text?: string }
 export interface GitRebaseStep { action: 'pick' | 'edit' | 'drop' | 'fixup'; id: string; message?: string }
 type GitRebaseMark = 'pick' | 'edit' | 'drop' | 'squash' | 'fixup';
 // Turns the rows of Rebasing Commits into the steps Git runs. A commit squashed into the one above it leaves its message there,
@@ -900,11 +948,26 @@ export function gitRebaseSteps(rows: readonly { id: string; message: string; mar
 	}
 	return steps;
 }
+/**
+ * The commits as --autosquash orders them: fixup! and squash! go behind the commit that they name, by its title, its hash or the beginning of its title,
+ * and amend! also brings the message. The ones that name no earlier commit of the list stay where they are.
+ */
+export function gitRebaseFolded(rows: readonly GitRebaseRow[]): GitRebaseRow[] {
+	const groups: GitRebaseRow[][] = [];
+	for (const row of rows) {
+		const kind = /^(fixup|squash|amend)! /u.exec(row.subject)?.[1], name = row.subject.replace(/^(?:(?:fixup|squash|amend)! )+/u, '').trim();
+		const target = kind && (groups.find(([first]) => first.subject === name) ?? (/^[0-9a-f]{4,64}$/u.test(name) ? groups.find(([first]) => first.id.startsWith(name)) : undefined) ?? (name ? groups.find(([first]) => first.subject.startsWith(name)) : undefined));
+		if (!target) { groups.push([row]); continue; }
+		target.push({ ...row, mark: kind === 'squash' ? 'squash' : 'fixup' });
+		const text = kind === 'amend' ? row.message.split('\n').slice(1).join('\n').trim() : ''; if (text) target[0] = { ...target[0], text };
+	}
+	return groups.flat();
+}
 // Rebasing Commits, oldest commit first.
 export function showGitRebase(host: GitDialogHost, commits: readonly GitRebaseRow[], actions: { files(id: string): Promise<GitFile[]>; diff(file: GitFile, id: string): void; module?: string }): Promise<GitRebaseStep[] | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog(host, { title: 'Rebasing Commits', width: 1016, height: 650, ok: 'Start Rebasing', help: true }, (body, frame) => {
-		const rows = commits.map(commit => ({ ...commit, mark: 'pick' as GitRebaseMark, text: undefined as string | undefined }));
+		const rows = commits.map(commit => ({ ...commit, mark: commit.mark ?? 'pick' as GitRebaseMark, text: commit.text }));
 		let chosen = new Set<string>(), lead = -1;
 		const left = gitPart(document, 'div', 'rb-gitd-rebase-left'), right = gitPart(document, 'div', 'rb-gitd-rebase-right'), tools = gitPart(document, 'div', 'rb-gitd-tools'), list = gitPart(document, 'div', 'rb-gitd-rebase-list'), note = gitPart(document, 'div', 'rb-gitd-rebase-details', 'Commit details');
 		list.tabIndex = 0; list.setAttribute('role', 'listbox'); list.setAttribute('aria-multiselectable', 'true'); list.setAttribute('aria-label', 'Commits');
@@ -1146,27 +1209,44 @@ export function showGitRebaseRun(host: GitDialogHost, request: { branches: reado
 		} };
 	});
 }
-// Reset HEAD… of the Git menu. Validate is there and off, as it was not pressed in the originals.
-export function showGitResetHead(host: GitDialogHost, request: { roots: readonly string[]; root: string; branch: string }): Promise<{ root: string; mode: 'mixed' | 'soft' | 'hard'; commit: string } | undefined> {
+/** Paths affected in commit: what Validate of Reset Head tells of the commit that the text names. */
+function showGitCommitPaths(host: GitDialogHost, commit: GitNamedCommit, module?: string): Promise<true | undefined> {
+	const document = host.root.ownerDocument;
+	return gitDialog<true>(host, { title: `Paths affected in commit ${gitShortId(commit.id)}`, width: 560, height: 420, cancel: null }, body => {
+		const tree = createGitTree(document, { label: 'Changed files', empty: 'No changed files' }), message = gitPart(document, 'textarea', 'rb-dialog-input rb-gitd-paths-message');
+		tree.show(gitFileRows(commit.files, { module, directory: true })); message.readOnly = true; message.value = commit.message.trim(); message.setAttribute('aria-label', 'Commit message');
+		body.classList.add('rb-gitd-paths-of'); body.append(tree.node, message); return { focus: tree.node, read: () => true };
+	});
+}
+export interface GitNamedCommit { id: string; message: string; files: GitFile[] }
+// Reset HEAD… of the Git menu. validate: the commit that a text names.
+export function showGitResetHead(host: GitDialogHost, request: { roots: readonly string[]; root: string; branch: string; module?: string; validate?(text: string): Promise<GitNamedCommit> }): Promise<{ root: string; mode: 'mixed' | 'soft' | 'hard'; commit: string } | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog(host, { title: 'Reset Head', width: 659, ok: 'Reset', help: true }, (body, frame) => {
 		const root = gitRoots(document, request.roots, request.root), mode = gitPart(document, 'select', 'rb-dialog-input rb-gitd-reset-type');
 		mode.append(...(['Mixed', 'Soft', 'Hard'] as const).map(label => { const option = gitPart(document, 'option', '', label); option.value = label.toLowerCase(); return option; }));
 		const commit = gitInput(document, 'HEAD', 'To Commit'), validate = gitPart(document, 'button', 'rb-dialog-button', 'Validate'), box = gitPart(document, 'div', 'rb-gitd-browse');
-		validate.type = 'button'; validate.disabled = true; box.append(commit, validate);
+		validate.type = 'button'; box.append(commit, validate);
+		validate.addEventListener('click', () => {
+			frame.say(); validate.disabled = true;
+			void request.validate?.(commit.value.trim()).then(found => showGitCommitPaths(host, found, request.module), failure => frame.say((failure as Error).message)).finally(check);
+		});
 		body.classList.add('rb-gitd-wide'); body.append(gitField(document, 'Git Root:', root), gitField(document, 'Current Branch:', gitPart(document, 'span', 'rb-gitd-value', request.branch)),
 			gitField(document, 'Reset Type:', mode), gitField(document, 'To Commit:', box));
-		const check = () => { frame.accept.disabled = !commit.value.trim(); };
-		commit.addEventListener('input', check); check();
+		const check = () => { frame.accept.disabled = !commit.value.trim(); validate.disabled = frame.accept.disabled || !request.validate; };
+		commit.addEventListener('input', () => { frame.say(); check(); }); check();
 		return { focus: commit, read: () => commit.value.trim() ? { root: root.value, mode: mode.value as 'mixed' | 'soft' | 'hard', commit: commit.value.trim() } : undefined };
 	});
 }
-// Stash Changes… of the Git menu. The message history button is there and off.
-export function showGitStash(host: GitDialogHost, request: { roots: readonly string[]; root: string; branch: string }): Promise<{ root: string; message: string; keepIndex: boolean; untracked: boolean } | undefined> {
+// Stash Changes… of the Git menu. messages: those of the commits made here, the newest first, which Commit Message History offers.
+export function showGitStash(host: GitDialogHost, request: { roots: readonly string[]; root: string; branch: string; messages?: readonly string[] }): Promise<{ root: string; message: string; keepIndex: boolean; untracked: boolean } | undefined> {
 	const document = host.root.ownerDocument;
 	return gitDialog(host, { title: 'Stash', width: 656, ok: 'Create Stash', help: true }, body => {
-		const root = gitRoots(document, request.roots, request.root), caption = gitPart(document, 'div', 'rb-gitd-stash-caption'), history = gitButton(document, 'history', 'Commit Message History', () => undefined);
-		history.disabled = true; caption.append(gitPart(document, 'span', '', 'Message:'), history);
+		const root = gitRoots(document, request.roots, request.root), caption = gitPart(document, 'div', 'rb-gitd-stash-caption'), history = gitButton(document, 'history', 'Commit Message History', button => {
+			const place = button.getBoundingClientRect();
+			host.menu({ x: place.left, y: place.bottom + 2 }, 'Commit Message History', (request.messages ?? []).map(text => ({ title: text.trim().split(/\r?\n/)[0], run: () => { message.value = text; message.focus(); } })));
+		});
+		history.disabled = !request.messages?.length; caption.append(gitPart(document, 'span', '', 'Message:'), history);
 		const message = gitPart(document, 'textarea', 'rb-dialog-input rb-gitd-stash-message'), keep = gitChoice(document, 'checkbox', 'Keep index', false), untracked = gitChoice(document, 'checkbox', 'Include untracked', false);
 		message.spellcheck = false; message.setAttribute('aria-label', 'Message');
 		const line = gitPart(document, 'div', 'rb-gitd-line'); line.append(keep.row, untracked.row);

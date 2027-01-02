@@ -2,12 +2,12 @@ import { URI } from '../../base/common/uri.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import { IFileDialogService } from '../../platform/dialogs/common/dialogs.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
-import { createGitTree, gitButton, gitCount, gitFileRows, gitPart, gitRollbackCount, gitShortId, gitStatusColor, gitThrough, gitTreeLeaves, showGitConfirm, showGitLineSeparators, showGitPatch, showGitUnstash } from './rocketbrainGitDialogs.js';
+import { createGitTree, gitButton, gitCount, gitFileRows, gitGroupBy, gitPart, gitRollbackCount, gitShortId, gitStatusColor, gitThrough, gitTreeLeaves, showGitConfirm, showGitExcluded, showGitLineSeparators, showGitPatch, showGitUnstash } from './rocketbrainGitDialogs.js';
 import { createGitChangesWindow } from './rocketbrainGitChanges.js';
 import { askGitListDelete, gitChangesMenu, gitListKey, gitListsOf, showGitChangelistForm } from './rocketbrainGitChangelists.js';
 import type { GitChangelist, GitChangelistChoice, GitChangesActions, GitChangesTarget } from './rocketbrainGitChangelists.js';
 import type { GitFile, GitTreeRow, GitUnstash } from './rocketbrainGitDialogs.js';
-import { gitPatchMade, gitSettingsOf } from './rocketbrainGitMenus.js';
+import { gitMessagesOf, gitPatchMade, gitSettingsOf } from './rocketbrainGitMenus.js';
 import type { GitLink, GitMark, GitRepo, GitWindowHost } from './rocketbrainGitMenus.js';
 import type { GitSelectionRequest, GitSelectionRow } from './rocketbrainGitSelectionHistory.js';
 import { createGitShelfPane, gitListTarget, gitPatchName, showGitApplyPatch, showGitShelve } from './rocketbrainGitShelf.js';
@@ -20,6 +20,22 @@ import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 // The popup of the branch widget in the title bar, and what ties the Git tool window to the workbench.
 
 type GitWindowHandle = ReturnType<typeof createGitWindow>;
+// The popups of branches grow at their lower right corner, and keep the size until Restore Popup Size.
+function gitPopupSize(popup: HTMLElement, option: GitWindowHandle['option'], name: 'popupSize' | 'compareSize') {
+	const document = popup.ownerDocument, view = document.defaultView!, corner = gitPart(document, 'div', 'rb-gitb-corner'), kept = option(name) as { width?: unknown; height?: unknown } | null | undefined;
+	const set = (width: number, height: number) => { popup.style.width = `${Math.round(width)}px`; popup.style.height = `${Math.round(height)}px`; };
+	if (typeof kept?.width === 'number' && typeof kept.height === 'number') set(Math.min(kept.width, view.innerWidth - 16), Math.min(kept.height, view.innerHeight - 16));
+	corner.addEventListener('mousedown', event => event.preventDefault());
+	corner.addEventListener('pointerdown', event => {
+		if (event.button) return; event.preventDefault(); corner.setPointerCapture?.(event.pointerId);
+		const box = popup.getBoundingClientRect(), from = { x: event.clientX - box.width, y: event.clientY - box.height };
+		const move = (next: PointerEvent) => set(Math.max(260, Math.min(view.innerWidth - box.left - 8, next.clientX - from.x)), Math.max(180, Math.min(view.innerHeight - box.top - 8, next.clientY - from.y)));
+		const end = () => { corner.removeEventListener('pointermove', move); corner.removeEventListener('pointerup', end); corner.removeEventListener('pointercancel', end); const now = popup.getBoundingClientRect(); option(name, { width: Math.round(now.width), height: Math.round(now.height) }); };
+		corner.addEventListener('pointermove', move); corner.addEventListener('pointerup', end); corner.addEventListener('pointercancel', end);
+	});
+	popup.append(corner);
+	return { restore() { option(name, null); popup.style.width = popup.style.height = ''; } };
+}
 // Branches: a search box with Fetch and Settings, the actions of the project, then Recent, Local, Remote and Tags.
 export async function showGitBranches(host: GitWindowHost, window: GitWindowHandle, anchor: HTMLElement, commit: () => void): Promise<(() => void) | undefined> {
 	// What is known is shown at once, and read again behind it.
@@ -54,9 +70,10 @@ export async function showGitBranches(host: GitWindowHost, window: GitWindowHand
 			// docs/desktop-03890-git-cherry-pick-state.md).
 			...repo.during === 'merge' ? [row('Abort Merge', undefined, undefined, () => void actions.abortMerge(), true)]
 				: repo.during === 'cherry-pick' ? [row('Abort Cherry-Pick', undefined, undefined, () => void actions.abortCherryPick(), true)]
+				: repo.during === 'revert' ? [row('Abort Revert', undefined, undefined, () => void actions.abortRevert(), true)]
 				: repo.during === 'rebase' ? [row('Abort Rebase', undefined, undefined, () => void actions.abortRebase(), true),
 					row('Continue Rebase', undefined, undefined, () => void actions.continueRebase()), row('Skip Commit', undefined, undefined, () => void actions.skipCommit())] : [],
-			row('New Branch…', 'add', 'Ctrl+Alt+N', () => void actions.newBranch(), !['merge', 'rebase', 'cherry-pick'].includes(repo.during ?? '')), row('New Worktree…', 'repo-forked', undefined, () => void actions.worktree(actions.current())), row('Checkout Tag or Revision…', undefined, undefined, () => void actions.checkoutRevision())];
+			row('New Branch…', 'add', 'Ctrl+Alt+N', () => void actions.newBranch(), !['merge', 'rebase', 'cherry-pick', 'revert'].includes(repo.during ?? '')), row('New Worktree…', 'repo-forked', undefined, () => void actions.worktree(actions.current())), row('Checkout Tag or Revision…', undefined, undefined, () => void actions.checkoutRevision())];
 		const found = !query ? list : option('popupActions') ? list.filter(item => item.text.toLowerCase().includes(query.toLowerCase())).map(item => ({ ...item, gap: false })) : [];
 		const branches = gitBranchRows(repo, { folders: option('popupFolders'), tags: option('popupTags'), query, recent: option('popupRecent') && !query, right: true });
 		if (query) for (const key of ['local', 'remote', 'tags']) closed.delete(key); if (branches[0] && found.length) branches[0] = { ...branches[0], gap: true };
@@ -65,8 +82,8 @@ export async function showGitBranches(host: GitWindowHost, window: GitWindowHand
 	// Fetch may ask for a name and a password in a dialog, and the popup waits for it.
 	let isFetching = false; const fetch = gitButton(document, 'repo-fetch', 'Fetch', () => { isFetching = true; void actions.fetch().finally(() => { isFetching = false; }).then(() => window.reload()).then(draw); }); fetch.disabled = !window.repo()!.refs.remotes.length;
 	const flag = (title: string, name: string) => { const on = option(name); return { title, checked: on, run: () => { window.option(name, !on); draw(); } }; };
-	const gear = gitButton(document, 'gear', 'Settings', button => { const at = button.getBoundingClientRect(); host.menu({ x: at.left, y: at.bottom + 2 }, 'Branches popup settings', [flag('Show Actions in Search Results', 'popupActions'), '-', flag('Group by Directory', 'popupFolders'), flag('Show Recent Branches', 'popupRecent'), flag('Show Tags', 'popupTags'), { title: 'Restore Popup Size' }]); });
-	box.append(gitPart(document, 'span', 'codicon codicon-search'), search); head.append(box, fetch, gear); popup.append(head, tree.node);
+	const gear = gitButton(document, 'gear', 'Settings', button => { const at = button.getBoundingClientRect(); host.menu({ x: at.left, y: at.bottom + 2 }, 'Branches popup settings', [flag('Show Actions in Search Results', 'popupActions'), '-', flag('Group by Directory', 'popupFolders'), flag('Show Recent Branches', 'popupRecent'), flag('Show Tags', 'popupTags'), { title: 'Restore Popup Size', run: () => size.restore() }]); });
+	box.append(gitPart(document, 'span', 'codicon codicon-search'), search); head.append(box, fetch, gear); popup.append(head, tree.node); const size = gitPopupSize(popup, window.option, 'popupSize');
 	search.addEventListener('input', () => { if (!search.value) for (const key of ['local', 'remote', 'tags']) closed.add(key); draw(); });
 	popup.addEventListener('keydown', event => {
 		if (event.key === 'Escape') { close(); anchor.focus(); } else if (event.target === search && event.key === 'ArrowDown') { const [chosen] = tree.picked(), first = chosen ?? tree.rows()[0]; tree.node.focus(); if (first) tree.select(first.key); }
@@ -93,14 +110,15 @@ export async function showGitBranches(host: GitWindowHost, window: GitWindowHand
 function gitFilePopup(host: GitWindowHost, label: string, kind: string, { titled = true, place = 'editor' }: { titled?: boolean; place?: 'editor' | 'window' } = {}) {
 	const document = host.root.ownerDocument, popup = gitPart(document, 'div', `rb-gitb ${kind}`), previous = document.activeElement as HTMLElement | null;
 	popup.setAttribute('role', 'dialog'); popup.setAttribute('aria-label', label); if (titled) popup.append(gitPart(document, 'div', 'rb-gitb-title', label));
-	const outside = (event: Event) => { if (!popup.contains(event.target as Node)) close(false); };
+	// A menu that a button of the popup opened belongs to it.
+	const isMenu = (place: Element) => !!place.closest?.('.rb-tool-window-context-menu'), outside = (event: Event) => { if (!popup.contains(event.target as Node) && !isMenu(event.target as Element)) close(false); };
 	const close = (back = true) => { popup.remove(); document.removeEventListener('pointerdown', outside, true); if (back) previous?.focus?.(); };
 	popup.addEventListener('keydown', event => { if (event.key !== 'Escape') return; close(); event.preventDefault(); event.stopPropagation(); });
 	const show = (focus: HTMLElement) => {
 		// In the middle of the editors (a Rocketbrain decision; the original placed it near the editor), or of the window as observed.
 		host.root.append(popup); const area = (place === 'editor' && host.root.querySelector('.part.editor') || host.root).getBoundingClientRect();
 		popup.style.left = `${Math.max(8, Math.round(area.left + (area.width - popup.offsetWidth) / 2))}px`; popup.style.top = `${Math.max(8, Math.round(area.top + (area.height - popup.offsetHeight) / 2))}px`;
-		document.addEventListener('pointerdown', outside, true); endWithFocus(popup, () => close(false), () => previous?.focus?.()); focus.focus();
+		document.addEventListener('pointerdown', outside, true); endWithFocus(popup, () => close(false), () => previous?.focus?.(), isMenu); focus.focus();
 	};
 	return { document, popup, close, show };
 }
@@ -129,6 +147,7 @@ export async function showGitCompareBranch(host: GitWindowHost, window: GitWindo
 	const { document, popup, close, show } = gitFilePopup(host, 'Select Branch to Compare', 'rb-gitb-compare'), closed = new Set(['local', 'remote', 'tags']);
 	const head = gitPart(document, 'div', 'rb-gitb-head'), box = gitPart(document, 'div', 'rb-gitw-searching'), search = gitPart(document, 'input', 'rb-gitw-search');
 	search.type = 'text'; search.placeholder = 'Search for branches and tags'; search.setAttribute('aria-label', search.placeholder); search.spellcheck = false;
+	const option = (name: string) => window.option(name) !== false;
 	const compare = (row: GitTreeRow) => { const mark = row.data as GitMark | undefined; if (!mark?.kind) return; close(); if (chosen) chosen(mark.name); else window.actions.currentFileDiff(file, mark.name); };
 	const tree = createGitTree(document, { label: 'Branches', closed, open: compare, key: event => {
 		if (event.key === 'ArrowUp' && tree.picked()[0] === tree.rows()[0]) { search.focus(); return true; }
@@ -141,13 +160,14 @@ export async function showGitCompareBranch(host: GitWindowHost, window: GitWindo
 		// No HEAD (Current Branch) row here, and Recent without the current branch: the original started with Recent, its first branch
 		// chosen (found in the installed 0.370.0).
 		const current = repo.refs.local.find(item => item.current)?.name;
-		const rows = gitBranchRows(repo, { folders: true, tags: true, query, recent: !query }).filter(row => row.key !== 'head')
+		const rows = gitBranchRows(repo, { folders: option('popupFolders'), tags: option('popupTags'), query, recent: option('popupRecent') && !query }).filter(row => row.key !== 'head')
 			.map(row => row.key === 'recent' && row.rows ? { ...row, rows: row.rows.filter(item => item.key !== `recent|local:${current}`) } : row).filter(row => row.key !== 'recent' || row.rows?.length);
 		tree.show(rows); const first = tree.rows().find(item => !item.rows); if (first) tree.select(first.key);
 	};
-	// The settings of this popup were not recorded, so the button stays off.
-	const gear = gitButton(document, 'gear', 'Settings', () => undefined); gear.disabled = true;
-	box.append(gitPart(document, 'span', 'codicon codicon-search'), search); head.append(box, gear); popup.append(head, tree.node);
+	// The rows are those of the Branches popup, and so are the choices.
+	const flag = (title: string, name: string) => { const on = option(name); return { title, checked: on, run: () => { window.option(name, !on); draw(); } }; };
+	const gear = gitButton(document, 'gear', 'Settings', button => { const at = button.getBoundingClientRect(); host.menu({ x: at.left, y: at.bottom + 2 }, 'Settings', [flag('Group by Directory', 'popupFolders'), flag('Show Recent Branches', 'popupRecent'), flag('Show Tags', 'popupTags'), { title: 'Restore Popup Size', run: () => size.restore() }]); });
+	box.append(gitPart(document, 'span', 'codicon codicon-search'), search); head.append(box, gear); popup.append(head, tree.node); const size = gitPopupSize(popup, window.option, 'compareSize');
 	search.addEventListener('input', () => { if (!search.value) for (const key of ['local', 'remote', 'tags']) closed.add(key); draw(); });
 	search.addEventListener('keydown', event => {
 		if (event.key === 'ArrowDown') { const [row] = tree.picked(), first = row ?? tree.rows()[0]; tree.node.focus(); if (first) tree.select(first.key); }
@@ -236,19 +256,19 @@ interface GitStashFiles { id: string; files: GitFile[]; index?: GitFile[]; untra
 // The Stash tab of the Commit tool window, there while the repository has stashes (IntelliJ IDEA 2026.3 with a stash;
 // docs/desktop-03750-git-stash-tab.md): the stashes with their date and branch, the files of the selected one, Apply and Pop. Unstash…,
 // Drop and Clear are of docs/desktop-05450-stash-shelf.md. With several stashes chosen there is nothing to do but Clear.
-function createGitStashPane(host: GitWindowHost, ask: <T>(op: string, details?: object) => Promise<T>, repo: () => GitRepo | undefined, done: () => Promise<void>) {
-	const document = host.root.ownerDocument;
+function createGitStashPane(host: GitWindowHost, ask: <T>(op: string, details?: object) => Promise<T>, repo: () => GitRepo | undefined, done: () => Promise<void>, option?: (name: string, value?: unknown) => unknown) {
+	const document = host.root.ownerDocument, group = gitGroupBy(host, () => host.mode() === 'java' ? repo()?.name : undefined, option, () => draw(), 'list-tree');
 	const node = gitPart(document, 'div', 'rb-gitc-stash'), tools = gitPart(document, 'div', 'rb-gitw-tools rb-gitc-stash-tools'), buttons = gitPart(document, 'div', 'rb-gitc-buttons rb-gitc-stash-buttons');
 	const apply = gitPart(document, 'button', 'rb-dialog-button rb-dialog-primary', 'Apply'), pop = gitPart(document, 'button', 'rb-dialog-button', 'Pop');
 	const help = gitPart(document, 'span', 'codicon codicon-question rb-gitc-help');
 	let stashes: GitStash[] = [], shown: GitStashFiles | undefined, ticket = 0;
 	const name = (file: string) => file.split('/').at(-1)!;
 	const current = () => { const rows = list.picked(); return rows.length === 1 ? stashes.find(stash => stash.ref === rows[0].key) : undefined; };
-	const fileRows = (): GitTreeRow[] => !shown ? [] : [...gitFileRows(shown.files, { module: host.mode() === 'java' ? repo()?.name : undefined, directory: true }),
+	const fileRows = (): GitTreeRow[] => !shown ? [] : [...gitFileRows(shown.files, group.shape()),
 		// What was staged when the stash was made.
-		...shown.index?.length ? [{ key: 'index', text: `Index on ${current()?.branch ?? 'HEAD'}`, detail: gitCount(shown.index.length, 'file'), rows: gitFileRows(shown.index, { directory: true, id: 'index:' }) }] : [],
+		...shown.index?.length ? [{ key: 'index', text: `Index on ${current()?.branch ?? 'HEAD'}`, detail: gitCount(shown.index.length, 'file'), rows: gitFileRows(shown.index, { directory: group.shape().directory, id: 'index:' }) }] : [],
 		...shown.untracked.length ? [{ key: 'untracked', text: `Untracked files on ${current()?.branch ?? 'HEAD'}`, detail: gitCount(shown.untracked.length, 'file'),
-			rows: gitFileRows(shown.untracked.map(path => ({ status: '?', path })), { directory: true, id: 'new:' }) }] : []];
+			rows: gitFileRows(shown.untracked.map(path => ({ status: '?', path })), { directory: group.shape().directory, id: 'new:' }) }] : []];
 	// A file of the stash beside the one on the disk, or beside the commit the stash was made on, where a file Git did not know was not
 	// (Settings > Version Control > Git, the group Stash).
 	const diff = (chosen: readonly GitFile[], tab = false) => {
@@ -301,14 +321,14 @@ function createGitStashPane(host: GitWindowHost, ask: <T>(op: string, details?: 
 			if (event.key.toLowerCase() === 'd' && event.ctrlKey && !event.shiftKey && !event.altKey) { showDiff(); return true; }
 			if (event.key === 'Delete' && !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey) { void drop(); return true; } return false;
 		} });
-	const files = createGitTree(document, { label: 'Changes', many: true, closed: new Set(['index', 'untracked']), open: row => { if (row.data) diff([row.data as GitFile]); },
+	const files = createGitTree(document, { label: 'Changes', many: true, closed: new Set(['index', 'untracked']), key: event => group.key(event), open: row => { if (row.data) diff([row.data as GitFile]); },
 		menu: (_rows, point) => host.menu(point, 'Changes', [{ title: 'Show Diff', key: 'Ctrl+D', run: () => showDiff() }, { title: 'Show Diff in a New Tab', run: () => showDiff(true) }]) });
 	const draw = () => {
 		files.show(fileRows()); showButton.disabled = !shown || !firstFiles().length;
 		apply.disabled = pop.disabled = !current();
 	};
-	const showButton = gitButton(document, 'diff', 'Show Diff', () => showDiff()), group = gitButton(document, 'list-tree', 'Group By', () => {}); group.disabled = true;
-	tools.append(showButton, group, gitPart(document, 'span', 'rb-gitw-fill'), gitButton(document, 'expand-all', 'Expand All', () => files.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => files.setAll(false)));
+	const showButton = gitButton(document, 'diff', 'Show Diff', () => showDiff());
+	tools.append(showButton, group.button, gitPart(document, 'span', 'rb-gitw-fill'), gitButton(document, 'expand-all', 'Expand All', () => files.setAll(true)), gitButton(document, 'collapse-all', 'Collapse All', () => files.setAll(false)));
 	apply.type = pop.type = 'button'; apply.addEventListener('click', () => void unstash({ pop: false, index: false })); pop.addEventListener('click', () => void unstash({ pop: true, index: false }));
 	help.title = 'Apply brings the changes back and keeps the stash. Pop brings them back and takes the stash out of the list.';
 	buttons.append(apply, pop, help);
@@ -350,8 +370,8 @@ export function gitCommitRows(files: readonly GitFile[], options: { id: string; 
 	if (options.module && files.length) return [{ key: `module:${inside}`, text: options.module, icon: 'root-folder', detail: `${gitCount(files.length, 'file')}  ${options.module}`, rows, ...fixed }];
 	return options.directory && rows.some(item => !item.rows) ? [{ key: `dir:${inside}`, text: '', icon: 'folder', detail: gitCount(files.length, 'file'), rows, ...fixed }] : rows;
 }
-// shelf: the Shelf tab, with this shelf chosen when it is a name.
-export interface GitCommitOpen { all?: boolean; only?: readonly string[]; under?: string; message?: string; stash?: boolean; shelf?: boolean | string }
+// shelf: the Shelf tab, with this shelf chosen when it is a name. rebase: the commit that the message of Fixup… or Squash Into… is for.
+export interface GitCommitOpen { all?: boolean; only?: readonly string[]; under?: string; message?: string; rebase?: string; stash?: boolean; shelf?: boolean | string }
 // file: the path of the file of the active editor in the repository.
 export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHandle, file: () => string | undefined = () => undefined) {
 	const document = host.root.ownerDocument, view = document.defaultView!;
@@ -360,6 +380,11 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	const lastLink = gitPart(document, 'button', 'rb-gitc-link', 'last commit'), count = gitPart(document, 'span', 'rb-gitc-count'), message = gitPart(document, 'textarea', 'rb-gitc-message');
 	const author = gitPart(document, 'div', 'rb-gitc-author'), limit = gitPart(document, 'div', 'rb-gitc-limit'), error = gitPart(document, 'div', 'rb-gitc-error'), buttons = gitPart(document, 'div', 'rb-gitc-buttons');
 	const commit = gitPart(document, 'button', 'rb-dialog-button rb-dialog-primary', 'Commit'), commitPush = gitPart(document, 'button', 'rb-dialog-button', 'Commit and Push…');
+	// The commit that the message folds into: the arrow beside Commit has Commit and Rebase… while the message says so.
+	let folding: string | undefined;
+	const others = gitButton(document, 'chevron-down', 'Other Ways to Commit', button => {
+		const at = button.getBoundingClientRect(), target = folding; host.menu({ x: at.left, y: at.bottom + 2 }, 'Other Ways to Commit', [{ title: 'Commit and Push…', key: 'Ctrl+Alt+K', run: () => void run(true) }, { title: 'Commit and Rebase…', run: () => void run(false, undefined, target) }]);
+	}, 'rb-gitc-others');
 	let changes: GitCommitChanges = { files: [], unversioned: [], last: null }, strip: HTMLElement | undefined, header: HTMLButtonElement | undefined;
 	let stashes: GitStash[] = [], shelves: GitShelf[] = [], tab: 'commit' | 'shelf' | 'stash' = 'commit', stashFocus = false, shelfFocus: boolean | string = false;
 	// warned: the files something was found for; the buttons commit them anyway until something changes.
@@ -369,7 +394,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	// View Options and Show on Double-Click stay with the options of the Git tool window; Author and Sign-off commit stay while the window does.
 	const saved = (key: string) => window.option(key) === true;
 	let directory = saved('commitDirectory'), byModule = saved('commitModule'), ignoredShown = saved('commitIgnored'), source = saved('commitSource'), commitAuthor = '', signOff = false, closePopup: (() => void) | undefined;
-	const messages = (): string[] => { const value = window.option('commitMessages'); return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item.trim() !== '').slice(0, 20) : []; };
+	const messages = (): string[] => gitMessagesOf(window.option('commitMessages'));
 	const lists = (): GitChangelist[] => gitListsOf(changes.lists, changes.files), activeList = () => lists().find(list => list.active) ?? lists()[0];
 	const listOf = (key: string) => lists().find(list => gitListKey(list) === key);
 	// How many files of a group have no row, since there are too many.
@@ -407,14 +432,14 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	const place = (file: GitFile) => URI.file(`${window.repo()?.root ?? ''}/${file.path}`);
 	const jump = (file: GitFile) => void host.run('vscode.open', place(file)).catch(failure => host.notify('error', 'The file could not be opened', (failure as Error).message));
 	const show = (file: GitFile) => { if (source && window.repo() && file.status !== 'D') jump(file); else diff([file]); };
-	const tree = createGitTree(document, { label: 'Changes', checks: true, many: true, closed, menuBeside: true, menu: (_rows, point) => host.menu(point, 'Changes', gitChangesMenu(target(), actions, host.mode())), select: () => ready(), open: row => { const file = row.data as GitFile | undefined; if (file && file.status !== '!') show(file); }, check: () => { settle(); draw(); }, drag: () => dragged(),
+	const tree = createGitTree(document, { label: 'Changes', checks: true, many: true, closed, menuBeside: true, menu: (_rows, point) => host.menu(point, 'Changes', gitChangesMenu({ ...target(), files: acted() }, actions, host.mode())), select: () => ready(), open: row => { const file = row.data as GitFile | undefined; if (file && file.status !== '!') show(file); else if (file && !file.path.endsWith('/') && window.repo()) jump(file); }, check: () => { settle(); draw(); }, drag: () => dragged(),
 		// Ctrl+Alt+P and Ctrl+Alt+M turn Group By Directory and Module, as the View Options rows show.
 		key: event => {
 			const keys = `${event.ctrlKey ? 'C' : ''}${event.altKey ? 'A' : ''}${event.shiftKey ? 'S' : ''}${event.metaKey ? 'M' : ''} ${event.code}`;
 			if (keys === 'CA KeyP' || keys === 'CA KeyM' && host.mode() === 'java') { setOption(event.code === 'KeyP' ? 'directory' : 'module'); return true; }
-			const { files, lists: rows, own, tracked } = target(), some = files.length > 0, known = files.some(file => file.status !== '?'), [list] = rows;
+			const { files, lists: rows, own, tracked } = target(), some = files.length > 0, known = files.some(file => file.status !== '?'), [list] = rows, hasFiles = acted().some(file => !file.path.endsWith('/'));
 			const work: Record<string, (() => void) | false | undefined> = { ' F2': own && actions.edit, 'S F6': own && actions.edit, 'C Space': rows.length === 1 && !list.active && actions.activate, 'AS KeyM': some && actions.move, 'CA KeyZ': tracked && actions.rollback,
-				'C KeyD': some && (() => actions.diff()), ' F4': some && actions.source, ' Delete': some && actions.remove, 'CA KeyA': files.some(file => file.status === '?') && actions.add, 'CS KeyH': known && shelveSilently, 'C KeyK': some && actions.commit };
+				'C KeyD': some && (() => actions.diff()), ' F4': hasFiles && actions.source, ' Delete': hasFiles && actions.remove, 'CA KeyA': acted().some(file => file.status === '?' || file.status === '!') && actions.add, 'CS KeyH': known && shelveSilently, 'C KeyK': some && actions.commit };
 			if (!Object.hasOwn(work, keys)) return false;
 			// Without a chosen change Ctrl+K stays the key of the whole window.
 			const run = work[keys]; if (!run) return keys !== 'C KeyK';
@@ -453,7 +478,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	};
 	const press = () => {
 		const amending = amend.checked; amend.disabled = lastLink.disabled = !changes.last; history.disabled = !messages().length;
-		const verb = warned === undefined ? amending ? 'Amend Commit' : 'Commit' : `${amending ? 'Amend' : 'Commit'} Anyway`; commit.textContent = verb; commitPush.textContent = `${verb} and Push…`;
+		const verb = warned === undefined ? amending ? 'Amend Commit' : 'Commit' : `${amending ? 'Amend' : 'Commit'} Anyway`; commit.textContent = verb; commitPush.textContent = `${verb} and Push…`; others.hidden = !folding || amending || !/^(?:fixup|squash)! /u.test(message.value);
 		author.replaceChildren(...amending && changes.last ? [gitPart(document, 'span', '', 'By '), gitPart(document, 'span', 'rb-gitc-name', changes.last.author)] : []); author.hidden = !amending;
 		const problems = gitMessageProblems(message.value, changes.limits), limits = changes.limits, lined = !!limits?.on && limits.show !== false;
 		limit.replaceChildren(...problems.map(item => { const part = gitPart(document, 'span', '', item.text); part.dataset.severity = item.severity; return part; })); limit.hidden = !problems.length;
@@ -491,10 +516,15 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	};
 	const later = () => { view.clearTimeout(waiting); waiting = view.setTimeout(() => void reload(), 300); };
 	// The checked files, the message and Amend go to Git; the unversioned ones are added first.
-	const run = async (push: boolean, isAnyway = warned !== undefined) => {
+	const run = async (push: boolean, isAnyway = warned !== undefined, rebase?: string) => {
 		const files = chosen(), text = message.value, amending = amend.checked;
 		if (!text.trim()) { say(files.length || amending ? 'Specify commit message' : 'Select files to commit and specify commit message'); return; }
 		if (!files.length && !amending) { say('Select files to commit'); return; }
+		// A merge commit has all that the merge brought, unless the user says otherwise.
+		if (!isAnyway && window.repo()?.during === 'merge') {
+			const taken = new Set(files), excluded = changes.files.filter(item => !taken.has(item) && !files.some(file => file.path === item.path));
+			if (excluded.length && !await showGitExcluded(host, { files: excluded, module: host.mode() === 'java' ? window.repo()?.name : undefined, option: window.option })) return;
+		}
 		say(); press(); commit.disabled = commitPush.disabled = true;
 		const paths = files.map(file => file.path), show = (id: string) => void ask('commitFound', { id, show: true }).catch(failure => host.notify('error', 'The results could not be shown', (failure as Error).message));
 		let made: { id?: string; kept?: { conflicts: string[] } } | undefined;
@@ -511,7 +541,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 			if (found?.text) {
 				say(found.text, true); press();
 				const { id } = found; let isUsed = false; const once = (work: () => void) => () => { if (!isUsed) { isUsed = true; work(); } };
-				host.notify('warning', amending ? 'Amend checks failed' : 'Commit checks failed', found.text, [{ title: amending ? 'Amend Anyway' : 'Commit Anyway', run: once(() => void run(push, true)) }, ...id ? [{ title: 'Show details', run: () => show(id) }] : []]); return;
+				host.notify('warning', amending ? 'Amend checks failed' : 'Commit checks failed', found.text, [{ title: amending ? 'Amend Anyway' : 'Commit Anyway', run: once(() => void run(push, true, rebase)) }, ...id ? [{ title: 'Show details', run: () => show(id) }] : []]); return;
 			}
 			made = await ask<{ id?: string; kept?: { conflicts: string[] } }>('action', { name: 'commitFiles', args: { paths: files.flatMap(file => file.previous ? [file.path, file.previous] : [file.path]), add: files.filter(file => file.status === '?').map(file => file.path), message: text, amend: amending,
 				...commitAuthor.trim() ? { author: commitAuthor.trim() } : {}, signoff: signOff } });
@@ -520,7 +550,8 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		// Commit Message History keeps the messages of the commits made here, the newest first.
 		window.option('commitMessages', [text, ...messages().filter(item => item !== text)].slice(0, 20));
 		const summary = text.trim().split(/\r?\n/)[0];
-		host.notify('info', files.length ? `${gitCount(files.length, 'file')} committed: ${summary}` : `Commit amended: ${summary}`);
+		const own = { id: made?.id ?? '', author: commitAuthor.trim() || (window.repo()?.user.name ?? changes.last?.author ?? '') };
+		host.notify('info', files.length ? `${gitCount(files.length, 'file')} committed` : 'Commit amended', summary, own.id && !push && !rebase ? [{ title: 'Edit Commit Message…', run: () => void window.actions.reword(own) }] : []);
 		// Amend gives the message from before it back; a commit ends the message of the changelist.
 		// Settings > Version Control > Commit: only Clear initial commit message empties the box for the next one.
 		if (amending) { amend.checked = false; message.value = activeList().comment; } else { if (changes.limits?.clear) message.value = ''; typed = true; await keep(); }
@@ -529,7 +560,8 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		if (made?.id && paths.length && !isAnyway) void ask<GitCommitFound>('commitAfter', { paths, id: made.id, push }).then(({ id, text: words }) => {
 			if (id) host.notify('warning', 'Commit contains problems', words, [{ title: 'Show details', run: () => show(id) }, { title: 'Ignore', run: () => void ask('commitFound', { id }).catch(() => undefined) }]);
 		}, failure => host.notify('error', 'The commit could not be checked', (failure as Error).message));
-		if (push) await window.actions.push(undefined, undefined, true);
+		folding = undefined; press();
+		if (push) await window.actions.push(undefined, undefined, true); else if (rebase) await window.actions.interactive({ id: rebase });
 	};
 	amend.type = 'checkbox'; amend.id = 'rb-gitc-amend'; amendLabel.htmlFor = amend.id; amend.setAttribute('aria-label', 'Amend');
 	lastLink.type = 'button'; lastLink.append(gitPart(document, 'span', 'codicon codicon-chevron-down'));
@@ -561,7 +593,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	message.addEventListener('input', () => { typed = true; say(); press(); view.clearTimeout(keeping); keeping = view.setTimeout(() => void keep(), 1000); }); message.addEventListener('change', () => void keep());
 	commit.type = commitPush.type = 'button'; commit.addEventListener('click', () => void run(false)); commitPush.addEventListener('click', () => void run(true));
 	const options = gitButton(document, 'gear', 'Show Commit Options', () => showOptions());
-	amendRow.append(amend, amendLabel, lastLink, history, gitPart(document, 'span', 'rb-gitw-fill'), count); buttons.append(commit, commitPush, gitPart(document, 'span', 'rb-gitw-fill'), options);
+	amendRow.append(amend, amendLabel, lastLink, history, gitPart(document, 'span', 'rb-gitw-fill'), count); buttons.append(commit, others, commitPush, gitPart(document, 'span', 'rb-gitw-fill'), options);
 	lower.append(amendRow, message, author, limit, error, buttons);
 	// What the chosen rows stand for: the files of the rows and of those below them, and the changelists chosen as rows.
 	const target = (): GitChangesTarget => {
@@ -569,23 +601,26 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		const chosenLists = picked.flatMap(row => listOf(row.key) ?? []), owners = lists().filter(list => chosenLists.includes(list) || files.some(item => item.status !== '?' && list.paths.includes(item.path)));
 		return { files, lists: chosenLists, own: owners.length === 1 ? owners[0] : undefined, count: lists().length, tracked: changes.files.length > 0, during: window.repo()?.during, stashes: stashes.length > 0 };
 	};
+	// Files that Git ignores stand in the menu only when nothing else is chosen.
+	const acted = (): readonly GitFile[] => { const { files } = target(); return files.length ? files : [...new Map(tree.picked().flatMap(all).filter(row => row.data).map(row => [row.key, row.data as GitFile])).values()]; };
 	const known = () => target().files.filter(item => item.status !== '?'), fail = (title: string) => (failure: unknown) => host.notify('error', title, (failure as Error).message);
 	// What a row of the menu runs reads the changes again when it is done.
 	const change = async (title: string, work: () => Promise<unknown>): Promise<void> => { try { await keep(); await work(); } catch (failure) { fail(title)(failure); } await reload(); };
 	const changelist = (how: string, details: object) => change('The changelist could not be changed', () => ask('changelist', { how, ...details }));
 	const elsewhere = (command: string, ...args: unknown[]) => void host.run(command, ...args).catch(fail('The command could not run'));
-	const projectRows = () => target().files.filter(item => item.status !== 'D').map(item => ({ resourceUri: place(item), contextValue: 'rocketbrain.project.file' }));
+	const projectRows = () => acted().filter(item => item.status !== 'D' && !item.path.endsWith('/')).map(item => ({ resourceUri: place(item), contextValue: 'rocketbrain.project.file' }));
 	// The files of the chosen rows are the only checked ones, and the message waits to be typed.
 	const commitChosen = () => { const paths = new Set(target().files.map(item => item.path)); tree.checked.clear(); for (const row of rows()) if (row.data && paths.has((row.data as GitFile).path)) tree.checked.add(row.key); regroup(); draw(); message.focus(); message.select(); };
 	const follow = (list: GitChangelist | undefined, comment: string) => { if (list?.active && !amend.checked && comment !== list.comment) { message.value = comment; typed = false; press(); } };
 	const moveChosen = async () => {
-		const { files, own } = target(), every = lists(), others = every.filter(list => list !== own); if (!files.length) return;
+		const { own } = target(), files = acted(), every = lists(), others = every.filter(list => list !== own); if (!files.length) return;
 		const choice = await showGitChangelistForm(host, { title: 'Move to Another Changelist', lists: every, choose: others.length ? others : every });
 		// The box follows the comment of the active changelist when it is changed here.
 		if (choice && !choice.fresh) follow(every.find(list => list.name.toLowerCase() === choice.name.toLowerCase()), choice.comment);
 		if (!choice) return;
 		const made = showMoved(files.map(item => item.path), choice);
-		await changelist('move', { paths: files.map(item => item.path), add: files.filter(item => item.status === '?').map(item => item.path), ...listed(choice), ...made ? { made } : {} });
+		const ignored = files.some(item => item.status === '!');
+		await changelist('move', { paths: files.map(item => item.path), add: files.filter(item => item.status === '?' || item.status === '!').map(item => item.path), ...ignored ? { force: true } : {}, ...listed(choice), ...made ? { made } : {} });
 	};
 	// The chosen files go to the changelist they are dropped on, unversioned ones into Git too, as with Move to Another Changelist
 	// (docs/desktop-04990-git-and-execute.md).
@@ -627,10 +662,10 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		rollback: () => { const files = known(); void window.actions.rollbackDialog(files.length ? files.map(item => item.path) : undefined); },
 		diff: tab => { const { files } = target(); if (files.length) diff(files, tab); },
 		// The files chosen themselves open; a row with files below it opens its first one.
-		source: () => { const rows = tree.picked().filter(row => row.data).map(row => row.data as GitFile); for (const item of (rows.length ? rows : target().files.slice(0, 1)).filter(item => item.status !== 'D').slice(0, 20)) jump(item); },
-		copyPath: () => { const rows = target().files.map(item => ({ resourceUri: place(item), contextValue: 'rocketbrain.project.file' })); elsewhere('rocketbrain.project.copyPathReference', rows[0], rows); },
+		source: () => { const rows = tree.picked().filter(row => row.data).map(row => row.data as GitFile); for (const item of (rows.length ? rows : acted().slice(0, 1)).filter(item => item.status !== 'D' && !item.path.endsWith('/')).slice(0, 20)) jump(item); },
+		copyPath: () => { const rows = acted().map(item => ({ resourceUri: place(item), contextValue: 'rocketbrain.project.file' })); elsewhere('rocketbrain.project.copyPathReference', rows[0], rows); },
 		remove: () => { const rows = projectRows(); if (rows.length) void host.run('rocketbrain.project.delete', rows[0], rows).then(() => reload(), fail('The files could not be deleted')); },
-		add: () => void change('The files could not be added to Git', () => ask('action', { name: 'add', args: { paths: target().files.filter(item => item.status === '?').map(item => item.path) } })),
+		add: () => void change('The files could not be added to Git', () => { const files = acted().filter(item => item.status === '?' || item.status === '!'); return ask('action', { name: 'add', args: { paths: files.map(item => item.path), ...files.some(item => item.status === '!') ? { force: true } : {} } }); }),
 		ignore: exclude => { const files = target().files.filter(item => item.status === '?'); void (async () => { for (const item of files) await host.run('rocketbrain.desktop.git', exclude ? 'excludeFile' : 'ignoreFile', place(item)); await reload(); })().catch(fail('The files could not be ignored')); },
 		patch: () => void createPatch(known().map(item => item.path)),
 		copyPatch: () => void ask<string>('createPatch', { files: known() }).then(text => host.copy(text), fail('The patch could not be made')),
@@ -663,7 +698,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		if (keys === 'A KeyM') { if (!amend.disabled) amend.click(); } else if (keys === 'CA KeyK') void run(true); else if (keys === 'C KeyM') { if (!history.disabled) showHistory(); } else if (keys === 'C KeyO') showOptions(); else return;
 		event.preventDefault(); event.stopPropagation();
 	});
-	const stash = createGitStashPane(host, ask, () => window.repo(), () => reload());
+	const stash = createGitStashPane(host, ask, () => window.repo(), () => reload(), window.option);
 	const shelf = createGitShelfPane(host, ask, { lists, module: () => window.repo()?.name, root: () => window.repo()?.root ?? '', repo: () => window.repo(), option: window.option, when: date => gitWhen(new Date(date).toISOString()),
 		remove: value => ask<boolean>('shelfRemove', { value }), done: () => reload() });
 	node.append(page, shelf.node, stash.node); stash.node.hidden = shelf.node.hidden = true; say(); press(); ready();
@@ -767,12 +802,13 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		if (focusIt && node.isConnected) { if (tab === 'stash') stash.focus(); else if (tab === 'shelf') shelf.focus(); else message.focus(); }
 	};
 	const listedChanges = async (): Promise<GitShelveChanges> => { const found = await ask<GitCommitChanges>('changes', {}); return { files: found.files, lists: gitListsOf(found.lists, found.files) }; };
+	const rollbackOf = (files: readonly GitFile[]) => window.actions.rollbackDialog(files.map(file => file.path));
 	// Shelve Changes…: the changes Git knows, all checked, or the given ones; after shelving, the Shelf tab with the new shelf.
 	const shelve = async (only?: readonly string[]): Promise<string | undefined> => {
 		let found: GitShelveChanges;
 		try { await keep(); found = await listedChanges(); } catch (failure) { host.notify('error', 'The changes could not be read', (failure as Error).message); return undefined; }
 		const module = host.mode() === 'java' ? window.repo()?.name : undefined;
-		const choice = await showGitShelve(host, ask, { changes: found, only, module, messages: messages(), refresh: listedChanges, diff: file => diff([file]) });
+		const choice = await showGitShelve(host, ask, { changes: found, only, module, messages: messages(), refresh: listedChanges, diff: file => diff([file]), option: window.option, rollback: rollbackOf });
 		if (!choice) return undefined;
 		try { return (await ask<{ id: string }>('shelve', choice)).id; } catch (failure) { host.notify('error', 'Shelve failed', (failure as Error).message); await reload(); return undefined; }
 	};
@@ -782,13 +818,13 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		let found: GitShelveChanges;
 		try { await keep(); found = await listedChanges(); } catch (failure) { host.notify('error', 'The changes could not be read', (failure as Error).message); return; }
 		const module = host.mode() === 'java' ? window.repo()?.name : undefined, root = (window.repo()?.root ?? '').replace(/\//g, '\\');
-		const choice = await showGitShelve(host, ask, { changes: found, only, module, messages: messages(), refresh: listedChanges, diff: file => diff([file]), patch: true });
+		const choice = await showGitShelve(host, ask, { changes: found, only, module, messages: messages(), refresh: listedChanges, diff: file => diff([file]), option: window.option, rollback: rollbackOf, patch: true });
 		if (!choice) return;
 		const settings = await showGitPatch(host, { file: `${root}\\${gitPatchName(choice.message)}`, base: root });
-		if (!settings) return;
+		if (!settings) return; const { clipboard, file: to, ...how } = settings;
 		try {
-			if (settings.clipboard) { host.copy(await ask<string>('createPatch', { files: choice.files, reverse: settings.reverse })); host.notify('info', 'The patch is in the clipboard'); return; }
-			await ask('createPatch', { files: choice.files, file: settings.file, reverse: settings.reverse }); await gitPatchMade(host, window.repo(), settings.file);
+			if (clipboard) { host.copy(await ask<string>('createPatch', { files: choice.files, ...how })); host.notify('info', 'The patch is in the clipboard'); return; }
+			await ask('createPatch', { files: choice.files, file: to, ...how }); await gitPatchMade(host, window.repo(), to);
 		} catch (failure) { host.notify('error', 'The patch could not be created', (failure as Error).message); }
 	};
 	// Apply Patch…: the file chooser, then Apply Patch; Import to Shelf gives the new shelf, for the Shelf tab. The row of a patch file in
@@ -805,13 +841,18 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	const applyRead = async (first: GitPatchRead, { pasted, repo, pick, ask }: { pasted: boolean; repo: GitRepo | undefined; pick(from: string): Promise<string | undefined>; ask<T>(op: string, details: object): Promise<T> }): Promise<string | undefined> => {
 		const module = host.mode() === 'java' ? repo?.name : undefined;
 		const choice = await showGitApplyPatch(host, first, { module, pasted, plain: !repo, lists: lists(), read: name => ask<GitPatchRead>('readPatch', { file: name }), pick: value => pick(value || (repo?.root ?? '')),
-			diff: (one, patch) => void ask('patchDiff', { file: patch, path: one.path }).catch(failure => host.notify('error', 'The file could not be compared', (failure as Error).message)) });
+			root: repo?.root, option: window.option, have: names => ask<boolean[]>('haveFiles', { names }),
+			diff: (one, patch, place) => void ask('patchDiff', { file: patch, path: one.path, ...place ? { place } : {} }).catch(failure => host.notify('error', 'The file could not be compared', (failure as Error).message)) });
 		if (!choice) return undefined;
 		if (choice.how === 'shelf') {
 			try { return (await ask<{ id: string }>('patchShelf', { file: choice.file, paths: choice.paths, message: choice.comment })).id; }
 			catch (failure) { host.notify('error', 'Import to Shelf failed', (failure as Error).message); return undefined; }
 		}
-		try { await ask('applyPatch', { file: choice.file, paths: choice.paths, list: gitListTarget(choice.list) }); } catch (failure) { host.notify('error', 'The patch could not be applied', (failure as Error).message); }
+		try {
+			// Files that the patch does not fit wait with their conflicts for the merge window.
+			const { conflicts, back } = await ask<{ conflicts: string[]; back?: string }>('applyPatch', { file: choice.file, paths: choice.paths, list: gitListTarget(choice.list), ...choice.places ? { places: choice.places } : {} });
+			if (conflicts?.length && back) await window.actions.patchConflicts(conflicts, back);
+		} catch (failure) { host.notify('error', 'The patch could not be applied', (failure as Error).message); }
 		await reload(); return undefined;
 	};
 	return {
@@ -819,7 +860,7 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 		// Commit…, Commit File… and Commit Directory…: the window shows the changes read again, with these checked.
 		async open(request: GitCommitOpen = {}) {
 			given = typeof request.message === 'string';
-			if (typeof request.message === 'string') { begun = typed = true; amend.checked = false; message.value = request.message; press(); }
+			if (typeof request.message === 'string') { begun = typed = true; amend.checked = false; message.value = request.message; folding = request.rebase; press(); }
 			// Unstash Changes… opens the Stash tab with the focus in the stashes.
 			if (request.stash) { stashFocus = true; await reload(); return; }
 			// Show Shelf and Shelve Changes… open the Shelf tab with the focus in the shelves.
@@ -841,6 +882,8 @@ export function createGitCommitWindow(host: GitWindowHost, window: GitWindowHand
 	};
 }
 
+// A tool window of its own beside the Commit tool window. opened: whether it has a tab.
+interface GitSideWindow { pane(): HTMLElement | undefined; show(): Promise<unknown>; hide(): void; opened(open: boolean): void }
 interface GitWorkbench {
 	readonly root: HTMLElement;
 	dialogs: { closeDialog: (() => void) | undefined };
@@ -853,8 +896,8 @@ interface GitWorkbench {
 	pane(): HTMLElement | undefined;
 	// The view of the Commit tool window.
 	commitPane(): HTMLElement | undefined;
-	// The Changes tool window: its view, and the button that stands on the bar while it has a tab.
-	changesPane(): HTMLElement | undefined; showChanges(): Promise<unknown>; hideChanges(): void; changesOpen(open: boolean): void;
+	// The Changes and the Repositories tool window: the view, and the button that stands on the bar while the window has a tab.
+	readonly changes: GitSideWindow; readonly repositories: GitSideWindow;
 	widget(): HTMLElement;
 	// The file of the active editor, when it is on the disk.
 	file(): string | undefined;
@@ -873,7 +916,7 @@ export function connectGit(workbench: GitWorkbench) {
 		pickFile: file => workbench.run<string>('rocketbrain.desktop.pickPath', { file }).then(value => value ?? undefined), pickFolder: folder => workbench.run<string>('rocketbrain.desktop.pickPath', { folder }).then(value => value ?? undefined),
 		openFolder: folder => void workbench.run('rocketbrain.desktop.openFolder', folder),
 		readState: () => workbench.read(gitWindowStorageKey), writeState: value => workbench.write(gitWindowStorageKey, value),
-		affected: request => void changes().open(request), reveal: () => focus(), get diff() { return makeDiff; } };
+		affected: request => void (request.kind === 'repository' ? repositories() : changes()).open(request), reveal: () => focus(), get diff() { return makeDiff; } };
 	// The diff editor of the History tab preview, from the Local History windows (desktop/workbench/rocketbrainLocalHistoryConnect.ts).
 	let makeDiff: GitWindowHost['diff']; void workbench.run<GitWindowHost['diff']>('rocketbrain.desktop.historyDiff').then(value => { makeDiff = value ?? undefined; }, () => undefined);
 	// Made when something of Git is asked for first.
@@ -881,7 +924,11 @@ export function connectGit(workbench: GitWorkbench) {
 	let committing: ReturnType<typeof createGitCommitWindow> | undefined; const commitWindow = () => committing ??= createGitCommitWindow(host, window(), () => current());
 	let changing: ReturnType<typeof createGitChangesWindow> | undefined;
 	const changes = () => changing ??= createGitChangesWindow({ root: workbench.root, make: kind => window().details(kind), difference: (left, under) => window().difference(left, under), history: (file, id) => void focus().then(() => window().showHistory({ file, id })),
-		show: () => workbench.showChanges(), hide: () => workbench.hideChanges(), opened: open => workbench.changesOpen(open) });
+		show: () => workbench.changes.show(), hide: () => workbench.changes.hide(), opened: open => workbench.changes.opened(open) });
+	// Show Repository at Revision (docs/desktop-05990-git-details.md).
+	let browsing: ReturnType<typeof createGitChangesWindow> | undefined;
+	const repositories = () => browsing ??= createGitChangesWindow({ root: workbench.root, label: 'Repositories', project: workbench.project, make: kind => window().details(kind), difference: (left, under) => window().difference(left, under), repository: id => window().repository(id),
+		history: (file, id) => void focus().then(() => window().showHistory({ file, id })), show: () => workbench.repositories.show(), hide: () => workbench.repositories.hide(), opened: open => workbench.repositories.opened(open) });
 	const showCommit = async (request: GitCommitOpen) => { await workbench.run('rocketbrain.gitCommit.focus'); await commitWindow().open(request); };
 	// The popup stands at the toolbar's branch button, or at the widget that asked for it, as the status bar's Git Branch.
 	const branches = async (anchor?: HTMLElement) => { if (closePopup) { const close = closePopup; closePopup = undefined; if (workbench.root.querySelector('.rb-gitb')) { close(); return; } } closePopup = await showGitBranches(host, window(), anchor ?? workbench.widget(), () => void workbench.run('rocketbrain.vcs.commit.show')); };
@@ -901,8 +948,9 @@ export function connectGit(workbench: GitWorkbench) {
 	const difference = (under: string, left: string, title: string) => void changes().open({ kind: 'difference', left, under, title });
 	const tasks: Record<string, (argument?: unknown) => unknown> = {
 		branches: () => branches(), push: () => window().actions.push(), update: () => window().actions.updateProject(), fetch: () => window().actions.fetch(), newBranch: () => window().actions.newBranch(), newTag: () => { const head = window().repo()?.refs.head; return head ? window().actions.newTag(head) : undefined; },
-		conflicts: () => window().actions.conflicts(), abortMerge: () => window().actions.abortMerge(), abortCherryPick: () => window().actions.abortCherryPick(),
+		conflicts: () => window().actions.conflicts(), abortMerge: () => window().actions.abortMerge(), abortCherryPick: () => window().actions.abortCherryPick(), abortRevert: () => window().actions.abortRevert(),
 		continueRebase: () => window().actions.continueRebase(), skipCommit: () => window().actions.skipCommit(), abortRebase: () => window().actions.abortRebase(),
+		copyBranch: () => { const branch = window().repo()?.refs.branch; if (branch) host.copy(branch); },
 		remotes: () => window().actions.remotes(), pull: () => window().actions.pullDialog(), merge: () => window().actions.mergeDialog(), rebase: () => window().actions.rebaseDialog(), resetHead: () => window().actions.resetHead(),
 		stash: () => window().actions.stashDialog(), fileHistory: async tab => { const file = current(tab); if (file) { await focus(); window().showHistory({ file, id: null }); } },
 		fileDiff: tab => { const file = current(tab); if (file) window().actions.currentFileDiff(file); },
@@ -919,7 +967,7 @@ export function connectGit(workbench: GitWorkbench) {
 				affected: row => { workbench.root.ownerDocument.defaultView?.focus(); void changes().open({ kind: 'changes', id: row.id, path: row.path }); } };
 			void workbench.run('rocketbrain.desktop.gitSelectionHistory', request);
 		},
-		commitWindow: argument => showCommit({ all: true, ...argument && typeof argument === 'object' && typeof (argument as { message?: unknown }).message === 'string' ? { message: (argument as { message: string }).message } : {} }),
+		commitWindow: argument => showCommit({ all: true, ...argument && typeof argument === 'object' && typeof (argument as { message?: unknown }).message === 'string' ? { message: (argument as { message: string }).message, rebase: (argument as { rebase?: string }).rebase } : {} }),
 		commitFile: tab => { const file = current(tab); return file ? showCommit({ only: [file] }) : undefined; }, commitDirectory: tab => { const folder = currentFolder(tab); return folder !== undefined ? showCommit({ under: folder }) : undefined; },
 		addFolder: tab => { const folder = currentFolder(tab); return folder !== undefined ? window().actions.addFolder(folder) : undefined; },
 		folderHistory: async tab => { const folder = currentFolder(tab); if (folder === undefined) return; await focus(); window().openLog({ branches: ['HEAD'], ...folder ? { paths: [folder] } : {} }, `Log: on HEAD for ${folderName(folder)}`); },
@@ -951,7 +999,7 @@ export function connectGit(workbench: GitWorkbench) {
 			return (await dialogs.showOpenDialog({ title: 'Location', canSelectFolders: true, canSelectFiles: false, canSelectMany: false, defaultUri: folder ? URI.file(folder) : undefined }))?.[0]?.fsPath;
 		}), ...(['next', 'previous', 'list', 'close', 'closeAll', 'closeOthers'] as const).map(name => CommandsRegistry.registerCommand(`rocketbrain.desktop.gitTab.${name}`, () => made?.tab(name))),
 		...(['diff', 'source'] as const).map(name => CommandsRegistry.registerCommand(`rocketbrain.desktop.gitCommit.${name}`, () => commitWindow().doubleClick(name))),
-		CommandsRegistry.registerCommand('rocketbrain.desktop.gitCommit.changelists', () => undefined), CommandsRegistry.registerCommand('rocketbrain.desktop.gitChanges.closeAll', () => changing?.closeAll())];
+		CommandsRegistry.registerCommand('rocketbrain.desktop.gitCommit.changelists', () => undefined), CommandsRegistry.registerCommand('rocketbrain.desktop.gitChanges.closeAll', () => changing?.closeAll()), CommandsRegistry.registerCommand('rocketbrain.desktop.gitRepositories.closeAll', () => browsing?.closeAll())];
 	return {
 		branches,
 		// Runs whenever the tool window headers are drawn.
@@ -959,8 +1007,9 @@ export function connectGit(workbench: GitWorkbench) {
 		// The marks of the Commit tool window's Options menu.
 		commitOption: (name: string) => commitWindow().option(name),
 		updateCommit(button: HTMLButtonElement, shown: boolean) { if (!committing && !shown) return; commitWindow().header(button, shown); if (shown) commitWindow().attach(workbench.commitPane()?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined); },
-		updateChanges(button: HTMLButtonElement, shown: boolean) { if (!changing && !shown) return; changes().header(button, shown); if (shown) changes().attach(workbench.changesPane()?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined); },
-		dispose() { for (const command of commands) command.dispose(); closePopup?.(); committing?.dispose(); changing?.dispose(); made?.dispose(); },
+		updateChanges(button: HTMLButtonElement, shown: boolean) { if (!changing && !shown) return; changes().header(button, shown); if (shown) changes().attach(workbench.changes.pane()?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined); },
+		updateRepositories(button: HTMLButtonElement, shown: boolean) { if (!browsing && !shown) return; repositories().header(button, shown); if (shown) repositories().attach(workbench.repositories.pane()?.querySelector<HTMLElement>(':scope > .pane-body') ?? undefined); },
+		dispose() { for (const command of commands) command.dispose(); closePopup?.(); committing?.dispose(); changing?.dispose(); browsing?.dispose(); made?.dispose(); },
 	};
 }
 // END ROCKETBRAIN GIT BRANCHES

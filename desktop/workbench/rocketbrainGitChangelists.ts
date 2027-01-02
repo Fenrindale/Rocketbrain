@@ -82,7 +82,7 @@ export async function askGitListDelete(host: GitDialogHost, list: GitChangelist,
 }
 
 // What the menu of the rows is about: the files the chosen rows stand for, the lists chosen as rows, and the lists of the files.
-// own: the one list the rows belong to; count: how many lists there are; tracked: whether Git knows any change at all.
+// own: the one list the rows belong to; count: how many lists there are; files that Git ignores come only alone; tracked: whether Git knows any change at all.
 export interface GitChangesTarget { files: readonly GitFile[]; lists: readonly GitChangelist[]; own?: GitChangelist; count: number; tracked: boolean; during?: string | null; stashes: boolean }
 export interface GitChangesActions {
 	commit(): void; rollback(): void; move(): void; diff(tab?: boolean): void; source(): void; copyPath(): void; remove(): void; add(): void; ignore(exclude: boolean): void;
@@ -91,13 +91,13 @@ export interface GitChangesActions {
 	history(command: string): void; git(name: string): void;
 }
 export function gitChangesMenu(target: GitChangesTarget, act: GitChangesActions, mode: 'java' | 'database'): RecordedMenuEntry[] {
-	const { files, lists, own } = target, known = files.filter(file => file.status !== '?' && file.status !== '!'), fresh = files.filter(file => file.status === '?');
-	const some = files.length > 0, unknown = some && !known.length, one = files.length === 1, list = lists.length === 1 ? lists[0] : undefined, database = mode === 'database';
+	const { files, lists, own } = target, ignored = files.length > 0 && files.every(file => file.status === '!'), known = files.filter(file => file.status !== '?' && file.status !== '!'), fresh = files.filter(file => file.status === '?');
+	const some = files.length > 0, shown = some && !ignored, unknown = some && !known.length, one = files.length === 1, list = lists.length === 1 ? lists[0] : undefined, database = mode === 'database';
 	const row = (title: string, run?: (() => void) | false, key?: string): RecordedMenuEntry => ({ title, ...run ? { run } : {}, ...key ? { key } : {} }), when = (on: boolean, run: () => void) => on && run;
 	const file = `Commit ${one ? 'File' : 'Files'}…`, single = (name: string) => when(one && known.length === 1, () => act.git(name));
-	const merging = target.during === 'merge', rebasing = target.during === 'rebase', picking = target.during === 'cherry-pick', free = !merging && !rebasing && !picking;
-	const git: RecordedMenuEntry[] = [row(file, when(some, act.commit)), row('Add', when(fresh.length > 0, act.add), 'Ctrl+Alt+A'), '-',
-		row('Show Diff', when(some, () => act.diff()), 'Ctrl+D'), row('Compare with Revision…', single('compareRevision')), row('Compare with Branch or Tag…', single('compareBranch')), row('Show History', single('fileHistory')),
+	const merging = target.during === 'merge', rebasing = target.during === 'rebase', picking = target.during === 'cherry-pick', free = !merging && !rebasing && !picking && target.during !== 'revert';
+	const git: RecordedMenuEntry[] = [row(file, when(shown, act.commit)), row('Add', when(fresh.length > 0 || ignored, act.add), 'Ctrl+Alt+A'), '-',
+		row('Show Diff', when(shown, () => act.diff()), 'Ctrl+D'), row('Compare with Revision…', single('compareRevision')), row('Compare with Branch or Tag…', when(one && !files[0].path.endsWith('/'), () => act.git('compareBranch'))), row('Show History', single('fileHistory')),
 		row('Show Current Revision', single('currentRevision')), row('Rollback…', when(target.tracked, act.rollback), 'Ctrl+Alt+Z'), '-',
 		row('Push…', () => act.git('push'), 'Ctrl+Shift+K'), row('Pull…', () => act.git('pull')), row('Fetch', () => act.git('fetch')), '-',
 		merging ? row('Abort Merge', () => act.git('abortMerge')) : row('Merge…', when(free, () => act.git('merge'))),
@@ -107,13 +107,14 @@ export function gitChangesMenu(target: GitChangesTarget, act: GitChangesActions,
 		{ title: 'GitHub', rows: [] }, row('Manage Remotes…', () => act.git('remotes')), row('Clone…', () => act.history('rocketbrain.desktop.cloneRepositoryDialog'))];
 	const past: RecordedMenuEntry = { title: 'Local History', rows: [row('Show History…', when(one, () => act.history('rocketbrain.localHistory.show'))), '-', row('Show Project History…', () => act.history('rocketbrain.localHistory.showProject')),
 		row('Recent Changes', () => act.history('rocketbrain.desktop.recentChanges'), 'Alt+Shift+C'), row('Put Label…', () => act.history('rocketbrain.localHistory.putLabel'))] };
-	const make = [row('New Changelist…', act.create), ...lists.length ? [row('Delete Changelist', when(!!list && target.count > 1, act.drop))] : [], ...list && !list.active ? [row('Set Active Changelist', act.activate, 'Ctrl+Space')] : [], row('Edit Changelist…', when(!!own, act.edit), 'F2')];
-	return [row(some ? file : 'Commit…', when(some, act.commit)), row('Rollback…', when(target.tracked, act.rollback), 'Ctrl+Alt+Z'),
+	const make = [row('New Changelist…', act.create), ...lists.length ? [row('Delete Changelist', when(!!list, act.drop))] : [], ...list && !list.active ? [row('Set Active Changelist', act.activate, 'Ctrl+Space')] : [], row('Edit Changelist…', when(!!own, act.edit), 'F2')];
+	const open = files.some(item => item.status !== 'D' && !item.path.endsWith('/'));
+	return [row(some ? file : 'Commit…', when(shown, act.commit)), row('Rollback…', when(target.tracked, act.rollback), 'Ctrl+Alt+Z'),
 		...some ? [row(lists.length ? 'Move Files to Another Changelist…' : 'Move to Another Changelist…', act.move, 'Alt+Shift+M')] : [],
-		row('Show Diff', when(some, () => act.diff()), 'Ctrl+D'), row('Show Diff in a New Tab', when(some, () => act.diff(true))), ...database ? [row('Show Local Changes as UML', undefined, 'Ctrl+Alt+Shift+D')] : [],
-		...some ? [row('Jump to Source', when(files.some(item => item.status !== 'D'), act.source), 'F4'), row('Copy Path/Reference…', act.copyPath)] : [], '-',
-		row('Delete…', when(files.some(item => item.status !== 'D'), act.remove), 'Delete'),
-		...some ? [row('Add to VCS', when(fresh.length > 0, act.add), 'Ctrl+Alt+A')] : [], ...unknown ? [{ title: 'Add to .gitignore', rows: [row('.gitignore', () => act.ignore(false)), row('.git/info/exclude', () => act.ignore(true))] }] : [], '-',
+		row('Show Diff', when(shown, () => act.diff()), 'Ctrl+D'), row('Show Diff in a New Tab', when(shown, () => act.diff(true))), ...database ? [row('Show Local Changes as UML', undefined, 'Ctrl+Alt+Shift+D')] : [],
+		...some ? [row('Jump to Source', when(open, act.source), 'F4'), row('Copy Path/Reference…', act.copyPath)] : [], '-',
+		row('Delete…', when(open, act.remove), 'Delete'),
+		...some ? [row('Add to VCS', when(fresh.length > 0 || ignored, act.add), 'Ctrl+Alt+A')] : [], ...unknown && !ignored ? [{ title: 'Add to .gitignore', rows: [row('.gitignore', () => act.ignore(false)), row('.git/info/exclude', () => act.ignore(true))] }] : [], '-',
 		...unknown ? [] : make, row('Create Patch from Local Changes…', when(known.length > 0, act.patch)), row('Copy as Patch to Clipboard', when(known.length > 0, act.copyPatch)), row('Shelve Changes…', when(known.length > 0, act.shelve)), '-',
 		row('Refresh', act.refresh), ...some ? ['-' as const, ...unknown && !one ? [] : [past], { title: 'Git', rows: git }] : []];
 }

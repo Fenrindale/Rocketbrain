@@ -1,12 +1,13 @@
-import { confirmGitRemove, gitShortId, gitThrough, showGitAsk, showGitConfirm, showGitDefineRemote, showGitMessage, showGitNewBranch, showGitPatch,
+import { confirmGitRemove, gitCount, gitRebaseFolded, gitShortId, gitThrough, showGitAsk, showGitConfirm, showGitDefineRemote, showGitMessage, showGitNewBranch, showGitPatch, showGitPatchAbort,
 	showGitBlocked, showGitChoice, showGitRejected, showGitPush, showGitRebase, showGitRemotes, showGitRenameBranch, showGitReset, showGitRebaseRun, showGitResetHead, showGitRollback, showGitRun, showGitStash, showGitUpdate, showGitWorktree } from './rocketbrainGitDialogs.js';
 import { gitListKey, gitListsOf, showGitChangelist } from './rocketbrainGitChangelists.js';
 import type { GitChangelist } from './rocketbrainGitChangelists.js';
-import type { GitDialogHost, GitFile, GitPushChoice, GitPushInfo, GitRebaseRow, GitRemote } from './rocketbrainGitDialogs.js';
+import type { GitDialogHost, GitFile, GitNamedCommit, GitPushChoice, GitPushInfo, GitRebaseRow, GitRebaseStep, GitRemote } from './rocketbrainGitDialogs.js';
 import type { HistoryDiff } from './rocketbrainLocalHistory.js';
 import { showGitConflicts } from './rocketbrainGitConflicts.js';
 import type { GitConflicts } from './rocketbrainGitConflicts.js';
-import type { GitMergeCommit, GitMergeOutcome, GitMergeRequest, GitMergeVersions } from './rocketbrainGitMerge.js';
+import { gitMergeIgnored } from './rocketbrainGitMerge.js';
+import type { GitMergeCommit, GitMergeKept, GitMergeOutcome, GitMergeRequest, GitMergeVersions } from './rocketbrainGitMerge.js';
 import type { RecordedMenuEntry } from './rocketbrainToolWindowLayouts.js';
 
 // BEGIN ROCKETBRAIN GIT MENUS
@@ -19,7 +20,7 @@ export interface GitRefs { head: string | null; branch: string | null; local: Gi
 export interface GitWindowSettings { protectedBranches: readonly string[]; updateMethod: 'merge' | 'rebase'; updateRejectedPush: boolean; showPushDialog: boolean; showPushDialogForProtected: boolean; stashDiff: 'local' | 'parent'; confirmUpdate: boolean; confirmDrop: boolean; patchCreated: 'ask' | 'nothing' | 'explorer'; safeForcePush: boolean; warnForcePush: boolean; openUpdateInfo: boolean; branchNameSymbol: string }
 const gitUsualSettings: GitWindowSettings = { protectedBranches: ['master', 'main'], updateMethod: 'merge', updateRejectedPush: false, showPushDialog: true, showPushDialogForProtected: false, stashDiff: 'local', confirmUpdate: true, confirmDrop: true, patchCreated: 'ask', safeForcePush: true, warnForcePush: true, openUpdateInfo: true, branchNameSymbol: '-' };
 export const gitSettingsOf = (repo: { settings?: Partial<GitWindowSettings> } | undefined): GitWindowSettings => ({ ...gitUsualSettings, ...repo?.settings });
-export interface GitRepo { key: string; name: string; root: string; refs: GitRefs; settings?: Partial<GitWindowSettings>; favorites: string[]; user: { name: string; email: string }; during: string | null; recent: string[]; used: string[]; repositories: { key: string; name: string; root: string }[] }
+export interface GitRepo { key: string; name: string; root: string; refs: GitRefs; settings?: Partial<GitWindowSettings>; favorites: string[]; user: { name: string; email: string }; during: string | null; hasChanges?: boolean; recent: string[]; used: string[]; repositories: { key: string; name: string; root: string }[] }
 export interface GitMark { kind: 'head' | 'local' | 'remote' | 'tag'; name: string; current?: boolean; upstream?: string | null }
 export interface GitCommit { id: string; parents: number; subject: string; author: string; refs: GitMark[]; head: boolean; current: boolean; open: boolean }
 export interface GitLink { title: string; run(): void }
@@ -33,8 +34,9 @@ export interface GitWindowHost extends GitDialogHost {
 	openFolder(folder: string): void;
 	readState(): string | null;
 	writeState(value: string): void;
-	// Show All Affected Files: the Changes tool window with the files of a commit, the given file chosen.
-	affected?(request: { kind: 'changes' | 'paths'; id: string; path?: string }): void;
+	// The Changes tool window: Show All Affected Files with the files of a commit, the given file chosen, and a comparison with the working tree. The
+	// Repositories tool window: the project at a commit.
+	affected?(request: { kind: 'changes' | 'paths'; id: string; path?: string } | { kind: 'difference'; left: string; under: string; title: string } | { kind: 'repository'; id: string }): void;
 	// Shows the Git tool window, for the rows that open a tab of it from elsewhere.
 	reveal?(): Promise<unknown>;
 	// The diff editor of the preview of a History tab.
@@ -47,6 +49,8 @@ export interface GitPlace {
 	compare(left: string, right: string): void;
 	changes(left: string, right: string | null): void;
 	show(id: string): void;
+	// Show Repository at Revision.
+	browse?(id: string): void;
 	history(file: string, id: string): void;
 	// A Log tab with these commits only: a range of Git (a..b).
 	log?(range: string, name: string): void;
@@ -95,20 +99,49 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		if (isUntracked) { host.notify('error', `Untracked Files Prevent ${operation}`, `Git does not know ${gitNamed(files)}. Move or commit ${files.length === 1 ? 'it' : 'them'} first.`); return undefined; }
 		const how = await showGitBlocked(host, { operation, files }); return how && await act<T>(name, { ...args, how }, failed);
 	};
-	// Merge, rebase, cherry-pick and revert can stop at conflicts. They go on, or back, from the message.
+	// Merge, rebase, cherry-pick and revert can stop at conflicts. The Conflicts window opens by itself then, as in the originals. They go on, or back,
+	// from the message that follows it.
 	const went = (result: GitStopped | undefined, failed: string): boolean => {
 		if (!result) return false;
 		if (result.ok) return true;
-		const files = result.conflicts ?? [];
+		void stopped(result, failed); return false;
+	};
+	const stopped = async (result: GitStopped, failed: string) => {
+		let files = result.conflicts ?? []; const had = files.length > 0;
+		if (had) { await conflicts(); files = await ask<GitConflicts>('action', { name: 'conflicts', args: {} }).then(state => state.files.map(file => file.path), () => files); }
 		const more = [...result.left?.length ? [`${result.left.length === 1 ? '1 commit' : `${result.left.length} commits`} after it ${result.left.length === 1 ? 'was' : 'were'} not picked.`] : [], ...result.waits ? ['Your local changes are on the shelf and come back when this has ended.'] : []];
-		host.notify('warning', failed, [files.length ? `Conflicts in ${gitNamed(files)}` : result.message ?? '', ...more].filter(Boolean).join('\n') || undefined, [
+		host.notify('warning', failed, [files.length ? `Conflicts in ${gitNamed(files)}` : had ? 'Every conflict is resolved.' : result.message ?? '', ...more].filter(Boolean).join('\n') || undefined, [
 			...files.length ? [{ title: 'Resolve…', run: () => void conflicts() }] : [],
 			{ title: 'Continue', run: () => void proceed() }, { title: 'Abort', run: () => void abort() }]);
-		return false;
 	};
 	const proceed = async () => { const result = await act<GitStopped>('proceed', {}, 'Git could not go on'); if (went(result, 'Conflicts are left')) host.notify('info', 'Finished'); };
 	const abort = async () => { const result = await act<{ during: string | null }>('abort', {}, 'Git could not stop'); if (result?.during) host.notify('info', `Aborted the ${result.during}`); };
 	// Resolve Conflicts… (docs/desktop-03820-git-conflicts.md): the Conflicts dialog, and from it the merge window of one file.
+	const mergeFile = (path: string, more: Pick<GitMergeRequest, 'names' | 'versions' | 'kept' | 'title' | 'abort'>) => {
+		const root = repo().root, run = <T>(name: string, args: object) => ask<T>('action', { name, args }), full = root.includes('\\') ? `${root.replace(/\\+$/, '')}\\${path.replaceAll('/', '\\')}` : `${root.replace(/\/+$/, '')}/${path}`;
+		const request: GitMergeRequest = { path, full, ...more, read: ignore => run<GitMergeVersions>('mergeVersions', { path, ignore }),
+			accept: side => run('acceptConflict', { paths: [path], side }), save: text => run('writeMerge', { path, text }),
+			commits: (side, isAll) => run<{ commits: GitMergeCommit[]; isCut: boolean }>('mergeCommits', { side, ...isAll ? {} : { path } }),
+			files: id => ask<{ files: GitFile[] }[]>('details', { ids: [id] }).then(details => details[0].files), diff: (changed, id) => fileDiff(changed, id), date: gitDated };
+		return host.run('rocketbrain.desktop.gitMergeWindow', request) as Promise<GitMergeOutcome | undefined>;
+	};
+	// Apply Patch with files that do not fit: the merge window of each of them, one behind the other (Local version, Result, Patched version). back: what
+	// the files were before, for Abort and Rollback and for Skip.
+	const patchConflicts = async (paths: readonly string[], back: string) => {
+		let skipped = 0;
+		for (const path of paths) {
+			let kept: GitMergeKept | undefined, answer: 'back' | 'skip' | undefined; const name = path.split('/').at(-1)!, folder = path.slice(0, -name.length - 1).replaceAll('/', '\\') || repo().root;
+			for (let isDone = false; !isDone;) {
+				const versions = await ask<GitMergeVersions>('action', { name: 'mergeVersions', args: { path, ignore: kept?.ignore ?? gitMergeIgnored() } }), outcome = await mergeFile(path, { title: `Patch Conflict for ${name} (${folder})`, names: { ours: 'Local version', theirs: 'Patched version' }, versions, kept,
+					abort: async window => { answer = await showGitPatchAbort(window, path); return answer !== undefined; } });
+				if (outcome?.isResolved) { await ask('patchSolved', { back, path }); break; }
+				kept = outcome?.kept; answer ??= await showGitPatchAbort(host, path);
+				if (answer === 'back') { await ask('patchBack', { back }); host.notify('info', 'The patch was taken back'); return; }
+				if (answer === 'skip') { await ask('patchBack', { back, path }); skipped++; isDone = true; }
+			}
+		}
+		await ask('patchDone', { back }); if (skipped) host.notify('info', `${gitCount(skipped, 'file')} of the patch skipped`);
+	};
 	const conflicts = () => {
 		const root = repo().root, run = <T>(name: string, args: object) => ask<T>('action', { name, args });
 		return showGitConflicts(host, {
@@ -118,14 +151,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 			versions: (path, ignore) => run<GitMergeVersions>('mergeVersions', { path, ignore }),
 			save: (path, text) => run('writeMerge', { path, text }),
 			external: path => host.run('rocketbrain.desktop.externalMerge', { path, files: () => run('mergeFiles', { path }) }) as Promise<boolean | undefined>,
-			manual: async (file, names, versions, kept) => {
-				const full = root.includes('\\') ? `${root.replace(/\\+$/, '')}\\${file.path.replaceAll('/', '\\')}` : `${root.replace(/\/+$/, '')}/${file.path}`;
-				const request: GitMergeRequest = { path: file.path, full, names, versions, kept, read: ignore => run<GitMergeVersions>('mergeVersions', { path: file.path, ignore }),
-					accept: side => run('acceptConflict', { paths: [file.path], side }), save: text => run('writeMerge', { path: file.path, text }),
-					commits: (side, isAll) => run<{ commits: GitMergeCommit[]; isCut: boolean }>('mergeCommits', { side, ...isAll ? {} : { path: file.path } }),
-					files: id => ask<{ files: GitFile[] }[]>('details', { ids: [id] }).then(details => details[0].files), diff: (changed, id) => fileDiff(changed, id), date: gitDated };
-				return await host.run('rocketbrain.desktop.gitMergeWindow', request) as GitMergeOutcome | undefined;
-			},
+			manual: (file, names, versions, kept) => mergeFile(file.path, { names, versions, kept }),
 			grouped: { get: () => conflictsGrouped, set: value => { conflictsGrouped = value; } }
 		});
 	};
@@ -147,6 +173,11 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 	// was not pressed; asking first is Rocketbrain's own decision, as for Abort Merge.
 	const abortCherryPick = async () => {
 		if (!await showGitConfirm(host, { title: 'Abort Cherry-Pick', text: 'Abort the cherry-pick? The changes it brought are lost.', ok: 'Abort', cancel: 'Cancel', mark: 'warning' })) return;
+		await abort();
+	};
+	// Abort Revert asks the same in the original (docs/desktop-05990-git-details.md).
+	const abortRevert = async () => {
+		if (!await showGitConfirm(host, { title: 'Abort Revert', text: 'Abort the revert? The changes it brought are lost.', ok: 'Abort', cancel: 'Cancel', mark: 'warning' })) return;
 		await abort();
 	};
 
@@ -327,7 +358,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 			.catch(failure => host.notify('error', 'The changes could not be moved', (failure as Error).message));
 		await ask('commitMessage', { text: result.message }).catch(() => undefined);
 	};
-	const reword = async (commit: GitCommit) => {
+	const reword = async (commit: Pick<GitCommit, 'id' | 'author'>) => {
 		const text = await message(commit.id), next = await showGitMessage(host, { title: 'Edit Commit Message', caption: `Edit message for commit ${gitShortId(commit.id)} by ${commit.author}`, message: text });
 		if (next !== undefined && next.trim() !== text.trim()) went(await act<GitStopped>('reword', { id: commit.id, message: next }, 'Reword failed'), 'Reword stopped');
 	};
@@ -346,24 +377,45 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		const next = await showGitMessage(host, { title: 'Squash Commits', caption: `Message of the commit that replaces ${commits.length} commits`, message: texts.map(item => item.message.trim()).join('\n\n') });
 		if (next !== undefined && went(await act<GitStopped>('squash', { ids: commits.map(item => item.id), message: next }, 'Squash failed'), 'Squash stopped')) host.notify('info', `Squashed ${commits.length} commits`);
 	};
-	const interactive = async (commit: GitCommit) => {
+	const rebasing = (list: readonly GitRebaseRow[]) => showGitRebase(host, list, { files: id => ask<{ files: GitFile[] }[]>('details', { ids: [id] }).then(details => details[0].files), diff: (file, id) => fileDiff(file, id), module: module() });
+	const interactive = async (commit: { id: string }) => {
 		let list: GitRebaseRow[];
 		try { list = await ask<GitRebaseRow[]>('line', { id: commit.id }); } catch (error) { host.notify('error', 'Rebase failed', (error as Error).message); return; }
-		const steps = await showGitRebase(host, list, { files: id => ask<{ files: GitFile[] }[]>('details', { ids: [id] }).then(details => details[0].files), diff: (file, id) => fileDiff(file, id), module: module() });
+		const steps = await rebasing(list);
 		if (steps && went(await act<GitStopped>('rebaseFrom', { id: commit.id, steps }, 'Rebase failed'), 'Rebase stopped')) host.notify('info', `Rebased ${list.length === 1 ? '1 commit' : `${list.length} commits`}`);
 	};
 	const patch = async (commits: readonly GitCommit[]) => {
-		const { root } = repo(), subject = commits[0].subject.replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'changes';
-		const choice = await showGitPatch(host, { file: `${root}\\${subject}.patch`.replace(/\//g, '\\'), base: root.replace(/\//g, '\\') });
-		if (!choice) return;
-		const ids = commits.map(item => item.id).reverse();
+		const ids = commits.map(item => item.id).reverse(); await patchTo(commits[0].subject, 'patchText', 'savePatch', { ids });
+	};
+	// Patch File Settings, then the patch in the file or in the clipboard.
+	const patchTo = async (subject: string, text: string, save: string, details: object) => {
+		const { root } = repo(), name = subject.replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'changes';
+		const choice = await showGitPatch(host, { file: `${root}\\${name}.patch`.replace(/\//g, '\\'), base: root.replace(/\//g, '\\') });
+		if (!choice) return; const { clipboard, file, ...how } = choice;
 		try {
-			if (choice.clipboard) { host.copy(await ask<string>('patchText', { ids, reverse: choice.reverse })); host.notify('info', 'The patch is in the clipboard'); return; }
-			await ask('savePatch', { ids, file: choice.file, reverse: choice.reverse }); await gitPatchMade(host, repo(), choice.file);
+			if (clipboard) { host.copy(await ask<string>(text, { ...details, ...how })); host.notify('info', 'The patch is in the clipboard'); return; }
+			await ask(save, { ...details, file, ...how }); await gitPatchMade(host, repo(), file);
 		} catch (error) { host.notify('error', 'The patch could not be created', (error as Error).message); }
 	};
+	// Create Patch… of files: of one commit as its patch, otherwise what differs between two sides.
+	const patchFiles = async (files: readonly GitFile[], at: { id: string; left?: string; single: boolean }) => {
+		if (at.single) await patchTo((await message(at.id)).split('\n')[0], 'patchText', 'savePatch', { ids: [at.id], files: files.flatMap(file => file.previous ? [file.path, file.previous] : [file.path]) });
+		else await patchTo('', 'createPatch', 'createPatch', { files, left: at.left ?? `${at.id}^`, right: at.id });
+	};
+	// Extract Selected Changes to Separate Commit… and Drop Selected Changes, for a commit that can be rewritten. The branch goes back with Undo.
+	type GitRewritten = GitStopped & { before: string; after: string };
+	const back = (result: GitRewritten) => [{ title: 'Undo', run: () => void act('moveBack', { from: result.after, to: result.before }, 'Undo failed') }];
+	const extract = async (files: readonly GitFile[], id: string) => {
+		const text = await showGitMessage(host, { title: 'New Commit Message', caption: `Message of the commit with ${gitCount(files.length, 'file')} of ${gitShortId(id)}`, message: await message(id) }); if (text === undefined) return;
+		const result = await act<GitRewritten>('extractChanges', { id, files: files.map(file => file.path), message: text }, 'Extract failed');
+		if (went(result, 'Extract stopped')) host.notify('info', `${gitCount(files.length, 'file')} extracted to a commit of ${files.length === 1 ? 'its' : 'their'} own`, text.split('\n')[0], back(result!));
+	};
+	const dropFiles = async (files: readonly GitFile[], id: string) => {
+		const result = await act<GitRewritten>('dropChanges', { id, files: files.map(file => file.path) }, 'Drop failed');
+		if (went(result, 'Drop stopped')) host.notify('info', `Dropped the changes of ${gitCount(files.length, 'file')} from ${gitShortId(id)}`, undefined, back(result!));
+	};
 	const copyRevision = (commits: readonly GitCommit[]) => host.copy(commits.map(item => item.id).join(' '));
-	const later = (commit: GitCommit, kind: 'fixup' | 'squash') => void ask('commitMessage', { text: `${kind}! ${commit.subject}` }).catch(error => host.notify('error', 'The Commit window could not be opened', error.message));
+	const later = (commit: GitCommit, kind: 'fixup' | 'squash') => void ask('commitMessage', { text: `${kind}! ${commit.subject}`, rebase: commit.id }).catch(error => host.notify('error', 'The Commit window could not be opened', error.message));
 
 	// commits: the selected ones, newest first. open: still only here, with a plain line up to HEAD, so that it can be rewritten.
 	const commitMenu = (commits: readonly GitCommit[], steps: { child?: () => void; parent?: () => void }): RecordedMenuEntry[] => {
@@ -379,9 +431,9 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		return [row('Copy Revision Number', () => copyRevision(commits), 'Ctrl+Alt+Shift+C'), row('Add to Agent Context', undefined), row('Create Patch…', () => void patch(commits)),
 			row('Cherry-Pick', one && !one.current && !!refs.head && (() => void cherryPick(commits))), '-',
 			others.length ? { title: 'Checkout', rows: [...others.map(mark => row(mark.name, () => void checkout('local', mark.name))), revision] } : revision,
-			row('Show Repository at Revision', undefined), row('Compare with Local', one && (() => place.changes(one.id, null))), '-',
+			row('Show Repository at Revision', one && !!place.browse && (() => place.browse!(one.id))), row('Compare with Local', one && (() => place.changes(one.id, null))), '-',
 			row('Reset Current Branch to Here…', one && (() => void reset(one))), row('Revert Commit', one && one.parents < 2 && (() => void revert(commits))), row('Undo Commit…', single && one.head && one.parents === 1 && (() => void undo(one))), '-',
-			row('Edit Commit Message…', one && (open || one.head && one.parents > 1 && !gitPublished(repo(), one.id)) && (() => void reword(one)), 'F2'), row('Fixup…', single && (() => later(one, 'fixup'))), row('Squash Into…', single && (() => later(one, 'squash'))),
+			row('Edit Commit Message…', one && (open || one.head && one.parents > 1 && !gitPublished(repo(), one.id)) && (() => void reword(one)), 'F2'), row('Fixup…', single && repo().hasChanges !== false && (() => later(one, 'fixup'))), row('Squash Into…', single && repo().hasChanges !== false && (() => later(one, 'squash'))),
 			row(single ? 'Drop Commit' : 'Drop Commits', open && (() => void drop(commits))), ...single ? [] : [row('Squash Commits…', undefined)],
 			row('Interactively Rebase from Here…', single && (() => void interactive(one))), row('Push All up to Here…', one?.current && !!refs.branch && (() => void push(refs.branch!, one.id))), '-',
 			...[...locals, ...remote].map(mark => ({ title: `Branch '${mark.name}'`, rows: refMenu(mark, true) })), ...tags.map(mark => ({ title: `Tag '${mark.name}'`, rows: refMenu(mark, true) })),
@@ -394,21 +446,23 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 	};
 	const localRequest = (file: GitFile, id: string) => ({ file: { ...file, status: file.status === 'D' ? 'M' : 'C' }, left: id, local: true, title: `${file.path.split('/').at(-1)} (${gitShortId(id)}) and Local` });
 	const local = (file: GitFile, id: string) => throughDiff(localRequest(file, id));
-	// changes: the menu of the Changes tool window, which has Edit Source and Copy Revision Number (_local/qa-0351/observed.md).
-	const fileMenu = (files: readonly GitFile[], at: { id: string; left?: string; single: boolean; parents?: boolean; changes?: boolean; diff?(): void }): RecordedMenuEntry[] => {
+	// changes: the menu of the Changes tool window, which has Edit Source and Copy Revision Number (_local/qa-0351/observed.md). open: the commit can be
+	// rewritten.
+	const fileMenu = (files: readonly GitFile[], at: { id: string; left?: string; single: boolean; open?: boolean; parents?: boolean; changes?: boolean; diff?(): void }): RecordedMenuEntry[] => {
 		const one = files.length === 1 ? files[0] : undefined, left = at.left ?? `${at.id}^`, some = files.length > 0;
 		const row = (title: string, run: (() => void) | undefined | false, key?: string) => ({ title, run: run || undefined, ...key ? { key } : {} });
 		const diff = at.diff ?? (() => throughDiff(gitThrough(files, files, file => ({ file, left, right: at.id }))));
+		const failed = (error: unknown) => host.notify('error', 'The commit could not be read', (error as Error).message), patchRow = row('Create Patch…', some && (() => void patchFiles(files, at).catch(failed)));
 		const source = row('Edit Source', one && one.status !== 'D' && (() => void ask('openLocal', { path: one.path }).catch(error => host.notify('error', 'The file could not be opened', error.message))), 'F4');
 		if (at.changes) return [row('Show Diff', some && diff, 'Ctrl+D'), row('Show Diff in a New Tab', some && diff), row('Compare with Local', one && one.status !== 'D' && (() => local(one, at.id))), row('Compare Before with Local', one && one.status !== 'A' && (() => local({ ...one, path: one.previous ?? one.path }, left))), source,
 			row('Open Repository Version', one && one.status !== 'D' && (() => void ask('openRevision', { file: one, id: at.id }).catch(error => host.notify('error', 'The file could not be opened', error.message)))), '-',
 			row('Revert Selected Changes', some && at.single && (() => void take('revert', files, at.id, 'Revert Selected Changes'))), row('Cherry-Pick Selected Changes', some && at.single && (() => void take('pick', files, at.id, 'Cherry-Pick Selected Changes'))),
-			row('Create Patch…', undefined), row('Get from Revision', some && (() => void take('get', files, at.id, 'Get from Revision'))),
+			patchRow, row('Get from Revision', some && (() => void take('get', files, at.id, 'Get from Revision'))),
 			row('History Up to Here', one && (() => void Promise.resolve(host.reveal?.()).then(() => place.history(one.path, at.id)))), row('Copy Revision Number', () => host.copy(at.id), 'Ctrl+Alt+Shift+C')];
 		return [row('Show Diff', some && diff, 'Ctrl+D'), row('Show Diff in a New Tab', some && diff), row('Compare with Local', one && one.status !== 'D' && (() => local(one, at.id))), row('Compare Before with Local', one && one.status !== 'A' && (() => local({ ...one, path: one.previous ?? one.path }, left))),
 			row('Open Repository Version', one && one.status !== 'D' && (() => void ask('openRevision', { file: one, id: at.id }).catch(error => host.notify('error', 'The file could not be opened', error.message)))), '-',
 			row('Revert Selected Changes', some && at.single && (() => void take('revert', files, at.id, 'Revert Selected Changes'))), row('Cherry-Pick Selected Changes', some && at.single && (() => void take('pick', files, at.id, 'Cherry-Pick Selected Changes'))),
-			row('Extract Selected Changes to Separate Commit…', undefined), row('Drop Selected Changes', undefined), row('Create Patch…', undefined), row('Get from Revision', some && (() => void take('get', files, at.id, 'Get from Revision'))),
+			row('Extract Selected Changes to Separate Commit…', some && at.single && at.open && (() => void extract(files, at.id).catch(failed))), row('Drop Selected Changes', some && at.single && at.open && (() => void dropFiles(files, at.id))), patchRow, row('Get from Revision', some && (() => void take('get', files, at.id, 'Get from Revision'))),
 			row('History Up to Here', one && (() => place.history(one.path, at.id))), { title: 'Show Changes to Parents', checked: place.option('toParents') === true, run: () => place.option('toParents', place.option('toParents') !== true) }, row('Add to Agent Context', undefined)];
 	};
 
@@ -439,15 +493,21 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		const choice = await showGitRebaseRun(host, { branches: [...refs.local.map(item => item.name), ...refs.remote.map(item => item.name), ...refs.tags.map(item => item.name)],
 			options: { title: 'Add Rebase Options', rows: gitRebaseOptions, apart: gitRebaseApart } });
 		if (!choice) return;
-		const result = await act<GitStopped>('rebaseWith', choice, 'Rebase failed');
+		let steps: GitRebaseStep[] | undefined;
+		if (choice.options.includes('--interactive')) {
+			let list: GitRebaseRow[];
+			try { list = await ask<GitRebaseRow[]>('action', { name: 'rebaseLine', args: { upstream: choice.upstream, branch: choice.branch, whole: choice.options.includes('--root') } }); } catch (error) { host.notify('error', 'Rebase failed', (error as Error).message); return; }
+			steps = await rebasing(choice.options.includes('--autosquash') ? gitRebaseFolded(list) : list); if (!steps) return;
+		}
+		const result = await act<GitStopped>('rebaseWith', { ...choice, ...steps ? { steps } : {} }, 'Rebase failed');
 		if (went(result, 'Rebase stopped')) host.notify('info', `Rebased ${choice.branch ?? into} on ${choice.onto ?? choice.upstream ?? 'its first commit'}`);
 	};
 	const resetHead = async () => {
-		const { root, refs } = repo(), choice = await showGitResetHead(host, { roots: [root], root, branch: refs.branch ?? 'HEAD' });
+		const { root, refs } = repo(), choice = await showGitResetHead(host, { roots: [root], root, branch: refs.branch ?? 'HEAD', module: module(), validate: revision => ask<GitNamedCommit>('commitNamed', { revision }) });
 		if (choice) await act('reset', { id: choice.commit, mode: choice.mode }, 'Reset failed');
 	};
 	const stashDialog = async () => {
-		const { root, refs } = repo(), choice = await showGitStash(host, { roots: [root], root, branch: refs.branch ?? 'HEAD' });
+		const { root, refs } = repo(), choice = await showGitStash(host, { roots: [root], root, branch: refs.branch ?? 'HEAD', messages: gitMessagesOf(place.option('commitMessages')) });
 		if (!choice) return;
 		const result = await act<{ stashed: boolean }>('stash', { message: choice.message, keepIndex: choice.keepIndex, untracked: choice.untracked }, 'Stash failed');
 		if (result && !result.stashed) host.notify('info', 'There are no local changes to stash');
@@ -458,7 +518,7 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		.catch(error => host.notify('error', 'The file could not be compared', error.message));
 	// Git ▸ Add and Add to .gitignore of one file (docs/desktop-03720-git-add-ignore.md): no dialog, as in IntelliJ IDEA 2026.3.
 	// Add to .gitignore gives the file it wrote, which the original opened.
-	const addFile = (path: string) => act('add', { paths: [path] }, 'The file could not be added to Git');
+	const addFile = (path: string) => act('add', { paths: [path], force: true }, 'The file could not be added to Git');
 	// Add of a folder ('' for the root) puts the files below it that Git does not know into the index (docs/desktop-03870-git-folder-rows.md).
 	const addFolder = (under: string) => act('add', { under }, 'The files could not be added to Git');
 	const ignoreFile = async (path: string, exclude: boolean) => (await act<{ file?: string }>('ignore', { path, exclude }, 'The file could not be ignored'))?.file;
@@ -470,22 +530,24 @@ export function createGitActions(host: GitWindowHost, place: GitPlace) {
 		let files: GitFile[], lists: GitChangelist[];
 		try { const found = await ask<{ files: GitFile[]; lists?: GitChangelist[] }>('changes'); files = found.files; lists = gitListsOf(found.lists, found.files); } catch (error) { host.notify('error', 'The changes could not be read', (error as Error).message); return; }
 		const folder = typeof only === 'object' && 'under' in only ? only.under : undefined, kept = folder !== undefined ? undefined : typeof only === 'string' ? [only] : only as readonly string[] | undefined;
-		if (kept) files = files.filter(file => kept.includes(file.path) || file.previous !== undefined && kept.includes(file.previous));
+		const own = kept && files.filter(file => kept.includes(file.path) || file.previous !== undefined && kept.includes(file.previous)), isUnknown = own?.length === 0; if (own && !isUnknown) files = own;
 		if (!files.length) { host.notify('info', 'There are no changes to roll back'); return; }
 		const below = (path: string) => !folder || path === folder || path.startsWith(`${folder}/`);
-		const checked = folder !== undefined ? files.filter(file => below(file.path) || file.previous !== undefined && below(file.previous)) : undefined;
+		const checked = folder !== undefined ? files.filter(file => below(file.path) || file.previous !== undefined && below(file.previous)) : isUnknown ? [] : undefined;
 		const groups = lists.map(list => ({ key: gitListKey(list), name: list.name, files: files.filter(file => list.paths.includes(file.path)) })).filter(group => group.files.length);
-		const choice = await showGitRollback(host, { module: module(), files, checked, lists: groups }, {
+		const choice = await showGitRollback(host, { module: module(), files, checked, lists: groups, option: place.option }, {
 			diff: file => void ask('diff', { file, left: 'HEAD', local: true, title: file.path.split('/').at(-1) }).catch(error => host.notify('error', 'The file could not be compared', error.message)) });
 		if (choice) await act('rollback', choice, 'The changes could not be rolled back');
 	};
-	return { abort, abortMerge, abortCherryPick, continueRebase, skipCommit, abortRebase, conflicts, addFile, addFolder, ignoreFile, currentRevision, rollbackDialog, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, throughDiff, localRequest, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, restored, rename, reword,
+	return { abort, abortMerge, abortCherryPick, abortRevert, interactive, patchConflicts, continueRebase, skipCommit, abortRebase, conflicts, addFile, addFolder, ignoreFile, currentRevision, rollbackDialog, checkout, cherryPick, commitMenu, copyRevision, current, deletable, fetch, fileDiff, throughDiff, localRequest, fileMenu, local, newBranch, newTag, proceed, push, refMenu, refsMenu, remotes, remoteGroupMenu, remoteMenu, remove, restored, rename, reword,
 		pullDialog, mergeDialog, rebaseDialog, resetHead, stashDialog, currentFileDiff,
 		take, updatable, update, updateProject, worktree, checkoutRevision: async () => {
 			const text = await showGitAsk(host, { title: 'Checkout', caption: 'Enter reference (branch, tag) name or commit hash:', width: 326 }); if (!text) return;
 			const { refs } = repo(); await checkout(refs.local.some(item => item.name === text) ? 'local' : refs.remote.some(item => item.name === text) ? 'remote' : refs.tags.some(item => item.name === text) ? 'tag' : 'commit', text);
 		} };
 }
+/** The messages of the commits made in the Commit tool window, the newest first, as its options keep them. */
+export const gitMessagesOf = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item.trim() !== '').slice(0, 20) : [];
 // Whether a branch of a remote is protected. Each of Protected branches is a name, or a regular expression for whole names
 // (isProtectedBranch of src/vcs/git-settings.js).
 export function gitProtected(repo: GitRepo, name: string): boolean {
@@ -504,12 +566,12 @@ export const gitMergeOptions = [{ flag: '--no-ff', text: 'Always make a merge co
 	{ flag: '--allow-unrelated-histories', text: 'Merge histories that share no commit' }] as const;
 const gitStaging = (options: readonly string[]) => options.includes('--squash') || options.includes('--no-commit');
 export const gitMergeApart = [['--no-ff', '--ff-only'], ['--no-ff', '--squash'], ['-m', '--no-commit']] as const;
-// "branch" and --onto add fields instead of tags. --interactive has no action here yet and stays off.
+// "branch" and --onto add fields instead of tags. --interactive shows Rebasing Commits first, which has no place for merge commits.
 export const gitRebaseOptions = [{ id: 'branch', flag: '', text: 'Rebase a branch other than the current one', field: true },
 	{ flag: '--onto', text: 'Move the commits onto another base', field: true }, { flag: '--rebase-merges', text: 'Keep the merge commits' },
 	{ flag: '--keep-empty', text: 'Keep the commits that change nothing' }, { flag: '--root', text: 'Rebase every commit of the branch' }, '-',
-	{ flag: '--interactive', text: 'Choose what happens to each commit', off: true }, { flag: '--update-refs', text: 'Move the branches that point at the rebased commits' },
+	{ flag: '--interactive', text: 'Choose what happens to each commit' }, { flag: '--update-refs', text: 'Move the branches that point at the rebased commits' },
 	{ flag: '--autosquash', text: 'Fold the fixup and squash commits into their targets' }, { flag: '--no-autosquash', text: 'Leave fixup and squash commits as they are' }] as const;
-export const gitRebaseApart = [['--autosquash', '--no-autosquash']] as const;
+export const gitRebaseApart = [['--autosquash', '--no-autosquash'], ['--interactive', '--rebase-merges']] as const;
 export const gitPublished = (repo: GitRepo, id: string) => repo.refs.remote.some(item => gitProtected(repo, item.name) && item.commit === id);
 // END ROCKETBRAIN GIT MENUS

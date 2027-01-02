@@ -127,6 +127,8 @@ test('the Branches popup shows the rows of a stopped rebase, and they go on, sto
   await page.keyboard.press('Escape');
   // Continue Rebase with the conflict left: the rebase stays where it stopped.
   await popupRow('Continue Rebase');
+  // Conflicts opens by itself; closed with a file left, it says what to do next.
+  const conflicts = page.getByRole('dialog', { name: 'Conflicts', exact: true }); await conflicts.getByRole('button', { name: 'Close', exact: true }).click(); await conflicts.waitFor({ state: 'detached' });
   await until(() => window.notes.some(note => note.title === 'Rebase stopped'));
   assert.deepEqual(await page.evaluate(() => window.notes.find(note => note.title === 'Rebase stopped')), { kind: 'warning', title: 'Rebase stopped', text: 'Conflicts in src/Dates.java', links: ['Resolve…', 'Continue', 'Abort'] });
   // The Commit tool window shows Merge Conflicts and the message of the commit the rebase was applying.
@@ -147,7 +149,7 @@ test('the Branches popup shows the rows of a stopped rebase, and they go on, sto
   await page.click('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary');
   await until(() => document.querySelector('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary').textContent === 'Commit Anyway');
   await page.click('.rb-gitc-page .rb-gitc-buttons .rb-dialog-primary');
-  await until(() => window.notes.some(note => note.kind === 'info' && /committed: Main one/.test(note.title)));
+  await until(() => window.notes.some(note => note.kind === 'info' && /committed$/.test(note.title) && note.text === 'Main one'));
   await popupRow('Continue Rebase');
   await until(() => window.notes.some(note => note.title === 'Rebase successful'));
   assert.deepEqual(repo.git('log', '--format=%s').split('\n'), ['Main two', 'Main one', 'Long', 'Start']);

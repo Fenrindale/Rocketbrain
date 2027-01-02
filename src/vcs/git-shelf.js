@@ -212,14 +212,14 @@ async function importPatch(git, root, { file, paths, message, now = Date.now() }
 
 // Create Patch… of the Shelf tab: the patch of the shelf, or of some of its files, written to a file, turned around for Reverse
 // patch. Without a file, the text for the clipboard.
-async function shelfPatch(git, root, { id, paths, file, reverse = false }) {
+async function shelfPatch(git, root, { id, paths, file, reverse = false, flags = () => [] }) {
   const folder = await folderOf(git, root), meta = await readShelf(folder, id), to = typeof file === 'string' ? file : undefined;
   if (to !== undefined && !path.isAbsolute(to)) throw Error('Enter the file of the patch.');
   const chosen = meta.files.filter(item => !Array.isArray(paths) || paths.includes(item.path));
   if (!chosen.length) throw Error('Select the changes to put in the patch.');
-  const only = Array.isArray(paths) || meta.part ? namesOf(chosen).map(name => `--include=${name.replace(/([*?[\\])/g, '\\$1')}`) : [];
+  const names = flags(chosen.map(item => item.path)), only = Array.isArray(paths) || meta.part ? namesOf(chosen).map(name => `--include=${name.replace(/([*?[\\])/g, '\\$1')}`) : [];
   return withIndex(git, folder, { base: meta.base, patch: path.join(folder, id, 'changes.patch'), only, what: 'The patch of the shelf could not be read.' }, async extra => {
-    const { out } = await git(['diff', '--cached', '--binary', '--find-renames', '--no-ext-diff', '--no-color', ...reverse ? ['-R'] : [], ...to ? [`--output=${to}`] : [], meta.base], { extra, quiet: true });
+    const { out } = await git(['diff', '--cached', '--binary', '--find-renames', '--no-ext-diff', '--no-color', ...reverse ? ['-R'] : [], ...names, ...to ? [`--output=${to}`] : [], meta.base], { extra, quiet: true });
     return to ? { file: to } : { text: out };
   });
 }

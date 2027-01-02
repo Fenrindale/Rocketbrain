@@ -5,8 +5,9 @@
 // same list). The statuses on the left, each in its color with a mark before the ones whose color was changed and a note under
 // the list; for the selected status the File Status Color box with the color beside it and Restore Default under them.
 // Six statuses are Git's file colors in the editor (gitDecoration.*ResourceForeground). They show the theme's color; a color
-// picked here goes to workbench.colorCustomizations and Restore Default takes it out again. The other statuses keep the
-// recorded colors and their controls stay off, as does the box, which has no matching setting.
+// picked here goes to workbench.colorCustomizations and Restore Default takes it out again. Without the box a status has no color
+// of its own: its names get the color of other text, written with the transparency fe, which cannot be seen and tells it from a
+// picked color (docs/desktop-05990-git-details.md). The other statuses keep the recorded colors and their controls stay off.
 export type FileStatusRow = readonly [name: string, recorded: string | undefined, key?: string];
 export const fileStatusRows: readonly FileStatusRow[] = [
 	['Added', '73BD79', 'gitDecoration.addedResourceForeground'],
@@ -31,6 +32,7 @@ export const fileStatusRows: readonly FileStatusRow[] = [
 	['Up to date', undefined],
 ];
 const customizationsKey = 'workbench.colorCustomizations';
+const plainStatusMark = 'FE';
 // A CSS color as the originals write it: six (or eight, with transparency) upper-case hex digits without #.
 export function hexText(color: string): string | undefined {
 	const text = color.trim();
@@ -64,6 +66,9 @@ export function createFileStatusColorsPage(host: any, ctx: FileStatusColorsConte
 		return value && typeof value === 'object' && !Array.isArray(value) ? { ...value as Record<string, unknown> } : {};
 	};
 	const own = (key: string | undefined) => key ? hexText(String(customizations()[key] ?? '')) : undefined;
+	const isPlain = (key: string | undefined) => { const hex = own(key); return hex?.length === 8 && hex.endsWith(plainStatusMark); };
+	// The color that a status had before its box was cleared comes back with the box.
+	const cleared = new Map<string, string | undefined>();
 	const savedOwn = (key: string) => {
 		const value = ctx.saved?.(customizationsKey);
 		return value && typeof value === 'object' && !Array.isArray(value) ? hexText(String((value as Record<string, unknown>)[key] ?? '')) : undefined;
@@ -77,7 +82,7 @@ export function createFileStatusColorsPage(host: any, ctx: FileStatusColorsConte
 		if (live) themeSeen.set(key, live);
 		return live;
 	};
-	const color = ([, recorded, key]: FileStatusRow) => key ? own(key) ?? theme(key) ?? recorded : recorded;
+	const color = ([, recorded, key]: FileStatusRow) => key ? isPlain(key) ? undefined : own(key) ?? theme(key) ?? recorded : recorded;
 	const put = (key: string, hex: string | undefined) => {
 		const next = customizations();
 		if (hex === undefined) delete next[key]; else next[key] = `#${hex.toLowerCase()}`;
@@ -117,11 +122,17 @@ export function createFileStatusColorsPage(host: any, ctx: FileStatusColorsConte
 		});
 		const row = fileStatusRows[selected], key = row[2], shown = color(row);
 		const check = element('label', 'rb-fsc-check');
-		const box = element('input', ''); box.type = 'checkbox'; box.checked = Boolean(shown); box.disabled = true;
+		const box = element('input', ''); box.type = 'checkbox'; box.checked = Boolean(shown); box.disabled = !key;
+		box.addEventListener('change', () => {
+			if (!key) return;
+			if (box.checked) { const before = cleared.get(key); cleared.delete(key); put(key, before); }
+			else { cleared.set(key, own(key)); put(key, `${(hexText(ctx.themeColor('foreground')) ?? 'CCCCCC').slice(0, 6)}${plainStatusMark}`); }
+			(ctx.content.querySelector('.rb-fsc-check input') as HTMLElement | null)?.focus?.();
+		});
 		const name = element('span', 'rb-fsc-check-name'); name.textContent = 'File Status Color:';
 		check.append(box, name);
 		const swatch = element('button', 'rb-fsc-swatch'); swatch.type = 'button';
-		swatch.textContent = shown ?? ''; swatch.disabled = !key; swatch.setAttribute('aria-label', 'File status color');
+		swatch.textContent = shown ?? ''; swatch.disabled = !key || !shown; swatch.setAttribute('aria-label', 'File status color');
 		if (shown) swatch.style.setProperty('--rb-fsc-color', `#${shown.slice(0, 6)}`);
 		const picker = element('input', 'rb-fsc-picker'); picker.type = 'color'; picker.tabIndex = -1;
 		picker.value = `#${(shown ?? '000000').slice(0, 6).toLowerCase()}`;

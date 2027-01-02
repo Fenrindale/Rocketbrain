@@ -20,7 +20,7 @@ const { fakeVscode } = require('./helpers/git-window-page');
 
 const run = promisify(childProcess.execFile), env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
 const gitIn = root => (...args) => run('git', ['-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', '-c', 'user.name=Rocketbrain fixture', '-c', 'user.email=fixture@example.invalid', ...args], { cwd: root, windowsHide: true, timeout: 20000, env: { ...env, GIT_EDITOR: 'true' } });
-const NOTHING = { hasStashes: false, merging: false, rebasingBranch: '', rebasing: false, cherryPicking: false, conflicts: false, conflictFiles: [] };
+const NOTHING = { hasStashes: false, merging: false, rebasingBranch: '', rebasing: false, cherryPicking: false, reverting: false, conflicts: false, conflictFiles: [] };
 
 /** A repository whose branches main, side and other each changed the same line. `how`: the options of git init. */
 async function repository(t, how = []) {

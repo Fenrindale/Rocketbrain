@@ -51,7 +51,7 @@ test('a commit waits for the answer about CRLF, then with what was found below i
   assert.equal(head(), 'Lines of Windows'); assert.deepEqual(await buttons(), ['Commit', 'Commit and Push…']); assert.deepEqual(await said(), ['', false]);
   // The message stays for the next commit, and is chosen as a whole when the window is opened for it.
   assert.equal(await page.$eval('.rb-gitc-message', node => node.value), 'Lines of Windows'); await page.evaluate(() => window.committing.open({ all: true })); assert.deepEqual(await page.$eval('.rb-gitc-message', node => [node.selectionStart, node.selectionEnd]), [0, 16]);
-  settings.clearMessage = true; settings['rocketbrain.git.warnDetachedHead'] = false; await page.evaluate(() => window.committing.reload()); await page.fill('.rb-gitc-message', 'B'); await commit(); await noted('1 file committed: B'); assert.equal(await page.$eval('.rb-gitc-message', node => node.value), ''); assert.deepEqual(errors, []);
+  settings.clearMessage = true; settings['rocketbrain.git.warnDetachedHead'] = false; await page.evaluate(() => window.committing.reload()); await page.fill('.rb-gitc-message', 'B'); await clear(); await commit(); await noted('1 file committed'); assert.equal(await page.evaluate(() => window.notes.at(-1).text), 'B'); assert.equal(await page.$eval('.rb-gitc-message', node => node.value), ''); assert.deepEqual(errors, []);
 });
 
 test('a refused push asks how the commits of the remote come in, and may do it by itself the next time', { skip: runtime.skip, timeout: 300000 }, async t => {

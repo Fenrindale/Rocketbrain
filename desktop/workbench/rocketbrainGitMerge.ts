@@ -35,6 +35,10 @@ export interface GitMergeOutcome { kept: GitMergeKept; isResolved: boolean }
 export interface GitMergeSettling { index: number; text?: string; left: GitMergeState; right: GitMergeState }
 export interface GitMergeCommit { id: string; author: string; email: string; time: string; message: string; subject: string }
 export interface GitMergeRequest {
+	/** The title of the window, Merge Revisions for the file when it is not given. */
+	title?: string;
+	/** Abort… in place of Save and Close: asks what shall become of the file, and answers whether the window closes. */
+	abort?(host: GitDialogHost): Promise<boolean>;
 	path: string; full: string; names: { ours: string; theirs: string }; versions: GitMergeVersions;
 	kept?: GitMergeKept;
 	read(ignore: GitMergeIgnore): Promise<GitMergeVersions>;
@@ -188,7 +192,7 @@ const mergeView: { sync: boolean; isFolded: boolean; ignore: GitMergeIgnore; has
 export const gitMergeIgnored = (): GitMergeIgnore => mergeView.ignore;
 
 export async function showGitMerge(host: GitMergeHost, request: GitMergeRequest): Promise<GitMergeOutcome> {
-	const win = await host.open(`Merge Revisions for ${request.full}`, { width: 1000, height: 700 }), root = win.root, document = root.ownerDocument, dialogs = host.dialogs(root), set = host.settings();
+	const win = await host.open(request.title ?? `Merge Revisions for ${request.full}`, { width: 1000, height: 700 }), root = win.root, document = root.ownerDocument, dialogs = host.dialogs(root), set = host.settings();
 	const page = gitPart(document, 'div', 'rb-gitm');
 	const tool = (icon: string, label: string, run: () => void, text = '') => {
 		const button = gitPart(document, 'button', `rb-gitm-tool${text ? ' rb-gitm-tool-text' : ''}`);
@@ -234,7 +238,7 @@ export async function showGitMerge(host: GitMergeHost, request: GitMergeRequest)
 	};
 	const accept = (side: 'ours' | 'theirs') => () => void finish(() => request.accept(side), () => ({ kept: gitMergeAccepted(versions, side, ignore), isResolved: true }));
 	footer.append(button('Accept Left', accept('ours')), button('Accept Right', accept('theirs')), gitPart(document, 'span', 'rb-gitw-fill'),
-		button('Apply Changes', () => void applyChanges(), true), button('Save and Close', () => void finish(() => request.save(editors.result()), () => { const kept = keep(); return { kept, isResolved: !kept.parts.some(gitMergeOpen) }; })));
+		button('Apply Changes', () => void applyChanges(), true), request.abort ? button('Abort…', () => void request.abort!(dialogs).then(isGone => { if (isGone) win.close(); }, failed)) : button('Save and Close', () => void finish(() => request.save(editors.result()), () => { const kept = keep(); return { kept, isResolved: !kept.parts.some(gitMergeOpen) }; })));
 	page.append(bar, head, panes, footer); root.append(page);
 
 	const editors = host.view(boxes);

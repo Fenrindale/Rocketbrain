@@ -16,7 +16,7 @@ const { DEFAULTS, certificateFlags, isProtectedBranch, pullTagFlags, tagFlags } 
 
 const ID = /^[0-9a-f]{40,64}$/;
 const STASHES_CHANGED = 'The stashes changed. Look at the list again.';
-const LIMIT = 4 * 1024 * 1024;
+const LIMIT = 4 * 1024 * 1024, LINE = 2000;
 // Without the settings of the Git windows, Git puts changes aside in its own way.
 const PLAIN = Object.freeze({ ...DEFAULTS, cleanWorkingTree: 'stash' });
 const two = number => String(number).padStart(2, '0');
@@ -26,7 +26,7 @@ const PULL = Object.freeze({ options: ['--rebase', '--ff-only', '--no-ff', '--sq
   apart: [['--rebase', '--ff-only'], ['--rebase', '--no-ff'], ['--rebase', '--squash'], ['--rebase', '--no-commit'], ['--no-ff', '--ff-only'], ['--no-ff', '--squash']] });
 const MERGE = Object.freeze({ options: ['--no-ff', '--ff-only', '--squash', '-m', '--no-commit', '--no-verify', '--allow-unrelated-histories'],
   apart: [['--no-ff', '--ff-only'], ['--no-ff', '--squash'], ['-m', '--no-commit']] });
-const REBASE = Object.freeze({ options: ['--rebase-merges', '--keep-empty', '--root', '--update-refs', '--autosquash', '--no-autosquash'], apart: [['--autosquash', '--no-autosquash']] });
+const REBASE = Object.freeze({ options: ['--rebase-merges', '--keep-empty', '--root', '--interactive', '--update-refs', '--autosquash', '--no-autosquash'], apart: [['--autosquash', '--no-autosquash'], ['--interactive', '--rebase-merges']] });
 
 class GitFailure extends Error {
   constructor(message, details = {}) { super(message); this.name = 'GitFailure'; Object.assign(this, details); }
@@ -234,7 +234,8 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000, settings =
 
   // Interactive rebase with a list that is already written. steps: [{ action: 'pick'|'edit'|'drop'|'fixup', id, message }], oldest
   // first; a message replaces the one of the commit that the step leaves behind.
-  async function rebaseSteps(root, onto, steps) {
+  // how: what Git gets in place of the base, and the branches to move, by the commit they stand on.
+  async function rebaseSteps(root, onto, steps, { args = onto ? [onto] : ['--root'], flags = ['--no-autostash'], marks } = {}) {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-rebase-'));
     const shell = file => `'${file.replace(/\\/g, '/').replace(/'/g, `'\\''`)}'`;
     try {
@@ -247,10 +248,12 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000, settings =
           await fs.writeFile(file, step.message.trim() + '\n');
           list.push(`exec git commit --amend --no-verify --allow-empty-message --cleanup=whitespace -F ${shell(file)}`);
         }
+        // A branch goes along with the last step of its commit.
+        if (!steps[index + 1] || steps[index + 1].action !== 'fixup') for (const name of steps.slice(0, index + 1).flatMap(({ id }) => marks?.get(id) ?? [])) { list.push(`update-ref ${name}`); for (const names of marks.values()) { const at = names.indexOf(name); if (at >= 0) names.splice(at, 1); } }
       }
       const todo = path.join(folder, 'todo');
       await fs.writeFile(todo, list.join('\n') + '\n');
-      const result = await stopping(root, ['rebase', '-i', '--no-autosquash', '--no-autostash', '--empty=keep', ...(onto ? [onto] : ['--root'])],
+      const result = await stopping(root, ['rebase', '-i', '--no-autosquash', ...flags, '--empty=keep', ...args],
         { extra: { GIT_SEQUENCE_EDITOR: `cp ${shell(todo)}` } });
       // Messages of steps behind a conflict are still needed when the rebase goes on.
       if (result.ok) await fs.rm(folder, { recursive: true, force: true });
@@ -270,6 +273,41 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000, settings =
   async function clean(root) {
     const text = await read(root, ['status', '--porcelain', '--untracked-files=no', '--ignore-submodules=all']);
     if (text) throw new GitFailure('Commit, shelve or roll back the local changes first.');
+  }
+
+  /** The local branches beside `but`, by the commit they stand on. */
+  async function marksOf(root, but) {
+    const marks = new Map(), used = new Set((await listWorktrees(root)).filter(item => !item.current).map(item => item.branch));
+    for (const line of (await read(root, ['for-each-ref', '--format=%(objectname) %(refname)', 'refs/heads'])).split(/\r?\n/u).filter(Boolean)) {
+      const [id, name] = [line.slice(0, line.indexOf(' ')), line.slice(line.indexOf(' ') + 1)], short = name.slice('refs/heads/'.length); if (short === but || used.has(short)) continue;
+      marks.set(id, [...marks.get(id) ?? [], name]);
+    }
+    return marks;
+  }
+  // A commit as it is written again: its tree, its parents, its message and its author. The committer is who does it now.
+  async function partsOf(root, id) {
+    const [tree, parents, name, email, date, ...rest] = (await git(root, ['show', '-s', '--no-show-signature', '--format=%T%x00%P%x00%an%x00%ae%x00%aI%x00%B', id], { quiet: true })).out.split('\0');
+    return { tree, parents: parents ? parents.split(' ') : [], message: rest.join('\0').replace(/\r?\n$/u, ''), author: { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: date } };
+  }
+  async function writeCommit(root, { tree, parents, message, author }) {
+    const isSigned = (await git(root, ['config', '--type=bool', '--get', 'commit.gpgsign'], { allow: [1], quiet: true })).out.trim() === 'true';
+    return (await git(root, ['commit-tree', ...isSigned ? ['-S'] : [], tree, ...parents.flatMap(id => ['-p', id]), '-F', '-'], { input: message, extra: author })).out.trim();
+  }
+  // The commit without the changes of some files: where they stood in its parent they are again. all: nothing is left of the commit.
+  async function without(root, id, files) {
+    const { ids } = await lineFrom(root, id), whole = await partsOf(root, id), [parent] = whole.parents;
+    const changed = parseFiles((await git(root, ['diff-tree', '-r', '--root', '--no-commit-id', '--name-status', '-z', '--find-renames', id], { quiet: true })).out);
+    const wanted = new Set(rootPaths(root, files)), chosen = changed.filter(file => wanted.has(file.path)); if (!chosen.length) throw new GitFailure('The commit has none of these changes.');
+    const names = [...new Set(chosen.flatMap(file => file.previous ? [file.previous, file.path] : [file.path]))], folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-commit-')), extra = { GIT_INDEX_FILE: path.join(folder, 'index') };
+    try {
+      await git(root, ['read-tree', id], { extra, quiet: true });
+      const old = parent ? (await git(root, ['--literal-pathspecs', 'ls-tree', '-r', '-z', parent, '--', ...names], { quiet: true })).out.split('\0').filter(Boolean) : [];
+      // mode SP type SP object TAB path, and the same with the stage in place of the type. A path of mode 0 goes.
+      const entries = [...names.map(name => `0 ${'0'.repeat(id.length)}\t${name}`), ...old.map(entry => entry.replace(/^(\d+) \w+ ([0-9a-f]+)\t/u, '$1 $2 0\t'))];
+      await git(root, ['update-index', '-z', '--index-info'], { extra, quiet: true, input: entries.map(entry => entry + '\0').join('') });
+      const tree = (await git(root, ['write-tree'], { extra, quiet: true })).out.trim();
+      return { ids, whole, tree, all: chosen.length === changed.length, count: chosen.length };
+    } finally { await fs.rm(folder, { recursive: true, force: true }); }
   }
 
   /** Whether a protected branch of a remote has the commit. */
@@ -400,13 +438,32 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000, settings =
       return { ...result, name, branch: await currentBranch(root), nothing: result.ok && before === await commitOf(root, 'HEAD') };
     },
     // Rebase… of the Git menu. --root takes no base; --onto moves the commits after the base onto another one.
-    async rebaseWith(root, { upstream, onto, branch, options = [] }) {
+    // steps: what Rebasing Commits says, for --interactive.
+    async rebaseWith(root, { upstream, onto, branch, options = [], steps }) {
       const flags = chosenOptions(options, REBASE), whole = flags.includes('--root');
       if (!whole) await commitOf(root, upstream);
       if (onto !== undefined) await commitOf(root, onto);
-      const args = [...flags, ...(onto !== undefined ? ['--onto', onto] : []), ...(whole ? [] : [upstream]), ...(branch !== undefined ? [await branchName(root, branch)] : [])];
+      const places = [...(onto !== undefined ? ['--onto', onto] : []), ...(whole ? ['--root'] : [upstream]), ...(branch !== undefined ? [await branchName(root, branch)] : [])];
+      if (flags.includes('--interactive')) {
+        const known = new Set((await api.rebaseLine(root, { upstream, branch, whole })).map(({ id }) => id)), isMoving = flags.includes('--update-refs');
+        if (!Array.isArray(steps) || !steps.length || steps.length !== known.size || steps.some(step => !known.has(step?.id))) throw new GitFailure('The list of commits is out of date.');
+        const marks = isMoving ? await marksOf(root, branch ?? await currentBranch(root)) : undefined;
+        const result = await aside(root, 'Rebase', own => rebaseSteps(root, null, steps, { args: places, flags: [...own.length ? own : ['--no-autostash'], ...isMoving ? ['--update-refs'] : []], marks }), { isClean: true });
+        return { ...result, branch: branch ?? await currentBranch(root) };
+      }
+      const args = [...flags.filter(flag => flag !== '--root'), ...places];
       const result = await aside(root, 'Rebase', own => stopping(root, ['rebase', ...own, ...args]), { isClean: true });
       return { ...result, branch: branch ?? await currentBranch(root) };
+    },
+    // The commits that Rebase… would move, oldest first, for Rebasing Commits: those that the base does not have, without the merges, and
+    // without those whose change is there already.
+    async rebaseLine(root, { upstream, branch, whole = false }) {
+      const tip = branch !== undefined ? 'refs/heads/' + await branchName(root, branch) : 'HEAD'; await commitOf(root, tip); if (!whole) await commitOf(root, upstream);
+      const text = await read(root, ['log', '--topo-order', '--reverse', '--no-merges', '--no-show-signature', '--max-count=' + LINE, ...whole ? [] : ['--right-only', '--cherry-pick'], '--format=%x1e%H%x00%an%x00%B', whole ? tip : `${upstream}...${tip}`, '--']);
+      const list = text.split('\x1e').slice(1).map(record => { const [id, author, ...rest] = record.split('\0'), message = rest.join('\0').replace(/\s+$/u, ''); return { id, author, message, subject: message.split('\n')[0] }; });
+      if (!list.length) throw new GitFailure('There is no commit to rebase.');
+      if (list.length >= LINE) throw new GitFailure(`Rebasing Commits takes fewer than ${LINE} commits.`);
+      return list;
     },
     // Stash Changes… of the Git menu. stashed is false when there was nothing to stash.
     async stash(root, { message = '', keepIndex = false, untracked = false }) {
@@ -434,14 +491,15 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000, settings =
     },
     // Git ▸ Add and Add to .gitignore of a file (docs/desktop-03720-git-add-ignore.md). Paths are the files' from the root.
     // Add of a folder (under: the folder from the root, '' for the root) takes the files below it that Git does not know yet.
-    async add(root, { paths, under }) {
+    // force: files that Git ignores too, which it takes only when it is told to.
+    async add(root, { paths, under, force }) {
       if (typeof under === 'string') {
         const unknown = (await read(root, ['--literal-pathspecs', 'ls-files', '-z', '--others', '--exclude-standard', '--', ...under ? rootPaths(root, [under]) : []])).split('\0').filter(Boolean);
         for (let at = 0; at < unknown.length; at += 500) await git(root, ['--literal-pathspecs', 'add', '--', ...unknown.slice(at, at + 500)]);
         return { count: unknown.length };
       }
       const files = rootPaths(root, paths);
-      await git(root, ['--literal-pathspecs', 'add', '--', ...files]);
+      await git(root, ['--literal-pathspecs', 'add', ...(force === true ? ['-f'] : []), '--', ...files]);
       return { count: files.length };
     },
     // One line with the file from the root and a leading slash, at the end of the .gitignore of the root or of .git/info/exclude,
@@ -485,10 +543,10 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000, settings =
       if (author !== undefined && (typeof author !== 'string' || !author.trim() || author.length > 400 || /[\0\r\n]/.test(author))) throw new GitFailure('The author is not valid');
       const files = paths.length ? [...new Set(rootPaths(root, paths))] : [], fresh = add.length ? rootPaths(root, add) : [];
       if (!files.length && amend !== true) throw new GitFailure('Select files to commit');
-      // Git cannot commit a part of a merge, of a stopped rebase or of a stopped cherry-pick: the checked files join what Git put in the
+      // Git cannot commit a part of a merge, of a stopped rebase, cherry-pick or revert: the checked files join what Git put in the
       // index, and all of it is committed. Unmerged files stop the commit before anything is added, so a file with conflict markers is
       // never marked resolved.
-      if (['merge', 'rebase', 'cherry-pick'].includes(await state(root))) {
+      if (['merge', 'rebase', 'cherry-pick', 'revert'].includes(await state(root))) {
         if ((await read(root, ['ls-files', '-u', '-z'])).length) throw new GitFailure('Committing is not possible because you have unmerged files.');
         if (fresh.length) await git(root, ['--literal-pathspecs', 'add', '--', ...fresh]);
         if (files.length) await git(root, ['--literal-pathspecs', 'add', '-A', '--', ...files]);
@@ -592,6 +650,28 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000, settings =
       const result = await rebaseSteps(root, line.onto, line.ids.map(id => ({ action: ids.includes(id) ? 'drop' : 'pick', id })));
       return { ...result, before, after: result.ok ? await commitOf(root, 'HEAD') : null };
     },
+    // The commit keeps its other changes, and one with the chosen files follows it, by the same author and of the same time. The files of every
+    // later commit stay as they are, so each is only written again on top, and neither the index nor the working tree changes.
+    async extractChanges(root, { id, files, message }) {
+      if (typeof message !== 'string' || !message.trim() || message.includes('\0')) throw new GitFailure('Enter a commit message.');
+      if (await state(root)) throw new GitFailure('Finish what Git is in the middle of first.');
+      const before = await commitOf(root, 'HEAD'), part = await without(root, await commitOf(root, id), files); if (part.all) throw new GitFailure('These are all changes of the commit.');
+      let last = await writeCommit(root, { ...part.whole, tree: part.tree });
+      last = await writeCommit(root, { ...part.whole, parents: [last], message: message.trim() });
+      for (const next of part.ids.slice(1)) last = await writeCommit(root, { ...await partsOf(root, next), parents: [last] });
+      await git(root, ['update-ref', '-m', 'rebase: changes of ' + id.slice(0, 8) + ' in a commit of their own', 'HEAD', last, before]);
+      return { ok: true, before, after: last, count: part.count };
+    },
+    // The chosen changes leave the commit, and the later commits go on top of what is left. A commit without changes goes too.
+    async dropChanges(root, { id, files }) {
+      await clean(root);
+      const before = await commitOf(root, 'HEAD'), part = await without(root, await commitOf(root, id), files), [parent] = part.whole.parents;
+      if (part.all) return { ...await api.drop(root, { ids: [part.ids[0]] }), count: part.count };
+      const left = await writeCommit(root, { ...part.whole, tree: part.tree, parents: parent ? [parent] : [] });
+      if (part.ids.length === 1) { await git(root, ['reset', '--keep', left]); return { ok: true, before, after: left, count: part.count }; }
+      const result = await rebaseSteps(root, null, part.ids.slice(1).map(next => ({ action: 'pick', id: next })), { args: ['--onto', left, part.ids[0]] });
+      return { ...result, before, after: result.ok ? await commitOf(root, 'HEAD') : null, count: part.count };
+    },
     // Squash Commits: the selected commits become one, at the place of the oldest, with one message.
     async squash(root, { ids, message }) {
       await clean(root);
@@ -692,6 +772,8 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000, settings =
       if (during === 'rebase') { const { onto, applying } = await conflicts.rebaseInfo(git, root); return { files: await conflicts.conflictFiles(git, root), during, ours: await conflicts.rebaseBranch(git, root), theirs: onto, applying }; }
       // While a cherry-pick runs, Theirs is the commit being picked.
       if (during === 'cherry-pick') return { files: await conflicts.conflictFiles(git, root), during, ours: await currentBranch(root), theirs: { kind: 'cherry-pick', name: 'cherry-pick' }, applying: await conflicts.cherryPickInfo(git, root) };
+      // While a revert runs, Theirs is the state before the commit that is taken back.
+      if (during === 'revert') return { files: await conflicts.conflictFiles(git, root), during, ours: await currentBranch(root), theirs: { kind: 'revert', name: 'revert' }, applying: await conflicts.revertInfo(git, root) };
       return { files: await conflicts.conflictFiles(git, root), during, ours: await currentBranch(root), theirs: during === 'merge' ? await conflicts.mergedName(git, root) : null };
     },
     mergeVersions: (root, args) => conflicts.mergeVersions(git, root, args),
@@ -716,13 +798,19 @@ function createActions({ report = () => {}, timeout = 10 * 60 * 1000, settings =
       return { folder: found.folder, locked: lock !== false };
     },
     async pruneWorktrees(root) { await git(root, ['worktree', 'prune']); return {}; },
-    async patch(root, { ids, reverse }) {
-      const parts = [];
-      for (const id of ids) {
-        parts.push(reverse ? await read(root, ['diff-tree', '-p', '--root', '--binary', '-R', '--no-commit-id', await commitOf(root, id)])
-          : (await git(root, ['format-patch', '--stdout', '--root', '-1', await commitOf(root, id)], { quiet: true })).out);
-      }
-      return parts.join('\n');
+    // files: only these. flags: how the names in the patch start (patchPlaces of git-patch.js). file: where it goes, byte by byte; the text is the answer without one.
+    async patch(root, { ids, reverse, files, flags = [], file }) {
+      const parts = [], only = Array.isArray(files) ? ['--', ...rootPaths(root, files)] : [], folder = file && await fs.mkdtemp(path.join(os.tmpdir(), 'rocketbrain-patch-'));
+      try {
+        for (const [at, id] of ids.entries()) {
+          const to = folder ? [`--output=${path.join(folder, String(at))}`] : [], commit = await commitOf(root, id);
+          const { out } = await git(root, ['--literal-pathspecs', ...reverse ? ['diff-tree', '-p', '--root', '--binary', '-R', '--no-commit-id', ...flags, ...to, commit] : ['format-patch', ...folder ? [] : ['--stdout'], '--root', '-1', ...flags, ...to, commit], ...only], { quiet: true });
+          parts.push(folder ? await fs.readFile(path.join(folder, String(at))) : reverse ? out.trim() : out);
+        }
+        if (!parts.some(part => part.length)) throw new GitFailure('There is nothing to put in the patch.');
+        if (folder) { await fs.writeFile(file, Buffer.concat(parts.flatMap((part, at) => at ? [Buffer.from('\n'), part] : [part]))); return { file }; }
+        return parts.join('\n');
+      } finally { if (folder) await fs.rm(folder, { recursive: true, force: true }); }
     },
   };
   return api;

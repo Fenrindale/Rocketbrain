@@ -4,6 +4,9 @@ const path = require('path');
 const { inside } = require('./vcs/changelist-git');
 const { repositoryAbove } = require('./vcs/repository-above');
 
+// What Git ignores in a repository, from its root. A folder that is ignored as a whole stands for its files, so that none of them is read.
+const listIgnored = root => require('./vcs/git-log-data').git(root, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory']).then(text => text.split('\0').filter(Boolean));
+
 const commandId = 'rocketbrain.desktop.gitBranch';
 const refreshCommandId = 'rocketbrain.desktop.refreshGitHeader';
 const unavailable = Object.freeze({ label: 'Git', available: false });
@@ -20,6 +23,9 @@ const addedKey = 'rocketbrain.git.fileAdded';
 // Show Current Revision and Rollback… follow a tracked file with changes, Rollback… of the project any change Git tracks
 // (docs/desktop-03730-git-revision-rollback.md).
 const changedKey = 'rocketbrain.git.fileChanged';
+// Files that Git ignores are neither tracked nor among the changes: Add, Compare with Branch or Tag… and Rollback… alone are on for them
+// (docs/desktop-05990-git-details.md).
+const ignoredKey = 'rocketbrain.git.fileIgnored', ignoredTabsKey = 'rocketbrain.git.ignoredTabs';
 const changesKey = 'rocketbrain.git.hasChanges';
 // Git's status numbers of the Git extension: added to the index, untracked, and added with --intent-to-add.
 const INDEX_ADDED = 1, UNTRACKED = 7, IGNORED = 8, INTENT_TO_ADD = 9;
@@ -27,6 +33,8 @@ const INDEX_ADDED = 1, UNTRACKED = 7, IGNORED = 8, INTENT_TO_ADD = 9;
 // repositories and the files Git does not track, and marks the row the tree moves its focus to (docs/desktop-03710-git-tree-menus.md).
 const filesCommandId = 'rocketbrain.desktop.gitFiles';
 const FILES_LIMIT = 20000;
+// Looking for ignored files goes through all folders, so the next look waits at least this long and ten times as long as the last one took.
+const IGNORED_PAUSE = 2000;
 const LISTS = ['untrackedChanges', 'workingTreeChanges', 'indexChanges', 'mergeChanges'];
 const fileKey = file => process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file);
 
@@ -49,14 +57,15 @@ function readRepository(repository, before) {
   return { lists, untracked, added, changed, stateOf: file => states.get(fileKey(file)) ?? 'tracked' };
 }
 
-function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
+function registerDesktopGitWidget(vscode, { above = repositoryAbove, ignoredIn = listIgnored } = {}) {
   let latest = unavailable;
   let disposed = false;
   let remotes = false;
   let tracked = false;
   let fileState;
   let anyChanges;
-  let trackedTabs;
+  let trackedTabs, ignoredTabs, toldIgnored;
+  const ignored = new Map(); // By the root: what Git ignores there, as keys and as files.
   let gitFiles;
   let looks = new Map();
   let toldRoots;
@@ -113,6 +122,28 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
     for (const listener of [opened, closed, state]) if (listener) apiListeners.push(listener);
   }
 
+  // What Git ignores comes after the rest, and the header is read again when it is something else than before.
+  function readIgnored(root, look) {
+    if (!vscode.workspace.isTrusted) return;
+    const known = ignored.get(root) ?? { keys: new Set(), files: [], text: '', next: 0 }; ignored.set(root, known);
+    if (known.look === look) return;
+    if (known.isBusy || known.timer) { known.wanted = look; return; }
+    const wait = known.next - Date.now();
+    if (wait > 0) { known.wanted = look; known.timer = setTimeout(() => { known.timer = undefined; if (!disposed) readIgnored(root, known.wanted); }, wait); known.timer.unref?.(); return; }
+    known.isBusy = true; known.look = known.wanted = look; const start = Date.now();
+    Promise.resolve().then(() => ignoredIn(root)).catch(() => []).then(list => {
+      known.isBusy = false; known.next = Date.now() + Math.max(IGNORED_PAUSE, (Date.now() - start) * 10); if (disposed) return;
+      const text = list.join('\0');
+      if (text !== known.text) { known.text = text; known.files = list.slice(0, FILES_LIMIT).map(name => path.join(root, name.replace(/\/$/, ''))); known.keys = new Set(known.files.map(fileKey)); scheduleRefresh(); }
+      if (known.wanted !== look) readIgnored(root, known.wanted);
+    });
+  }
+  function isIgnored(root, file) {
+    const keys = ignored.get(root)?.keys; if (!keys?.size) return false;
+    const top = fileKey(root); for (let at = fileKey(file); at.length > top.length; at = path.dirname(at)) if (keys.has(at)) return true;
+    return false;
+  }
+
   // A project folder inside a repository uses that repository, without the question Code OSS asks at the start.
   async function openAbove(api) {
     if (!vscode.workspace.isTrusted) return;
@@ -157,29 +188,32 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
       const editor = vscode.window.activeTextEditor?.document?.uri;
       looks = new Map(repositories.map(item => [item.rootUri.toString(), readRepository(item, looks.get(item.rootUri.toString()))]));
       const lookOf = repository => looks.get(repository.rootUri.toString());
+      for (const item of repositories) readIgnored(item.rootUri.fsPath, lookOf(item));
       const stateOf = uri => {
         if (uri?.scheme !== 'file') return undefined;
         const owner = repositories.filter(item => inside(item.rootUri.fsPath, uri.fsPath))
           .sort((left, right) => right.rootUri.fsPath.length - left.rootUri.fsPath.length)[0];
-        return owner && lookOf(owner).stateOf(uri.fsPath);
+        const state = owner && lookOf(owner).stateOf(uri.fsPath);
+        return state === 'tracked' && isIgnored(owner.rootUri.fsPath, uri.fsPath) ? 'ignored' : state;
       };
       const isTracked = uri => ['tracked', 'changed'].includes(stateOf(uri));
       const editorState = stateOf(editor), known = ['tracked', 'changed'].includes(editorState);
       if (editorState !== fileState) {
-        for (const [key, value] of [[untrackedKey, 'untracked'], [addedKey, 'added'], [changedKey, 'changed']]) {
+        for (const [key, value] of [[untrackedKey, 'untracked'], [addedKey, 'added'], [changedKey, 'changed'], [ignoredKey, 'ignored']]) {
           if ((fileState === value) !== (editorState === value)) Promise.resolve(vscode.commands.executeCommand('setContext', key, editorState === value)).catch(() => {});
         }
         fileState = editorState;
       }
       // The lists of all files are made again only after Git found something else, or for other repositories.
-      const roots = [...looks.keys()].join('\n'), now = [...looks.values()];
-      if (roots !== toldRoots || now.some((look, at) => look !== toldLooks[at])) {
+      const roots = [...looks.keys()].join('\n'), now = [...looks.values()], skipped = repositories.flatMap(item => ignored.get(item.rootUri.fsPath)?.files ?? []), skippedText = skipped.join('\n');
+      if (roots !== toldRoots || skippedText !== toldIgnored || now.some((look, at) => look !== toldLooks[at])) {
         toldRoots = roots;
         toldLooks = now;
+        toldIgnored = skippedText;
         const uris = changes => [...new Set(changes.map(change => change.uri).filter(uri => uri?.scheme === 'file').map(uri => uri.toString()))].slice(0, FILES_LIMIT);
         const added = uris(now.flatMap(look => look.added)), isAdded = new Set(added);
         const files = { roots: repositories.map(item => item.rootUri.toString()), untracked: uris(now.flatMap(look => look.untracked)), added,
-          changed: uris(now.flatMap(look => look.changed)).filter(uri => !isAdded.has(uri)) };
+          changed: uris(now.flatMap(look => look.changed)).filter(uri => !isAdded.has(uri)), ...skipped.length ? { ignored: skipped.slice(0, FILES_LIMIT).map(file => vscode.Uri.file(file).toString()) } : {} };
         const someChanges = now.some(look => look.changed.length > 0);
         if (someChanges !== anyChanges) {
           anyChanges = someChanges;
@@ -191,8 +225,12 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
           Promise.resolve(vscode.commands.executeCommand(filesCommandId, files)).catch(() => {});
         }
       }
-      const tabs = [...new Set((vscode.window.tabGroups?.all || []).flatMap(group => group.tabs || [])
-        .map(tab => tab.input?.uri).filter(isTracked).map(uri => uri.toString()))];
+      const open = (vscode.window.tabGroups?.all || []).flatMap(group => group.tabs || []).map(tab => tab.input?.uri), tabs = [...new Set(open.filter(isTracked).map(uri => uri.toString()))];
+      const skippedTabs = [...new Set(open.filter(uri => stateOf(uri) === 'ignored').map(uri => uri.toString()))];
+      if (skippedTabs.join('\n') !== (ignoredTabs ?? '')) {
+        ignoredTabs = skippedTabs.join('\n');
+        Promise.resolve(vscode.commands.executeCommand('setContext', ignoredTabsKey, skippedTabs)).catch(() => {});
+      }
       if (tabs.join('\n') !== trackedTabs) {
         trackedTabs = tabs.join('\n');
         Promise.resolve(vscode.commands.executeCommand('setContext', tabsKey, tabs)).catch(() => {});
@@ -244,6 +282,7 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
       disposed = true;
       latest = unavailable;
       clearTimeout(refreshTimer);
+      for (const known of ignored.values()) clearTimeout(known.timer);
       registration.dispose();
       for (const listener of [...listeners.splice(0), ...apiListeners.splice(0), ...repositoryListeners.values()]) listener.dispose();
       repositoryListeners.clear();
@@ -251,4 +290,4 @@ function registerDesktopGitWidget(vscode, { above = repositoryAbove } = {}) {
   };
 }
 
-module.exports = { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey, tabsKey, filesCommandId, untrackedKey, addedKey, changedKey, changesKey };
+module.exports = { registerDesktopGitWidget, commandId, refreshCommandId, remotesKey, trackedKey, tabsKey, filesCommandId, untrackedKey, addedKey, changedKey, changesKey, ignoredKey, ignoredTabsKey };

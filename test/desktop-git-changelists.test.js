@@ -108,7 +108,7 @@ test('the menu of the rows follows what is chosen', options, async t => {
   await page.keyboard.press('Escape');
   await row('Changes').click({ button: 'right' });
   assert.deepEqual((await menu()).slice(0, 14), ['Commit Files…', 'Rollback… Ctrl+Alt+Z', 'Move Files to Another Changelist… Alt+Shift+M', 'Show Diff Ctrl+D', 'Show Diff in a New Tab', 'Jump to Source F4', 'Copy Path/Reference…', 'Delete… Delete', '-Add to VCS Ctrl+Alt+A',
-    'New Changelist…', '-Delete Changelist', 'Edit Changelist… F2', 'Create Patch from Local Changes…', 'Copy as Patch to Clipboard']);
+    'New Changelist…', 'Delete Changelist', 'Edit Changelist… F2', 'Create Patch from Local Changes…', 'Copy as Patch to Clipboard']);
   await page.keyboard.press('Escape');
   await row('Unversioned Files').click({ button: 'right' });
   assert.deepEqual(await menu(), ['Commit File…', 'Rollback… Ctrl+Alt+Z', 'Move to Another Changelist… Alt+Shift+M', 'Show Diff Ctrl+D', 'Show Diff in a New Tab', 'Jump to Source F4', 'Copy Path/Reference…', 'Delete… Delete', 'Add to VCS Ctrl+Alt+A', 'Add to .gitignore >',

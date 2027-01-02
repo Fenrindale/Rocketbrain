@@ -243,7 +243,9 @@ test('the Rebase… action takes known options, a base or --root, and --onto', a
   const first = await commit('One', { 'a.txt': '1\n' });
   const second = await commit('Two', { 'a.txt': '2\n' });
   git('checkout', '-q', '-b', 'side', first); await commit('Side', { 'b.txt': 'b\n' }); git('checkout', '-q', 'main');
-  await assert.rejects(actions.rebaseWith(root, { upstream: 'main', options: ['--interactive'] }), /Unknown option/);
+  await assert.rejects(actions.rebaseWith(root, { upstream: 'main', options: ['--exec=x'] }), /Unknown option/);
+  // --interactive needs the steps of Rebasing Commits (test/git-commit-changes.test.js).
+  await assert.rejects(actions.rebaseWith(root, { upstream: 'main', options: ['--interactive'] }), /There is no commit to rebase/);
   await assert.rejects(actions.rebaseWith(root, { upstream: 'main', options: ['--autosquash', '--no-autosquash'] }), /--autosquash does not go with --no-autosquash/);
   await assert.rejects(actions.rebaseWith(root, { upstream: 'nowhere', options: [] }), /Can't find nowhere/);
   const result = await actions.rebaseWith(root, { upstream: 'main', branch: 'side', options: ['--keep-empty'] });

@@ -48,7 +48,7 @@ test('a folder without Git takes a patch, and a patch that does not fit changes 
   assert.deepEqual(read.files, [{ status: 'M', path: 'Plan.txt' }, { status: 'A', path: 'src/New.txt' }]);
   await ask('patchDiff', { file: read.file, path: 'Plan.txt' });
   assert.equal(calls.find(call => call[0] === 'vscode.diff')[3], 'Apply Patch: Plan.txt');
-  assert.deepEqual(await ask('applyPatch', { file: read.file, paths: ['Plan.txt'], list: { name: 'Changes' } }), { count: 1 });
+  assert.deepEqual(await ask('applyPatch', { file: read.file, paths: ['Plan.txt'], list: { name: 'Changes' } }), { count: 1, conflicts: [] });
   assert.deepEqual([fs.readFileSync(path.join(root, 'Plan.txt'), 'utf8'), fs.existsSync(path.join(root, 'src'))], ['one\r\nzwei\r\n', false]);
   await assert.rejects(ask('applyPatch', { file: read.file }), /does not fit the files as they are/);
   assert.equal(fs.existsSync(path.join(root, 'src')), false);
