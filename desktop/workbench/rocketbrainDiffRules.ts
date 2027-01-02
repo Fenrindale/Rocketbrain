@@ -56,6 +56,11 @@ export function differencesBy(original: readonly string[], modified: readonly st
 		change.innerChanges?.map(part => new RangeMapping(rangeIn(left, part.originalRange), rangeIn(right, part.modifiedRange))))) };
 }
 
+/** How many lines a change of a text has touched. Where seven lines have become three, or three seven, it was seven. */
+export function changedLineCount(before: readonly string[], after: readonly string[]): number {
+	return new DefaultLinesDiffComputer().computeDiff([...before], [...after], { ignoreTrimWhitespace: false, maxComputationTimeMs: 1000, computeMoves: false }).changes.reduce((sum, change) => sum + Math.max(change.original.length, change.modified.length), 0);
+}
+
 /** The lines a part of a change touches. A part that ends at the begin of a line does not touch that one, and one that begins at the end of a line only with its break. */
 function touched(part: Range, lines: readonly string[]): [number, number] {
 	const isBreak = part.startColumn === lines[part.startLineNumber - 1].length + 1 && part.endLineNumber > part.startLineNumber, from = isBreak ? part.startLineNumber + 1 : part.startLineNumber;

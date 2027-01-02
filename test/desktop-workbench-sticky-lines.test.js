@@ -66,6 +66,17 @@ test('Sticky Lines has the rows of each original, with the language boxes in its
   assert.equal(database.all().find(element => element.className === 'rb-settings-cells').style.gridTemplateRows, 'repeat(3, auto)');
 });
 
+test('Manage colors opens the color scheme at the attributes of the lines, and from Breadcrumbs at those', async () => {
+  const { createWorkbench: make } = require('./support/desktop-workbench-harness.js'), within = element => element.children.flatMap(child => [child, ...within(child)]);
+  for (const [page, place] of [['editor-sticky-lines', ['Editor', 'Sticky Lines', 'Background']], ['editor-breadcrumbs', ['Editor', 'Breadcrumbs', 'Default']]]) {
+    const workbench = make('intellij', false, 1, [], { configurationService: { keys: () => ({ default: ['editor.stickyScroll.enabled', 'breadcrumbs.enabled'] }), getValue: () => undefined, inspect: () => ({ defaultValue: true }), async updateValue() {} } });
+    await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', { page }); const all = () => within(workbench.root.querySelector('.rb-settings-backdrop').children[0]), named = name => all().filter(element => typeof element.className === 'string' && element.className.split(' ').includes(name));
+    const link = named('rb-settings-link').find(element => element.textContent === 'Manage colors'); assert.equal(link.tag, 'button'); link.click(); assert.equal(named('rb-settings-heading')[0].textContent, 'Editor › Color Scheme › General');
+    const rows = named('rb-cs-row'), chosen = rows.findIndex(row => row.attributes.get('aria-selected') === 'true'), name = row => within(row).find(element => element.className === 'rb-cs-name').textContent, level = row => Number(row.attributes.get('aria-level'));
+    const path = []; for (let at = chosen; at >= 0; at--) if (!path.length || level(rows[at]) < level(path[0])) path.unshift(rows[at]); assert.deepEqual(path.map(name), place);
+  }
+});
+
 test('clearing Show sticky lines disables the rows under it, as in the original', async () => {
   const { control, row, change } = await open('datagrip');
   change('Show sticky lines while scrolling', false);

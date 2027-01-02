@@ -53,6 +53,8 @@ const tracked = [
   'src/vs/editor/contrib/suggest/browser/suggestWidgetDetails.ts',
   'src/vs/editor/contrib/suggest/browser/suggestWidgetRenderer.ts',
   'src/vs/editor/contrib/wordOperations/browser/wordOperations.ts',
+  'src/vs/editor/contrib/smartSelect/browser/wordSelections.ts',
+  'src/vs/workbench/browser/parts/editor/breadcrumbsControl.ts',
   'src/vs/platform/actions/common/actions.ts',
   'src/vs/platform/contextview/browser/contextMenuHandler.ts',
   'src/vs/platform/undoRedo/common/undoRedoService.ts',

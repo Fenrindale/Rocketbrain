@@ -13,7 +13,7 @@ const { readBundledEngine } = require('../src/java/bundled-engine');
 const { CHECKS } = require('../src/inspections/checks');
 const { COMMANDS, maskTest, registerInspectCode } = require('../src/inspections/inspect-code');
 const { exportHtml, exportSarif, exportXml, readOffline } = require('../src/inspections/inspection-export');
-const { InspectedFile, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, wantedTools } = require('../src/inspections/inspection-run');
+const { InspectedFile, fixEdits, inspectionOf, joinedEdits, stateIn, suppressEdit, suppressPlaces, wantedTools } = require('../src/inspections/inspection-run');
 const { readInspection } = require('../src/inspections/java-inspector');
 const { PROJECT_DEFAULT, inspections: catalog, newProfile } = require('../src/inspections/profile');
 
@@ -22,34 +22,35 @@ const samples = path.join(__dirname, 'fixtures', 'java-inspections');
 
 const uri = file => ({ scheme: 'file', authority: '', fsPath: file, toString: () => pathToFileURL(file).href });
 /** The parts of VS Code, of the Java engine and of the profiles that the inspection uses. Documents are texts in memory until they are saved. */
-function world(t, files, { answer, read, profile, diagnostics = () => [], scopes = {}, exportTo } = {}) {
+function world(t, files, { answer, read, profile, diagnostics = () => [], scopes = {}, exportTo, live } = {}) {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rb-inspect-'))), at = name => path.join(root, ...name.split('/')); t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
   for (const [name, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(at(name)), { recursive: true }); fs.writeFileSync(at(name), text); }
-  const commands = new Map(), shown = [], asked = [], said = [], off = [], listeners = [], documents = new Map(), reads = [];
+  const commands = new Map(), shown = [], asked = [], said = [], off = [], listeners = [], documents = new Map(), reads = [], providers = [], profiles = [], settings = {};
   const everything = folder => fs.readdirSync(folder, { recursive: true, withFileTypes: true }).filter(item => item.isFile()).map(item => path.join(item.parentPath ?? item.path, item.name)).filter(file => !file.includes('.git'));
   const open = file => {
     const id = file.toLowerCase(); if (documents.has(id)) return documents.get(id); let text = fs.readFileSync(file, 'utf8');
-    const document = { uri: uri(file), isClosed: false, getText: () => text, offsetAt: ({ line, character }) => text.split('\n').slice(0, line).join('\n').length + (line ? 1 : 0) + character, lineAt: line => ({ text: text.split('\n')[line] }),
+    const document = { uri: uri(file), languageId: 'java', version: 1, isClosed: false, getText: () => text, offsetAt: ({ line, character }) => text.split('\n').slice(0, line).join('\n').length + (line ? 1 : 0) + character, lineAt: line => ({ text: text.split('\n')[line] }),
       positionAt: offset => ({ line: text.slice(0, offset).split('\n').length - 1, character: offset - text.lastIndexOf('\n', offset - 1) - 1 }), save: () => fs.writeFileSync(file, text),
       apply(changes) { const contentChanges = changes.map(({ range, text: words }) => ({ rangeOffset: document.offsetAt(range.start), rangeLength: document.offsetAt(range.end) - document.offsetAt(range.start), text: words })).sort((a, b) => b.rangeOffset - a.rangeOffset || b.rangeLength - a.rangeLength);
         for (const part of contentChanges) text = text.slice(0, part.rangeOffset) + part.text + text.slice(part.rangeOffset + part.rangeLength); for (const listener of listeners) listener({ document, contentChanges }); } };
     documents.set(id, document); return document;
   };
-  class Edit { constructor() { this.parts = []; } replace(file, range, text) { this.parts.push({ file: file.fsPath, range, text }); } }
+  class Edit { constructor() { this.parts = []; } replace(file, range, text) { this.parts.push({ file: file.fsPath, range, text }); } set(file, edits) { for (const { range, newText } of edits) this.replace(file, range, newText); } }
+  class Kind { constructor(value) { this.value = value; } append(part) { return new Kind(this.value ? `${this.value}.${part}` : part); } }
   const answers = { 'rocketbrain.project.findModules': () => [{ name: 'shop', folder: root }], 'rocketbrain.project.findScopes': () => [{ id: 'all', label: 'All Places' }], 'rocketbrain.project.findScope': () => ({}),
     'rocketbrain.desktop.inspections.ask': value => { asked.push(value); return typeof answer === 'function' ? answer(value, at) : answer ?? { scope: { kind: 'project' } }; }, 'rocketbrain.desktop.inspections.find': () => 'CStyleArrayDeclaration', 'rocketbrain.desktop.inspections.show': value => { shown.push(value); },
     'rocketbrain.desktop.inspections.export': () => exportTo?.(at) };
-  const vscode = { Uri: { file: uri, parse: text => uri(fileURLToPath(text)) }, Range: class { constructor(start, end) { this.start = start; this.end = end; } }, WorkspaceEdit: Edit, DiagnosticSeverity: { Error: 0, Warning: 1 }, ProgressLocation: { Notification: 15 }, RelativePattern: class { constructor(base, pattern) { this.base = base.fsPath; this.pattern = pattern; } },
-    workspace: { isTrusted: true, name: 'shop', workspaceFolders: [{ name: 'shop', uri: uri(root) }], get textDocuments() { return [...documents.values()]; }, openTextDocument: async file => open(file.fsPath), saveAll: async () => { for (const item of documents.values()) item.save(); },
+  const vscode = { Uri: { file: uri, parse: text => uri(fileURLToPath(text)) }, Range: class { constructor(start, end) { this.start = start; this.end = end; } }, WorkspaceEdit: Edit, TextEdit: class { constructor(range, newText) { this.range = range; this.newText = newText; } }, CodeActionKind: { Empty: new Kind('') }, CodeAction: class { constructor(title, kind) { this.title = title; this.kind = kind; } }, DiagnosticSeverity: { Error: 0, Warning: 1 }, ProgressLocation: { Notification: 15 }, RelativePattern: class { constructor(base, pattern) { this.base = base.fsPath; this.pattern = pattern; } },
+    workspace: { isTrusted: true, name: 'shop', getConfiguration: section => ({ get: name => settings[`${section}.${name}`] }), workspaceFolders: [{ name: 'shop', uri: uri(root) }], get textDocuments() { return [...documents.values()]; }, openTextDocument: async file => open(file.fsPath), saveAll: async () => { for (const item of documents.values()) item.save(); },
       findFiles: async ({ base, pattern }) => everything(base).filter(file => pattern === '**/*' || file.endsWith('.java')).map(file => uri(file.replace(/^[A-Z](?=:)/u, letter => letter.toLowerCase()))), onDidChangeTextDocument: run => { listeners.push(run); return { dispose() {} }; },
       applyEdit: async edit => { for (const file of new Set(edit.parts.map(item => item.file))) open(file).apply(edit.parts.filter(item => item.file === file)); return true; } },
     window: { activeTextEditor: undefined, withProgress: (_options, run) => run({ report() {} }, { onCancellationRequested: () => ({ dispose() {} }) }), showErrorMessage: text => { said.push(`error: ${text}`); }, showInformationMessage: text => { said.push(text); }, showWarningMessage: text => { said.push(`warning: ${text}`); } },
-    languages: { getDiagnostics: file => diagnostics(path.relative(root, file.fsPath).replaceAll('\\', '/')) },
+    languages: { registerCodeActionsProvider: (_selector, provider, { providedCodeActionKinds }) => { providers.push({ provider, kinds: providedCodeActionKinds.map(kind => kind.value) }); return { dispose() {} }; }, getDiagnostics: file => diagnostics(path.relative(root, file.fsPath).replaceAll('\\', '/')) },
     commands: { registerCommand: (id, run) => { commands.set(id, run); return { dispose: () => commands.delete(id) }; }, executeCommand: async (id, value) => answers[id]?.(value) } };
   const java = { start: async () => {}, projectSdks: { list: () => [] }, requestWorkspaceCommand: async () => ({ classpaths: [] }), workbench: { refresh: async () => ({ projects: [{ id: 'p', root, name: 'shop', uri: 'x', compliance: '21', jdk: engine?.javaHome, sourceRoots: [{ path: at('src'), scope: 'main' }, ...fs.existsSync(at('test')) ? [{ path: at('test'), scope: 'test' }] : []], libraries: [], outputRoots: [] }] }) } };
-  const inspections = { profileList: async () => ({ current: 'project:Default', list: [{ key: 'project:Default', name: 'Default', project: true }] }), profileOf: () => profile ?? newProfile(PROJECT_DEFAULT), filesInScopes: async uris => Object.fromEntries(uris.map(item => [item, Object.keys(scopes).filter(name => scopes[name].test(item))])), turnOff: async id => { off.push(id); } };
-  const part = registerInspectCode({ subscriptions: [], globalStorageUri: uri(path.join(os.tmpdir(), 'rb-inspector-of-tests')) }, vscode, { java, inspections, engine: () => engine, settle: 5, git: { inspectRepository: async () => undefined }, output: { appendLine: text => said.push(text) }, ...read ? { read: async (...args) => { reads.push(args[0]); return read(...args); } } : {} });
-  const run = (kind, value) => commands.get(COMMANDS[kind])(value); return { root, at, vscode, shown, asked, said, off, reads, part, open, run, act: value => run('act', { id: shown.at(-1).id, ...value }), last: () => shown.at(-1), item: name => ({ resourceUri: uri(at(name)) }) };
+  const inspections = { profileList: async () => ({ current: 'project:Default', list: [{ key: 'project:Default', name: 'Default', project: true }] }), profileOf: key => { profiles.push(key); return profile ?? newProfile(PROJECT_DEFAULT); }, filesInScopes: async uris => Object.fromEntries(uris.map(item => [item, Object.keys(scopes).filter(name => scopes[name].test(item))])), turnOff: async id => { off.push(id); } };
+  const part = registerInspectCode({ subscriptions: [], globalStorageUri: uri(path.join(os.tmpdir(), 'rb-inspector-of-tests')) }, vscode, { java, inspections, live, engine: () => engine, settle: 5, git: { inspectRepository: async () => undefined }, output: { appendLine: text => said.push(text) }, ...read ? { read: async (...args) => { reads.push(args[0]); return read(...args); } } : {} });
+  const run = (kind, value) => commands.get(COMMANDS[kind])(value); return { root, at, vscode, shown, asked, said, off, reads, providers, profiles, settings, part, open, run, act: value => run('act', { id: shown.at(-1).id, ...value }), last: () => shown.at(-1), item: name => ({ resourceUri: uri(at(name)) }) };
 }
 const found = (report, name) => { const file = report.files.find(item => item.name === name); return file ? file.problems.map(item => `${item.line} ${item.id}`) : []; };
 
@@ -189,6 +190,31 @@ test('the parts without VS Code: masks, scopes of a profile, places that follow 
   assert.equal(inspectionOf({ source: undefined, code: 'link.no-such-file', line: '' }) !== undefined, true); assert.equal(inspectionOf({ source: 'other', code: 1 }), undefined);
   const { tools } = wantedTools(newProfile(PROJECT_DEFAULT), 'java', { cleanup: true }), rows = new Map(catalog('java').map(row => [row.id, row])); assert.ok(Object.keys(tools).length > 20); assert.ok(Object.keys(tools).every(id => rows.get(id).cleanup && CHECKS[id]));
   const owner = { kind: 'class', label: 'A', from: 0, start: 37, end: 38 }, quiet = new InspectedFile('x', '@SuppressWarnings({"a", "b"}) class A {}'); quiet.owners.push(owner); assert.deepEqual(suppressPlaces(quiet, { owner: 0 }), { member: undefined, type: owner }); assert.deepEqual(suppressEdit(quiet, owner, 'c'), [27, 27, ', "c"']); assert.equal(suppressEdit(quiet, owner, 'a'), undefined);
+});
+
+test('changes that come one after the other are told as changes of the first text', () => {
+  const change = (text, edits) => [...edits].reverse().reduce((now, [start, end, words]) => now.slice(0, start) + words + now.slice(end), text);
+  assert.deepEqual(joinedEdits(9, [[[0, 1, 'xx'], [4, 4, '-']], [[1, 2, '']]]), [[0, 1, 'x'], [4, 4, '-']]); assert.deepEqual(joinedEdits(5, []), []); assert.deepEqual(joinedEdits(0, [[[0, 0, 'new']]]), [[0, 0, 'new']]); assert.deepEqual(joinedEdits(3, [[[1, 1, 'a'], [1, 1, 'b']]]), [[1, 1, 'ab']]);
+  let seed = 7; const next = most => { seed = seed * 1103515245 + 12345 & 0x7fffffff; return seed % (most + 1); };
+  for (let round = 0; round < 300; round++) {
+    const first = Array.from({ length: next(30) }, () => String.fromCharCode(97 + next(25))).join(''), turns = []; let text = first;
+    for (let turn = next(4); turn > 0; turn--) { const edits = []; for (let at = 0; at <= text.length; at += 1 + next(6)) { const end = Math.min(text.length, at + next(4)), words = 'ABCDEF'.slice(0, next(4)); if (end > at || words) edits.push([at, end, words]); at = end; } turns.push(edits); text = change(text, edits); }
+    const joined = joinedEdits(first.length, turns); assert.equal(change(first, joined), text); assert.ok(joined.every(([start, end], index) => start <= end && (!index || joined[index - 1][1] < start)), 'in order, and none touches the next');
+  }
+});
+
+test('the open file is cleaned up when it is saved and by Reformat File, and nobody asks for it otherwise', async t => {
+  const asked = [], live = { cleanup: async (document, wanted, { within }) => { asked.push([Object.keys(wanted.tools).includes('CStyleArrayDeclaration'), within]); if (live.error) throw live.error; live.during?.(document); return [[8, 12, 'store']]; } }, view = world(t, { 'src/shop/Other.java': 'package shop;\nclass Other { }\n' }, { live }), document = view.open(view.at('src/shop/Other.java'));
+  const [{ provider, kinds }] = view.providers, actions = async only => (await provider.provideCodeActions(document, undefined, { only: only && { value: only } }, { isCancellationRequested: false })).map(action => [action.title, action.kind.value, action.edit.parts.map(part => [part.range.start, part.range.end, part.text])]);
+  assert.deepEqual(kinds, ['source.codeCleanup']); assert.deepEqual([await actions(), await actions('quickfix'), await actions('source.organizeImports')], [[], [], []]); assert.equal(asked.length, 0);
+  assert.deepEqual(await actions('source.codeCleanup'), [['Code Cleanup', 'source.codeCleanup', [[{ line: 0, character: 8 }, { line: 0, character: 12 }, 'store']]]]); assert.deepEqual(asked, [[true, undefined]]); assert.deepEqual(view.profiles, ['project:Default'], 'the profile of the project');
+  view.settings['rocketbrain.java.cleanupOnSaveProfile'] = 'ide:Mine'; await actions('source.codeCleanup'); assert.equal(view.profiles.at(-1), 'ide:Mine');
+  // Somebody types while it looks, or it cannot look: the file is saved as it is.
+  live.during = () => { document.version++; }; assert.deepEqual(await actions('source.codeCleanup'), []); live.during = undefined; live.error = Error('It broke.'); assert.deepEqual(await actions('source.codeCleanup'), []); assert.match(view.said.join(), /It broke/u); live.error = undefined;
+  view.vscode.workspace.isTrusted = false; const before = asked.length; assert.deepEqual(await actions('source.codeCleanup'), []); assert.equal(asked.length, before); view.vscode.workspace.isTrusted = true;
+  // The command: what is selected, or the file.
+  const place = (line, character) => ({ line, character }); view.vscode.window.activeTextEditor = { document, selection: { isEmpty: false, start: place(0, 8), end: place(0, 12) } }; assert.equal(await view.run('file'), true); assert.deepEqual(asked.at(-1)[1], [8, 12]); assert.equal(document.getText(), 'package store;\nclass Other { }\n');
+  view.vscode.window.activeTextEditor.selection.isEmpty = true; await view.run('file'); assert.equal(asked.at(-1)[1], undefined); view.vscode.window.activeTextEditor = undefined; assert.equal(await view.run('file'), false);
 });
 
 test('the inspector is made of the files of the folder, and the options they read are kept beside it', () => {

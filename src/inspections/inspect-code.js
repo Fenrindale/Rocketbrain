@@ -23,7 +23,9 @@ const { normalizedSettings } = require('../db/todo-vscode');
 // inspections (sql-live.js), other languages through the checks that an open file gets.
 
 const COMMANDS = Object.freeze({ inspect: 'rocketbrain.java.inspectCode', byName: 'rocketbrain.java.runInspection', cleanup: 'rocketbrain.java.codeCleanup', silent: 'rocketbrain.java.silentCodeCleanup',
-  offline: 'rocketbrain.java.offlineInspections', act: 'rocketbrain.java.inspections.act', commit: 'rocketbrain.java.inspections.commit' });
+  offline: 'rocketbrain.java.offlineInspections', act: 'rocketbrain.java.inspections.act', commit: 'rocketbrain.java.inspections.commit', file: 'rocketbrain.java.inspections.cleanUpOpen' });
+// What Tools > Actions on Save runs, as rearranging does (src/java/rearrange-vscode.js).
+const ON_SAVE = 'source.codeCleanup';
 const ASK = 'rocketbrain.desktop.inspections.ask', FIND = 'rocketbrain.desktop.inspections.find', SHOW = 'rocketbrain.desktop.inspections.show', ASK_EXPORT = 'rocketbrain.desktop.inspections.export';
 const MOST_PROBLEMS = 20_000, MOST_TEXTS = 2000, MOST_OTHERS = 400, MOST_OUTSIDE = 2000, MOST_FILE = 4 * 1024 * 1024, AT_ONCE = 40, PASSES = 8, MOST_KEPT = 5;
 const TODO = 'TODO', MOST_WAIT = 30_000;
@@ -377,6 +379,28 @@ function registerInspectCode(context, vscode, { java, inspections, live, output,
     return cleanUp({ scope: place ?? { kind: 'project' }, tests: true, profile: current });
   }
 
+  // Code Cleanup of one open Java file, whose text need not be saved: before it is saved (Tools > Actions on Save), and in the window Reformat File for the file or what is selected.
+  async function openCleanup(document, { profile, within, isGone = () => false } = {}) {
+    if (!live?.cleanup || document?.languageId !== 'java' || document.uri.scheme !== 'file' || isDatabase() || !vscode.workspace.isTrusted) return [];
+    const { current } = await inspections.profileList(), { version } = document, wanted = wantedTools(inspections.profileOf(profile || current), modeNow(), { cleanup: true }); let timer;
+    const edits = await Promise.race([live.cleanup(document, wanted, { within, isGone: () => isGone() || document.version !== version }), new Promise((_, reject) => { timer = setTimeout(() => reject(Error('The inspections of the file took too long.')), MOST_WAIT); timer.unref?.(); })]).finally(() => clearTimeout(timer));
+    return disposed || isGone() || document.version !== version ? [] : edits.map(([start, end, text]) => new vscode.TextEdit(new vscode.Range(document.positionAt(start), document.positionAt(end)), text));
+  }
+  async function cleanFile() {
+    trusted(); const editor = vscode.window.activeTextEditor, document = editor?.document; if (!document) return false; const { selection } = editor;
+    const edits = await openCleanup(document, selection?.isEmpty === false ? { within: [document.offsetAt(selection.start), document.offsetAt(selection.end)] } : {}); if (!edits.length) return false;
+    const change = new vscode.WorkspaceEdit(); change.set(document.uri, edits); return vscode.workspace.applyEdit(change);
+  }
+  const cleaner = { async provideCodeActions(document, _range, asked, token) {
+    // Only when it is asked for by name, so that the list of quick fixes stays as it is.
+    if (!asked.only?.value.startsWith(ON_SAVE)) return [];
+    try {
+      const profile = vscode.workspace.getConfiguration('rocketbrain.java').get('cleanupOnSaveProfile'), edits = await openCleanup(document, { profile, isGone: () => token?.isCancellationRequested === true }); if (!edits.length) return [];
+      const action = new vscode.CodeAction('Code Cleanup', vscode.CodeActionKind.Empty.append(ON_SAVE)); action.edit = new vscode.WorkspaceEdit(); action.edit.set(document.uri, edits); return [action];
+    } catch (error) { note(error); return []; } // The file is saved as it is.
+  } };
+  if (live?.cleanup) subscriptions.push(vscode.languages.registerCodeActionsProvider({ scheme: 'file', language: 'java' }, cleaner, { providedCodeActionKinds: [vscode.CodeActionKind.Empty.append(ON_SAVE)] }));
+
   /** The XML files of an earlier inspection, also one of IntelliJ IDEA. */
   async function offline(uri) {
     const [folder] = uri?.fsPath ? [uri] : await vscode.window.showOpenDialog({ title: 'Open Offline Inspection Results', canSelectFolders: true, canSelectFiles: false, canSelectMany: false, defaultUri: vscode.workspace.workspaceFolders?.[0]?.uri }) ?? [];
@@ -473,7 +497,7 @@ function registerInspectCode(context, vscode, { java, inspections, live, output,
     throw Error('This action of the inspection results is not known.');
   }
 
-  for (const [name, action] of Object.entries({ inspect: inspectCode, byName, cleanup: codeCleanup, silent: silentCleanup, offline, act, commit })) {
+  for (const [name, action] of Object.entries({ inspect: inspectCode, byName, cleanup: codeCleanup, silent: silentCleanup, offline, act, commit, file: cleanFile })) {
     subscriptions.push(vscode.commands.registerCommand(COMMANDS[name], async (...args) => {
       if (disposed) return undefined;
       try { return await action(...args); } catch (error) { note(error); if (name === 'act' || name === 'commit') throw error; void vscode.window.showErrorMessage(error.message); return undefined; }

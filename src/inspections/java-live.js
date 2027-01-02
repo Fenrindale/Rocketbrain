@@ -8,7 +8,7 @@ const { changed, smallChange } = require('../java/introduce');
 const { contained } = require('../project-files');
 const { problemTable } = require('./checks');
 const { chosenOptions, engineOptions } = require('./inspections-vscode');
-const { InspectedFile, fixEdits, stateIn, suppressEdit, suppressPlaces, suppressStatement, suppressTag, waysOf } = require('./inspection-run');
+const { InspectedFile, fixEdits, joinedEdits, stateIn, suppressEdit, suppressPlaces, suppressStatement, suppressTag, waysOf } = require('./inspection-run');
 const { LiveInspector, Superseded, compiledWith, inspectorEngine } = require('./java-inspector');
 const { inspections: catalog } = require('./profile');
 const { FACTS: IMPORT_FACTS } = require('../java/optimize-imports-vscode');
@@ -22,7 +22,7 @@ const { showTypeInfo, typeInfoOffset } = require('../type-info');
 // caret (docs/desktop-03350-intentions.md) comes from the inspector as well.
 
 const TYPE = 'rocketbrain.java.typeInfo', OFFERS = 'rocketbrain.java.placeOffers', ACT = 'rocketbrain.java.inspections.live', TAKE = 'rocketbrain.desktop.inspections.live', SAFE_DELETE = 'rocketbrain.java.safeDelete', INTRODUCE = 'rocketbrain.java.extractVariable', CONSTANT = 'rocketbrain.java.extractConstant', CLEANUP = 'rocketbrain.java.codeCleanup';
-const NAMING = /\.(?:xml|ya?ml|properties|factories|imports)$/iu, PASSES = 8, MOST_PROBLEMS = 1000, MOST_TEXTS = 2000, MOST_FILE = 1024 * 1024, PATIENCE = 2500, LOOKING = 2000, NOTHING = [];
+const NAMING = /\.(?:xml|ya?ml|properties|factories|imports)$/iu, PASSES = 8, CLEANUPS = 8, MOST_PROBLEMS = 1000, MOST_TEXTS = 2000, MOST_FILE = 1024 * 1024, PATIENCE = 2500, LOOKING = 2000, NOTHING = [];
 // A build file names a module. The files of the second kind say where its folders and libraries are, and take effect without a reload.
 const JAVA = /\.java$/iu, BUILD = /[\\/](?:pom\.xml|build\.gradle(?:\.kts)?)$/iu, LAYOUT = /\.iml$|[\\/]\.idea[\\/](?:(?:misc|modules)\.xml|libraries[\\/][^\\/]+\.xml)$|[\\/]\.(?:classpath|project)$/iu;
 const DELETED = new Set(['method', 'constructor', 'field', 'constant', 'class', 'interface', 'enum', 'record', 'annotation']);
@@ -187,6 +187,27 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
   async function stateNow(document, wait = PATIENCE) {
     const name = address(document); if (!isWanted(document)) return undefined; const now = found.get(name); if (now?.version === document.version && now.round === round && !timers.has(name)) return now; let timer;
     const answer = await Promise.race([inspect(document), new Promise(resolve => { timer = setTimeout(resolve, wait); })]); clearTimeout(timer); return answer ?? (found.get(name)?.version === document.version ? found.get(name) : undefined);
+  }
+
+  /**
+   * What Code Cleanup would change in the text of a document as it is now, saved or not: [[start, end, text]]. tools, order: what wantedTools says for the profile. within: only what is found in this part, [start, end].
+   * A fix can make room for the next one, so the text is inspected again until nothing more is found; the document itself stays as it is.
+   */
+  async function cleanupEdits(document, { tools, order }, { within, isGone = () => false } = {}) {
+    const first = document.getText(), file = document.uri.fsPath; if (!isWanted(document) || first.length > MOST_FILE || !Object.keys(tools).length || /(?:^|[\\/])(?:module|package)-info\.java$/iu.test(file)) return [];
+    const all = await projectNow(), module = sources.moduleOf(all.modules, file), own = sources.rootOf(all.modules, file) && all.list.find(item => item.module === module); if (!own) return [];
+    const { checks, options } = checksOf({ tools }), name = address(document), scopes = Object.values(tools).some(tool => tool.scopes.length) ? (await inspections.filesInScopes([name], tools))[name] ?? [] : [], naming = await textsNow(document, tools.unused?.on), turns = []; let [low, high] = within ?? [0, Infinity];
+    for (let text = first; turns.length < CLEANUPS;) {
+      const now = new InspectedFile(file, text), part = []; if (disposed || isGone()) return [];
+      const answer = await live().inspect({ path: file, text, checks, names, options, modules: [own, ...all.list.filter(item => item !== own)], texts: naming, isApart: true }, found => { part.push(...found.isBroken ? [] : found.files.get(0) ?? []); });
+      // A text that cannot be read is left alone, and so is what the rest of the project says while nobody has read that yet.
+      if (answer.isBroken) break;
+      const problems = [...part, ...answer.isLater ? [] : answer.files.get(0) ?? []].filter(item => tools[item.id] && !item.level && !item.isOffered && item.start >= low && item.end <= high).filter(item => { const { on, level } = stateIn(tools[item.id], order, scopes); return on && level !== 'INFORMATION'; }).sort((a, b) => a.start - b.start || a.end - b.end);
+      const { edits } = fixEdits(now, problems.map(item => ({ item, ...waysOf(item)[0] })).filter(way => way.edits)); if (!edits.length) break;
+      turns.push(edits); const from = low; for (const [start, end, words] of [...edits].reverse()) { text = text.slice(0, start) + words + text.slice(end); const by = words.length - (end - start); if (end <= from) low += by; if (start < high) high += by; }
+      if (text === first) return [];
+    }
+    return joinedEdits(first.length, turns);
   }
 
   const editOf = (document, edits) => { const edit = new vscode.WorkspaceEdit(); for (const [start, end, text] of edits) edit.replace(document.uri, new vscode.Range(document.positionAt(start), document.positionAt(end)), text); return edit; };
@@ -371,7 +392,7 @@ function registerLiveInspections(context, vscode, { java, inspections, output, e
     vscode.workspace.onDidChangeWorkspaceFolders?.(() => renew(true)), vscode.workspace.onDidGrantWorkspaceTrust?.(() => renew(true)), inspections.onDidChange?.(() => { round++; again(); }), java.workbench?.onDidChange?.(modelChanged)]) if (subscription) subscriptions.push(subscription);
   void Promise.resolve(inspections.ready).then(again, () => {});
 
-  const api = { inspect: stateNow, provider, intentions, act: request => acts[request.do](request), isTaken: document => taken.has(address(document)),
+  const api = { inspect: stateNow, cleanup: cleanupEdits, provider, intentions, act: request => acts[request.do](request), isTaken: document => taken.has(address(document)),
     dispose() { disposed = true; for (const timer of waits.values()) clearTimeout(timer); for (const timer of timers.values()) clearTimeout(timer); inspector?.dispose(); for (const item of subscriptions) item.dispose(); } };
   context.subscriptions.push(api); return api;
 }

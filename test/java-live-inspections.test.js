@@ -148,6 +148,38 @@ test('the first part shows at once, and the second when the project is known', a
   file.set(`// A\n${CODE}`); await until(() => inspector.asked.length === 3); assert.equal(inspector.asked[2].text, `// A\n${CODE}`); assert.ok(inspector.asked[2].modules[0].sources.length); await until(() => view.problems(file).length === 1);
 });
 
+test('the cleanup of an open file works on its text until nothing more is found, and leaves the document alone', async t => {
+  const wanted = { order: [], tools: Object.fromEntries(['FieldMayBeFinal', 'unused'].map(id => [id, { on: true, level: 'WARNING', rest: true, scopes: [] }])) };
+  const inspector = standIn([{ part: first }, { part: [...first, 'fix\tMake it final', 'edit\t14\t14\tfinal '] }, { part: ['in\t0'] }]), view = world(t, { 'src/A.java': CODE, 'other/B.java': CODE }, { create: inspector.create }), file = view.show('src/A.java');
+  await until(() => view.problems(file)); const edits = await view.part.cleanup(file, wanted); assert.deepEqual(edits, [[CODE.indexOf('int'), CODE.indexOf('int'), 'final ']]); assert.equal(file.getText(), CODE); assert.equal(inspector.asked[1].isApart, true); assert.equal(inspector.asked[2].text, CODE.replace('int', 'final int')); assert.deepEqual(inspector.asked[1].checks.slice(0, 2), ['FieldMayBeFinal', 'unused']);
+  const count = inspector.asked.length; assert.deepEqual(await view.part.cleanup(view.open(view.at('other/B.java')), wanted), [], 'not a source of the project'); assert.deepEqual(await view.part.cleanup(file, { order: [], tools: {} }), []); assert.equal(inspector.asked.length, count);
+});
+
+test('the cleanup of an open file with the engine: the whole text, a selection, and a text that cannot be read', withEngine, async t => {
+  const text = `package shop;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+public class Desk {
+    private final List<String> names = new ArrayList<String>();
+
+    public boolean isFull() {
+        return names.size() == 0 ? true : false;
+    }
+
+    int[] left(int right[]) {
+        return right;
+    }
+}
+`, view = world(t, { 'src/shop/Desk.java': text }), desk = view.show('src/shop/Desk.java'), { newProfile: fresh } = require('../src/inspections/profile'), { wantedTools } = require('../src/inspections/inspection-run'), wanted = wantedTools(fresh(PROJECT_DEFAULT), 'java', { cleanup: true });
+  const clean = async within => (await view.part.cleanup(desk, wanted, { within })).reverse().reduce((now, [start, end, words]) => now.slice(0, start) + words + now.slice(end), desk.getText());
+  await until(() => view.problems(desk)?.length); const all = await until(async () => { const now = await clean(); return now !== text && now; }); assert.match(all, /java\.util\.Map/u, 'imports are not its work'); assert.match(all, /return names\.size\(\) == 0;/u); assert.match(all, /left\(int\[\] right\)/u); assert.equal(desk.getText(), text);
+  const from = text.indexOf('public boolean'), part = await clean([from, text.indexOf('int[] left')]); assert.match(part, /return names\.size\(\) == 0;/u); assert.match(part, /int right\[\]/u);
+  desk.set(text.replace('return right;', 'return right')); assert.deepEqual(await view.part.cleanup(desk, wanted), []);
+});
+
 test('only what the profile switches on is asked for, and only for shown Java files of the project', async t => {
   const profile = newProfile(PROJECT_DEFAULT); profile.tools.unused = { on: false, level: 'WARNING', highlight: '', rest: false, scopes: [], kept: [] };
   const inspector = standIn([{ part: first }]), view = world(t, { 'src/A.java': CODE, 'other/B.java': CODE }, { profile, create: inspector.create }); view.show('src/A.java'); await until(() => inspector.asked.length);

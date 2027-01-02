@@ -20,6 +20,7 @@ const ownModules = { name: 'rocketbrain', setup(build) {
 const MORE = `
 import './editor/browser/coreCommands.js';
 import './editor/contrib/wordOperations/browser/wordOperations.js';
+import './editor/contrib/smartSelect/browser/smartSelect.js';
 import './platform/configuration/common/configurationRegistry.js';
 import { registerEditorContribution, EditorExtensionsRegistry } from './editor/browser/editorExtensions.js';
 import { DiffEditorWidget } from './editor/browser/widget/diffEditor/diffEditorWidget.js';
@@ -36,9 +37,12 @@ import { Registry } from './platform/registry/common/platform.js';
 import { ITelemetryService } from './platform/telemetry/common/telemetry.js';
 import './workbench/contrib/codeEditor/browser/toggleWordWrap.js';
 import { EditorSettingsPart } from './workbench/browser/rocketbrainEditorSettings.js';
+import { connectSmartKeys } from './workbench/browser/rocketbrainSmartKeys.js';
 import { IEditorGroupsService } from './workbench/services/editor/common/editorGroupsService.js';
 import { IEditorService } from './workbench/services/editor/common/editorService.js';
 export { EditorZoom };
+/** The smart keys in the editors that are open, and what they ask the extension. answer: what it says. */
+export const smartKeys = (asked, answer, commands = {}) => connectSmartKeys({ editors: { listCodeEditors: () => editorsHere, onCodeEditorAdd: () => ({ dispose() {} }) }, active: () => editorsHere.find(item => item.hasWidgetFocus()), setting: valueOf, context: () => 'sqlite', run: async (...args) => { asked.push(args); return answer?.(...args); }, on: (id, _, run) => { commands[id] = run; }, keep() {} });
 const known = Registry.as(Extensions.Configuration).getConfigurationProperties(), listeners = { configuration: [], close: [], command: [] }, hear = name => listener => { listeners[name].push(listener); return { dispose() {} }; };
 const usual = { 'editor.fontSize': 13, 'editor.wordWrap': 'off' }, set = {}, byLanguage = { markdown: { 'editor.wordWrap': 'on' } };
 const valueOf = (key, at) => set[key] ?? byLanguage[at?.overrideIdentifier]?.[key] ?? usual[key] ?? known[key]?.default;
@@ -60,7 +64,7 @@ const diffs = [];
 /** The tab of a file is closed in a group. */
 export const closeTab = (groupId, model) => { for (const listener of listeners.close) listener({ groupId, editor: { resource: model.uri } }); };
 export const command = commandId => { for (const listener of listeners.command) listener({ commandId }); };
-const contributions = () => EditorExtensionsRegistry.getEditorContributions().filter(item => [EditorSettingsPart.ID, 'editor.contrib.toggleWordWrapController'].includes(item.id));
+const contributions = () => EditorExtensionsRegistry.getEditorContributions().filter(item => [EditorSettingsPart.ID, 'editor.contrib.toggleWordWrapController', 'editor.contrib.smartSelectController'].includes(item.id));
 export const openEditor = (id, model, options = {}, isSimpleWidget = false) => {
   const node = document.getElementById(id), editor = instantiation.createInstance(CodeEditorWidget, node, { automaticLayout: false, minimap: { enabled: false }, scrollBeyondLastLine: false, smoothScrolling: false, fontFamily: 'monospace', fontSize: 13, lineHeight: 20,
     glyphMargin: false, folding: false, editContext: false, cursorSurroundingLines: 1, stickyScroll: { enabled: false }, bracketPairColorization: { enabled: true }, ...options }, { contributions: contributions(), isSimpleWidget });
@@ -82,7 +86,7 @@ export const prepare = () => { for (const [id, rule] of Object.entries(pieces)) 
     for (const found of line.matchAll(rule)) { if (found.index > at) add(at, 0); add(found.index, found[1] === undefined ? 2 : 1); at = found.index + found[0].length; } if (at < line.length || !tokens.length) add(at, 0); return new EncodedTokenizationResult(new Uint32Array(tokens), [], state); } });
 } for (const id of ['markdown', 'plaintext']) languages.registerLanguage({ id }); };
 const keys = { ArrowLeft: 'cursorLeft', ArrowRight: 'cursorRight', ArrowUp: 'cursorUp', ArrowDown: 'cursorDown', Home: 'cursorHome', End: 'cursorEnd', Backspace: 'deleteLeft', Delete: 'deleteRight',
-  'Ctrl+ArrowLeft': 'cursorWordLeft', 'Ctrl+ArrowRight': 'cursorWordEndRight', 'Ctrl+Shift+ArrowLeft': 'cursorWordLeftSelect', 'Ctrl+Shift+ArrowRight': 'cursorWordEndRightSelect', 'Ctrl+Backspace': 'deleteWordLeft', 'Ctrl+Delete': 'deleteWordRight', 'Ctrl+z': 'undo', 'Alt+z': 'editor.action.toggleWordWrap' };
+  'Ctrl+ArrowLeft': 'cursorWordLeft', 'Ctrl+ArrowRight': 'cursorWordEndRight', 'Ctrl+Shift+ArrowLeft': 'cursorWordLeftSelect', 'Ctrl+Shift+ArrowRight': 'cursorWordEndRightSelect', 'Ctrl+Backspace': 'deleteWordLeft', 'Ctrl+Delete': 'deleteWordRight', 'Ctrl+w': 'editor.action.smartSelect.expand', 'Ctrl+Shift+w': 'editor.action.smartSelect.shrink', 'Ctrl+z': 'undo', 'Alt+z': 'editor.action.toggleWordWrap' };
 window.addEventListener('keydown', event => {
   const id = keys[(event.ctrlKey ? 'Ctrl+' : '') + (event.altKey ? 'Alt+' : '') + (event.shiftKey ? 'Shift+' : '') + event.key], editor = editorsHere.find(item => item.hasTextFocus()); if (!id || !editor) return;
   event.preventDefault(); event.stopPropagation(); if (id === 'undo') void editor.getModel().undo(); else editor.trigger('keyboard', id, {});

@@ -1,6 +1,7 @@
 'use strict';
 
-const { cloneCaretContext } = require('./editor-input.cjs');
+// Ctrl pressed twice and held, where Smart Keys has carets on it.
+const cloneCaretContext = '(' + require('./editor-input.cjs').cloneCaretContext + ' && !(config.rocketbrain.editor.smartKeys.doubleCtrlCarets == false))';
 
 const sourcePath = 'src/vs/workbench/services/keybinding/browser/keybindingService.ts';
 const sourceSha256 = 'e428222441df0984e96866d883049d3ebdce4f2ca8ef939810511eac86781b6e';
@@ -308,6 +309,8 @@ const newBindings = [
   // Smart Keys of Java and SQL (docs/desktop-04860-smart-keys.md). The editor keeps the keys while a word is composed, a template is filled in or a list is open.
   ...[['enter', 'enter'], ['backspace', 'backspace'], ['tab', 'tab'], ['end', 'end']].map(([key, command]) => [key, 'rocketbrain.desktop.smart.' + command,
     editable + ' && !isComposing && !inSnippetMode && !codeActionMenuVisible && !inlineSuggestionVisible && !accessibilityModeEnabled && (editorLangId == java || editorLangId == sql)']),
+  // Home goes to the first word of a line and then to its start, or at once to its start with the row of Smart Keys off.
+  ...[['home', 'cursorLineStart'], ['shift+home', 'cursorLineStartSelect']].map(([key, command]) => [key, command, editor + ' && !isComposing && config.rocketbrain.editor.smartKeys.homeFirstNonWhitespace == false']),
   // Split Line, where Ctrl+Enter runs nothing.
   ['ctrl+enter', 'rocketbrain.desktop.splitLine', editable + ' && !codeActionMenuVisible && !(editorLangId =~ /^(?:sql|duckdb-sql|rocketbrain-[a-z]+)$/)'],
   ...[['ctrl+up', 'scrollLineUp'], ['ctrl+down', 'scrollLineDown']].map(([key, command]) => [key, command, editor + ' && !(' + cloneCaretContext + ') && !(' + overloadHint + ')']),
@@ -383,10 +386,8 @@ const newBindings = [
   ['ctrl+alt+shift+j', 'editor.action.selectHighlights', editor],
   ['ctrl+/', 'editor.action.commentLine', editable],
   ['ctrl+shift+/', 'editor.action.blockComment', editable],
-  ['ctrl+alt+l', 'editor.action.formatDocument', editable + ' && !editorHasSelection && editorHasDocumentFormattingProvider'],
-  ['ctrl+alt+l', 'editor.action.formatSelection', editable + ' && editorHasSelection && editorHasDocumentSelectionFormattingProvider'],
   // Without the engine of the language nobody can lay out the file, and the two commands say so.
-  ['ctrl+alt+l', 'rocketbrain.desktop.reformat', editable + ' && !editorHasDocumentFormattingProvider' + engineLanguage],
+  ['ctrl+alt+l', 'rocketbrain.desktop.reformat', editable + ' && (!editorHasSelection && editorHasDocumentFormattingProvider || editorHasSelection && editorHasDocumentSelectionFormattingProvider || !editorHasDocumentFormattingProvider' + engineLanguage + ')'],
   ['ctrl+alt+shift+l', 'rocketbrain.desktop.reformatFileDialog', editable + ' && editorHasDocumentFormattingProvider'],
   ['ctrl+alt+shift+l', 'rocketbrain.desktop.reformatFileDialog', editable + ' && !editorHasDocumentFormattingProvider' + engineLanguage],
   ['ctrl+alt+f12', 'rocketbrain.desktop.showFilePath', editor + ' && resourceScheme == file'],

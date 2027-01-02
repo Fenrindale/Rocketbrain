@@ -1360,8 +1360,7 @@ test('shared desktop shortcuts preserve exact selections, viewport arguments and
   };
   assert.deepEqual(JSON.parse(pick('ctrl+pageup', 'cursorMove')[3]), { to: 'viewPortTop' });
   assert.deepEqual(JSON.parse(pick('ctrl+shift+pagedown', 'cursorMove')[3]), { to: 'viewPortBottom', select: true });
-  assert.match(pick('ctrl+alt+l', 'editor.action.formatSelection')[2], /editorHasSelection.*editorHasDocumentSelectionFormattingProvider/);
-  assert.match(pick('ctrl+alt+l', 'editor.action.formatDocument')[2], /!editorHasSelection.*editorHasDocumentFormattingProvider/);
+  assert.match(pick('ctrl+alt+l', 'rocketbrain.desktop.reformat')[2], /!editorHasSelection && editorHasDocumentFormattingProvider \|\| editorHasSelection && editorHasDocumentSelectionFormattingProvider/);
   assert.match(pick('f2', 'rocketbrain.desktop.nextProblem')[2], /editorTextFocus/);
   assert.match(pick('shift+f2', 'rocketbrain.desktop.previousProblem')[2], /editorTextFocus/);
   assert.match(pick('ctrl+numpad_subtract', 'editor.fold')[2], /editorTextFocus/);

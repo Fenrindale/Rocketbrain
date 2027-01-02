@@ -1,10 +1,10 @@
-import type { ICodeEditor } from '../../editor/browser/editorBrowser.js';
+import type { ICodeEditor, IEditorMouseEvent } from '../../editor/browser/editorBrowser.js';
 import type { ICodeEditorService } from '../../editor/browser/services/codeEditorService.js';
 import { Range } from '../../editor/common/core/range.js';
 import { Selection } from '../../editor/common/core/selection.js';
 import { EndOfLinePreference } from '../../editor/common/model.js';
 import type { ITextModel } from '../../editor/common/model.js';
-import { javaBackspace, javaClosing, javaEnter, javaIndent, javaTyped, smartBlanks, typedQuote, type SmartEdit } from './rocketbrainSmartKeysJava.js';
+import { caretHumpsKey, humpAround, javaBackspace, javaClosing, javaEnter, javaIndent, javaTokens, javaTyped, smartBlanks, typedQuote, type SmartEdit } from './rocketbrainSmartKeysJava.js';
 import { smartSqlTokens, sqlEnter, sqlIndent } from './rocketbrainSmartKeysSql.js';
 
 // BEGIN ROCKETBRAIN SMART KEYS
@@ -16,7 +16,7 @@ export interface SmartKeysHost {
 	active(): ICodeEditor | undefined;
 	setting(key: string): unknown;
 	context(key: string): unknown;
-	run?(command: string): Promise<unknown>;
+	run?(command: string, ...args: unknown[]): Promise<unknown>;
 	on(id: string, title: string, run: () => unknown, precondition?: string): void;
 	keep(item: { dispose(): void }): void;
 }
@@ -31,6 +31,22 @@ const smartLanguageOf = (model: ITextModel | null | undefined): 'java' | 'sql' |
 const smartIndented = (text: string, model: ITextModel) => {
 	const { insertSpaces, tabSize } = model.getOptions(); return insertSpaces ? text : text.replace(/\n( +)/gu, (_, blanks: string) => `\n${'\t'.repeat(Math.floor(blanks.length / tabSize))}${' '.repeat(blanks.length % tabSize)}`);
 };
+
+/** The blanks that the lines of a pasted text get or lose together, and the lines: from the first one that has code. */
+export interface PastedBlock { readonly from: number; readonly to: number; readonly by: number }
+/**
+ * Indent block: the first line of pasted code goes where its code belongs, and the others keep their places to it. start and end are the
+ * places of the text that came. Code before it in its line stays.
+ */
+export function pastedBlock(text: string, start: number, end: number, depthAt: (at: number) => number, tabSize: number): PastedBlock | undefined {
+	const lineOf = (at: number) => text.slice(0, at).split('\n').length, lines = text.split('\n'), startOf = (line: number) => lines.slice(0, line - 1).reduce((sum, one) => sum + one.length + 1, 0);
+	const first = lineOf(start), before = lines[first - 1].slice(0, start - startOf(first)); let from = first, to = lineOf(end);
+	// A text that ends with a line break leaves the line behind it as it was.
+	if (to > from && !text.slice(startOf(to), end).trim()) to--; while (from < to && !lines[from - 1].trim()) from++;
+	if (!lines[from - 1].trim() || from === first && before.trim()) return undefined;
+	const width = (line: string) => { let size = 0; for (const sign of /^[ \t]*/u.exec(line)![0]) size += sign === '\t' ? tabSize - size % tabSize : 1; return size; };
+	const own = lines[from - 1], by = depthAt(startOf(from) + own.length - own.trimStart().length) - width(own); return { from, to, by };
+}
 
 export function connectSmartKeys(host: SmartKeysHost): void {
 	const isOn = (name: string) => host.setting(smartKeysPrefix + name) !== false, plain = (editor: ICodeEditor, command: string, payload: unknown = null) => editor.trigger('keyboard', command, payload);
@@ -145,7 +161,48 @@ export function connectSmartKeys(host: SmartKeysHost): void {
 		const { indentSize } = model.getOptions(), pad = model.getLineContent(startLineNumber).slice(0, startColumn - 2), deeper = pad + ' '.repeat(indentSize), lines = code.replace(/\s+$/u, '').split('\n').map((line, index) => index ? line && ' '.repeat(indentSize) + line : line);
 		editor.executeEdits('rocketbrain.smartKeys', [{ range: around, text: smartIndented(`{\n${deeper}${lines.join('\n')}\n${pad}}`, model) }], [new Selection(startLineNumber + 1, deeper.length + 1, startLineNumber + lines.length, (lines.length > 1 ? 0 : deeper.length) + lines.at(-1)!.length + 1)]);
 	};
+	/** Editor > General > Smart Keys, Reformat on paste. It is one step with the paste; what only the layout of the language knows comes from the extension. */
+	const pasted = (editor: ICodeEditor, range: Range) => {
+		const mode = host.setting(`${smartKeysPrefix}reformatOnPaste`), model = editor.getModel(); if (mode === 'none' || !model || model.getValueLength() > smartKeysLongest || editor.getSelections()?.length !== 1) return;
+		// The block may have moved the end of what was pasted.
+		const ask = async (isWhole: boolean) => {
+			const version = model.getVersionId(), end = model.validatePosition({ lineNumber: range.endLineNumber, column: range.endColumn + moved }); if (!host.run) return;
+			const found = await host.run('rocketbrain.editor.layPaste', { uri: model.uri.toString(), version, from: range.startLineNumber, to: end.lineNumber, start: range.startColumn, end: end.column, isWhole }).catch(() => undefined) as { line: number; column: number; endLine: number; endColumn: number; text: string }[] | undefined;
+			if (Array.isArray(found) && found.length && !model.isDisposed() && editor.getModel() === model && model.getVersionId() === version) lay(found.map(one => [new Range(one.line, one.column, one.endLine, one.endColumn), one.text] as const));
+		};
+		const lay = (edits: readonly (readonly [Range, string])[]) => {
+			model.popStackElement(); const caret = editor.getSelection()!; let kept = '';
+			editor.executeCommand('rocketbrain.smartKeys', { getEditOperations: (_, builder) => { for (const [place, text] of edits) builder.addEditOperation(place, text); kept = builder.trackSelection(caret); }, computeCursorState: (_, helper) => helper.getTrackedSelection(kept) });
+		};
+		let moved = 0;
+		if (mode === 'reformatBlock' && !smartLanguageOf(model)) { void ask(true); return; } const place = read(editor); if (!place) return;
+		const { text, unit, language } = place, at = (line: number, column: number) => model.getValueInRange(new Range(1, 1, line, column), EndOfLinePreference.LF).length, isMySql = ['mysql', 'mariadb'].includes(String(host.context('rocketbrain.sql.caretDialect') ?? ''));
+		const tokens = language === 'java' ? javaTokens(text) : smartSqlTokens(text, isMySql), depthAt = (offset: number) => language === 'java' ? javaIndent(text, offset, unit) : sqlIndent(text, offset, { unit, dialect: String(host.context('rocketbrain.sql.caretDialect') ?? '') });
+		const { tabSize } = model.getOptions(), start = at(range.startLineNumber, range.startColumn); if (tokens.some(token => !['word', 'number', 'sign'].includes(token.kind) && token.start < start && start < token.end)) return;
+		const block = pastedBlock(text, start, at(range.endLineNumber, range.endColumn), depthAt, tabSize);
+		if (block?.by) {
+			const rows: [Range, string][] = [], inside = tokens.filter(token => token.kind === 'text' || token.kind === 'string');
+			for (let line = block.from; line <= block.to; line++) {
+				const own = model.getLineContent(line), blanks = /^[ \t]*/u.exec(own)![0], offset = at(line, blanks.length + 1); if (!own.trim() || inside.some(token => token.start < offset && offset < token.end)) continue;
+				let width = 0; for (const sign of blanks) width += sign === '\t' ? tabSize - width % tabSize : 1; const next = smartIndented(`\n${smartBlanks(Math.max(0, width + block.by))}`, model).slice(1);
+				rows.push([new Range(line, 1, line, blanks.length + 1), next]); if (line === range.endLineNumber && range.endColumn > blanks.length) moved = next.length - blanks.length;
+			}
+			if (rows.length) lay(rows);
+		}
+		if (mode === 'reformatBlock' || mode !== 'indentBlock' && (block || range.endLineNumber > range.startLineNumber)) void ask(mode === 'reformatBlock');
+	};
+	/** Two clicks on a name take the part of it that was clicked, where "CamelHumps" words are on and count for clicks. */
+	let taken: { readonly whole: Range; readonly part: Selection } | undefined;
+	const clicked = (editor: ICodeEditor, event: IEditorMouseEvent) => {
+		const { event: mouse, target } = event; taken = undefined; if (mouse.detail !== 2 || !mouse.leftButton || mouse.altKey || mouse.ctrlKey || mouse.shiftKey || mouse.metaKey || host.setting(caretHumpsKey) !== true || !isOn('camelHumpsDoubleClick') || editor.getSelections()?.length !== 1) return;
+		const place = target.type === 6 ? target.position : null, name = place && editor.getModel()?.getWordAtPosition(place), part = name && humpAround(name.word, place.column - name.startColumn);
+		if (!name || !part) return; const line = place.lineNumber;
+		taken = { whole: new Range(line, name.startColumn, line, name.endColumn), part: new Selection(line, name.startColumn + part[0], line, name.startColumn + part[1]) }; editor.setSelection(taken.part);
+	};
+	/** A mouse that moved a little between the clicks has taken the whole name again. */
+	const released = (editor: ICodeEditor) => { const own = taken; taken = undefined; if (own && editor.getSelection()?.equalsRange(own.whole)) editor.setSelection(own.part); };
 	const meet = (editor: ICodeEditor) => {
+		for (const item of [editor.onDidPaste?.(event => pasted(editor, event.range)), editor.onMouseDown?.(event => clicked(editor, event)), editor.onMouseUp?.(() => released(editor))]) if (item) host.keep(item);
 		let blanks: string | undefined;
 		const before = editor.onWillType((text: string) => { const caret = text === '}' && editor.getSelection()?.isEmpty() ? editor.getPosition() : null, line = caret && editor.getModel()?.getLineContent(caret.lineNumber).slice(0, caret.column - 1); blanks = line === null || line?.trim() ? undefined : line; });
 		const listener = editor.onDidType(text => typed(editor, text, blanks)), gone = editor.onDidDispose(() => { for (const item of [before, listener, gone]) item.dispose(); }); host.keep(before); host.keep(listener);

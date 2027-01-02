@@ -104,9 +104,10 @@ export function keymapMouseOf(event: { type: string; button?: number; detail?: n
 	const what = event.type === 'wheel' ? event.deltaY ? `wheel${event.deltaY < 0 ? 'up' : 'down'}` : undefined : `${['', 'middle', 'right', 'back', 'forward'][event.button ?? 0] ?? ''}${(event.detail ?? 1) % 2 === 0 && event.detail ? 'double' : ''}click`;
 	return what && `${event.ctrlKey ? 'ctrl+' : ''}${event.altKey ? 'alt+' : ''}${event.shiftKey ? 'shift+' : ''}${what}`;
 }
-// The clicks that the editor knows by itself (desktop/editor-clicks.cjs).
-const keymapClicks: readonly { mouse: string; command: string; mode?: 'java' }[] = [{ mouse: 'ctrl+click', command: 'rocketbrain.goToDeclarationOrUsages' }, { mouse: 'middleclick', command: 'rocketbrain.goToDeclarationOrUsages' },
-	{ mouse: 'ctrl+shift+click', command: 'editor.action.goToTypeDefinition' }, { mouse: 'ctrl+alt+click', command: 'rocketbrain.java.goToImplementation', mode: 'java' }];
+// The clicks that the editor knows by itself (desktop/editor-clicks.cjs), and with runs those that it asks a command for, which chooses as the key of the same action does.
+const keymapClicks: readonly { mouse: string; command: string; mode?: 'java' | 'database'; runs?: string }[] = [{ mouse: 'ctrl+click', command: 'rocketbrain.goToDeclarationOrUsages' }, { mouse: 'middleclick', command: 'rocketbrain.goToDeclarationOrUsages' },
+	{ mouse: 'ctrl+shift+click', command: 'editor.action.goToTypeDefinition' }, { mouse: 'ctrl+alt+click', command: 'rocketbrain.java.goToImplementation', mode: 'java' },
+	...(['java', 'database'] as const).map(mode => ({ mouse: 'alt+middleclick', command: mode === 'java' ? 'rocketbrain.editor.quickDocumentation' : 'rocketbrain.desktop.editorSourceDocumentation', mode, runs: 'rocketbrain.desktop.clickDocumentation' }))];
 /** The mouse shortcuts of a keymap: those of the editor that it does not take away, and its own. */
 export function keymapMouseRows(own: readonly KeymapMouse[], mode: 'java' | 'database'): (KeymapMouse & { isOwn: boolean })[] {
 	const gone = new Set(own.filter(item => item.command.startsWith('-')).map(item => `${item.mouse} ${item.command.slice(1)}`));
@@ -596,7 +597,7 @@ class KeymapMouseShortcuts extends Disposable {
 		this.rows = new Map([...rows.filter(isGone), ...rows.filter(item => !isGone(item))].map(item => [item.mouse, item]));
 	}
 	private press(event: MouseEvent | WheelEvent): void {
-		this.isTaken = false; if (!this.rows.size) return; const row = this.rows.get(keymapMouseOf(event) ?? ''), target = event.target as HTMLElement | null; if (!row || !target?.closest?.('.monaco-editor .view-lines, .monaco-editor .view-overlays')) return;
+		this.isTaken = false; const mouse = keymapMouseOf(event) ?? '', usual = keymapClicks.find(item => item.runs && item.mouse === mouse), row = this.rows.get(mouse) ?? (usual && { mouse, command: usual.runs! }), target = event.target as HTMLElement | null; if (!row || !target?.closest?.('.monaco-editor .view-lines, .monaco-editor .view-overlays')) return;
 		const editor = this.editors.listCodeEditors().find(item => item.getContainerDomNode().contains(target)); if (!editor) return;
 		event.preventDefault(); event.stopImmediatePropagation(); this.isTaken = event.type !== 'wheel';
 		if (event.type !== 'wheel') { const position = editor.getTargetAtClientPoint(event.clientX, event.clientY)?.position; editor.focus(); if (position) editor.setPosition(position); }

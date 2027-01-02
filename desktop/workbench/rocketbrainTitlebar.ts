@@ -3178,7 +3178,7 @@ class RocketbrainWorkbench {
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(findContainer)?.getView?.('rocketbrain.java.findResults') as unknown as { element?: HTMLElement } | undefined)?.element });
 		this.disposables.add(this.finding);
 		this.disposables.add(connectDefinitions(shared)); this.disposables.add(connectTargets(shared)); this.disposables.add(connectUsagesPopup(shared)); this.disposables.add(connectSchemaScope(shared)); this.disposables.add(connectSearchPreview());
-		this.disposables.add(connectTreeKeys({ root: this.root, run: (command, ...args) => this.commands.executeCommand(command, ...args), say: error => this.notifications.error(error as Error), views: () => this.availableProjectViews(), view: () => this.projectViewId, nesting: () => void this.openProjectFileNestingDialog() }));
+		this.disposables.add(connectTreeKeys({ root: this.root, dialogs: () => this.fileActionsHost(), run: (command, ...args) => this.commands.executeCommand(command, ...args), say: error => this.notifications.error(error as Error), views: () => this.availableProjectViews(), view: () => this.projectViewId, nesting: () => void this.openProjectFileNestingDialog() }));
 		this.disposables.add(connectTreeSearch({ ...shared, list: () => this.lists.lastFocusedList, editor: () => this.editors.activeEditorPane?.focus(), parts: () => toolWindowParts.map(part => this.layout.isVisible(part) ? this.layout.getContainer(this.root.ownerDocument.defaultView!, part) : undefined) }));
 		this.building = connectBuild({ ...shared,
 			pane: () => (this.views.getActiveViewPaneContainerWithId?.(buildContainer)?.getView?.(buildView) as unknown as { element?: HTMLElement } | undefined)?.element,
@@ -8344,7 +8344,7 @@ class RocketbrainWorkbench {
 			{ label: 'Close All Tabs', run: run('workbench.action.closeEditorsInGroup') },
 			{ label: 'Close Unmodified Tabs', run: run('workbench.action.closeUnmodifiedEditors') },
 			line,
-			{ label: 'Bookmark Open Tabs…', enabled: false, run: () => undefined },
+			{ label: 'Bookmark Open Tabs…', run: run('rocketbrain.bookmarks.openTabs') },
 			line,
 			{ label: 'Configure Editor Tabs…', run: run('rocketbrain.desktop.configureEditorTabs') },
 		], anchor, 'Recent Files, Tab Actions, and More');
@@ -15272,7 +15272,9 @@ class RocketbrainWorkbench {
 			},
 		});
 		const actionsOnSavePage = createActionsOnSavePage(this, {
-			content, java: this.currentMode() === 'java', value: stagedValue, stage: stageValue,
+			content, java: this.currentMode() === 'java', value: stagedValue, stage: stageValue, layer: () => this.root, openPage, build: buildPages.auto,
+			menu: (point, label, entries) => { this.closeToolWindowMenu?.(); this.closeToolWindowMenu = showRecordedMenu(this.root, point, label, entries); },
+			profiles: () => this.commands.executeCommand('rocketbrain.java.inspections.commit', { do: 'profiles' }),
 			configureScope: () => { codeStylePage.formatter(); selectedPage = 'editor-code-style'; renderNavigation(); },
 			configureAutosave: () => {
 				const target = pages.find(page => page.path.join(' > ') === 'Appearance & Behavior > System Settings');
@@ -16173,10 +16175,10 @@ class RocketbrainWorkbench {
 						const preview = createTemplatePreview(this, String(stagedValue(field.preview) ?? ''));
 						row.classList.add('rb-settings-preview-field'); row.append(preview.chip); previews.set(field.preview, preview.show);
 					}
-					// A link after the name without Rocketbrain behavior (Shortcut: Ctrl+Enter).
+					// A link after the name, without Rocketbrain behavior (Shortcut: Ctrl+Enter) or to the colors (Manage colors).
 					if (field.suffix) {
-						const link = this.element('span', 'rb-settings-link'); link.textContent = field.suffix;
-						link.setAttribute('aria-disabled', 'true'); row.append(link);
+						const { colors } = field, link = this.element(colors ? 'button' : 'span', 'rb-settings-link'); link.textContent = field.suffix; row.append(link);
+						if (colors) { link.setAttribute('type', 'button'); link.addEventListener('click', () => colorSchemePages.show(colors.page, colors.row)); } else link.setAttribute('aria-disabled', 'true');
 					}
 					container().append(row);
 					// A caption on a line of its own takes lift itself (Version Control > Confirmation: the comment under Highlight files

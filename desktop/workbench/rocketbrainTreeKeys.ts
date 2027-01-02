@@ -1,7 +1,8 @@
 import { ICodeEditorService } from '../../editor/browser/services/codeEditorService.js';
 import { CommandsRegistry } from '../../platform/commands/common/commands.js';
 import type { ServicesAccessor } from '../../platform/instantiation/common/instantiation.js';
-import { gitPart } from './rocketbrainGitDialogs.js';
+import { gitChoice, gitDialog, gitInput, gitPart } from './rocketbrainGitDialogs.js';
+import type { GitDialogHost } from './rocketbrainGitDialogs.js';
 import { endWithFocus, projectOptionRows, showRecordedMenu, treeRowPlace } from './rocketbrainToolWindowLayouts.js';
 import type { RecordedMenuEntry, RecordedMenuRow } from './rocketbrainToolWindowLayouts.js';
 
@@ -15,6 +16,8 @@ export interface TreeKeysHost {
 	views(): readonly { id: string; label: string }[];
 	view(): string;
 	nesting(): void;
+	/** Over which a window stands. */
+	dialogs?(): Pick<GitDialogHost, 'root' | 'closeDialog'>;
 }
 const quickDigits = '1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /** The rows with the digit or the letter that chooses each, in order. */
@@ -97,6 +100,17 @@ export function showBookmarkKeys(root: HTMLElement, anchor: { x: number; y: numb
 	const { offsetWidth: width, offsetHeight: height } = popup; popup.style.left = `${Math.max(4, Math.min(anchor.x, page.innerWidth - width - 4))}px`; popup.style.top = `${anchor.y + height <= page.innerHeight - 4 ? anchor.y : Math.max(4, anchor.top - height)}px`;
 	document.addEventListener('pointerdown', outside, true); endWithFocus(popup, () => finish(undefined, false), back); board.focus(); return { answer, close: () => finish() };
 }
+export interface BookmarkListRequest { names?: readonly string[] }
+/** Create Bookmark List: a name that no other list has, and whether the bookmarks that come from now on go there. */
+export function showBookmarkList(host: Pick<GitDialogHost, 'root' | 'closeDialog'>, { names = [] }: BookmarkListRequest): Promise<{ name: string; isDefault: boolean } | undefined> {
+	let usual = 'New List'; for (let count = 1; names.includes(usual); count++) usual = `New List (${count})`;
+	return gitDialog<{ name: string; isDefault: boolean }>(host, { title: 'Create Bookmark List', width: 362, ok: 'Create' }, (body, frame) => {
+		const document = body.ownerDocument, field = gitInput(document, usual, 'Bookmark list'), label = gitPart(document, 'label', 'rb-bookmark-list'), choice = gitChoice(document, 'checkbox', 'Use as default list', false), help = gitPart(document, 'span', 'rb-bookmark-list-help codicon codicon-question');
+		help.title = 'New bookmarks go to the default list.'; field.maxLength = 80; label.append(gitPart(document, 'span', '', 'Bookmark list:'), field); choice.row.append(help); body.append(label, choice.row);
+		const check = () => { const name = field.value.trim(), isTaken = names.includes(name); frame.accept.disabled = !name || isTaken; frame.say(isTaken ? 'There is a list with this name.' : undefined); };
+		field.addEventListener('input', check); field.setSelectionRange?.(0, usual.length); return { focus: field, read: () => ({ name: field.value.trim(), isDefault: choice.input.checked }) };
+	});
+}
 /** Keys on a row of the Project view that only the workbench can answer. */
 export function connectTreeKeys(host: TreeKeysHost): { dispose(): void } {
 	let close: (() => void) | undefined, board: { close(): void } | undefined;
@@ -107,6 +121,8 @@ export function connectTreeKeys(host: TreeKeysHost): { dispose(): void } {
 		const at = caret && editor!.getScrolledVisiblePosition(caret), box = editor?.getDomNode()?.getBoundingClientRect(); if (!editor || !at || !box) return undefined;
 		const made = board = showBookmarkKeys(host.root, { x: box.left + at.left, y: box.top + at.top + at.height, top: box.top + at.top }, request, () => editor.focus()); return made.answer.then(answer => answer ?? {});
 	});
+	// An empty answer says here too that nothing was chosen.
+	const lists = CommandsRegistry.registerCommand('rocketbrain.desktop.bookmarkList', (_, request: BookmarkListRequest = {}) => { const dialogs = host.dialogs?.(); return dialogs && showBookmarkList(dialogs, request).then(answer => answer ?? {}); });
 	const command = CommandsRegistry.registerCommand('rocketbrain.desktop.tree.quickActions', async () => {
 		const row = treeRowPlace(host.root), options = row && await host.run<ProjectOptions>('rocketbrain.project.optionState'); if (!row || !options?.groups) return;
 		const run = (id: string, ...args: unknown[]) => void host.run(id, ...args).then(row.back).catch(host.say); close?.();
@@ -114,6 +130,6 @@ export function connectTreeKeys(host: TreeKeysHost): { dispose(): void } {
 			view: id => run('rocketbrain.project.selectView', id), option: (group, id, checked) => run('rocketbrain.project.applyOption', { group, id, expectedViewMode: options.viewMode, expectedChecked: checked }),
 			nesting: host.nesting, scopes: () => void host.run('rocketbrain.desktop.settingsDialog', { page: 'file-scopes' }).catch(host.say) }));
 	});
-	return { dispose() { close?.(); board?.close(); command.dispose(); keys.dispose(); } };
+	return { dispose() { close?.(); board?.close(); command.dispose(); keys.dispose(); lists.dispose(); } };
 }
 // END ROCKETBRAIN TREE KEYS

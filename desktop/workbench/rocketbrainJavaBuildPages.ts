@@ -230,6 +230,8 @@ export function createJavaBuildPages(host: Pick<GitDialogHost, 'root' | 'closeDi
 		/** Whether a page, or any of them, has something to apply. */
 		changed(id?: string) { const name = nameOf(id); return id === undefined ? buildPageNames.some(isChanged) : !!name && isChanged(name); },
 		reset(id: string) { const name = nameOf(id); if (name) reset([name]); },
+		/** Build project automatically, which Tools > Actions on Save shows as well. */
+		auto: { value: (): boolean | undefined => draft && draft.auto !== false, set: (on: boolean) => stage(`${buildKey}auto`, on), load },
 		/** The project of the window is another one now. */
 		invalidate() { if (!saved && !loading) return; turn++; loading = false; saved = draft = undefined; at = { profile: '' }; redraw(); },
 		async apply(): Promise<void> {

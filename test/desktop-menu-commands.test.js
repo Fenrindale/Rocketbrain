@@ -117,7 +117,7 @@ async function connect(page, kind = 'run') {
     Object.assign(window, { calls: [], keys: { editorHasDocumentFormattingProvider: true, supportedCodeAction: 'quickfix source.organizeImports' }, store, settings: {}, text: 'shape Sharp sha', version: 1 });
     tool?.addEventListener('click', event => { const tab = event.target.closest('[role=tab]'); if (event.target.matches('.codicon-close')) tab.remove(); else for (const other of tool.querySelectorAll('[role=tab]')) other.setAttribute('aria-selected', String(other === tab)); });
     const position = { lineNumber: 1, column: 16 }, uri = { toString: () => 'file:///a.txt' };
-    const model = { uri, getLanguageId: () => 'java', getVersionId: () => version, getValue: () => text, getLineContent: () => text, getValueLength: () => text.length, mightContainRTL: () => false, pushStackElement() {}, pushEOL: kind => calls.push(`eol ${kind}`) };
+    const model = { uri, getLanguageId: () => 'java', getVersionId: () => version, getValue: () => text, getLineContent: () => text, getLinesContent: () => text.split('\n'), isDisposed: () => false, getValueLength: () => text.length, mightContainRTL: () => false, pushStackElement() {}, pushEOL: kind => calls.push(`eol ${kind}`) };
     const editor = { getModel: () => model, getPosition: () => position, setPosition: at => Object.assign(position, at), getSelection: () => ({ isEmpty: () => true }), pushUndoStop() {}, updateOptions: look => { window.look = look; }, invokeWithinContext: run => run({ get: name => services[name] }), onDidChangeModel: event, onDidChangeModelContent: event, onDidDispose: event, onWillType: event, onDidType: event,
       executeEdits(_, [{ range, text: next }]) { text = text.slice(0, range.startColumn - 1) + next + text.slice(range.endColumn - 1); version++; } };
     window.editor = editor;
@@ -292,9 +292,28 @@ test('Reformat Code, Reformat File and Optimize Imports ask why nobody can do it
   /** What runs in an editor with these context keys, where the extension has a reason or none. */
   const run = (id, own, reason) => page.evaluate(async ([id, own, reason]) => { Object.assign(keys, own); calls.length = 0; rbCommands['rocketbrain.editor.missingEngine'] = async (_, what) => { calls.push(`why ${what ?? 'layout'}`); return reason; }; const answer = await window.run(`rocketbrain.desktop.${id}`); delete rbCommands['rocketbrain.editor.missingEngine']; return [...calls, ...answer === undefined ? [] : [answer]]; }, [id, own, reason]);
   const known = { editorHasDocumentFormattingProvider: true, supportedCodeAction: 'quickfix source.organizeImports' }, unknown = { editorHasDocumentFormattingProvider: false, supportedCodeAction: 'quickfix refactor source' };
-  assert.deepEqual(await run('reformat', known, true), ['editor.action.formatDocument']); assert.deepEqual(await run('optimizeImports', known, true), ['editor.action.organizeImports']); assert.deepEqual(await run('missingFormatter', known, true), [false]);
+  assert.deepEqual(await run('reformat', known, true), ['editor.action.formatDocument', 'rocketbrain.desktop.editorHint [object Object]']); assert.deepEqual(await run('optimizeImports', known, true), ['editor.action.organizeImports']); assert.deepEqual(await run('missingFormatter', known, true), [false]);
   assert.deepEqual(await run('reformat', unknown, true), ['why layout']); assert.deepEqual(await run('optimizeImports', unknown, true), ['why imports']); assert.deepEqual(await run('missingFormatter', unknown, true), ['why layout', true]);
   assert.deepEqual(await run('reformat', unknown, false), ['why layout', 'editor.action.formatDocument']); assert.deepEqual(await run('optimizeImports', unknown, false), ['why imports', 'editor.action.organizeImports']); assert.deepEqual(errors, []);
+});
+
+test('Reformat Code says how many lines it changed, and a second time leaves out the line breaks where Smart Keys want it', options, async t => {
+  const { page, errors } = await open(t); await connect(page);
+  // What the layout makes of the text, and how many lines are different then.
+  const run = (next, more = {}) => page.evaluate(async ([next, more]) => {
+    const said = []; calls.length = 0; Object.assign(settings, more.settings); if (more.caret) Object.assign(editor.getPosition(), { column: more.caret });
+    rbCommands['editor.action.formatDocument'] = async () => { calls.push('layout'); if (next !== text) { text = next; version++; } };
+    for (const kind of ['java', 'sql']) rbCommands[`rocketbrain.${kind}.dropLineBreaks`] = async (_, isOn) => { calls.push(`${kind} breaks ${isOn ? 'go' : 'stay'}`); };
+    rbCommands['rocketbrain.desktop.changedLineCount'] = async (_, before, after) => Math.max(before.length, after.length);
+    rbCommands['rocketbrain.desktop.editorHint'] = (_, request) => { said.push(request); };
+    await window.run('rocketbrain.desktop.reformat'); await new Promise(resolve => setTimeout(resolve)); return [...calls, ...said.flatMap(request => request.isNote ? request.lines : ['no note'])];
+  }, [next, more]);
+  const again = 'Once more leaves out your own line breaks', more = 'Reformat File: Ctrl+Alt+Shift+L', isOn = { settings: { 'rocketbrain.editor.smartKeys.reformatAgain': true } };
+  assert.deepEqual(await run('a\nb'), ['layout', '2 lines changed', more]); assert.deepEqual(await run('a\nb'), ['layout', 'No line had to change', more]); assert.deepEqual(await run('c'), ['layout', '2 lines changed', more]); assert.deepEqual(await run('d'), ['layout', '1 line changed', more]);
+  assert.deepEqual(await run('a\nb', isOn), ['layout', '2 lines changed', again, more]); assert.deepEqual(await run('ab', { caret: 2 }), ['java breaks go', 'layout', 'java breaks stay', '2 lines changed', more], 'the caret may move');
+  assert.deepEqual(await run('ab'), ['layout', 'No line had to change', again, more], 'the third time is a first one'); await page.evaluate(() => { text = 'typed'; version++; }); assert.deepEqual(await run('typed'), ['layout', 'No line had to change', again, more], 'the text is another one');
+  await page.evaluate(() => { editor.getModel().getLanguageId = () => 'sql'; }); assert.deepEqual(await run('x'), ['sql breaks go', 'layout', 'sql breaks stay', '1 line changed', more]);
+  await page.evaluate(() => { editor.getModel().getLanguageId = () => 'json'; }); await run('y'); assert.deepEqual(await run('y'), ['layout', 'No line had to change', more]); assert.deepEqual(errors, []);
 });
 
 test('the editor rows, words, Power Save Mode and the two windows of the Window and View menus', options, async t => {
@@ -306,7 +325,7 @@ test('the editor rows, words, Power Save Mode and the two windows of the Window 
   assert.equal(await typed('expandWord'), 'shape Sharp shape'); assert.equal(await typed('expandWord'), 'shape Sharp sha', 'what was typed comes back after the last word');
   await run('file.addBom'); await run('file.crlf'); await run('reformat');
   await page.evaluate(() => { const all = [[1, true], [2, false], [3, false], [4, true]].map(([level, isCollapsed]) => ({ level, isCollapsed })); window.folds = { getRegionsInside: (_, filter) => all.filter(region => filter(region, region.level)), toggleCollapseState: list => calls.push(`folds ${list.map(region => region.level)}`) }; }); await run('fold.allToLevel2');
-  assert.deepEqual(await page.evaluate(() => calls.splice(0)), ['utf8bom', 'eol 1', 'editor.action.formatDocument', 'folds 1,3']);
+  assert.deepEqual(await page.evaluate(() => calls.splice(0)), ['utf8bom', 'eol 1', 'editor.action.formatDocument', 'rocketbrain.desktop.editorHint [object Object]', 'folds 1,3']);
   await run('powerSave'); assert.deepEqual(await page.evaluate(() => [settings['problems.visibility'], settings['editor.codeLens'], keys['rocketbrain.powerSave'], calls.length]), [false, false, true, 1]);
   await run('powerSave'); assert.equal(await page.evaluate(() => settings['problems.visibility']), undefined);
   await run('processes.show'); const box = await page.locator('.rb-processes').boundingBox(); assert.deepEqual([box.width, box.height, box.x + box.width], [300, 139, 1291]);

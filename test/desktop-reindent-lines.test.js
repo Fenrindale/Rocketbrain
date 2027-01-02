@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { javaIndentation, lineIndentation, reindentEditorLines } = require('../src/desktop-reindent-lines');
+const { javaIndentation, lineIndentation, pasteLayout, reindentEditorLines } = require('../src/desktop-reindent-lines');
 const { createSqlFormatter } = require('../src/db/sql-code-style');
 
 const join = rows => rows.join('\r\n');
@@ -168,4 +168,25 @@ test('Java shortcut requests document layout, ignores stale results, and retains
   const other = harness('{"key": "value"}', 'json', [selection(0, 0)]);
   await reindentEditorLines(other.vscode);
   assert.deepEqual(other.commands, [['editor.action.reindentselectedlines']]);
+});
+
+test('a paste gets the indentation of its lines, or the layout of its text', async () => {
+  const pasted = (source, language, execute) => {
+    const made = harness(source, language, [selection(0, 0)], execute), { document, vscode } = made;
+    document.lineAt = line => ({ text: source.split('\n')[line] }); vscode.workspace.textDocuments = [document]; vscode.window.visibleTextEditors = [vscode.window.activeTextEditor];
+    vscode.Range = class { constructor(...at) { [this.start, this.end] = at.length === 4 ? [{ line: at[0], character: at[1] }, { line: at[2], character: at[3] }] : at; } };
+    return { ...made, lay: (from, start, to, end, more) => pasteLayout(vscode, createSqlFormatter(vscode, { dialectOf: () => 'mysql' }), { uri: 'file:///owned', version: 1, from, start, to, end, ...more }) };
+  };
+  const row = (line, endColumn, text) => ({ line, column: 1, endLine: line, endColumn, text });
+  const source = 'SELECT id,\n value_text,\n  3,\n4\nFROM t;', sql = pasted(source, 'sql'), lines = [row(2, 2, '       '), row(3, 3, '       '), row(4, 1, '       ')];
+  assert.deepEqual(await sql.lay(2, 1, 4, 2), lines); assert.deepEqual(await sql.lay(2, 1, 4, 1), lines.slice(0, 2), 'the line behind the last line break was there before'); assert.deepEqual(await sql.lay(2, 5, 4, 2), lines.slice(1), 'so was the code before the paste');
+  assert.deepEqual(await sql.lay(2, 2, 2, 5), lines.slice(0, 1), 'blanks before it are no code'); assert.deepEqual(sql.transactions, []);
+
+  const java = 'class Sample {\n int number;\n}', format = [{ range: { start: { line: 1, character: 0 }, end: { line: 1, character: 1 } }, newText: '    ' }];
+  assert.deepEqual(await pasted(java, 'java', () => format).lay(2, 1, 2, 13), [row(2, 2, '    ')]); assert.deepEqual(await pasted(java, 'java', document => { document.version++; return format; }).lay(2, 1, 2, 13), []);
+  // With isWhole the layout of the language for the pasted text alone, which every language with one has.
+  const whole = pasted('{"a":1}', 'json', () => [{ range: { start: { line: 0, character: 5 }, end: { line: 0, character: 5 } }, newText: ' ' }, { newEol: 1, range: {}, newText: '' }]);
+  assert.deepEqual(await whole.lay(1, 2, 1, 7, { isWhole: true }), [{ line: 1, column: 6, endLine: 1, endColumn: 6, text: ' ' }]);
+  const [[command, uri, range, options]] = whole.commands; assert.deepEqual([command, uri, { ...range }, options], ['vscode.executeFormatRangeProvider', 'file:///owned', { start: { line: 0, character: 1 }, end: { line: 0, character: 6 } }, { tabSize: 4, insertSpaces: true }]);
+  for (const [lay, more] of [[whole.lay, {}], [sql.lay, { version: 2 }], [sql.lay, { uri: 'file:///other' }], [sql.lay, { end: undefined }]]) assert.deepEqual(await lay(1, 1, 1, 2, more), []);
 });

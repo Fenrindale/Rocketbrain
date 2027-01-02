@@ -217,13 +217,14 @@ async function workbench({ before = '', now = before, lines = [[1, 1]], context 
   const input = field && { isSimpleWidget: true, invokeWithinContext: run => run({ get: () => ({ getContextKeyValue: name => ({ ...context, ...field })[name] }) }) };
   const services = { code: { getFocusedCodeEditor: () => input ?? editor, getActiveCodeEditor: () => editor }, contexts, storage: { searches: new Set(searches) }, editors, settings: { getValue: key => settings[key] },
     quick: { isQuickDiffProviderVisible: id => !hidden.includes(id) }, diffs: { createQuickDiffModelReference: uri => { if (!known || uri !== model.uri) return undefined; held++; return { object: diff, dispose: () => { held--; } }; } } };
-  connectEditKeys({ get: id => services[id] }, { root: { ownerDocument: document }, run: async (command, ...args) => { ran.push([command, ...args]); }, menu: (point, label, rows) => menus.push({ point, label, rows }), keep() {} });
-  return { keys, ran, menus, log, model, editors, element, document, finder, diff, command: (id, ...args) => registered.get(id)({}, ...args), text: () => page ? model.getValue() : model.value(), held: () => held, select(...next) { selections = next; } };
+  const clicks = []; contexts.getContext = () => ({ getValue: name => keys[name] });
+  connectEditKeys({ get: id => services[id] }, { root: { ownerDocument: document, addEventListener: (type, heard, isFirst) => clicks.push([type, heard, isFirst]), removeEventListener() {} }, run: async (command, ...args) => { ran.push([command, ...args]); }, menu: (point, label, rows) => menus.push({ point, label, rows }), keep() {} });
+  return { keys, ran, menus, log, model, editors, element, document, finder, diff, clicks, command: (id, ...args) => registered.get(id)({}, ...args), text: () => page ? model.getValue() : model.value(), held: () => held, select(...next) { selections = next; } };
 }
 
 test('the workbench answers the command that a click of the build asks for', async () => {
   await workbench(); assert.ok(registered.has(clickCommandId), clickCommandId);
-  assert.deepEqual([...registered.keys()].sort(), ['rocketbrain.desktop.clickNavigation', 'rocketbrain.desktop.closeToolDiff', 'rocketbrain.desktop.editorFileStructure', 'rocketbrain.desktop.findHistory', 'rocketbrain.desktop.rollbackLines']);
+  assert.deepEqual([...registered.keys()].sort(), ['rocketbrain.desktop.clickDocumentation', 'rocketbrain.desktop.clickNavigation', 'rocketbrain.desktop.closeToolDiff', 'rocketbrain.desktop.editorFileStructure', 'rocketbrain.desktop.findHistory', 'rocketbrain.desktop.rollbackLines']);
 });
 
 test('a click runs the command of the key of its action', async () => {
@@ -264,6 +265,26 @@ test('a click on an address in the text only opens the address', async () => {
     const bench = await workbench({ now, links: found, lines, context: { ...inJava, ...providers } }); for (const kind of kinds) assert.equal(await bench.command(clickCommandId, kind), true);
     assert.deepEqual(bench.ran, [['rocketbrain.goToDeclarationOrUsages'], ['editor.action.goToTypeDefinition'], ['rocketbrain.java.goToImplementation']]);
   }
+});
+
+test('Alt with the middle button shows what Ctrl+Q shows, in every language and mode', async () => {
+  const { documentationCommand } = await loaded, seen = new Set();
+  for (const mode of [java, database, { ...java, workspaceFolderCount: 0 }]) for (const isWorkspaceTrusted of [true, false]) for (const resourceScheme of ['file', 'untitled']) for (const editorLangId of ['java', 'kotlin', 'sql', 'json', 'plaintext']) {
+    const state = { ...mode, isWorkspaceTrusted, ...typing, resourceScheme, editorLangId }, command = documentationCommand(name => state[name]); seen.add(command); assert.equal(command, pressed('ctrl+q', state), JSON.stringify(state));
+  }
+  assert.deepEqual([...seen].sort(), ['editor.action.showHover', 'rocketbrain.desktop.editorSourceDocumentation', 'rocketbrain.editor.quickDocumentation']);
+  const bench = await workbench({ context: inJava }); await bench.command('rocketbrain.desktop.clickDocumentation'); assert.deepEqual(bench.ran, [['rocketbrain.editor.quickDocumentation']]);
+});
+
+test('Alt with a double click opens a file of the Project and the Files window at the right, as Shift+Enter does', async () => {
+  const { splitCommand } = await loaded, files = { listFocus: true, sideBarFocus: true, focusedView: 'rocketbrain.dbFiles' };
+  const states = [{ ...java, ...tree, 'rocketbrain.project.fileSelected': true }, { ...java, ...tree, 'rocketbrain.project.specialFileSelected': true }, { ...database, ...files, 'rocketbrain.dbFiles.fileSelected': true }, { ...database, ...files, 'rocketbrain.dbFiles.consoleSelected': true }];
+  for (const state of states) { const [command, ...args] = splitCommand(name => state[name]), key = pressed('shift+enter', state); assert.deepEqual(args.length ? [command, ...args] : command, key, JSON.stringify(state)); }
+  for (const state of [{ ...java, ...tree }, { ...database, ...files }, { ...java, ...files, 'rocketbrain.dbFiles.fileSelected': true }, { ...states[0], focusedView: 'rocketbrain.databases' }, { ...states[1], isWorkspaceTrusted: false }]) assert.equal(splitCommand(name => state[name]), undefined, JSON.stringify(state));
+  // The tree hears nothing of it, or the file would open a second time in the same split.
+  const bench = await workbench({ context: states[0] }), [[type, heard, isFirst], ...more] = bench.clicks; assert.deepEqual([type, isFirst, more.length], ['dblclick', true, 0]);
+  const click = (given = {}, inRow = true) => { const stopped = []; heard({ target: { closest: () => inRow ? {} : null }, button: 0, altKey: true, ctrlKey: false, shiftKey: false, metaKey: false, ...given, preventDefault: () => stopped.push('default'), stopImmediatePropagation: () => stopped.push('others') }); return stopped.length; };
+  assert.equal(click(), 2); assert.deepEqual(bench.ran, [['rocketbrain.project.openInRightSplit']]); for (const [given, inRow] of [[{ altKey: false }], [{ ctrlKey: true }], [{ button: 1 }], [{}, false]]) assert.equal(click(given, inRow), 0); bench.keys['rocketbrain.project.fileSelected'] = false; assert.equal(click(), 0, 'a folder opens as it always did'); assert.equal(bench.ran.length, 1);
 });
 
 // The folds and the links of an editor as Code OSS makes them; without its sources the stand-ins above speak for them.

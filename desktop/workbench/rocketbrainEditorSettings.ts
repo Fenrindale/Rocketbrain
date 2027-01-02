@@ -7,6 +7,7 @@ import { EditorZoom } from '../../editor/common/config/editorZoom.js';
 import { Position } from '../../editor/common/core/position.js';
 import { Range } from '../../editor/common/core/range.js';
 import type { IEditorDecorationsCollection } from '../../editor/common/editorCommon.js';
+import { ILanguageService } from '../../editor/common/languages/language.js';
 import type { IModelDeltaDecoration, ITextModel } from '../../editor/common/model.js';
 import { wrapIndents } from '../../editor/common/viewModel/monospaceLineBreaksComputer.js';
 import { ICommandService } from '../../platform/commands/common/commands.js';
@@ -16,6 +17,7 @@ import { Registry } from '../../platform/registry/common/platform.js';
 import { softWraps } from '../contrib/codeEditor/browser/toggleWordWrap.js';
 import { IEditorGroupsService } from '../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
+import { saveTypeDefaults, saveTypesKey } from './rocketbrainActionsOnSavePage.js';
 import { afterLineComment, applyEditorExtras, editorExtraKeys, hasLongLines, showZoomBox, sizeLineNumbers } from './rocketbrainEditorExtras.js';
 import { caretLinesKey, caretTextOf, caretWordsKey, connectCaretStops } from './rocketbrainCaretStops.js';
 import type { CaretText } from './rocketbrainCaretStops.js';
@@ -258,6 +260,10 @@ export function connectEditorSettings(accessor: ServicesAccessor): EditorSetting
 		applyEditorExtras(read);
 	};
 	apply(); connectCaretStops(read);
+	// Tools > Actions on Save: a language that an action leaves out has a default of its own, which goes before the setting for all of them.
+	const languages = accessor.get(ILanguageService), registry = Registry.as<{ deltaConfiguration(delta: { removedDefaults: unknown[]; addedDefaults: unknown[] }): void }>('base.contributions.configuration'); let left: unknown[] = [];
+	const leave = () => { const next = saveTypeDefaults(read(saveTypesKey), languages.getRegisteredLanguageIds(), read('editor.codeActionsOnSave')); if (JSON.stringify(next) === JSON.stringify(left)) return; const before = left; left = next; registry.deltaConfiguration({ removedDefaults: before, addedDefaults: next }); };
+	leave(); languages.onDidChange(leave); configuration.onDidChangeConfiguration(event => { if (event.affectsConfiguration(saveTypesKey) || event.affectsConfiguration('editor.codeActionsOnSave')) leave(); });
 	configuration.onDidChangeConfiguration(event => {
 		const affects = (key: string) => event.affectsConfiguration(key); if (![...Object.values(editorSettingKeys), ...Object.values(editorExtraKeys)].some(affects) && !affects('editor.wordWrap')) return;
 		apply(); for (const part of [...editorParts.values()]) part.changed(affects);

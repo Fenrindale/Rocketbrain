@@ -131,14 +131,15 @@ class LiveInspector {
   #stop() { this.#forget(); const child = this.child; this.child = this.starting = undefined; child?.kill(); }
   /**
    * checks, names, options and texts as for inspectJava; modules: { level, preview?, system?, sources, classpath, roots }, of which the file is in the first. A file that waits is asked for once. onPart gets what the file
-   * shows by itself; the answer holds what its uses in other files show.
+   * shows by itself; the answer holds what its uses in other files show. isApart: this one and one for the same file that is not apart leave each other alone.
    */
-  inspect({ path: file, text, checks, names = [], options = {}, modules, texts = [] }, onPart = () => {}) {
+  inspect({ path: file, text, checks, names = [], options = {}, modules, texts = [], isApart = false }, onPart = () => {}) {
+    const turn = isApart ? `${file}\tapart` : file;
     const lines = asked({ checks, names, options, texts: [] }); if (texts.length) lines.push(written(texts, list => list.map(name => `text\t${plain(name)}`).join('\n')));
     // Whatever file is asked about, the modules stand in the same order: for source folders in another order the inspector looks through all of them anew.
     for (const item of [...modules].sort((a, b) => settingsOf(a) < settingsOf(b) ? -1 : settingsOf(a) > settingsOf(b) ? 1 : 0)) lines.push(settingsOf(item), ...item === modules[0] ? [`file\t0\t${plain(file)}\t1`, `unsaved\t0\t${escaped(text)}`] : []);
-    for (const old of this.waiting.filter(item => item.file === file)) { this.waiting.splice(this.waiting.indexOf(old), 1); old.reject(new Superseded()); }
-    return new Promise((resolve, reject) => { this.waiting.push({ file, lombok: lombokOf(modules), text: `${lines.join('\n')}\ngo\n`, lines: [], onPart, resolve, reject }); this.#next(); });
+    for (const old of this.waiting.filter(item => item.file === turn)) { this.waiting.splice(this.waiting.indexOf(old), 1); old.reject(new Superseded()); }
+    return new Promise((resolve, reject) => { this.waiting.push({ file: turn, lombok: lombokOf(modules), text: `${lines.join('\n')}\ngo\n`, lines: [], onPart, resolve, reject }); this.#next(); });
   }
   /** What can be done at a place of a text, also while a file is inspected: [{ title, edits }]. */
   async offers(source, at) { return readOffers(await this.#ask(source, at)); }

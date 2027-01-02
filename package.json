@@ -2,7 +2,7 @@
   "name": "rocketbrain",
   "displayName": "Rocketbrain",
   "description": "Independent Java/Spring and MySQL/MariaDB workbench with reviewed Java refactoring, project/build/run tools and database authoring.",
-  "version": "0.598.163",
+  "version": "0.599.163",
   "repository": { "type": "git", "url": "https://github.com/Fenrindale/Rocketbrain.git" },
   "homepage": "https://github.com/Fenrindale/Rocketbrain",
   "bugs": { "url": "https://github.com/Fenrindale/Rocketbrain/issues" },
@@ -4041,6 +4041,60 @@
           "default": true,
           "scope": "application",
           "description": "Editor | General | Code Completion, SQL: Insert parentheses automatically when applicable."
+        },
+        "rocketbrain.editor.smartKeys.homeFirstNonWhitespace": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Smart Keys: Home moves caret to first non-whitespace character. Otherwise Home goes to the start of the line at once."
+        },
+        "rocketbrain.editor.smartKeys.camelHumps": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Editor | General | Smart Keys: Use \"CamelHumps\" words. Moving, selecting and deleting by words stop at the parts of a name such as totalOfRows or MAX_ROWS."
+        },
+        "rocketbrain.editor.smartKeys.camelHumpsDoubleClick": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Smart Keys: Honor \"CamelHumps\" words settings when selecting on double click."
+        },
+        "rocketbrain.editor.smartKeys.doubleCtrlCarets": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Editor | General | Smart Keys: Add multiple carets on double Ctrl with arrow keys."
+        },
+        "rocketbrain.editor.smartKeys.reformatOnPaste": {
+          "type": "string",
+          "enum": ["none", "indentBlock", "indentEachLine", "reformatBlock"],
+          "default": "indentEachLine",
+          "scope": "application",
+          "description": "Editor | General | Smart Keys: Reformat on paste. What becomes of Java and SQL code that is pasted; Reformat block also works in other files that can be reformatted."
+        },
+        "rocketbrain.editor.smartKeys.reformatAgain": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Editor | General | Smart Keys: Reformat again to remove custom line breaks. Reformat Code run a second time on the same text leaves out the line breaks that are not needed."
+        },
+        "rocketbrain.actionsOnSave.fileTypes": {
+          "type": "object",
+          "properties": {
+            "reformat": { "type": "array", "items": { "type": "string" } },
+            "imports": { "type": "array", "items": { "type": "string" } }
+          },
+          "additionalProperties": false,
+          "default": {},
+          "scope": "application",
+          "description": "Tools | Actions on Save: the file types for which Reformat code (reformat) and Optimize imports (imports) run, such as java or sql. Without a list an action runs for all of them."
+        },
+        "rocketbrain.java.cleanupOnSaveProfile": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "Tools | Actions on Save: the inspection profile whose cleanup runs when a Java file is saved. Empty takes the profile of the project."
         },
         "rocketbrain.editor.smartKeys.tabOutOfBrackets": {
           "type": "boolean",

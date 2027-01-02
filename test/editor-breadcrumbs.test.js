@@ -8,6 +8,9 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const esbuild = require('esbuild');
 const { patchBody, patchSource } = require('../desktop/editor-breadcrumbs.cjs');
+const { files } = require('../desktop/editor-settings.cjs');
+const { browserRuntime } = require('./helpers/browser-runtime');
+const { codeOssBundle, missingCheckout } = require('./helpers/code-oss-bundle');
 
 const original = [
   "import { BreadcrumbsControl, BreadcrumbsControlFactory } from './breadcrumbsControl.js';",
@@ -191,6 +194,21 @@ test('with the tabs on the left the breadcrumbs row stays in the tab column', ()
   view.configChange.fire();
   assert.equal(view.row.parentElement, view.title);
   assert.equal(view.header.height, 22);
+});
+
+test('a click on a name goes to it, and the keys still bring its list', { skip: browserRuntime().skip || missingCheckout }, async t => {
+  const name = 'src/vs/workbench/browser/parts/editor/breadcrumbsControl.ts', item = files.find(one => one.sourcePath === name), runtime = browserRuntime();
+  const patch = text => item.edits.reduce((now, [from, to]) => { assert.equal(now.split(from).length, 2, from); return now.replace(from, () => to); }, text);
+  const script = await codeOssBundle("export { BreadcrumbsControl } from './workbench/browser/parts/editor/breadcrumbsControl.js'; export { FileElement } from './workbench/browser/parts/editor/breadcrumbsModel.js'; export { StandardMouseEvent } from './base/browser/mouseEvent.js';",
+    { own: /^workbench\/browser\/parts\/editor\/breadcrumbs(?:Control|Model)\.ts$/u, patches: { [name]: patch } });
+  const browser = await runtime.chromium.launch({ executablePath: runtime.executablePath, headless: true }); t.after(() => browser.close()); const page = await browser.newPage(); await page.setContent('<!DOCTYPE html><body></body>'); await page.addScriptTag({ content: script });
+  const seen = await page.evaluate(() => {
+    const { BreadcrumbsControl, FileElement, StandardMouseEvent } = code, mouse = new StandardMouseEvent(window, new MouseEvent('click')), told = [];
+    const own = Object.assign(Object.create(BreadcrumbsControl.prototype), { _editorGroup: { groupsView: { activateGroup() {} }, focus: () => told.push('focus') }, _widget: { setFocused() {}, setSelection() {} }, _cfUseQuickPick: { getValue: () => true }, _quickInputService: { quickAccess: { show: () => told.push('list') } } });
+    const symbol = { outline: { reveal: element => told.push(element === symbol ? 'reveal' : 'other') } }, file = new FileElement('file:///a/b.java', 1);
+    return [[symbol, mouse], [symbol, BreadcrumbsControl.Payload_Pick], [symbol, BreadcrumbsControl.Payload_Reveal], [file, mouse]].map(([element, payload]) => { told.length = 0; own._onSelectEvent({ item: { element }, payload }); return told.join(' '); });
+  });
+  assert.deepEqual(seen, ['focus reveal', 'list', 'focus reveal', 'list']);
 });
 
 test('a hidden row takes no room, and the console row holds only its toolbar', () => {

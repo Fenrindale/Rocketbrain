@@ -6353,7 +6353,7 @@ test('the editor tab strip ends with one ⋮ that opens the recorded tab rows', 
   assert.deepEqual(menu().children.map(row => row.attributes.get('role') === 'separator' ? '-'
     : [row.textContent, row.attributes.get('aria-keyshortcuts') ?? '', row.disabled ? 'off' : ''].join('|')), [
     'Recent Files|Ctrl+E|', 'Recent Locations|Ctrl+Shift+E|', 'Go to File…|Ctrl+Shift+N|', '-',
-    'Close All Tabs||', 'Close Unmodified Tabs||', '-', 'Bookmark Open Tabs…||off', '-', 'Configure Editor Tabs…||']);
+    'Close All Tabs||', 'Close Unmodified Tabs||', '-', 'Bookmark Open Tabs…||', '-', 'Configure Editor Tabs…||']);
   menu().children.find(row => row.textContent === 'Close Unmodified Tabs').click(); await flush();
   assert.equal(menu(), undefined);
   await workbench.commands.executeCommand(more.command.id);

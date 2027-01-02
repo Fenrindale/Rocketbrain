@@ -988,6 +988,8 @@ export function createColorSchemePages(host: any, ctx: ColorSchemeContext) {
 			}
 		},
 		owns: (id: string) => id.startsWith(colorSchemePagePrefix),
+		/** Opens a page with one of its attributes chosen. */
+		show(page: string, path: string) { const row = scheme.byId.get(`${page}: ${path}`); if (row) goTo(row); else ctx.openPage(`Editor > Color Scheme > ${page}`); },
 		render(id: string) {
 			const page = pageName(id);
 			if (page !== current) menuOpen = false;

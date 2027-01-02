@@ -25,6 +25,7 @@ import { GroupDirection, IEditorGroupsService } from '../services/editor/common/
 import { IEditorService } from '../services/editor/common/editorService.js';
 import { ProgressService } from '../services/progress/browser/progressService.js';
 import { EncodingMode, ITextFileService } from '../services/textfile/common/textfiles.js';
+import { reformatCode } from './rocketbrainFileActions.js';
 import { encodeMarkup } from './rocketbrainMarkupWindows.js';
 import { connectAskWindows } from './rocketbrainAskWindows.js';
 import { connectCompletionKeys } from './rocketbrainCompletionKeys.js';
@@ -359,7 +360,8 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		const isMissing = async (isThere: boolean, what?: string) => !isThere && await host.run('rocketbrain.editor.missingEngine', what).catch(() => false) === true;
 		const isFormatted = () => known('editorHasDocumentFormattingProvider') === true, isOrganized = () => /(?:^|\s)source\.organizeImports\b/.test(String(known('supportedCodeAction') ?? ''));
 		// The menu row works on the whole file when nothing is selected, as the key does.
-		on('rocketbrain.desktop.reformat', 'Reformat Code', async () => { if (!await isMissing(isFormatted())) await host.run(active()?.getSelection()?.isEmpty() === false ? 'editor.action.formatSelection' : 'editor.action.formatDocument'); }, 'editorIsOpen && !activeEditorIsReadonly');
+		const reformat = reformatCode({ editor: active, run: (id, ...args) => host.run(id, ...args), setting: key => settings.getValue(key), count: (before, after) => host.run<number>('rocketbrain.desktop.changedLineCount', before, after), say: lines => void host.run('rocketbrain.desktop.editorHint', { lines, isNote: true }).catch(() => undefined) });
+		on('rocketbrain.desktop.reformat', 'Reformat Code', async () => { if (isFormatted()) await reformat(); else if (!await isMissing(false)) await host.run(active()?.getSelection()?.isEmpty() === false ? 'editor.action.formatSelection' : 'editor.action.formatDocument'); }, 'editorIsOpen && !activeEditorIsReadonly');
 		on('rocketbrain.desktop.optimizeImports', 'Optimize Imports', async () => { if (!await isMissing(isOrganized(), 'imports')) await host.run('editor.action.organizeImports'); }, 'editorIsOpen && !activeEditorIsReadonly');
 		// Reformat File… asks before its window opens.
 		drops.push(CommandsRegistry.registerCommand('rocketbrain.desktop.missingFormatter', () => isMissing(isFormatted())));
@@ -426,7 +428,12 @@ export function connectMenuCommands(host: MenuCommandsHost) {
 		on('rocketbrain.desktop.scrollToCenter', 'Scroll to Center', () => {
 			const editor = active(), caret = editor?.getPosition(); if (editor && caret) editor.setScrollTop(Math.max(0, editor.getTopForPosition(caret.lineNumber, caret.column) - Math.round(editor.getLayoutInfo().height / 3)));
 		}, 'editorIsOpen');
-		connectSmartKeys({ editors: code, active, run: command => host.run(command), setting: key => settings.getValue(key), context: key => contexts.getContextKeyValue(key), on, keep: item => { drops.push(item); } });
+		// Reformat on paste was the setting of Code OSS before 0.598.0, which lays out after the paste as a step of its own.
+		if (settings.inspect?.('editor.formatOnPaste')?.userValue === true) {
+			if (settings.inspect('rocketbrain.editor.smartKeys.reformatOnPaste').userValue === undefined) void settings.updateValue('rocketbrain.editor.smartKeys.reformatOnPaste', 'reformatBlock', ConfigurationTarget.USER);
+			void settings.updateValue('editor.formatOnPaste', undefined, ConfigurationTarget.USER);
+		}
+		connectSmartKeys({ editors: code, active, run: (command, ...args) => host.run(command, ...args), setting: key => settings.getValue(key), context: key => contexts.getContextKeyValue(key), on, keep: item => { drops.push(item); } });
 		connectAskWindows({ root: host.root, run: (command, ...args) => host.run(command, ...args), on });
 		connectCompletionKeys({ editors: code, active, on, run: command => host.run(command), setting: key => settings.getValue(key), keep: item => { drops.push(item); } });
 		connectEditKeys(accessor, { root: host.root, run: (command, ...args) => host.run(command, ...args), menu: (point, label, rows) => host.list(point, label, rows), keep: item => { drops.push(item); } });

@@ -2,26 +2,30 @@ import type { ICodeEditor } from '../../editor/browser/editorBrowser.js';
 import { Position } from '../../editor/common/core/position.js';
 import { Range } from '../../editor/common/core/range.js';
 import type { ITextModel } from '../../editor/common/model.js';
+import { wordParts } from '../../editor/contrib/smartSelect/browser/wordSelections.js';
 import { wordStops } from '../../editor/contrib/wordOperations/browser/wordOperations.js';
+import { caretHumpsKey, humpAround, isHumpEdge } from './rocketbrainSmartKeysJava.js';
 
 // BEGIN ROCKETBRAIN CARET STOPS
 // Settings > Editor > General > Caret Movement: where Ctrl+Left and Ctrl+Right stop, and what Ctrl+Backspace and Ctrl+Delete take, as
 // IntelliJ IDEA 2026.3 does it (_local/qa-0582/observed.md). Words are letters, digits, "_" and "$"; signs are told apart as the
 // language reads them, so ");" has a stop inside and "))" has none. desktop/editor-settings.cjs lets the commands of Code OSS ask here.
+// Settings > Editor > General > Smart Keys, Use "CamelHumps" words: the parts of a name are stops too (_local/qa-0598/observed.md).
 
 export const caretWordsKey = 'rocketbrain.editor.caretStopWords', caretLinesKey = 'rocketbrain.editor.caretStopLines';
 /** Stops at the starts, at the ends. */
 interface CaretStop { readonly start: boolean; readonly end: boolean }
-interface CaretStops { readonly words: CaretStop; readonly lines: CaretStop }
+interface CaretStops { readonly words: CaretStop; readonly lines: CaretStop; readonly hasHumps?: boolean }
 const stopNone: CaretStop = { start: false, end: false }, stopStart: CaretStop = { start: true, end: false }, stopEnd: CaretStop = { start: false, end: true }, stopBoth: CaretStop = { start: true, end: true };
 /** What a choice of the lists means on the way back and on the way forward. */
 const caretChoices: Record<string, readonly [CaretStop, CaretStop]> = {
 	current: [stopStart, stopEnd], neighbor: [stopEnd, stopStart], start: [stopStart, stopStart], end: [stopEnd, stopEnd], both: [stopBoth, stopBoth], none: [stopNone, stopNone],
 };
-export function caretStopsOf(words: unknown, lines: unknown, isLeft: boolean): CaretStops {
+export function caretStopsOf(words: unknown, lines: unknown, isLeft: boolean, hasHumps = false): CaretStops {
 	const way = isLeft ? 0 : 1, choice = (name: unknown, usual: string) => (caretChoices[String(name)] ?? caretChoices[usual])[way];
-	return { words: choice(words, 'current'), lines: choice(lines, 'neighbor') };
+	return { words: choice(words, 'current'), lines: choice(lines, 'neighbor'), hasHumps };
 }
+
 
 /** A line as the stops need it: its text, and what each of its characters belongs to. */
 export interface CaretLine {
@@ -83,10 +87,11 @@ function caretDocSign(text: string, at: number): string {
 	return text.slice(at, to);
 }
 
-function isCaretStop({ text }: CaretLine, cuts: Set<number>, at: number, { words, lines }: CaretStops): boolean {
+function isCaretStop({ text }: CaretLine, cuts: Set<number>, at: number, { words, lines, hasHumps }: CaretStops): boolean {
 	if (at === 0 && lines.start || at === text.length && lines.end) return true;
 	const before = at > 0 ? text[at - 1] : undefined, after = text[at], isEdge = isCaretSpace(before) || isCaretSpace(after) || caretWord.test(before!) !== caretWord.test(after) || cuts.has(at);
-	return isEdge && (words.end && !isCaretSpace(before) || words.start && !isCaretSpace(after));
+	if (!isEdge) return !!hasHumps && (words.start && isHumpEdge(text, at, true) || words.end && isHumpEdge(text, at, false));
+	return words.end && !isCaretSpace(before) || words.start && !isCaretSpace(after);
 }
 /** The next stop from a place, which is a line from 1 and a number of characters before it. */
 export function nextCaretStop(source: CaretText, line: number, at: number, stops: CaretStops, isLeft: boolean): [number, number] {
@@ -99,7 +104,7 @@ export function nextCaretStop(source: CaretText, line: number, at: number, stops
 	}
 }
 /** Where a deletion from a place ends. A word in quotes goes with them from outside, on the way back also from behind the spaces after it. */
-export function caretCutEnd(source: CaretText, line: number, at: number, isLeft: boolean): [number, number] {
+export function caretCutEnd(source: CaretText, line: number, at: number, isLeft: boolean, hasHumps = false): [number, number] {
 	const now = source.line(line), { text, kinds } = now, isSql = caretSql.test(source.language), step = isLeft ? -1 : 1, sign = (place: number) => text[isLeft ? place - 1 : place];
 	const kind = (place: number) => kinds[isLeft ? place - 1 : place];
 	let outside = at; if (isLeft) while (outside > 0 && isCaretSpace(sign(outside)) && kind(outside) === 0) outside--;
@@ -109,7 +114,7 @@ export function caretCutEnd(source: CaretText, line: number, at: number, isLeft:
 		// A quote behind a backslash belongs to the text of the string.
 		if (sign(place) === quote && kind(place) === 2 && (isSql || !isLeft || text[place - 2] !== '\\')) return [line, place + step];
 	}
-	return nextCaretStop(source, line, at, { words: isLeft ? stopStart : stopBoth, lines: stopBoth }, isLeft);
+	return nextCaretStop(source, line, at, { words: isLeft ? stopStart : stopBoth, lines: stopBoth, hasHumps }, isLeft);
 }
 
 /** The text of an editor, line by line as it is asked for. */
@@ -139,9 +144,12 @@ export function caretTextOf(model: ITextModel): CaretText {
 const caretMoves: Record<string, boolean> = { cursorWordLeft: true, cursorWordLeftSelect: true, cursorWordStartLeft: true, cursorWordStartLeftSelect: true, cursorWordEndRight: false, cursorWordEndRightSelect: false };
 /** Lets the commands of Code OSS stop where the settings say. A line that is folded away is passed as a whole. */
 export function connectCaretStops(read: (key: string) => unknown): void {
+	const hasHumps = () => read(caretHumpsKey) === true;
+	// Extend Selection takes the part of a name first, and only with this setting.
+	wordParts.of = (name: string, at: number) => hasHumps() ? humpAround(name, at) : undefined;
 	wordStops.move = (command: string, editor: ICodeEditor, from: Position): Position | undefined => {
 		const model = editor.getModel(), isLeft = caretMoves[command]; if (!model || isLeft === undefined) return undefined;
-		const source = caretTextOf(model), stops = caretStopsOf(read(caretWordsKey), read(caretLinesKey), isLeft);
+		const source = caretTextOf(model), stops = caretStopsOf(read(caretWordsKey), read(caretLinesKey), isLeft, hasHumps());
 		const hidden = (editor._getViewModel()?.getHiddenAreas() ?? []) as readonly Range[], foldAt = (line: number) => hidden.find(area => area.startLineNumber <= line && line <= area.endLineNumber);
 		let [line, at] = nextCaretStop(source, from.lineNumber, from.column - 1, stops, isLeft);
 		if (!foldAt(from.lineNumber)) for (let fold = foldAt(line); fold; fold = foldAt(line)) {
@@ -152,7 +160,7 @@ export function connectCaretStops(read: (key: string) => unknown): void {
 	};
 	wordStops.cut = (command: string, editor: ICodeEditor, from: Position): Range | undefined => {
 		const model = editor.getModel(), isLeft = command === 'deleteWordLeft'; if (!model || !isLeft && command !== 'deleteWordRight') return undefined;
-		const [line, at] = caretCutEnd(caretTextOf(model), from.lineNumber, from.column - 1, isLeft);
+		const [line, at] = caretCutEnd(caretTextOf(model), from.lineNumber, from.column - 1, isLeft, hasHumps());
 		return Range.fromPositions(from, model.validatePosition(new Position(line, at + 1)));
 	};
 }

@@ -400,4 +400,20 @@ export function javaClosing(text: string, carets: readonly number[], sign: strin
 	}
 	return { lines, blocks };
 }
+// Settings > Editor > General > Smart Keys, Use "CamelHumps" words (docs/desktop-05980-typing-and-saving.md)
+export const caretHumpsKey = 'rocketbrain.editor.smartKeys.camelHumps';
+/**
+ * Whether a part of a name begins (or ends) at a place inside of it: before a capital behind a small letter or a digit, before the last of
+ * several capitals when a small letter follows, and at the underscores and dollar signs, which end the part before them: max_|row, max|_row.
+ */
+export function isHumpEdge(name: string, at: number, isStart: boolean): boolean {
+	const before = name[at - 1], after = name[at]; if (before === undefined || after === undefined) return false;
+	if (/\p{Lu}/u.test(after) && (/[\p{Ll}\p{Nd}]/u.test(before) || /\p{Lu}/u.test(before) && /\p{Ll}/u.test(name[at + 1] ?? ''))) return true;
+	const [sign, other] = isStart ? [before, after] : [after, before]; return sign === '_' && other !== '_' || sign === '$' && /[\p{L}\p{Nd}]/u.test(other);
+}
+/** The part of a name around a place in it, or nothing when that is all of it. Right behind a part the next one goes with it, as there. */
+export function humpAround(name: string, at: number): [number, number] | undefined {
+	let start = Math.min(at, name.length), end = Math.min(at, name.length) + 1; while (start > 0 && !isHumpEdge(name, start, true)) start--;
+	while (end < name.length && !isHumpEdge(name, end, false)) end++; end = Math.min(end, name.length); return start > 0 || end < name.length ? [start, end] : undefined;
+}
 // END ROCKETBRAIN SMART KEYS JAVA

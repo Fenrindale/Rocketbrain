@@ -406,7 +406,7 @@ const smartKeyDefaults = Object.entries(require('../package.json').contributes.c
 test('Smart Keys has the rows of the original DataGrip page, and the rows after the Enter group return to the left edge', async () => {
   // orig-dg/settings-smart-keys-0230.png; the list choices come from settings-smart-keys-combo1-popup-0230.png and combo2-popup.
   const defaults = new Map([['editor.autoClosingBrackets', 'languageDefined'], ['editor.autoClosingQuotes', 'languageDefined'],
-    ['editor.autoSurround', 'languageDefined'], ['editor.formatOnPaste', false], ...smartKeyDefaults]), writes = [];
+    ['editor.autoSurround', 'languageDefined'], ...smartKeyDefaults]), writes = [];
   const configurationService = {
     keys: () => ({ default: [...defaults.keys()] }),
     inspect: key => ({ defaultValue: defaults.get(key) }),
@@ -428,7 +428,8 @@ test('Smart Keys has the rows of the original DataGrip page, and the rows after 
     'Smart indent', "Insert pair '}'", 'Close block comment', '#end', 'Unindent on Backspace', 'Reformat on paste',
     'Reformat again to remove custom line breaks']);
   assert.equal(all().some(element => element.className === 'rb-settings-note'), false);
-  assert.deepEqual([control('Use "CamelHumps" words').checked, control('Use "CamelHumps" words').disabled], [false, true]);
+  assert.deepEqual(['Home moves caret to first non-whitespace character', 'Use "CamelHumps" words', 'Honor "CamelHumps" words settings when selecting on double click', 'Add multiple carets on double Ctrl with arrow keys', 'Reformat again to remove custom line breaks'].map(name => [control(name).checked, control(name).disabled]),
+    [[true, false], [false, false], [true, false], [true, false], [false, false]]);
   // In DataGrip the row of the closing brace shows the recorded mark only: the block that is laid out is a Java one.
   assert.deepEqual([control("Reformat block on typing '}'").checked, control("Reformat block on typing '}'").disabled], [true, true]);
   assert.deepEqual([control('Smart indent').checked, control('Smart indent').disabled, control('Insert paired brackets (), [], {}, <>').disabled], [true, false, false]);
@@ -437,16 +438,16 @@ test('Smart Keys has the rows of the original DataGrip page, and the rows after 
   assert.deepEqual([control('Unindent on Backspace').value, control('Unindent on Backspace').disabled], ['proper', false]);
   assert.deepEqual([...control('Reformat on paste').children].map(option => option.textContent),
     ['None', 'Indent block', 'Indent each line', 'Reformat block']);
-  const paste = control('Reformat on paste'); assert.deepEqual([paste.value, paste.disabled, [...paste.children].map(option => option.disabled === true)], ['false', false, [true, true, false, false]]);
-  paste.value = 'true'; paste.listeners.get('change')({ target: paste }); all().find(element => element.tag === 'button' && element.textContent === 'Apply').click(); await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(writes, [['editor.formatOnPaste', true]]);
+  const paste = control('Reformat on paste'); assert.deepEqual([paste.value, paste.disabled, [...paste.children].map(option => option.disabled === true)], ['indentEachLine', false, [false, false, false, false]]);
+  paste.value = 'reformatBlock'; paste.listeners.get('change')({ target: paste }); all().find(element => element.tag === 'button' && element.textContent === 'Apply').click(); await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(writes, [['rocketbrain.editor.smartKeys.reformatOnPaste', 'reformatBlock']]);
 });
 
 test('Smart Keys in Java mode adds the IDEA rows: the documentation stub under Enter and the JavaDoc and Kotlin groups', async () => {
   // orig-idea/settings-smart-keys-0230.png and settings-smart-keys-2-0230.png.
   const configurationService = {
-    keys: () => ({ default: ['editor.autoClosingBrackets', 'editor.autoClosingQuotes', 'editor.autoSurround', 'editor.formatOnPaste', 'rocketbrain.java.reformatBlockOnBrace', ...smartKeyDefaults.map(([key]) => key)] }),
-    inspect: key => ({ defaultValue: key === 'editor.formatOnPaste' ? false : key === 'rocketbrain.java.reformatBlockOnBrace' ? true : new Map(smartKeyDefaults).get(key) ?? 'languageDefined' }),
+    keys: () => ({ default: ['editor.autoClosingBrackets', 'editor.autoClosingQuotes', 'editor.autoSurround', 'rocketbrain.java.reformatBlockOnBrace', ...smartKeyDefaults.map(([key]) => key)] }),
+    inspect: key => ({ defaultValue: key === 'rocketbrain.java.reformatBlockOnBrace' ? true : new Map(smartKeyDefaults).get(key) ?? 'languageDefined' }),
     async updateValue() {},
   };
   const workbench = createWorkbench('intellij', false, 1, [], { configurationService });

@@ -10,13 +10,13 @@ const { createWorkbench } = require('./support/desktop-workbench-harness.js');
 
 const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
 const classes = element => typeof element.className === 'string' ? element.className.split(' ') : [];
-const open = async ({ mode = 'datagrip', values = new Map(), options = { page: mode === 'datagrip' ? 'actions-on-save-datagrip'
+const open = async ({ mode = 'datagrip', values = new Map(), commands = {}, options = { page: mode === 'datagrip' ? 'actions-on-save-datagrip'
   : 'actions-on-save-java' } } = {}) => {
   // Values made inside the workbench context have that context's objects, so writes are kept as plain JSON.
   const writes = [];
   const defaults = new Map([['editor.formatOnSave', false], ['editor.codeActionsOnSave', {}], ['files.autoSave', 'onWindowChange'],
     ['window.confirmBeforeClose', 'keyboardOnly'], ['editor.detectIndentation', true], ['files.eol', 'auto'],
-    ['editor.wordWrapColumn', 120], ['editor.rulers', [120]]]);
+    ['editor.wordWrapColumn', 120], ['editor.rulers', [120]], ['rocketbrain.actionsOnSave.fileTypes', {}], ['rocketbrain.java.cleanupOnSaveProfile', '']]);
   const configurationService = {
     keys: () => ({ default: [...defaults.keys()] }),
     inspect: key => ({ defaultValue: defaults.get(key), userValue: values.get(key) }),
@@ -24,6 +24,7 @@ const open = async ({ mode = 'datagrip', values = new Map(), options = { page: m
     async updateValue(key, value, target) { writes.push(JSON.parse(JSON.stringify([key, value, target]))); values.set(key, value); },
   };
   const workbench = createWorkbench(mode, false, 1, [], { configurationService });
+  const run = workbench.commands.executeCommand.bind(workbench.commands); workbench.commands.executeCommand = async (id, ...args) => commands[id] ? commands[id](...args) : run(id, ...args);
   await workbench.commands.executeCommand('rocketbrain.desktop.settingsDialog', options);
   const dialog = () => workbench.root.querySelector('.rb-settings-backdrop')?.children[0];
   const all = () => descendants(dialog());
@@ -53,7 +54,7 @@ test('DataGrip lists Reformat code under Action and Activated On, with the autos
   assert.deepEqual(view.rows(), [['[ ]', 'Reformat code', 'Configure scope… | All file types v', '', 'Any save']]);
   assert.equal(view.one('rb-aos-table').className.includes('rb-aos-tall'), false);
   assert.equal(view.byClass('rb-aos-hover').length, 1, 'Configure scope… shows while the mouse is over the row');
-  assert.equal(view.byClass('rb-aos-list')[0].disabled, true);
+  assert.notEqual(view.byClass('rb-aos-list')[0].disabled, true);
   assert.equal(view.one('rb-aos-autosave').textContent, 'Configure autosave options…');
   const tree = view.byClass('rb-settings-page');
   const row = tree.find(item => item.attributes.get('aria-label') === 'Tools > Actions on Save');
@@ -67,7 +68,7 @@ test('IntelliJ IDEA lists its nine actions with their notes and links', async ()
     ['[ ]', 'Reformat code', 'Configure scope… | All file types v', '', 'Any save'],
     ['[ ]', 'Optimize imports', 'All file types v', '', 'Any save'],
     ['[ ]', 'Rearrange code', 'Configure arrangement rules…', '', 'Any save'],
-    ['[ ]-', 'Run code cleanup', 'Configure inspections… | Project Profile v', 'Fixes what the code cleanup inspections find', 'Any save'],
+    ['[ ]', 'Run code cleanup', 'Configure inspections… | Project Profile v', 'Fixes what the code cleanup inspections find', 'Any save'],
     ['', 'Run stylelint --fix', 'Enable Stylelint…', 'Stylelint integration disabled', 'Any save'],
     ['', 'Run eslint --fix', 'Enable ESLint…', 'ESLint integration disabled', 'Any save'],
     ['', 'Run Prettier', 'Configure…', 'Prettier integration disabled', 'Any save'],
@@ -75,7 +76,7 @@ test('IntelliJ IDEA lists its nine actions with their notes and links', async ()
     ['', 'Update copyright notice', 'Configure…', 'No copyright is configured', 'Any save'],
   ]);
   assert.equal(view.one('rb-aos-table').className.includes('rb-aos-tall'), true);
-  assert.deepEqual(view.byClass('rb-aos-link').filter(link => !link.disabled).map(link => link.textContent), ['Configure scope…']);
+  assert.deepEqual(view.byClass('rb-aos-link').filter(link => !link.disabled).map(link => link.textContent), ['Configure scope…', 'All file types', 'All file types', 'Configure inspections…', 'Project Profile', 'Compiler settings…']);
 });
 
 test('Reformat code and Optimize imports stage the format and import settings, and Apply writes them', async () => {

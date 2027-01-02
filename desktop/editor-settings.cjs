@@ -16,6 +16,28 @@ module.exports = { files: [{
     ['\t\t\tconst deleteRange = this._delete({\n', '\t\t\tconst deleteRange = (sel.isEmpty() ? wordStops.cut?.(this.id, editor, sel.getPosition()) : undefined) ?? this._delete({\n'],
   ],
 }, {
+  // Extend Selection takes a part of a name before the whole one only where the setting for it is on.
+  sourcePath: 'src/vs/editor/contrib/smartSelect/browser/wordSelections.ts',
+  sourceSha256: 'b9a9acefe45675933f0fd56dd3e28b9d904c589f6548ad8ee0dd1e986a2eb4a6',
+  edits: [
+    ['export class WordSelectionRangeProvider implements SelectionRangeProvider {\n',
+      '/** Rocketbrain: the part of a name around a place in it. Nothing takes the whole name at once. */\n' +
+      'export const wordParts: { of?(name: string, at: number): [number, number] | undefined } = {};\n\n' +
+      'export class WordSelectionRangeProvider implements SelectionRangeProvider {\n'],
+    ['\t\t\tif (this.selectSubwords) {\n',
+      '\t\t\tif (wordParts.of) {\n\t\t\t\tconst name = model.getWordAtPosition(position), part = name && wordParts.of(name.word, position.column - name.startColumn);\n' +
+      '\t\t\t\tif (name && part) {\n\t\t\t\t\tbucket.push({ range: new Range(position.lineNumber, name.startColumn + part[0], position.lineNumber, name.startColumn + part[1]) });\n\t\t\t\t}\n' +
+      '\t\t\t} else if (this.selectSubwords) {\n'],
+  ],
+}, {
+  // A click on a name in the breadcrumbs goes there. Its list of names still comes with the keys, and with a click on a folder or a file.
+  sourcePath: 'src/vs/workbench/browser/parts/editor/breadcrumbsControl.ts',
+  sourceSha256: '960d87593723ac3c110122746f813ca20ac510f5c73d246156afce82655e053e',
+  edits: [
+    ['\t\tconst group = this._getEditorGroup(event.payload);\n\t\tif (group !== undefined) {\n\t\t\t// reveal the item\n',
+      '\t\tconst group = this._getEditorGroup(event.payload) ?? (event.payload instanceof StandardMouseEvent && !(element instanceof FileElement) ? ACTIVE_GROUP : undefined);\n\t\tif (group !== undefined) {\n\t\t\t// reveal the item\n'],
+  ],
+}, {
   // The offsets and the jumps of the canvas, and where it puts a place that was gone to.
   sourcePath: 'src/vs/editor/browser/viewParts/viewLines/viewLines.ts',
   sourceSha256: 'b312dba68bbf6ebfd33f90ad2c2d6ea403f595d80bc25f82999328153517df5a',

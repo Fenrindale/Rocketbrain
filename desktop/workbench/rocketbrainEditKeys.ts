@@ -47,6 +47,19 @@ export function clickCommand(kind: ClickKind, key: (name: string) => unknown): s
 	return isTrusted && (language === 'java' || language === 'sql') && (key('editorHasDefinitionProvider') || key('editorHasReferenceProvider')) ? 'rocketbrain.goToDeclarationOrUsages' : undefined;
 }
 
+/** Quick Documentation for a click on a name, as the rows of Ctrl+Q in desktop/keyboard-defaults.cjs choose it. */
+export function documentationCommand(key: (name: string) => unknown): string {
+	const language = key('editorLangId'), mode = key('isWorkspaceTrusted') ? key('rocketbrain.workspaceMode') : undefined;
+	if (mode === 'intellij' && (language === 'java' || language === 'kotlin') && key('resourceScheme') === 'file' && Number(key('workspaceFolderCount')) > 0) return 'rocketbrain.editor.quickDocumentation';
+	return mode === 'datagrip' && language === 'sql' ? 'rocketbrain.desktop.editorSourceDocumentation' : 'editor.action.showHover';
+}
+/** Open in Right Split for the row that is chosen in the Project or the Files window, as the rows of Shift+Enter there. */
+export function splitCommand(key: (name: string) => unknown): [command: string, ...args: unknown[]] | undefined {
+	const view = key('focusedView'), mode = key('rocketbrain.workspaceMode'); if (key('inputFocus')) return undefined;
+	if (mode === 'intellij' && view === 'rocketbrain.project') return key('rocketbrain.project.fileSelected') ? ['rocketbrain.project.openInRightSplit'] : key('rocketbrain.project.specialFileSelected') && key('isWorkspaceTrusted') ? ['rocketbrain.project.openSpecialRight'] : undefined;
+	return mode === 'datagrip' && view === 'rocketbrain.dbFiles' && key('isWorkspaceTrusted') && (key('rocketbrain.dbFiles.fileSelected') || key('rocketbrain.dbFiles.consoleSelected')) ? ['rocketbrain.db.files.rowKey', 'split'] : undefined;
+}
+
 /** File Structure for the file in the editor, as the rows of Ctrl+F12 in desktop/keyboard-defaults.cjs choose it. */
 export function structureCommand(key: (name: string) => unknown): string {
 	const language = key('editorLangId'), mode = key('isWorkspaceTrusted') ? key('rocketbrain.workspaceMode') : undefined;
@@ -96,6 +109,16 @@ export function connectEditKeys(accessor: ServicesAccessor, host: EditKeysHost):
 		if (command) void host.run(command).then(undefined, () => undefined);
 		return !!command || kind !== 'declaration';
 	});
+
+	// Alt with the middle button (rocketbrainKeymapPage.ts hears it): the caret stands where the click was.
+	on('rocketbrain.desktop.clickDocumentation', () => { const editor = code.getFocusedCodeEditor() ?? code.getActiveCodeEditor(); return editor && host.run(documentationCommand(keysOf(editor))); });
+	// Alt with a double click on a file of a tree. The tree itself would open it in the same split.
+	const split = (event: MouseEvent) => {
+		const row = (event.target as HTMLElement | null)?.closest?.('.monaco-list-row'); if (!row || event.button !== 0 || !event.altKey || event.ctrlKey || event.shiftKey || event.metaKey) return;
+		const focused = contexts.getContext(row), command = splitCommand(name => focused.getValue(name)); if (!command) return;
+		event.preventDefault(); event.stopImmediatePropagation(); void host.run(...command).then(undefined, () => undefined);
+	};
+	host.root.addEventListener('dblclick', split, true); host.keep({ dispose: () => host.root.removeEventListener('dblclick', split, true) });
 
 	// ----- File Structure of the menu and of the toolbar: the one command for every file
 	on('rocketbrain.desktop.editorFileStructure', () => {

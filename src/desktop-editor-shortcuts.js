@@ -6,7 +6,7 @@ const { makeScratch, pickScratchLanguage } = require('./scratch-files');
 const { writeStep } = require('./one-step-edit');
 const { sqlBlockDestination } = require('./db/sql-format-script');
 const { registerDesktopSurround } = require('./desktop-surround-selection');
-const { reindentEditorLines } = require('./desktop-reindent-lines');
+const { pasteLayout, reindentEditorLines } = require('./desktop-reindent-lines');
 const { createSqlFormatter } = require('./db/sql-code-style');
 const { unwrapChoices } = require('./java/unwrap');
 const { askEditor, hearEngines, missingEngine } = require('./java/engine-client');
@@ -243,6 +243,7 @@ function registerDesktopEditorShortcuts(vscode, context, { getSqlOptions = () =>
     command('pasteFromHistory', pasteFromHistory),
     command('toggleCase', toggleCase),
     command('reindentLines', () => reindentEditorLines(vscode, sqlFormatter)),
+    command('layPaste', request => pasteLayout(vscode, sqlFormatter, request).catch(() => [])),
     command('scratchFile', scratchFile),
     command('newNearbyFile', newNearbyFile),
     command('surroundSelection', surroundSelection),

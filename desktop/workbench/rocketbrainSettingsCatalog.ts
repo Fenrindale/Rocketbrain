@@ -95,6 +95,8 @@ export interface SettingField {
 	column?: 'right'; inline?: boolean; indent?: boolean; bare?: boolean; help?: string;
 	// Radio buttons on the line of their name, and a word after the value (seconds).
 	horizontal?: boolean; suffix?: string;
+	// The attribute of Editor > Color Scheme that the link behind a caption shows: the page and the row in its tree.
+	colors?: { page: string; row: string };
 	// A row that only one original shows (DataGrip names a row differently or leaves it out).
 	mode?: 'java' | 'database';
 	// Rows that share a group and sit under no heading are laid out in two columns (Notifications: the group list on the left,
@@ -1677,7 +1679,7 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			requires: 'breadcrumbs.enabled' },
 		...editorLanguageBoxes('rocketbrain.editor.breadcrumbs', 'breadcrumbs', { unsetWhenUnchecked: true,
 			requires: 'breadcrumbs.enabled' }, false),
-		{ key: 'fixed:breadcrumbs.colors', label: '', kind: 'caption', description: '', fixed: true, suffix: 'Manage colors' },
+		{ key: 'fixed:breadcrumbs.colors', label: '', kind: 'caption', description: '', fixed: true, suffix: 'Manage colors', colors: { page: 'General', row: 'Editor > Breadcrumbs > Default' } },
 	] },
 	// Editor > General > Sticky Lines as recorded in IntelliJ IDEA and DataGrip 2026.3 (orig-idea/settings-sticky-lines-0251.json,
 	// orig-dg/settings-sticky-lines-0251.json). Clearing the first box disables the rows under it
@@ -1691,10 +1693,10 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			requires: 'editor.stickyScroll.enabled' },
 		...editorLanguageBoxes('editor.stickyScroll.enabled', 'stickyLines', { unsetWhenChecked: true,
 			requires: 'editor.stickyScroll.enabled' }, true),
-		{ key: 'fixed:stickyLines.colors', label: '', kind: 'caption', description: '', fixed: true, suffix: 'Manage colors' },
+		{ key: 'fixed:stickyLines.colors', label: '', kind: 'caption', description: '', fixed: true, suffix: 'Manage colors', colors: { page: 'General', row: 'Editor > Sticky Lines > Background' } },
 	] },
 	{ id: 'editor-smart-keys', path: ['Editor', 'General', 'Smart Keys'], fields: [
-		{ key: 'fixed:smartKeys.homeFirstNonWhitespace', label: 'Home moves caret to first non-whitespace character', kind: 'checkbox', description: '', fixed: true },
+		{ key: 'rocketbrain.editor.smartKeys.homeFirstNonWhitespace', label: 'Home moves caret to first non-whitespace character', kind: 'checkbox', source: 'application', description: 'Home goes to the first word of a line, and from there to its start.' },
 		{ key: 'rocketbrain.editor.smartKeys.endBlankLineIndent', label: 'End on blank line moves caret to indent position', kind: 'checkbox', source: 'application', description: 'End fills an empty line up to the depth its code would have.' },
 		{ key: 'editor.autoClosingBrackets', label: 'Insert paired brackets (), [], {}, <>', kind: 'checkbox',
 			source: 'application', toggleValues: { enabled: 'languageDefined', disabled: 'never' },
@@ -1704,12 +1706,12 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 			description: 'Use the language configuration to close single and double quotes where allowed.' },
 		{ key: 'rocketbrain.java.reformatBlockOnBrace', label: "Reformat block on typing '}'", kind: 'checkbox', source: 'application', mode: 'java', description: 'Lay out a Java block when its closing brace is typed.' },
 		{ key: 'fixed:smartKeys.reformatBlockOnBrace', label: "Reformat block on typing '}'", kind: 'checkbox', description: '', fixed: true, mode: 'database' },
-		{ key: 'fixed:smartKeys.camelHumps', label: 'Use "CamelHumps" words', kind: 'checkbox', description: '', fixed: false },
-		{ key: 'fixed:smartKeys.camelHumpsDoubleClick', label: 'Honor "CamelHumps" words settings when selecting on double click', kind: 'checkbox', description: '', fixed: true },
+		{ key: 'rocketbrain.editor.smartKeys.camelHumps', label: 'Use "CamelHumps" words', kind: 'checkbox', source: 'application', description: 'Moving, selecting and deleting by words stop at the parts of a name.' },
+		{ key: 'rocketbrain.editor.smartKeys.camelHumpsDoubleClick', label: 'Honor "CamelHumps" words settings when selecting on double click', kind: 'checkbox', source: 'application', description: 'Two clicks take a part of a name.' },
 		{ key: 'editor.autoSurround', label: 'Surround selection on typing quote or brace', kind: 'checkbox',
 			source: 'application', toggleValues: { enabled: 'languageDefined', disabled: 'never' },
 			description: 'Use the language configuration to wrap a selection with supported quotes or brackets.' },
-		{ key: 'fixed:smartKeys.doubleCtrlCarets', label: 'Add multiple carets on double Ctrl with arrow keys', kind: 'checkbox', description: '', fixed: true },
+		{ key: 'rocketbrain.editor.smartKeys.doubleCtrlCarets', label: 'Add multiple carets on double Ctrl with arrow keys', kind: 'checkbox', source: 'application', description: 'Ctrl pressed twice and held adds a caret with the up and down arrows.' },
 		{ key: 'rocketbrain.editor.smartKeys.tabOutOfBrackets', label: 'Jump outside closing bracket/quote with Tab when typing', kind: 'checkbox', source: 'application', description: 'Tab goes behind a bracket or quote that came with the typed one.' },
 		{ key: 'rocketbrain.editor.smartKeys.enterSmartIndent', label: 'Smart indent', kind: 'checkbox', source: 'application', description: 'Enter puts the caret where the code of the new line belongs.', section: 'Enter' },
 		{ key: 'rocketbrain.editor.smartKeys.enterPairBrace', label: "Insert pair '}'", kind: 'checkbox', source: 'application', description: 'Enter behind an open brace adds the one that closes it.', section: 'Enter' },
@@ -1718,11 +1720,10 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 		{ key: 'rocketbrain.editor.smartKeys.unindentOnBackspace', label: 'Unindent on Backspace', kind: 'select', source: 'application', description: 'How far Backspace goes before the first word of a line.',
 			options: [{ value: 'disabled', label: 'Disabled' }, { value: 'proper', label: 'To proper indent position' },
 				{ value: 'nearest', label: 'To nearest indent position' }] },
-		// The editor sets the lines of a paste in and can have them laid out; it has nothing for the first two.
-		{ key: 'editor.formatOnPaste', label: 'Reformat on paste', kind: 'select', valueType: 'boolean', source: 'application', description: 'What becomes of pasted code.',
-			options: [{ value: 'none', label: 'None', disabled: true }, { value: 'indentBlock', label: 'Indent block', disabled: true },
-				{ value: 'false', label: 'Indent each line' }, { value: 'true', label: 'Reformat block' }] },
-		{ key: 'fixed:smartKeys.reformatAgain', label: 'Reformat again to remove custom line breaks', kind: 'checkbox', description: '', fixed: false },
+		{ key: 'rocketbrain.editor.smartKeys.reformatOnPaste', label: 'Reformat on paste', kind: 'select', source: 'application', description: 'What becomes of pasted code.',
+			options: [{ value: 'none', label: 'None' }, { value: 'indentBlock', label: 'Indent block' },
+				{ value: 'indentEachLine', label: 'Indent each line' }, { value: 'reformatBlock', label: 'Reformat block' }] },
+		{ key: 'rocketbrain.editor.smartKeys.reformatAgain', label: 'Reformat again to remove custom line breaks', kind: 'checkbox', source: 'application', description: 'Reformat Code run a second time leaves out the line breaks that are not needed.' },
 		{ key: 'rocketbrain.editor.smartKeys.javadocClosingTag', label: 'Automatically insert closing tag in JavaDoc', kind: 'checkbox', source: 'application', description: 'Close HTML tags in Java documentation comments.', section: 'JavaDoc', mode: 'java' },
 		{ key: 'fixed:smartKeys.kotlinConvertPaste', label: 'Convert pasted Java code to Kotlin', kind: 'checkbox', description: '', fixed: true, section: 'Kotlin', mode: 'java' },
 		{ key: 'fixed:smartKeys.kotlinNoConversionDialog', label: "Don't show Java to Kotlin conversion dialog on paste", kind: 'checkbox', description: '', fixed: false, section: 'Kotlin', mode: 'java' },
@@ -2125,10 +2126,13 @@ export function createSettingsPages(keys: { mainMenuPlacementStorageKey: string;
 	// Tools > Actions on Save (rocketbrainActionsOnSavePage.ts draws it); IntelliJ IDEA adds Optimize imports among its rows.
 	{ id: 'actions-on-save-datagrip', path: ['Tools', 'Actions on Save'], mode: 'database', fields: [
 		{ key: 'editor.formatOnSave', label: 'Reformat code', kind: 'checkbox', description: '' },
+		{ key: 'rocketbrain.actionsOnSave.fileTypes', label: 'File types', kind: 'text', description: '' },
 	] },
 	{ id: 'actions-on-save-java', path: ['Tools', 'Actions on Save'], mode: 'java', fields: [
 		{ key: 'editor.formatOnSave', label: 'Reformat code', kind: 'checkbox', description: '' },
+		{ key: 'rocketbrain.actionsOnSave.fileTypes', label: 'File types', kind: 'text', description: '' },
 		{ key: 'editor.codeActionsOnSave', label: 'Optimize imports', kind: 'text', description: '' },
+		{ key: 'rocketbrain.java.cleanupOnSaveProfile', label: 'Cleanup profile', kind: 'text', description: '' },
 	] },
 	{ id: 'tools-terminal', path: ['Tools', 'Terminal'], fields: terminalFields() },
 	{ id: 'advanced-settings', path: ['Advanced Settings'], fields: advancedSettingsFields(hideToolWindowsOnEditorTabDoubleClickStorageKey) },

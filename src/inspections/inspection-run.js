@@ -95,6 +95,16 @@ function fixEdits(file, problems) {
   return { edits: taken.sort((a, b) => a[0] - b[0] || a[1] - b[1]), done, left };
 }
 
+/** Changes one after the other as changes of the first text: turns is a list of what fixEdits gives, each in the places of the text that the ones before it made. */
+function joinedEdits(length, turns) {
+  // The text now: parts of the first one by their places, and words that came.
+  let parts = [{ start: 0, end: length }]; const sizeOf = part => part.text === undefined ? part.end - part.start : part.text.length;
+  const cut = at => { let from = 0; for (const [index, part] of parts.entries()) { const size = sizeOf(part), own = at - from; if (own <= 0) return index; if (own < size) { parts.splice(index, 1, ...part.text === undefined ? [{ start: part.start, end: part.start + own }, { start: part.start + own, end: part.end }] : [{ text: part.text.slice(0, own) }, { text: part.text.slice(own) }]); return index + 1; } from += size; } return parts.length; };
+  for (const edits of turns) for (const [start, end, text] of [...edits].reverse()) { const from = cut(start), to = Math.max(from, cut(end)); parts.splice(from, to - from, ...text ? [{ text }] : []); parts = parts.filter(part => sizeOf(part)); }
+  const edits = []; let at = 0, words = ''; for (const part of [...parts, { start: length, end: length }]) { if (part.text !== undefined) { words += part.text; continue; } if (part.start > at || words) edits.push([at, part.start, words]); at = part.end; words = ''; }
+  return edits;
+}
+
 // What stands in @SuppressWarnings and behind "noinspection" for an inspection where it isn't its own name (Report.java reads them).
 const SUPPRESSED_AS = { Deprecation: 'deprecation', MarkedForRemoval: 'removal', UNCHECKED_WARNING: 'unchecked', RawUseOfParameterizedType: 'rawtypes', SerializableHasSerialVersionUIDField: 'serial', FallthruInSwitchStatement: 'fallthrough', FinallyBlockCannotCompleteNormally: 'finally',
   AutoCloseableResource: 'resource', ExtendsObject: 'ClassExplicitlyExtendsObject', TypeParameterExtendsObject: 'TypeParameterExplicitlyExtendsObject', EmptyInitializer: 'EmptyClassInitializer', OctalLiteral: 'OctalInteger', LongLiteralsEndingWithLowercaseL: 'LongLiteralEndingWithLowercaseL',
@@ -143,4 +153,4 @@ function suppressStatement(file, statement, id, comment = false) {
   return isAlone ? [line, line, `${indent}//noinspection ${name}${end}`] : [statement.start, statement.start, `${end}${indent}//noinspection ${name}${end}${indent}`];
 }
 
-module.exports = { ANNOTATOR, InspectedFile, LEVEL_WORDS, ORDER, fixEdits, inspectionOf, stateIn, suppressEdit, suppressPlaces, suppressStatement, suppressTag, wantedTools, waysIn, waysOf };
+module.exports = { ANNOTATOR, InspectedFile, LEVEL_WORDS, ORDER, fixEdits, inspectionOf, joinedEdits, stateIn, suppressEdit, suppressPlaces, suppressStatement, suppressTag, wantedTools, waysIn, waysOf };

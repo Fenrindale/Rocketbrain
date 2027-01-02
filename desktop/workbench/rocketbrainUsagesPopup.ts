@@ -77,11 +77,15 @@ export function showUsagesPopup(host: UsagesPopupHost, request: UsagesPopupReque
 	document.addEventListener('pointerdown', outside, true); endWithFocus(box, () => close(undefined, false), back, place => !!place.closest('.rb-tool-window-context-menu')); box.focus(); return { answer, close: () => close(), element: box };
 }
 
-/** Red words above the caret, gone with the next key, a click or after a while. The type of an expression is no error and stays until then. */
-export function showEditorHint(root: HTMLElement, lines: readonly string[], at: { x: number; y: number }, isType = false): () => void {
-	const document = root.ownerDocument, page = document.defaultView!, box = usagePart(document, 'div', isType ? 'rb-up-hint rb-up-type' : 'rb-up-hint'); box.setAttribute('role', isType ? 'status' : 'alert');
-	for (const line of lines) box.append(usagePart(document, 'div', '', line));
-	root.append(box); const size = box.getBoundingClientRect(); box.style.left = `${Math.max(4, Math.min(at.x - 8, page.innerWidth - size.width - 4))}px`; box.style.top = `${Math.max(4, at.y - size.height - (isType ? 9 : 4))}px`;
+/**
+ * Red words above the caret, gone with the next key, a click or after a while. The type of an expression is no error and stays until then.
+ * A note tells what was done and stands under the line of the caret, whose height is at.height; its last line is fainter.
+ */
+export function showEditorHint(root: HTMLElement, lines: readonly string[], at: { x: number; y: number; height?: number }, isType = false, isNote = false): () => void {
+	const document = root.ownerDocument, page = document.defaultView!, box = usagePart(document, 'div', isType ? 'rb-up-hint rb-up-type' : isNote ? 'rb-up-hint rb-up-note' : 'rb-up-hint'); box.setAttribute('role', isType || isNote ? 'status' : 'alert');
+	lines.forEach((line, index) => box.append(usagePart(document, 'div', isNote && index && index === lines.length - 1 ? 'rb-up-faint' : '', line)));
+	root.append(box); const size = box.getBoundingClientRect(), under = at.y + (at.height ?? 18) + 4, above = at.y - size.height - (isType ? 9 : 4);
+	box.style.left = `${Math.max(4, Math.min(at.x - 8, page.innerWidth - size.width - 4))}px`; box.style.top = `${Math.max(4, isNote && under + size.height < page.innerHeight - 4 ? under : above)}px`;
 	if (isType) box.style.setProperty('--rb-up-arrow', `${Math.max(8, Math.min(size.width - 16, at.x - box.getBoundingClientRect().left - 6))}px`);
 	const close = () => { page.clearTimeout(timer); document.removeEventListener('keydown', close, true); document.removeEventListener('pointerdown', close, true); document.removeEventListener('wheel', close, true); box.remove(); };
 	const timer = isType ? 0 : page.setTimeout(close, 6000); if (isType) document.addEventListener('wheel', close, true); document.addEventListener('keydown', close, true); document.addEventListener('pointerdown', close, true); return close;
@@ -104,9 +108,9 @@ export function connectUsagesPopup(workbench: UsagesPopupWorkbench): { dispose()
 			request, (uri, line) => texts.get(uri)?.[line - 1], at ? { x: at.x, y: at.y + at.height + 2 } : { x: workbench.root.clientWidth / 2 - 195, y: workbench.root.clientHeight / 3 }, () => at?.editor.focus());
 		open = shown; const answer = await shown.answer; if (open === shown) open = undefined; return answer;
 	});
-	const words = CommandsRegistry.registerCommand('rocketbrain.desktop.editorHint', (accessor: ServicesAccessor, request?: { lines?: string[] }) => {
+	const words = CommandsRegistry.registerCommand('rocketbrain.desktop.editorHint', (accessor: ServicesAccessor, request?: { lines?: string[]; isNote?: boolean }) => {
 		const lines = Array.isArray(request?.lines) ? request.lines.filter(line => typeof line === 'string').slice(0, 4) : []; if (!lines.length) return;
-		hint?.(); const at = caret(accessor); hint = showEditorHint(workbench.root, lines, at ? { x: at.x, y: at.y } : { x: workbench.root.clientWidth / 2, y: workbench.root.clientHeight / 2 });
+		hint?.(); const at = caret(accessor); hint = showEditorHint(workbench.root, lines, at ? { x: at.x, y: at.y, height: at.height } : { x: workbench.root.clientWidth / 2, y: workbench.root.clientHeight / 2 }, false, request?.isNote === true);
 	});
 	// The type of an expression above the caret, for Type Info.
 	const type = CommandsRegistry.registerCommand('rocketbrain.desktop.typeHint', (accessor: ServicesAccessor, request?: { text?: string; line?: number; column?: number }) => {

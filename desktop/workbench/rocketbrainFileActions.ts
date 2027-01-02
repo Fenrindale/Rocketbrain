@@ -7,7 +7,7 @@ import { endWithFocus } from './rocketbrainToolWindowLayouts.js';
 export type ReformatFileScope = 'changes' | 'selection' | 'file';
 export interface ReformatFileChoice {
 	scope: ReformatFileScope;
-	optimizeImports: boolean; rearrangeCode: boolean; doNotKeepLineBreaks?: boolean;
+	optimizeImports: boolean; rearrangeCode: boolean; codeCleanup?: boolean; doNotKeepLineBreaks?: boolean;
 }
 export interface ReformatFileRequest {
 	fileName: string;
@@ -24,7 +24,7 @@ export interface FileActionsHost {
 
 export const reformatFileStorageKey = 'rocketbrain.workbench.reformatFile.v1';
 
-// Options the originals offer. Rocketbrain runs Optimize imports and Rearrange code, and lays Java and SQL out without the line breaks
+// Options the originals offer. Rocketbrain runs Optimize imports, Code cleanup and Rearrange code for Java, and lays Java and SQL out without the line breaks
 // that they have (docs/desktop-05030-java-layout.md, docs/desktop-05020-sql-layout.md); the others stay in place, unavailable.
 const reformatFileOptionRows = (mode: 'java' | 'database') => mode === 'java'
 	? [{ name: 'optimizeImports', label: 'Optimize imports' }, { name: 'rearrangeCode', label: 'Rearrange code' },
@@ -36,6 +36,8 @@ const dropLineBreaksCommands = ['rocketbrain.java.dropLineBreaks', 'rocketbrain.
 export function reformatFileCommands(choice: ReformatFileChoice, mode: 'java' | 'database', fileName = ''): string[] {
 	const commands: string[] = [];
 	if (mode === 'java' && choice.optimizeImports) commands.push('editor.action.organizeImports');
+	// The cleanup knows the selection and the file, and so does rearranging.
+	if (mode === 'java' && choice.codeCleanup && choice.scope !== 'changes' && /\.java$/iu.test(fileName)) commands.push('rocketbrain.java.inspections.cleanUpOpen');
 	// Rearranging knows the selection and the file, not the lines that changed.
 	if (mode === 'java' && choice.rearrangeCode && choice.scope !== 'changes') commands.push('rocketbrain.java.rearrangeCode');
 	// The formatter of the extension leaves the line breaks out in the layout that comes next.
@@ -53,11 +55,41 @@ export async function reformatFile(commands: readonly string[], run: (id: string
 	finally { for (const id of commands.filter(isDrop)) await drop(id, false); }
 }
 
-function readReformatFileSettings(host: FileActionsHost): { optimizeImports: boolean; rearrangeCode: boolean; doNotKeepLineBreaks: boolean; changes: boolean } {
+/** What Reformat Code needs of the text in an editor. */
+interface ReformatText { getLanguageId(): string; getVersionId(): number; getLinesContent(): string[]; isDisposed(): boolean }
+export interface ReformatCodeHost {
+	editor(): { getModel(): ReformatText | null; getSelection(): { isEmpty(): boolean } | null } | null | undefined;
+	run(id: string, ...args: unknown[]): Promise<unknown>;
+	setting(key: string): unknown;
+	/** How many lines are different in two texts, where somebody knows. */
+	count(before: readonly string[], after: readonly string[]): Promise<number | undefined>;
+	/** Words at the caret, the last line fainter than the others. */
+	say(lines: string[]): void;
+}
+const layoutLanguages = ['java', 'sql', 'rocketbrain-sqlite', 'duckdb-sql', 'rocketbrain-jdbc'];
+/**
+ * Reformat Code: it says at the caret how many lines it changed. With "Reformat again to remove custom line breaks" of Smart Keys a second time
+ * on the text that it left behind lays Java and SQL out without the line breaks that are there. A moved caret makes no difference.
+ */
+export function reformatCode(host: ReformatCodeHost): () => Promise<void> {
+	let last: { readonly text: ReformatText; readonly version: number } | undefined;
+	return async () => {
+		const editor = host.editor(), text = editor?.getModel(); if (!editor || !text) return;
+		const language = layoutLanguages.indexOf(text.getLanguageId()), canDrop = language >= 0 && host.setting('rocketbrain.editor.smartKeys.reformatAgain') === true;
+		const isAgain = canDrop && last?.text === text && last.version === text.getVersionId(), before = text.getLinesContent(); last = undefined;
+		await reformatFile([...isAgain ? [dropLineBreaksCommands[language ? 1 : 0]] : [], editor.getSelection()?.isEmpty() === false ? 'editor.action.formatSelection' : 'editor.action.formatDocument'], host.run);
+		if (text.isDisposed() || editor.getModel() !== text) return;
+		const after = text.getLinesContent(), isSame = before.length === after.length && before.every((line, index) => line === after[index]); if (canDrop && !isAgain) last = { text, version: text.getVersionId() };
+		const count = isSame ? 0 : await host.count(before, after).catch(() => undefined); if (!isSame && !count) return;
+		host.say([count ? `${count} ${count === 1 ? 'line' : 'lines'} changed` : 'No line had to change', ...canDrop && !isAgain ? ['Once more leaves out your own line breaks'] : [], 'Reformat File: Ctrl+Alt+Shift+L']);
+	};
+}
+
+function readReformatFileSettings(host: FileActionsHost): { optimizeImports: boolean; rearrangeCode: boolean; codeCleanup: boolean; doNotKeepLineBreaks: boolean; changes: boolean } {
 	try {
 		const saved = JSON.parse(host.storage?.getItem(reformatFileStorageKey) ?? '{}');
-		return { optimizeImports: saved?.optimizeImports === true, rearrangeCode: saved?.rearrangeCode === true, doNotKeepLineBreaks: saved?.doNotKeepLineBreaks === true, changes: saved?.changes === true };
-	} catch { return { optimizeImports: false, rearrangeCode: false, doNotKeepLineBreaks: false, changes: false }; }
+		return { optimizeImports: saved?.optimizeImports === true, rearrangeCode: saved?.rearrangeCode === true, codeCleanup: saved?.codeCleanup === true, doNotKeepLineBreaks: saved?.doNotKeepLineBreaks === true, changes: saved?.changes === true };
+	} catch { return { optimizeImports: false, rearrangeCode: false, codeCleanup: false, doNotKeepLineBreaks: false, changes: false }; }
 }
 
 export function showReformatFileDialog(host: FileActionsHost, request: ReformatFileRequest): Promise<ReformatFileChoice | undefined> {
@@ -98,7 +130,7 @@ export function showReformatFileDialog(host: FileActionsHost, request: ReformatF
 	scope.append(changes.row, selection.row, file.row);
 	const options = group('Options');
 	const grid = host.element('div', 'rb-dialog-option-grid');
-	const optionInputs = new Map<string, HTMLInputElement>(), usable = new Map<string, boolean>([['optimizeImports', saved.optimizeImports], ['rearrangeCode', saved.rearrangeCode], ...(/\.(?:java|sql)$/iu.test(request.fileName) ? [['doNotKeepLineBreaks', saved.doNotKeepLineBreaks] as [string, boolean]] : [])]);
+	const optionInputs = new Map<string, HTMLInputElement>(), usable = new Map<string, boolean>([['optimizeImports', saved.optimizeImports], ['rearrangeCode', saved.rearrangeCode], ...(request.mode === 'java' && /\.java$/iu.test(request.fileName) ? [['codeCleanup', saved.codeCleanup] as [string, boolean]] : []), ...(/\.(?:java|sql)$/iu.test(request.fileName) ? [['doNotKeepLineBreaks', saved.doNotKeepLineBreaks] as [string, boolean]] : [])]);
 	for (const option of reformatFileOptionRows(request.mode)) {
 		const row = choice('checkbox', option.name, 'on', option.label, usable.has(option.name));
 		row.input.checked = usable.get(option.name) === true;
@@ -132,9 +164,9 @@ export function showReformatFileDialog(host: FileActionsHost, request: ReformatF
 		const accept = () => {
 			const picked = [changes, selection, file].find(item => item.input.checked && !item.input.disabled)?.input.value as ReformatFileScope | undefined;
 			const result: ReformatFileChoice = { scope: picked ?? 'file', optimizeImports: optionInputs.get('optimizeImports')?.checked === true,
-				rearrangeCode: optionInputs.get('rearrangeCode')?.checked === true, doNotKeepLineBreaks: optionInputs.get('doNotKeepLineBreaks')?.checked === true };
+				rearrangeCode: optionInputs.get('rearrangeCode')?.checked === true, codeCleanup: optionInputs.get('codeCleanup')?.checked === true, doNotKeepLineBreaks: optionInputs.get('doNotKeepLineBreaks')?.checked === true };
 			try {
-				host.storage?.setItem(reformatFileStorageKey, JSON.stringify({ optimizeImports: result.optimizeImports, rearrangeCode: result.rearrangeCode,
+				host.storage?.setItem(reformatFileStorageKey, JSON.stringify({ optimizeImports: result.optimizeImports, rearrangeCode: result.rearrangeCode, codeCleanup: usable.has('codeCleanup') ? result.codeCleanup : saved.codeCleanup,
 					doNotKeepLineBreaks: usable.has('doNotKeepLineBreaks') ? result.doNotKeepLineBreaks : saved.doNotKeepLineBreaks, changes: result.scope === 'changes' || (saved.changes && result.scope === 'selection') }));
 			} catch { /* The choice still runs when the profile storage is unavailable. */ }
 			finish(result);

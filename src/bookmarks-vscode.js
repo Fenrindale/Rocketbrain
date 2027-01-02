@@ -27,8 +27,8 @@ function registerBookmarks(vscode, context) {
   const changes = new vscode.EventEmitter();
   const projectList = vscode.workspace.workspaceFolders?.[0]?.name || 'Project';
   const savedLists = context.workspaceState.get(listKey, {});
-  const lists = [...new Set([projectList, ...(Array.isArray(savedLists.lists) ? savedLists.lists : [])
-    .filter(validListName)])].slice(0, 50);
+  // A new list stands before the others, also before the one of the project.
+  const kept = (Array.isArray(savedLists.lists) ? savedLists.lists : []).filter(validListName), lists = [...new Set(kept.slice(0, 50).includes(projectList) ? kept : [projectList, ...kept])].slice(0, 50);
   let defaultList = lists.includes(savedLists.default) ? savedLists.default : projectList;
   const decoration = vscode.window.createTextEditorDecorationType({
     isWholeLine: true,
@@ -285,13 +285,29 @@ function registerBookmarks(vscode, context) {
     if (picked) await setResource(contextItem, picked.key, 'note' in picked ? picked : undefined);
   }
 
-  async function createList() {
-    const name = await vscode.window.showInputBox({ title: 'Create Bookmark List', prompt: 'Name',
+  // The name of a new list, from the window of the app. False when no list was made.
+  async function addList() {
+    if (lists.length >= 50) { void vscode.window.showWarningMessage('Delete a bookmark list before creating another one.'); return false; }
+    let answer; try { answer = await vscode.commands.executeCommand('rocketbrain.desktop.bookmarkList', { names: [...lists] }); } catch { /* Outside the window of the app a field does it. */ }
+    answer ??= { name: await vscode.window.showInputBox({ title: 'Create Bookmark List', prompt: 'Name',
       validateInput: value => !validListName(value) ? 'Enter a name of 1–80 characters without outer spaces.' :
-        lists.includes(value) ? 'A list with this name already exists.' : undefined });
-    if (!validListName(name) || lists.includes(name) || lists.length >= 50) return;
-    lists.push(name);
-    save();
+        lists.includes(value) ? 'A list with this name already exists.' : undefined }) };
+    const { name } = answer; if (!validListName(name) || lists.includes(name) || lists.length >= 50) return false;
+    lists.unshift(name); if (answer.isDefault === true) defaultList = name; return name;
+  }
+  async function createList() { if (await addList()) save(); }
+
+  // Bookmark Open Tabs…: a new list with every open file. A bookmark stands in one list, so that of a file that has one moves there.
+  async function bookmarkTabs() {
+    const files = new Map(); for (const { tabs } of vscode.window.tabGroups.all) for (const { input } of tabs) if (input?.uri && !input.notebookType && (workspaceFile(input.uri) || vscode.workspace.textDocuments.some(item => !item.isClosed && item.uri.toString() === input.uri.toString()))) files.set(input.uri.toString(), input.uri);
+    if (!files.size) return void vscode.window.showInformationMessage('There is no open file to bookmark.');
+    const list = await addList(); if (!list) return; let isFull = false;
+    for (const [uri, file] of files) {
+      const old = marks.find(mark => mark.kind === 'resource' && mark.uri === uri); if (old) { old.list = list; continue; }
+      if (marks.length >= maxBookmarks) { isFull = true; break; }
+      marks.push({ uri, kind: 'resource', directory: false, list, persistent: workspaceFile(file) });
+    }
+    save(); if (isFull) void vscode.window.showWarningMessage('Remove a bookmark before adding another one.');
   }
 
   // The list's context menu sets that list; the command alone asks which one.
@@ -442,6 +458,7 @@ function registerBookmarks(vscode, context) {
     register('setResource', (contextItem, digit) => mnemonics.includes(digit) ? setResource(contextItem, digit) : undefined),
     register('removeFromView', mark => { if (marks.includes(mark)) prune(item => item === mark); }),
     register('createList', createList),
+    register('openTabs', bookmarkTabs),
     register('setDefaultList', chooseDefaultList),
     register('renameList', renameList),
     register('expandAll', expandAll),

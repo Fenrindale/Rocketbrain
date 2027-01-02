@@ -21,7 +21,7 @@ import type { DiffEditorInput } from '../common/editor/diffEditorInput.js';
 import { IEditorService } from '../services/editor/common/editorService.js';
 import { comparisonOptions, comparisonSetting, comparisonWrites, createCompareBar, dressWindow, markComparison } from './rocketbrainCompareTab.js';
 import type { CompareBar, CompareConfiguration, CompareSide } from './rocketbrainCompareTab.js';
-import { DiffRulesProvider } from './rocketbrainDiffRules.js';
+import { DiffRulesProvider, changedLineCount } from './rocketbrainDiffRules.js';
 import type { HistoryDiffOptions } from './rocketbrainLocalHistory.js';
 import { showRecordedMenu } from './rocketbrainToolWindowLayouts.js';
 
@@ -208,6 +208,8 @@ export class CompareTab extends Disposable {
 const fileKeys = new Set(['rocketbrain.vcs.comparePrevious', 'rocketbrain.vcs.compareNext', 'rocketbrain.vcs.compareFiles']);
 
 // F7, Shift+F7, F4 and Ctrl+Shift+D of a comparison (desktop/keyboard-defaults.cjs). A comparison without these tools leaves the arrows to Code OSS.
+// Reformat Code says how many lines it changed (rocketbrainFileActions.ts).
+CommandsRegistry.registerCommand('rocketbrain.desktop.changedLineCount', (_accessor: ServicesAccessor, before: string[], after: string[]) => changedLineCount(before, after));
 const compareCommand = (id: string, run: (tab: CompareTab) => void, otherwise?: string) => CommandsRegistry.registerCommand(id, (accessor: ServicesAccessor) => {
 	const pane = accessor.get(IEditorService).activeEditorPane, tab = pane && compareTabs.get(pane);
 	return tab ? run(tab) : otherwise ? accessor.get(ICommandService).executeCommand(otherwise) : undefined;
